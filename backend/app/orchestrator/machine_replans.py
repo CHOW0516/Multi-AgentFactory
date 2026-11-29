@@ -11,6 +11,7 @@ from app.messaging import publish_task
 from app.models import AgentMessage, AuditLog, Machine, MaintenanceEvent, WorkflowRun
 from app.schemas.contracts import MachineUnavailable, ReplanForMachineResult
 
+from . import huddles
 from .outbox import notify
 from .workflow import create_approval, find_run, lock_order, roles, transition
 
@@ -186,6 +187,7 @@ async def finish(message):
             for order_id in data["affected_order_ids"]
         }
         job.after = job.after | {"options": options}
+        await huddles.maybe_start(session, job, options)
         if job.after.get("late_order_id") and not options:
             notify(
                 session,

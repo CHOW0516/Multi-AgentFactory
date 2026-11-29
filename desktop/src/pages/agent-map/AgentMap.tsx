@@ -12,6 +12,7 @@ import { Icon } from "../../shell/icons";
 import { useThemeStore } from "../../theme/theme-store";
 import "./agent-map.css";
 import { AgentDrawer } from "./AgentDrawer";
+import { HuddlePanel } from "./HuddlePanel";
 import { MapScene, type ReplayMotion } from "./MapScene";
 import {
   createTrafficBuffer, currentActivity, ingestTraffic, pendingTasks, replayPlan, snapshotTraffic, TRAFFIC_FLUSH_MS,
@@ -145,6 +146,7 @@ export function AgentMap() {
   }, []);
   const onStation = useCallback((name: MapAgent) => inspect({ type: "station", name }), [inspect]);
   const onRail = useCallback((name: Station) => inspect({ type: "rail", name }), [inspect]);
+  const onSpeak = useCallback((name: MapAgent) => setFocus({ type: "station", name }), []);
   // Badges elsewhere in the app link here as /agent-map?agent=<name> to open that agent.
   const [searchParams, setSearchParams] = useSearchParams();
   const linkedAgent = searchParams.get("agent");
@@ -225,7 +227,7 @@ export function AgentMap() {
         {!["orchestrator", ...names].some((name) => stationArt[name as MapAgent].label.toLowerCase().includes(search.toLowerCase())) && <p className="floor-roster-empty">No matching agents.</p>}
       </>}
     </section>}
-    <details className="agent-replay floor-panel"><summary><Icon name="history" size={16} />Order replay <Icon name="chevron-down" size={14} /></summary>
+    <details className="agent-replay floor-panel"><summary><Icon name="history" size={16} />Order replay and huddles <Icon name="chevron-down" size={14} /></summary>
     <section aria-label="Order replay" className="p5-replay">
       <div className="p5-replay-field"><label htmlFor={orderControl}>Order replay</label>
         <Select id={orderControl} value={order} onChange={(event) => { setPlaying(false); seek(0); setOrder(event.target.value); }}>
@@ -251,6 +253,7 @@ export function AgentMap() {
     <QueryNotice pending={orders.isPending || Boolean(order && history.isPending)} error={orders.isError || history.isError}
       retry={() => void (orders.isError ? orders.refetch() : history.refetch())} />
     {order && history.isSuccess && !plan.ordered.length && <p className="p5-notice">This order has no messages to replay.</p>}
+    <HuddlePanel onSpeak={onSpeak} />
     </details>
     {selection && <AgentDrawer key={`${selection.type}-${selection.name}`} selection={selection} live={recent}
       onLocate={() => setFocus({ ...selection })} onClose={closeInspector} />}

@@ -1,6 +1,8 @@
 """Create and verify production inspections."""
 
-from sqlalchemy import select
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import func, select
 
 from app.core.audit import write_audit
 from app.models import OrderLine, Part, QcPlan, QcRecord
@@ -61,3 +63,38 @@ async def verify(session, order_id):
         return ["QC plan"]
     latest = {record.check_name: record.result for record in await get_records(session, plan)}
     return [check["name"] for check in plan.checks if latest.get(check["name"]) != "pass"]
+
+
+async def huddle_facts(session, order_ids) -> dict[str, list[str]]:
+    """Per order: inspections failed on it, and failures on the same parts in the last 30 days."""
+    since = datetime.now(UTC) - timedelta(days=30)
+    facts = {}
+    for order_id in order_ids:
+        lines = []
+        failed_here = await session.scalar(
+            select(func.count()).where(QcRecord.order_id == order_id, QcRecord.result == "fail")
+        )
+        if failed_here:
+            lines.append(f"{failed_here} failed inspection(s) on this order")
+        parts = select(OrderLine.part_id).where(OrderLine.order_id == order_id, OrderLine.part_id.is_not(None))
+        recent = (
+            await session.execute(
+                select(Part.part_number, func.count())
+                .select_from(QcRecord)
+                .join(OrderLine, OrderLine.order_id == QcRecord.order_id)
+                .join(Part, Part.id == OrderLine.part_id)
+                .where(
+                    QcRecord.result == "fail",
+                    QcRecord.created_at >= since,
+                    QcRecord.order_id != order_id,
+                    OrderLine.part_id.in_(parts),
+                )
+                .group_by(Part.part_number)
+            )
+        ).all()
+        for part_number, count in recent:
+            lines.append(f"part {part_number} failed {count} inspection(s) on other orders in 30 days")
+        if await get_plan(session, order_id) is None:
+            lines.append("no inspection plan yet")
+        facts[str(order_id)] = lines or ["no quality problems recorded"]
+    return facts

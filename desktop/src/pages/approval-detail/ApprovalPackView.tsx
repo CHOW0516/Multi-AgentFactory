@@ -1,12 +1,13 @@
 // Everything the manager needs for one decision, on one screen.
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import type { ApprovalPack, MachineOut } from "../../api/types";
-import { formatDate, formatDateTime, formatNumber, timeSince } from "../../components/format";
+import type { ApprovalPack, HuddleOut, MachineOut } from "../../api/types";
+import { formatDate, formatDateTime, formatNumber, nameLabel, timeSince } from "../../components/format";
 import { MiniGantt, type GanttBar } from "../../components/MiniGantt";
 import { PdfViewer } from "../../components/PdfViewer";
 import { FieldCheck } from "../order-detail/FieldCheck";
-import { PlanOptionCards } from "./PlanOptionCards";
+import { HuddleCard } from "../../components/AgentHuddle";
+import { OPTION_TITLES, PlanOptionCards } from "./PlanOptionCards";
 import { RejectDialog } from "./RejectDialog";
 
 export interface DecisionHandlers {
@@ -29,14 +30,19 @@ function packGantt(pack: ApprovalPack, machines: MachineOut[]) {
   return { lanes, bars, from, to };
 }
 
-export function ApprovalPackView({ pack, machines, userName, handlers }: {
+export function ApprovalPackView({ pack, machines, userName, handlers, huddle }: {
   pack: ApprovalPack; machines: MachineOut[]; userName?: (userId: string | null) => string | undefined; handlers: DecisionHandlers;
+  huddle?: HuddleOut;
 }) {
   const recommended = pack.plan_options.find((option) => option.is_recommended) ?? pack.plan_options[0];
   const [selectedId, setSelectedId] = useState<string | null>(recommended?.id ?? null);
   const [rejectOpen, setRejectOpen] = useState(false);
   const waiting = pack.status === "waiting";
   const gantt = pack.gantt_slots.length > 0 ? packGantt(pack, machines) : null;
+  const optionName = (optionId: string) => {
+    const option = pack.plan_options.find((entry) => entry.id === optionId);
+    return option ? OPTION_TITLES[option.option_type] ?? nameLabel(option.option_type) : undefined;
+  };
 
   return (
     <div className="stack" data-testid="approval-pack">
@@ -102,8 +108,16 @@ export function ApprovalPackView({ pack, machines, userName, handlers }: {
 
       <section className="card compact" aria-label="Plan options">
         <h2 className="section-title">Plan options</h2>
-        <PlanOptionCards options={pack.plan_options} selectedId={selectedId} onSelect={setSelectedId} disabled={!waiting} />
+        <PlanOptionCards options={pack.plan_options} selectedId={selectedId} onSelect={setSelectedId} disabled={!waiting}
+          huddlePick={huddle?.picks[pack.order_id]} />
       </section>
+
+      {huddle ? (
+        <section className="card compact" aria-label="Agent huddle">
+          <h2 className="section-title">Agent huddle</h2>
+          <HuddleCard huddle={huddle} orderId={pack.order_id} optionName={optionName} />
+        </section>
+      ) : null}
 
       <div className="grid-2">
         <section className="card compact" aria-label="Schedule impact">

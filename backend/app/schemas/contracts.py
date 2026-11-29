@@ -119,6 +119,18 @@ class VerifyCompletionResult(Contract):
     missing: list[str]
 
 
+# ---- agent huddle (material, quality and order give their view) ----
+class HuddleViewPayload(Contract):
+    huddle_id: uuid.UUID
+    reason: str
+    order_ids: list[uuid.UUID]
+
+
+class HuddleViewResult(Contract):
+    facts: dict[str, list[str]]  # order id -> short fact lines, worked out by rules
+    view: str | None  # one or two sentences from the agent's AI model; None when the AI was not used
+
+
 ACTIONS: dict[tuple[str, str], tuple[type[Contract], type[Contract]]] = {
     ("order", "extract_document"): (ExtractDocumentPayload, ExtractDocumentResult),
     ("order", "draft_customer_reply"): (DraftCustomerReplyPayload, DraftCustomerReplyResult),
@@ -135,6 +147,9 @@ ACTIONS: dict[tuple[str, str], tuple[type[Contract], type[Contract]]] = {
     ("planning", "replan_for_machine"): (ReplanForMachinePayload, ReplanForMachineResult),
     ("quality", "create_qc_plan"): (OrderRef, CreateQcPlanResult),
     ("quality", "verify_completion"): (OrderRef, VerifyCompletionResult),
+    ("material", "huddle_view"): (HuddleViewPayload, HuddleViewResult),
+    ("quality", "huddle_view"): (HuddleViewPayload, HuddleViewResult),
+    ("order", "huddle_view"): (HuddleViewPayload, HuddleViewResult),
 }
 
 

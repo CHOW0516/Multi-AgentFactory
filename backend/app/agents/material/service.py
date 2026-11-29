@@ -437,3 +437,27 @@ async def material_status(session: AsyncSession, order_id: UUID) -> MaterialStat
         needs=report.needs,
         data_warnings=report.warnings,
     )
+
+
+async def huddle_facts(session: AsyncSession, order_ids: list[UUID]) -> dict[str, list[str]]:
+    """Per order: what is short and when it arrives, or that everything is held. Rules only."""
+    facts = {}
+    for order_id in order_ids:
+        try:
+            status = await material_status(session, order_id)
+        except ValueError as error:  # e.g. an order with no lines yet
+            facts[str(order_id)] = [str(error)]
+            continue
+        lines = []
+        for need in status.needs:
+            if need.short > 0:
+                arrives = f"arrives {need.arrives:%d %b}" if need.arrives else "no arrival date"
+                lines.append(f"{need.material_code} short {need.short.normalize():f} {need.unit}, {arrives}")
+        if status.needs and not lines:
+            lines.append("all material is in stock or held")
+        if not status.needs:
+            lines.append("no material needs recorded")
+        if status.material_ready_date:
+            lines.append(f"material ready {status.material_ready_date:%d %b}")
+        facts[str(order_id)] = lines
+    return facts

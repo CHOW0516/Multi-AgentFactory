@@ -23,3 +23,9 @@
   .agent-replay .p5-replay { flex-wrap: wrap; }
 }
 .p5-message-action { margin: 4px 0; font-size: 12px; color: var(--color-text-muted); }
+.huddle-replay { margin-top: 10px; }
+.huddle-bubbles { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow: auto; }
+.huddle-bubbles li { display: grid; gap: 2px; padding: 7px 10px; border-radius: 10px 10px 10px 2px; background: var(--color-surface-muted); font-size: 12px; transition: opacity 200ms ease; }
+.huddle-bubbles li strong { font-size: 11px; color: var(--color-text-muted); }
+.huddle-bubbles li[aria-current] { background: var(--color-accent-soft); box-shadow: inset 3px 0 0 var(--color-accent); }
+.huddle-bubbles li[data-dim] { opacity: 0.45; }

@@ -3,13 +3,14 @@ import { formatDate, formatNumber, nameLabel } from "../../components/format";
 import { ConfidenceText } from "../../components/DeliveryConfidence";
 import { Money } from "../../components/Money";
 
-const OPTION_TITLES: Record<PlanOptionOut["option_type"], string> = {
+export const OPTION_TITLES: Record<PlanOptionOut["option_type"], string> = {
   as_requested: "As requested", delay: "Deliver later", split: "Split delivery", overtime: "Overtime", move_other_order: "Move another order",
   cheaper_energy: "Cheaper energy",
 };
 
-export function PlanOptionCards({ options, selectedId, onSelect, disabled }: {
+export function PlanOptionCards({ options, selectedId, onSelect, disabled, huddlePick }: {
   options: PlanOptionOut[]; selectedId: string | null; onSelect: (optionId: string) => void; disabled?: boolean;
+  huddlePick?: { option_id: string; reason: string };
 }) {
   if (options.length === 0) return <p className="empty-state">No plan options.</p>;
   return (
@@ -19,6 +20,8 @@ export function PlanOptionCards({ options, selectedId, onSelect, disabled }: {
           <input type="radio" name="plan-option" value={option.id} checked={selectedId === option.id} disabled={disabled}
             onChange={() => onSelect(option.id)} aria-label={OPTION_TITLES[option.option_type] ?? nameLabel(option.option_type)} />
           {option.is_recommended ? <span className="tag-recommended">Recommended</span> : null}
+          {huddlePick?.option_id === option.id ? <span className="tag-huddle" data-testid="huddle-pick">Huddle pick</span> : null}
+          {huddlePick?.option_id === option.id && huddlePick.reason ? <p className="huddle-reason">{huddlePick.reason}</p> : null}
           <h3>{OPTION_TITLES[option.option_type] ?? nameLabel(option.option_type)}</h3>
           <dl>
             <dt>Finish</dt><dd>{formatDate(option.finish_date)}</dd>

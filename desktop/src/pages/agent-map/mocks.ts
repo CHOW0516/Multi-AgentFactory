@@ -1,5 +1,5 @@
 import { ApiError, registerMock } from "../../api/client";
-import type { AgentName, AgentSummary, OrderSummary, Page } from "../../api/types";
+import type { AgentName, AgentSummary, HuddleOut, OrderSummary, Page } from "../../api/types";
 import { demoAgents, demoInProgress, demoMessageLog, demoOrders } from "../../figures/demo-events";
 import { eventToMessage } from "./model";
 
@@ -31,6 +31,22 @@ function summary(name: AgentName): AgentSummary {
   };
 }
 
+function demoHuddle(): HuddleOut {
+  const [first, second] = demoOrders;
+  return {
+    id: "demo-huddle", created_at: new Date(Date.now() - 20 * 60_000).toISOString(), finished_at: new Date(Date.now() - 19 * 60_000).toISOString(),
+    reason: "MILL-02 is unavailable: spindle fault", status: "done", summary: "Keep the earlier due date on time and move the other order by a day.",
+    orders: [first, second].map((order) => ({ order_id: order.id, order_number: order.order_number })),
+    views: {
+      planning: { facts: { [first.id]: ["A: overtime, finishes 01 Dec, 4 h overtime", "B: delay, finishes 03 Dec"], [second.id]: ["A: delay, finishes 04 Dec"] }, view: null, failed: false },
+      material: { facts: { [first.id]: ["all material is in stock or held"] }, view: "Both orders have their material held, so either option works for me.", failed: false },
+      quality: { facts: { [second.id]: ["part P-210 failed 2 inspection(s) on other orders in 30 days"] }, view: "Watch P-210 on the second order; overtime rush could add scrap.", failed: false },
+      order: { facts: {}, view: "The first order is for our biggest customer and is due first.", failed: false },
+    },
+    picks: { [first.id]: { option_id: "demo-option", reason: "Overtime keeps the biggest customer on time." } },
+  };
+}
+
 let installed = false;
 
 export function installAgentMocks() {
@@ -45,6 +61,10 @@ export function installAgentMocks() {
     if (!Object.hasOwn(scopes, params.name)) throw new ApiError(404, "Agent not found");
     return demoMessageLog().filter((message) => message.from_agent === params.name || message.to_agent === params.name)
       .sort((left, right) => Date.parse(right.sent_at) - Date.parse(left.sent_at)).slice(0, 50).map(eventToMessage);
+  });
+  registerMock("GET", "/huddles", ({ query }) => {
+    const orderId = query.get("order_id");
+    return orderId && !demoHuddle().orders.some((order) => order.order_id === orderId) ? [] : [demoHuddle()];
   });
   registerMock("GET", "/orders/:id/messages", ({ params }) =>
     demoMessageLog().filter((message) => message.order_id === params.id).map(eventToMessage));
