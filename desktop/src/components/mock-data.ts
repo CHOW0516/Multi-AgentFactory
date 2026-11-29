@@ -76,7 +76,7 @@ const ALL_STATES: OrderState[] = [
   "DECLINED", "REPLAN_NEEDED", "FAILED",
 ];
 // One order per state, plus a few more to make lists feel real.
-const orderStates: OrderState[] = [...ALL_STATES, "WAITING_APPROVAL", "IN_PRODUCTION", "IN_PRODUCTION", "COMPLETED", "NEEDS_FIELD_CHECK"];
+const orderStates: OrderState[] = [...ALL_STATES, "WAITING_APPROVAL", "IN_PRODUCTION", "IN_PRODUCTION", "COMPLETED", "NEEDS_FIELD_CHECK", "WAITING_CUSTOMER"];
 
 export const orders: OrderDetail[] = orderStates.map((status, index) => {
   const customer = customers[index % customers.length];

@@ -125,3 +125,11 @@ export interface HuddleOut {
   picks: Record<Uuid, { option_id: Uuid; reason: string }>;
   summary: string | null;
 }
+
+/** A customer's email answer to a counter-offer, read by the order agent. Sales confirms it. */
+export interface CustomerReplyOut {
+  id: Uuid; order_id: Uuid; created_at: IsoDateTime; sender: string; subject: string; body: string;
+  verdict: "accepts" | "rejects" | "question" | "not_about_order" | "unread";
+  confidence: number | null; quote: string | null;
+  status: "open" | "accepted" | "rejected" | "ignored"; handled_at: IsoDateTime | null;
+}

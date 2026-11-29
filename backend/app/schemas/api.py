@@ -719,3 +719,21 @@ class HuddleOut(ApiModel):
     views: dict[str, HuddleView]  # planning, material, quality, order
     picks: dict[str, HuddlePick]  # order id -> pick
     summary: str | None
+
+
+class CustomerReplyOut(ApiModel):
+    id: uuid.UUID
+    order_id: uuid.UUID
+    created_at: datetime
+    sender: str
+    subject: str
+    body: str
+    verdict: Literal["accepts", "rejects", "question", "not_about_order", "unread"]
+    confidence: float | None
+    quote: str | None
+    status: Literal["open", "accepted", "rejected", "ignored"]
+    handled_at: datetime | None
+
+
+class CustomerReplyHandleIn(BaseModel):
+    action: Literal["accept", "reject", "ignore"]

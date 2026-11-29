@@ -15,6 +15,7 @@ import { useCanSeePrices, useHasRole } from "../../components/roles";
 import { OrderStatusBadge } from "../../components/StatusBadge";
 import { FieldCheck } from "./FieldCheck";
 import { OrderActions } from "./OrderActions";
+import { CustomerReplies, useCustomerReplies } from "./CustomerReplies";
 import { HuddleCard, useOrderHuddle } from "../../components/AgentHuddle";
 import { Timeline } from "./Timeline";
 
@@ -32,6 +33,7 @@ export function OrderDetailPage() {
   const timelineQuery = useQuery({ queryKey: ["orders", orderId, "timeline"], queryFn: () => apiFetch<TimelineEntry[]>(`/orders/${orderId}/timeline`) });
   const planQuery = useQuery({ queryKey: ["orders", orderId, "plan-options"], queryFn: () => fetchOrNull<PlanOptionOut[]>(`/orders/${orderId}/plan-options`) });
   const messageQuery = useQuery({ queryKey: ["orders", orderId, "customer-message"], queryFn: () => fetchOrNull<CustomerMessageOut>(`/orders/${orderId}/customer-message`) });
+  const repliesQuery = useCustomerReplies(orderId, canSeePrices);
   const usersQuery = useQuery({ queryKey: ["users"], queryFn: () => apiFetch<UserOut[]>("/users"), enabled: canCheckFields, retry: false });
 
   const refreshOrder = () => queryClient.invalidateQueries({ queryKey: ["orders", orderId] });
@@ -131,6 +133,13 @@ export function OrderDetailPage() {
                 ) : <p className="muted small">No reply drafted yet.</p>}
               </section>
             </div>
+
+            {repliesQuery.data?.length ? (
+              <section className="card compact" aria-label="Customer replies">
+                <h2 className="section-title">Customer replies</h2>
+                <CustomerReplies order={order} replies={repliesQuery.data} />
+              </section>
+            ) : null}
 
             {huddle ? (
               <section className="card compact" aria-label="Agent huddle">

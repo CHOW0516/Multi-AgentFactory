@@ -10,6 +10,7 @@ from email.parser import BytesParser
 
 from sqlalchemy import select
 
+from app.agents.order import replies
 from app.agents.order.events import flush_events
 from app.agents.order.intake import (
     DEMO_DATA_FILE,
@@ -131,7 +132,9 @@ async def poll_once() -> None:
                 if status != "OK" or not isinstance(raw, bytes):
                     raise RuntimeError("IMAP fetch failed")
                 metadata, attachments, skipped = message_parts(raw)
-                await store_documents(attachments, email=metadata)
+                # A customer's answer to a counter-offer is saved as a reply, not a new order.
+                if not await replies.capture(metadata, attachments):
+                    await store_documents(attachments, email=metadata)
                 if skipped:
                     await report_skipped(metadata, skipped)
                 status, _ = await asyncio.to_thread(connection.uid, "STORE", uid, "+FLAGS.SILENT", "(\\Seen)")

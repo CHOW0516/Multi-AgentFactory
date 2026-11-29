@@ -166,6 +166,28 @@ class CustomerMessage(TableBase):
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class CustomerReply(TableBase):
+    """A customer's email answer to a counter-offer, read by the Order agent. Sales still decides.
+
+    verdict: accepts | rejects | question | not_about_order | unread (the AI did not read it)
+    status: open -> accepted | rejected | ignored (set by sales)
+    """
+
+    __tablename__ = "customer_replies"
+
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), index=True)
+    email_message_id: Mapped[str] = mapped_column(String(300), unique=True)
+    sender: Mapped[str] = mapped_column(String(300))
+    subject: Mapped[str] = mapped_column(String(500))
+    body: Mapped[str] = mapped_column(Text)
+    verdict: Mapped[str] = mapped_column(String(20), default="unread")
+    confidence: Mapped[Decimal | None] = mapped_column(Numeric(4, 3))
+    quote: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="open", index=True)
+    handled_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    handled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class QcPlan(TableBase):
     __tablename__ = "qc_plans"
 

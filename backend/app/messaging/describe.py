@@ -26,6 +26,7 @@ ALERT_AGENTS = {
     "sender_review": "order",
     "workflow_failed": "orchestrator",
     "huddle_done": "orchestrator",
+    "customer_reply": "order",
     # needs attention
     "machine_down": "maintenance",
     "order_at_risk": "planning",
@@ -33,6 +34,7 @@ ALERT_AGENTS = {
     "material_short": "material",
     "person_needed": "orchestrator",
     "customer_silent": "order",
+    "customer_replied": "order",
     "energy_idle": "monitoring",
     "energy_abnormal": "monitoring",
 }

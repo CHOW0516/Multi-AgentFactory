@@ -59,7 +59,7 @@ class LlmCall(TableBase):
 
     __tablename__ = "llm_calls"
 
-    purpose: Mapped[str] = mapped_column(String(20), index=True)  # orchestrator | extraction | explain
+    purpose: Mapped[str] = mapped_column(String(20), index=True)  # orchestrator | extraction | explain | huddle | reply
     model: Mapped[str] = mapped_column(String(60))
     order_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
     tokens_in: Mapped[int] = mapped_column(Integer, default=0)
