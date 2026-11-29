@@ -12,6 +12,7 @@ from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import get_session
 from app.core.security import current_user, require_roles
+from app.messaging.describe import alert_agent
 from app.models import AuditLog, Notification, User
 from app.orchestrator.outbox import OUTBOX
 from app.schemas.api import AuditEntryOut, NotificationOut, Page
@@ -121,6 +122,10 @@ async def export_csv(
     )
 
 
+def show_notification(row) -> NotificationOut:
+    return NotificationOut.model_validate(row).model_copy(update={"agent": alert_agent(row.kind)})
+
+
 @router.get("/notifications", response_model=list[NotificationOut])
 async def notifications(
     unread: bool = False,
@@ -131,7 +136,8 @@ async def notifications(
     query = select(Notification).where(Notification.user_id == user.id)
     if unread:
         query = query.where(Notification.read_at.is_(None))
-    return list(await session.scalars(query.order_by(Notification.created_at.desc()).limit(limit)))
+    rows = await session.scalars(query.order_by(Notification.created_at.desc()).limit(limit))
+    return [show_notification(row) for row in rows]
 
 
 @router.post("/notifications/{notification_id}/read", response_model=NotificationOut)
@@ -147,4 +153,4 @@ async def mark_read(notification_id: uuid.UUID, session=Depends(get_session), us
         row.read_at = datetime.now(UTC)
         await write_audit(session, user, "read", "notification", row.id)
         await session.commit()
-    return row
+    return show_notification(row)

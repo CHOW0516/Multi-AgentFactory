@@ -1,4 +1,5 @@
 import type { AgentMessageEventData, AgentMessageOut, AgentName } from "../../api/types";
+import { messageSentence } from "../../components/AgentBadge";
 import { stations, type MapAgent, type Station } from "../../figures/agent-geometry";
 
 export type Selection = { type: "station"; name: MapAgent } | { type: "rail"; name: Station };
@@ -72,6 +73,15 @@ export function pendingTasks(messages: Message[]) {
     }
   }
   return Array.from(pending.values());
+}
+
+/** What an agent is doing now, in words: its newest open task, else its newest message in the last 10 minutes. */
+export function currentActivity(messages: Message[], name: string, now = Date.now()): string | null {
+  const task = pendingTasks(messages).filter((message) => message.to_agent === name).at(-1);
+  if (task) return messageSentence(task);
+  const latest = sortMessages(messages).filter((message) => message.from_agent === name).at(-1);
+  if (latest && now - Date.parse(latest.sent_at) < 10 * 60_000) return messageSentence(latest);
+  return null;
 }
 
 export const MAX_RECENT_MESSAGES = 150;

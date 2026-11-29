@@ -5,16 +5,18 @@ import { stationArt } from "../../figures/agent-geometry";
 import { formatDateTime, itemsOf, percent, QueryNotice } from "../../figures/figure-ui";
 import { Inspector } from "../../components/Inspector";
 import { CompactList } from "../../components/CompactList";
+import { messageSentence } from "../../components/AgentBadge";
 import { messageType, parcelFor, pendingTasks, sortMessages, type Message, type Selection } from "./model";
 
 function MessageContent({ message }: { message: Message }) {
   return <details>
-      <summary><strong>{message.action.replaceAll("_", " ")}</strong>
+      <summary><strong>{messageSentence(message)}</strong>
         <span className="p5-message-state" data-kind={message.status === "failed" ? "failed" : messageType(message)}>
           {message.status === "failed" ? "failed" : messageType(message)}
         </span>
         <small>{message.from_agent} → {message.to_agent ?? "event exchange"} · {formatDateTime(message.sent_at)}</small>
       </summary>
+      <p className="p5-message-action">{message.action.replaceAll("_", " ")}</p>
       <pre>{JSON.stringify(message, null, 2)}</pre>
   </details>;
 }
@@ -50,7 +52,7 @@ export function AgentDrawer({ selection, live, onClose, onLocate }: { selection:
           <div><dt>Success rate today</dt><dd>{percent(stats.success_rate_today)}</dd></div>
           <div><dt>Average latency</dt><dd>{Math.round(stats.average_latency_ms)} ms</dd></div>
         </dl>
-        <section><h3>Current tasks</h3>
+        <section><h3>Now doing</h3>
           <CompactList items={pending} label="tasks" empty={stats.in_progress ? "No corresponding task appears in the recent messages." : "No tasks in progress."}
             itemKey={(message) => message.message_id} render={(message) => <MessageContent message={message} />} />
         </section>

@@ -1,6 +1,7 @@
 import { Select } from "../../components/Select";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { apiFetch, USE_MOCKS, useLiveEvents } from "../../api/client";
 import type { AgentMessageEventData, AgentMessageOut, AgentSummary, HealthOut, OrderSummary, Page } from "../../api/types";
 import { stationArt, stations, type MapAgent, type Station } from "../../figures/agent-geometry";
@@ -13,7 +14,7 @@ import "./agent-map.css";
 import { AgentDrawer } from "./AgentDrawer";
 import { MapScene, type ReplayMotion } from "./MapScene";
 import {
-  createTrafficBuffer, ingestTraffic, pendingTasks, replayPlan, snapshotTraffic, TRAFFIC_FLUSH_MS,
+  createTrafficBuffer, currentActivity, ingestTraffic, pendingTasks, replayPlan, snapshotTraffic, TRAFFIC_FLUSH_MS,
   type Message, type Selection, type TrafficBuffer, type TrafficSnapshot,
 } from "./model";
 
@@ -144,6 +145,14 @@ export function AgentMap() {
   }, []);
   const onStation = useCallback((name: MapAgent) => inspect({ type: "station", name }), [inspect]);
   const onRail = useCallback((name: Station) => inspect({ type: "rail", name }), [inspect]);
+  // Badges elsewhere in the app link here as /agent-map?agent=<name> to open that agent.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedAgent = searchParams.get("agent");
+  useEffect(() => {
+    if (!linkedAgent) return;
+    if (linkedAgent === "orchestrator" || names.includes(linkedAgent as Station)) onStation(linkedAgent as MapAgent);
+    setSearchParams({}, { replace: true });
+  }, [linkedAgent, names, onStation, setSearchParams]);
   const closeInspector = () => {
     setSelection(null);
     requestAnimationFrame(() => {
@@ -201,7 +210,7 @@ export function AgentMap() {
       <div className="floor-legend">{["task", "result", "event", "failed"].map((kind) =>
         <span key={kind}><i className="p5-parcel-key" data-kind={kind} />{kind === "failed" ? "Failed result" : kind[0].toUpperCase() + kind.slice(1)}</span>)}</div>
       {hover && !selection && <div className="floor-hover-info"><strong>{stationArt[hover].label}</strong>
-        <span>{summary.data?.find((entry) => entry.name === hover)?.in_progress ?? 0} in progress · {summary.data?.find((entry) => entry.name === hover)?.queue_depth ?? 0} queued</span></div>}
+        <span>{currentActivity(recent, hover) ?? `${summary.data?.find((entry) => entry.name === hover)?.in_progress ?? 0} in progress · ${summary.data?.find((entry) => entry.name === hover)?.queue_depth ?? 0} queued`}</span></div>}
     </div>
     {!selection && <section className="floor-roster floor-panel" aria-label="Agents in the control room">
       <button type="button" className="floor-roster-heading" aria-expanded={rosterOpen} onClick={() => setRosterOpen(!rosterOpen)}>
@@ -211,7 +220,7 @@ export function AgentMap() {
         <input type="search" value={search} placeholder="Find an agent" onChange={(event) => setSearch(event.target.value)} /></label>
         <ul className="floor-roster-list">{(["orchestrator", ...names] as MapAgent[]).filter((name) => stationArt[name].label.toLowerCase().includes(search.toLowerCase())).map((name) => {
           const stats = summary.data?.find((entry) => entry.name === name);
-          return <li key={name}><button type="button" onClick={() => onStation(name)}><span><strong>{stationArt[name].label}</strong><small>{stats?.in_progress ?? 0} in progress · {stats?.queue_depth ?? 0} queued</small></span><Icon name="chevron-right" size={14} /></button></li>;
+          return <li key={name}><button type="button" onClick={() => onStation(name)}><span><strong>{stationArt[name].label}</strong><small>{currentActivity(recent, name) ?? `${stats?.in_progress ?? 0} in progress · ${stats?.queue_depth ?? 0} queued`}</small></span><Icon name="chevron-right" size={14} /></button></li>;
         })}</ul>
         {!["orchestrator", ...names].some((name) => stationArt[name as MapAgent].label.toLowerCase().includes(search.toLowerCase())) && <p className="floor-roster-empty">No matching agents.</p>}
       </>}

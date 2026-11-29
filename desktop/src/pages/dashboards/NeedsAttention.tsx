@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type { AttentionItem } from "../../api/types";
+import { AgentBadge } from "../../components/AgentBadge";
 import { CompactList } from "../../components/CompactList";
 import { QueryState } from "../../components/QueryState";
 import { Icon } from "../../shell/icons";
@@ -24,7 +25,7 @@ export function NeedsAttention() {
               <div className="attention-item">
                 <span className={`badge ${item.severity === "high" ? "badge-problem" : "badge-action"}`}>
                   {item.severity === "high" ? "Urgent" : "To do"}</span>
-                <div className="attention-text"><strong>{item.title}</strong>{item.detail && <small>{item.detail}</small>}</div>
+                <div className="attention-text"><strong>{item.title}</strong>{item.detail && <small>{item.detail}</small>}<AgentBadge agent={item.agent} /></div>
                 <Link className="button button-small" to={item.link}>{item.action}</Link>
               </div>
             )} />
