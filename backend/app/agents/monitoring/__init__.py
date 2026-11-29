@@ -4,7 +4,8 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Protocol
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
+from sqlalchemy.dialects.postgresql import distinct_on
 
 from app.core.audit import write_audit
 from app.core.db import session_scope
@@ -91,6 +92,55 @@ async def slot_for(session, machine_id, at):
     if reported is not None and int(reported) >= slot.quantity:
         return None
     return slot
+
+
+async def jobs_for(session, machine_ids, at):
+    """`slot_for` plus the job's latest count for many machines in at most three queries.
+
+    Returns {machine_id: (slot, latest count since the slot started or None)}. Keep the job rules
+    identical to `slot_for` (a parity test compares them).
+    """
+    ids = list(machine_ids)
+    latest = (
+        select(ScheduleSlot)
+        .where(ScheduleSlot.machine_id.in_(ids), ScheduleSlot.status == "locked", ScheduleSlot.start_at <= at)
+        .ext(distinct_on(ScheduleSlot.machine_id))
+        .order_by(ScheduleSlot.machine_id, ScheduleSlot.start_at.desc(), ScheduleSlot.id)
+    )
+    slots = {slot.machine_id: slot for slot in await session.scalars(latest)} if ids else {}
+    if not slots:
+        return {}
+
+    async def counts(*extra):
+        sub = latest.subquery()
+        rows = await session.execute(
+            select(sub.c.machine_id, MachineEvent.value)
+            .join(
+                MachineEvent,
+                and_(
+                    MachineEvent.machine_id == sub.c.machine_id,
+                    MachineEvent.order_id == sub.c.order_id,
+                    MachineEvent.event_type == "count",
+                    MachineEvent.happened_at >= sub.c.start_at,
+                    *(condition(sub) for condition in extra),
+                ),
+            )
+            .ext(distinct_on(sub.c.machine_id))
+            .order_by(sub.c.machine_id, MachineEvent.happened_at.desc(), MachineEvent.id.desc())
+        )
+        return {machine_id: value for machine_id, value in rows}
+
+    reported = {}
+    if any(slot.end_at <= at for slot in slots.values()):
+        reported = await counts(lambda sub: sub.c.end_at <= at, lambda sub: MachineEvent.happened_at <= at)
+    latest_counts = await counts()
+    jobs = {}
+    for machine_id, slot in slots.items():
+        done = reported.get(machine_id)
+        if slot.end_at <= at and done is not None and int(done) >= slot.quantity:
+            continue  # finished its full quantity: later events belong to no order
+        jobs[machine_id] = (slot, latest_counts.get(machine_id))
+    return jobs
 
 
 def minutes_behind(slot, count: int, at: datetime) -> int:

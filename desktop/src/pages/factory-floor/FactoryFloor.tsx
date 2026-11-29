@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { apiFetch, useLiveEvents } from "../../api/client";
 import type { FloorLayout, FloorMachine, FloorOut, LiveEventDataMap, MachineOverview } from "../../api/types";
@@ -12,6 +12,7 @@ import { FloorScene, type CartArrival, type FocusRequest } from "./FloorScene";
 import { MachineDrawer } from "./MachineDrawer";
 import { FloorEditor } from "./FloorEditor";
 import { floorKey, issueDestination, overviewKey, statusNames, withMachineStatus } from "./model";
+import { createRefresher } from "./refresh-scheduler";
 import "./factory-floor.css";
 
 const emptyMachines: FloorOut["machines"] = [];
@@ -98,15 +99,17 @@ export function FactoryFloor() {
   };
 
   useDemoEvents();
+  const floorRefresh = useMemo(() => createRefresher(client, floorKey), [client]);
+  useEffect(() => floorRefresh.stop, [floorRefresh]);
   useLiveEvents(["machine_status_changed"], (event) => {
     const change = event.data as LiveEventDataMap["machine_status_changed"];
     client.setQueryData<FloorOut>(floorKey, (previous) => withMachineStatus(previous, change.machine_id, change.status));
     client.setQueryData<MachineOverview>(overviewKey(change.machine_id), (previous) =>
       previous && { ...previous, machine: { ...previous.machine, status: change.status } });
-    void client.invalidateQueries({ queryKey: floorKey });
+    floorRefresh.request();
     void client.invalidateQueries({ queryKey: overviewKey(change.machine_id) });
   });
-  useLiveEvents(["approval_created", "order_state_changed"], () => { void client.invalidateQueries({ queryKey: floorKey }); });
+  useLiveEvents(["approval_created", "order_state_changed"], floorRefresh.request);
   useLiveEvents(["agent_message"], (event) => {
     const message = event.data as LiveEventDataMap["agent_message"];
     const destination = issueDestination(message, machines);

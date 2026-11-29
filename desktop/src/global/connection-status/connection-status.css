@@ -1,0 +1,13 @@
+.live-connection { display: flex; align-items: center; gap: var(--space-2); flex: none; font-size: 13px; }
+.live-connection-compact { display: none; }
+.live-connection [role="status"] { display: flex; align-items: center; gap: 6px; color: var(--color-text); }
+.live-connection i { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--status-setup); }
+.live-connection[data-state="live"] i { background: var(--status-running); }
+.live-connection[data-state="demo"] i { background: var(--color-text-muted); }
+.live-connection[data-state="disconnected"] i, .live-connection[data-state="stale"] i { background: var(--color-danger); }
+.live-connection .button { padding: 5px 8px; font-size: inherit; }
+@media (max-width: 760px) {
+  .shell-topbar:has(.live-connection) .shell-brand { display: none; }
+  .live-connection-label { display: none; }
+  .live-connection-compact { display: inline; }
+}

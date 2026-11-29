@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -11,6 +12,8 @@ from app.core.db import session_scope
 from app.core.security import decode_access_token
 from app.messaging import InMemoryBroker, get_broker
 from app.models import User
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -82,10 +85,15 @@ async def subscribe():
     broker = get_broker()
     frames = asyncio.Queue(maxsize=256)
     queue_name = f"p3.live.{uuid.uuid4()}"
+    dropped = 0
 
     def deliver(key, body):
+        nonlocal dropped
         if frames.full():
             frames.get_nowait()
+            dropped += 1
+            if dropped == 1 or dropped % 256 == 0:
+                logger.warning("Live event queue %s overflow: %d frames dropped", queue_name, dropped)
         frames.put_nowait((key, body))
 
     if isinstance(broker, InMemoryBroker):

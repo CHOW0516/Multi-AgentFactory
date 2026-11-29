@@ -9,7 +9,7 @@
 // and emitMockEvent() feeds useLiveEvents instead of the real WebSocket.
 
 import { QueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useAuthStore } from "../shell/auth-store";
 import type { LiveEvent, LiveEventType } from "./types";
 
@@ -88,7 +88,7 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
   }
 
   const response = await fetch(`${API_BASE_URL}/api${path}`, { method, headers, body, signal: options.signal });
-  if (response.status === 401) useAuthStore.getState().logout();
+  if (response.status === 401 && token === useAuthStore.getState().token) useAuthStore.getState().logout();
   if (!response.ok) {
     let detail: unknown = response.statusText;
     try { detail = (await response.json()).detail ?? detail; } catch { /* body was not JSON */ }
@@ -109,8 +109,45 @@ export function fileUrl(path: string): string {
 type LiveListener = (event: LiveEvent) => void;
 const liveListeners = new Set<LiveListener>();
 let socket: WebSocket | null = null;
+let socketToken: string | null = null;
 let reconnectDelayMs = 1000;
 let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+let resyncOnOpen = false;
+
+export type LiveConnectionStatus = "demo" | "disconnected" | "connecting" | "reconnecting" | "recovering" | "live" | "stale";
+let connectionStatus: LiveConnectionStatus = USE_MOCKS ? "demo" : "disconnected";
+const connectionListeners = new Set<() => void>();
+
+function setConnectionStatus(next: LiveConnectionStatus): void {
+  if (next === connectionStatus) return;
+  connectionStatus = next;
+  connectionListeners.forEach((listener) => listener());
+}
+
+function subscribeConnection(listener: () => void): () => void {
+  connectionListeners.add(listener);
+  return () => connectionListeners.delete(listener);
+}
+
+export function useLiveConnectionStatus(): LiveConnectionStatus {
+  return useSyncExternalStore(subscribeConnection, () => connectionStatus);
+}
+
+async function resyncLiveQueries(current: WebSocket): Promise<void> {
+  const token = socketToken;
+  if (socket !== current || token !== useAuthStore.getState().token) return;
+  setConnectionStatus("recovering");
+  try {
+    await queryClient.invalidateQueries({ refetchType: "active" }, { throwOnError: true });
+    if (socket === current && token === useAuthStore.getState().token) setConnectionStatus("live");
+  } catch {
+    if (socket === current && token === useAuthStore.getState().token) setConnectionStatus("stale");
+  }
+}
+
+export function retryLiveSync(): void {
+  if (socket?.readyState === WebSocket.OPEN && connectionStatus !== "recovering") void resyncLiveQueries(socket);
+}
 
 function dispatchLiveEvent(event: LiveEvent): void {
   liveListeners.forEach((listener) => listener(event));
@@ -122,29 +159,77 @@ export function emitMockEvent(event: LiveEvent): void {
 }
 
 function connectSocket(): void {
-  if (USE_MOCKS || socket || liveListeners.size === 0) return;
+  if (USE_MOCKS || liveListeners.size === 0) return;
   const token = useAuthStore.getState().token;
   if (!token) return;
-  socket = new WebSocket(`${WS_URL}?token=${encodeURIComponent(token)}`);
-  socket.onopen = () => { reconnectDelayMs = 1000; };
-  socket.onmessage = (message) => {
+  if (socket && socketToken === token) return;
+  if (socket) disconnectLiveEvents();
+  clearTimeout(reconnectTimer);
+  reconnectTimer = undefined;
+  const current = new WebSocket(`${WS_URL}?token=${encodeURIComponent(token)}`);
+  socket = current;
+  socketToken = token;
+  let opened = false;
+  setConnectionStatus(resyncOnOpen ? "reconnecting" : "connecting");
+  current.onopen = () => {
+    if (socket !== current || token !== useAuthStore.getState().token || opened) return;
+    opened = true;
+    reconnectDelayMs = 1000;
+    if (resyncOnOpen) void resyncLiveQueries(current);
+    else setConnectionStatus("live");
+    resyncOnOpen = true;
+  };
+  current.onmessage = (message) => {
+    if (socket !== current || token !== useAuthStore.getState().token) return;
     try {
       const event = JSON.parse(message.data as string) as LiveEvent | { type: "heartbeat" };
       if (event.type !== "heartbeat") dispatchLiveEvent(event as LiveEvent);
     } catch { /* ignore malformed frames */ }
   };
-  socket.onclose = () => {
+  current.onclose = async (event) => {
+    if (socket !== current || token !== useAuthStore.getState().token) return;
+    resyncOnOpen = true;
+    setConnectionStatus("reconnecting");
+    if (event.code === 1008) {
+      disconnectLiveEvents();
+      useAuthStore.getState().logout();
+      return;
+    }
+    // A rejected handshake appears as 1006 in browsers, hiding the server's auth close code.
+    if (!opened && event.code === 1006) {
+      try {
+        await apiFetch("/auth/me", { signal: AbortSignal.timeout(10_000) });
+      } catch (error) {
+        if (socket !== current || token !== useAuthStore.getState().token) return;
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+          disconnectLiveEvents();
+          useAuthStore.getState().logout();
+          return;
+        }
+      }
+      if (socket !== current || token !== useAuthStore.getState().token) return;
+    }
     socket = null;
+    socketToken = null;
     if (liveListeners.size === 0) return;
-    reconnectTimer = setTimeout(connectSocket, reconnectDelayMs);
+    reconnectTimer = setTimeout(() => { reconnectTimer = undefined; connectSocket(); }, reconnectDelayMs);
     reconnectDelayMs = Math.min(reconnectDelayMs * 2, 30_000);
   };
 }
 
 export function disconnectLiveEvents(): void {
   clearTimeout(reconnectTimer);
-  socket?.close();
+  reconnectTimer = undefined;
+  const previous = socket;
   socket = null;
+  socketToken = null;
+  if (previous) {
+    previous.onopen = previous.onmessage = previous.onclose = null;
+    previous.close();
+  }
+  if (!useAuthStore.getState().token) resyncOnOpen = false;
+  reconnectDelayMs = 1000;
+  setConnectionStatus(USE_MOCKS ? "demo" : "disconnected");
 }
 
 /** Calls `handler` for live events of the given types. One shared WebSocket serves every listener. */

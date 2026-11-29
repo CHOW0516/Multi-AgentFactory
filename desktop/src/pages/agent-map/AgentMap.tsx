@@ -12,9 +12,14 @@ import { useThemeStore } from "../../theme/theme-store";
 import "./agent-map.css";
 import { AgentDrawer } from "./AgentDrawer";
 import { MapScene, type ReplayMotion } from "./MapScene";
-import { pendingTasks, replayPlan, type Message, type Selection } from "./model";
+import {
+  createTrafficBuffer, ingestTraffic, pendingTasks, replayPlan, snapshotTraffic, TRAFFIC_FLUSH_MS,
+  type Message, type Selection, type TrafficBuffer, type TrafficSnapshot,
+} from "./model";
 
 const emptyMessages: Message[] = [];
+const emptySummaries: AgentSummary[] = [];
+const emptyTraffic: TrafficSnapshot = { recent: [], rate: 0, failed: 0 };
 
 function clockLabel(milliseconds: number) {
   const seconds = Math.floor(milliseconds / 1000);
@@ -22,36 +27,76 @@ function clockLabel(milliseconds: number) {
 }
 
 function useTraffic() {
-  const [recent, setRecent] = useState<AgentMessageEventData[]>([]);
-  const [now, setNow] = useState(Date.now);
-  const observed = useRef(new Map<string, { at: number; failed: boolean }>());
-  useLiveEvents(["agent_message"], (event) => {
-    const message = event.data as AgentMessageEventData;
-    if (observed.current.has(message.message_id)) return;
-    const at = Date.parse(message.sent_at);
-    observed.current.set(message.message_id, { at: Number.isFinite(at) ? at : Date.now(), failed: message.status === "failed" });
-    setRecent((previous) => [...previous.slice(-149), message]);
-    setNow(Date.now());
-  });
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      const date = new Date();
-      const current = date.getTime();
-      const midnight = date.setHours(0, 0, 0, 0);
-      const old = Math.min(midnight, current - 60_000);
-      for (const [id, message] of observed.current) if (message.at < old) observed.current.delete(id);
-      if (document.visibilityState !== "hidden") setNow(current);
-    }, 5000);
-    return () => window.clearInterval(timer);
+  const [traffic, setTraffic] = useState<TrafficSnapshot>(emptyTraffic);
+  const snapshotRef = useRef<TrafficSnapshot>(emptyTraffic);
+  const bufferRef = useRef<TrafficBuffer | null>(null);
+  const lastFlushRef = useRef(-Infinity);
+  const flushTimerRef = useRef<number | null>(null);
+  const pendingRef = useRef(false);
+
+  const getBuffer = () => {
+    bufferRef.current ??= createTrafficBuffer();
+    return bufferRef.current;
+  };
+
+  const commitSnapshot = useCallback(() => {
+    const buffer = getBuffer();
+    const next = snapshotTraffic(buffer, Date.now(), snapshotRef.current);
+    if (next !== snapshotRef.current) {
+      snapshotRef.current = next;
+      setTraffic(next);
+    }
   }, []);
-  const today = new Date(now).setHours(0, 0, 0, 0);
-  let rate = 0;
-  let failed = 0;
-  for (const message of observed.current.values()) {
-    if (message.at >= now - 60_000) rate++;
-    if (message.failed && message.at >= today) failed++;
-  }
-  return { recent, rate, failed };
+
+  const flush = useCallback(() => {
+    if (flushTimerRef.current !== null) {
+      window.clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = null;
+    }
+    if (document.visibilityState === "hidden") {
+      pendingRef.current = true;
+      return;
+    }
+    pendingRef.current = false;
+    lastFlushRef.current = performance.now();
+    commitSnapshot();
+  }, [commitSnapshot]);
+
+  useLiveEvents(["agent_message"], (event) => {
+    const buffer = getBuffer();
+    if (!ingestTraffic(buffer, event.data as AgentMessageEventData, Date.now())) return;
+    if (document.visibilityState === "hidden") {
+      pendingRef.current = true;
+      return;
+    }
+    const elapsed = performance.now() - lastFlushRef.current;
+    if (flushTimerRef.current === null && elapsed >= TRAFFIC_FLUSH_MS) {
+      flush();
+    } else if (flushTimerRef.current === null) {
+      flushTimerRef.current = window.setTimeout(flush, Math.max(0, TRAFFIC_FLUSH_MS - elapsed));
+    }
+  });
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState !== "hidden" && pendingRef.current) flush();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "hidden" || flushTimerRef.current !== null) return;
+      commitSnapshot();
+    }, 5000);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.clearInterval(timer);
+      if (flushTimerRef.current !== null) {
+        window.clearTimeout(flushTimerRef.current);
+        flushTimerRef.current = null;
+      }
+    };
+  }, [commitSnapshot, flush]);
+
+  return traffic;
 }
 
 export function AgentMap() {
@@ -76,7 +121,7 @@ export function AgentMap() {
   const [order, setOrder] = useState("");
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<1 | 4>(1);
-  const [, refreshReplay] = useState(0);
+  const [replayVersion, refreshReplay] = useState(0);
   const orderControl = useId();
   const speedControl = useId();
   const position = useRef(0);
@@ -126,17 +171,18 @@ export function AgentMap() {
     refreshReplay((previous) => previous + 1);
   }
 
-  const motion: ReplayMotion | null = order ? {
+  const motion = useMemo<ReplayMotion | null>(() => (order ? {
     parcels: plan.parcels, end: plan.end, position, speed, playing, onTick: writeTime, onEnd,
-  } : null;
+  } : null), [order, plan.parcels, plan.end, speed, playing, writeTime, onEnd, replayVersion]);
+  const summaries = summary.data ?? emptySummaries;
   const inProgress = summary.data?.reduce((sum, agent) =>
     sum + (agent.name === "orchestrator" || names.includes(agent.name as Station) ? agent.in_progress : 0), 0);
-  const liveTasks = pendingTasks(recent).length;
+  const liveTasks = useMemo(() => pendingTasks(recent).length, [recent]);
   const activeTasks = Math.max(inProgress ?? 0, liveTasks);
 
   return <section className="floor-workspace agent-workspace p5-page iso" data-theme={theme} data-inspecting={Boolean(selection) || undefined}
     onKeyDown={(event) => { if (event.key === "Escape" && selection) { event.stopPropagation(); closeInspector(); } }}>
-    <MapScene names={names} summaries={summary.data ?? []} live={recent} replay={motion}
+    <MapScene names={names} summaries={summaries} live={recent} replay={motion}
       onStation={onStation} onRail={onRail} focus={focus} selection={selection} hover={hover} onHover={setHover} />
     <header className="floor-overview">
       <h1>Agent map</h1>

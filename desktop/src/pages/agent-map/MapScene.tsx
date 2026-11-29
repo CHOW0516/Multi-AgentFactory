@@ -13,6 +13,7 @@ import { parcelFor, scheduleParcel, type Message, type ScheduledParcel } from ".
 
 type MapArt = ReturnType<typeof createMapArt>;
 const poolSize = 48;
+const maxLiveQueue = poolSize * 2;
 const parcelShapes = {
   task: "M-6-3 1-6 7-3 0 1Z M-6-3V3L0 6V1Z M0 1 7-3V3L0 6Z",
   result: "M-7-2 2-6 7-4-2 0Z M-7-2v4l5 2V0Z M-2 0l9-4v4l-9 4Z",
@@ -76,12 +77,18 @@ const StationUnit = memo(function StationUnit({ name, stats, failed, active, onI
   </g>;
 });
 
+const ParcelPool = memo(function ParcelPool({ groupRef }: { groupRef: MutableRefObject<SVGGElement | null> }) {
+  return <g ref={groupRef} aria-hidden="true" pointerEvents="none">
+    {Array.from({ length: poolSize }, (_, index) => <path key={index} className="p5-parcel" opacity="0" />)}
+  </g>;
+});
+
 export type ReplayMotion = {
   parcels: ScheduledParcel[]; playing: boolean; speed: 1 | 4; end: number; position: MutableRefObject<number>;
   onTick: (position: number) => void; onEnd: () => void;
 };
 
-export function MapScene({ names, summaries, live, replay, onStation, onRail, focus, selection, hover, onHover }: {
+export const MapScene = memo(function MapScene({ names, summaries, live, replay, onStation, onRail, focus, selection, hover, onHover }: {
   focus: Selection | null; selection: Selection | null; names: Station[]; summaries: AgentSummary[]; live: Message[]; replay: ReplayMotion | null;
   onStation: (name: MapAgent) => void; onRail: (name: Station) => void;
   hover: MapAgent | null; onHover: (name: MapAgent | null) => void;
@@ -100,7 +107,11 @@ export function MapScene({ names, summaries, live, replay, onStation, onRail, fo
     lastFocus.current = focus;
     controls.animate(locateInView(view, stationArt[focus.name].depthPoint, camera, inspectorOffset(scene.current)));
   }, [focus, controls, view, stationArt, camera]);
+  const parcelGroup = useRef<SVGGElement | null>(null);
   const parcels = useRef<SVGPathElement[]>([]);
+  useEffect(() => {
+    parcels.current = parcelGroup.current ? Array.from(parcelGroup.current.children) as SVGPathElement[] : [];
+  }, []);
   const liveClock = useRef(0);
   const liveQueue = useRef<ScheduledParcel[]>([]);
   const liveLanes = useRef(new Map<Station, ScheduledParcel>());
@@ -127,7 +138,7 @@ export function MapScene({ names, summaries, live, replay, onStation, onRail, fo
         if (oldest !== undefined) seen.current.delete(oldest);
       }
       const parcel = parcelFor(message);
-      if (parcel && visible && !reduced && !replay && names.includes(parcel.link)) {
+      if (parcel && visible && !reduced && !replay && names.includes(parcel.link) && liveQueue.current.length < maxLiveQueue) {
         liveQueue.current.push(scheduleParcel(parcel, liveClock.current, liveLanes.current));
       }
     }
@@ -180,12 +191,19 @@ export function MapScene({ names, summaries, live, replay, onStation, onRail, fo
     if (replay) {
       paint(replay.parcels, replay.position.current ?? 0, reduced);
     } else if (reduced) {
-      const latest = [...live].reverse().map(parcelFor).find((parcel) => parcel && names.includes(parcel.link));
+      let latest = undefined;
+      for (let index = live.length - 1; index >= 0; index--) {
+        const parcel = parcelFor(live[index]);
+        if (parcel && names.includes(parcel.link)) {
+          latest = parcel;
+          break;
+        }
+      }
       paint(latest ? [{ ...latest, start: 0, end: 1100 }] : [], 1100, true);
     } else if (!visible) {
       parcels.current.forEach(clearParcel);
     }
-  });
+  }, [live, names, reduced, replay, visible, railArt]);
 
   const matrix = `translate(${floorViewport.x + view.x} ${floorViewport.y + view.y}) scale(${view.zoom}) translate(${-floorViewport.x} ${-floorViewport.y})`;
   const selectedStation = selection && stationArt[selection.name];
@@ -205,10 +223,7 @@ export function MapScene({ names, summaries, live, replay, onStation, onRail, fo
     {names.map((name) => <path key={name} className="p5-rail-hit" d={railArt[name].hit} role="button" tabIndex={0}
       aria-label={`${stationArt[name].label} rail`} onClick={() => onRail(name)}
       onKeyDown={(event) => activateOnKey(event, () => onRail(name))} />)}
-    <g aria-hidden="true" pointerEvents="none">
-      {Array.from({ length: poolSize }, (_, index) => <path key={index} className="p5-parcel" opacity="0"
-        ref={(node) => { if (node) parcels.current[index] = node; }} />)}
-    </g>
+    <ParcelPool groupRef={parcelGroup} />
     {sorted.map((name) => {
       const stats = summaries.find((summary) => summary.name === name);
       const kind = recent.get(name as Station);
@@ -222,4 +237,4 @@ export function MapScene({ names, summaries, live, replay, onStation, onRail, fo
     </g>}
     </g>
   </svg></div><CameraControls controls={controls} /></>;
-}
+});

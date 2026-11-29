@@ -59,6 +59,11 @@ def initial_decor() -> list[Decor]:
 
 
 async def read_layout(session) -> LayoutOut:
+    return (await read_layout_with_machines(session))[0]
+
+
+async def read_layout_with_machines(session) -> tuple[LayoutOut, list[Machine]]:
+    """The layout and every machine (by code), read under one shared lock so callers need no second read."""
     await session.execute(text("SELECT pg_advisory_xact_lock_shared(78301420)"))
     layout = await session.scalar(select(FloorLayout).where(FloorLayout.singleton == 1))
     machines = list(await session.scalars(select(Machine).order_by(Machine.code)))
@@ -72,7 +77,8 @@ async def read_layout(session) -> LayoutOut:
                                 machine_type=by_id[p.machine_id].machine_type, x=p.x, y=p.y, rotation=p.rotation)
                   for p in await session.scalars(select(FloorPlacement).order_by(FloorPlacement.machine_id))]
         return LayoutOut(revision=layout.revision, origin_x=layout.origin_x, origin_y=layout.origin_y,
-                         columns=layout.columns, rows=layout.rows, machines=placed, decor=layout.decor, catalog=catalog)
+                         columns=layout.columns, rows=layout.rows, machines=placed, decor=layout.decor,
+                         catalog=catalog), machines
     # Until the first save, derive a lossless draft from legacy records; no GET writes data.
     ox = min([-15] + [snap(m.floor_x) for m in machines]) * CELL
     oy = min([-17] + [snap(m.floor_y) for m in machines]) * CELL
@@ -83,7 +89,7 @@ async def read_layout(session) -> LayoutOut:
     columns = max([math.ceil((1215 - ox) / CELL)] + [m.x + machine_size(m.machine_type)[0] for m in placed])
     rows = max([math.ceil((845 - oy) / CELL)] + [m.y + machine_size(m.machine_type)[1] for m in placed])
     return LayoutOut(revision=0, origin_x=ox, origin_y=oy, columns=columns, rows=rows,
-                     machines=placed, decor=decor, catalog=catalog)
+                     machines=placed, decor=decor, catalog=catalog), machines
 
 
 def validate_layout(body) -> list[str]:

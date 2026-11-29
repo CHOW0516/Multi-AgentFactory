@@ -31,6 +31,9 @@ function renderApp(path = "/", appRoutes = routes) {
 beforeEach(() => {
   useAuthStore.setState({ token: null, user: null, ready: true });
   vi.unstubAllGlobals();
+  // Shell navigation tests must not authenticate dummy sessions against a running backend.
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json([])));
+  vi.stubGlobal("WebSocket", class { close() {} });
 });
 
 describe("route discovery and access", () => {

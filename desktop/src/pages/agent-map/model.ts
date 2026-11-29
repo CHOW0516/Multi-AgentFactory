@@ -74,6 +74,107 @@ export function pendingTasks(messages: Message[]) {
   return Array.from(pending.values());
 }
 
+export const MAX_RECENT_MESSAGES = 150;
+// shortcut: FIFO dedup tracks the most recent 20k unique IDs; upgrade to server-backed counters if redeliveries lag by >20k messages.
+export const MAX_SEEN_MESSAGES = 20_000;
+export const RATE_WINDOW_MS = 60_000;
+// 250 ms buckets bound 60 s rate memory to <=241 buckets for arbitrary volumes (expiry precision: 0-250 ms past 60 s; future timestamps clamp to now).
+export const RATE_BUCKET_MS = 250;
+export const MAX_RATE_BUCKETS = Math.ceil(RATE_WINDOW_MS / RATE_BUCKET_MS) + 1;
+export const TRAFFIC_FLUSH_MS = 150;
+
+export interface TrafficSnapshot {
+  recent: AgentMessageEventData[];
+  rate: number;
+  failed: number;
+}
+
+export interface TrafficBuffer {
+  seen: Set<string>;
+  recent: AgentMessageEventData[];
+  minuteBuckets: Map<number, number>;
+  minuteTotal: number;
+  dayStart: number;
+  failedToday: number;
+  dirty: boolean;
+}
+
+function startOfLocalDay(timestamp: number): number {
+  return new Date(timestamp).setHours(0, 0, 0, 0);
+}
+
+function syncTrafficDay(buffer: TrafficBuffer, now: number): void {
+  const today = startOfLocalDay(now);
+  if (today > buffer.dayStart) {
+    buffer.dayStart = today;
+    buffer.failedToday = 0;
+  }
+}
+
+function pruneRateBuckets(buffer: TrafficBuffer, now: number): void {
+  const minBucket = Math.floor((now - RATE_WINDOW_MS) / RATE_BUCKET_MS);
+  for (const [bucket, count] of buffer.minuteBuckets) {
+    if (bucket < minBucket) {
+      buffer.minuteBuckets.delete(bucket);
+      buffer.minuteTotal -= count;
+    }
+  }
+}
+
+export function createTrafficBuffer(now = Date.now()): TrafficBuffer {
+  return {
+    seen: new Set(),
+    recent: [],
+    minuteBuckets: new Map(),
+    minuteTotal: 0,
+    dayStart: startOfLocalDay(now),
+    failedToday: 0,
+    dirty: false,
+  };
+}
+
+export function ingestTraffic(buffer: TrafficBuffer, message: AgentMessageEventData, now = Date.now()): boolean {
+  if (buffer.seen.has(message.message_id)) return false;
+  buffer.seen.add(message.message_id);
+  if (buffer.seen.size > MAX_SEEN_MESSAGES) {
+    const oldest = buffer.seen.values().next().value;
+    if (oldest !== undefined) buffer.seen.delete(oldest);
+  }
+  syncTrafficDay(buffer, now);
+  const parsed = Date.parse(message.sent_at);
+  const at = Number.isFinite(parsed) ? parsed : now;
+  if (at >= now - RATE_WINDOW_MS) {
+    const bucket = Math.floor(Math.min(at, now) / RATE_BUCKET_MS);
+    buffer.minuteBuckets.set(bucket, (buffer.minuteBuckets.get(bucket) ?? 0) + 1);
+    buffer.minuteTotal++;
+    if (buffer.minuteBuckets.size > MAX_RATE_BUCKETS) pruneRateBuckets(buffer, now);
+  }
+  if (message.status === "failed" && at >= buffer.dayStart) buffer.failedToday++;
+  buffer.recent.push(message);
+  if (buffer.recent.length > MAX_RECENT_MESSAGES) {
+    buffer.recent.splice(0, buffer.recent.length - MAX_RECENT_MESSAGES);
+  }
+  buffer.dirty = true;
+  return true;
+}
+
+export function snapshotTraffic(
+  buffer: TrafficBuffer,
+  now = Date.now(),
+  previous?: TrafficSnapshot,
+): TrafficSnapshot {
+  syncTrafficDay(buffer, now);
+  pruneRateBuckets(buffer, now);
+  const rate = buffer.minuteTotal;
+  const failed = buffer.failedToday;
+  if (buffer.dirty) {
+    buffer.dirty = false;
+    return { recent: buffer.recent.slice(), rate, failed };
+  }
+  if (previous && previous.rate === rate && previous.failed === failed) return previous;
+  return { recent: previous ? previous.recent : buffer.recent.slice(), rate, failed };
+}
+
 export function eventToMessage(event: AgentMessageEventData): AgentMessageOut {
   return { ...event, message_type: event.type, cost_usd: String(event.cost_usd) };
 }

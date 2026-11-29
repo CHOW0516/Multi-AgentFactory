@@ -5,13 +5,14 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import distinct_on
 
-from app.agents.monitoring import ManualSource, slot_for
+from app.agents.monitoring import ManualSource, jobs_for, slot_for
 from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import get_session
 from app.core.security import current_user, require_roles
-from app.floor import read_layout
+from app.floor import read_layout_with_machines
 from app.models import Approval, Machine, MachineEvent, MaintenanceEvent, Order, ScheduleSlot
 from app.orchestrator.read_models import schedule_rows
 from app.schemas.api import (
@@ -36,30 +37,39 @@ def local_start(now, days_since_start=0):
     ).astimezone(UTC)
 
 
-async def utilisation(session, machine_id, start, end):
+async def utilisations(session, machine_ids, start, end):
+    """Percent of [start, end] each machine spent running, for all machines in two queries."""
+    ids = list(dict.fromkeys(machine_ids))
     seconds = (end - start).total_seconds()
-    if seconds <= 0:
-        return 0.0
-    filters = (MachineEvent.machine_id == machine_id, MachineEvent.event_type == "status")
-    status = await session.scalar(
-        select(MachineEvent.value)
+    if seconds <= 0 or not ids:
+        return dict.fromkeys(ids, 0.0)
+    filters = (MachineEvent.machine_id.in_(ids), MachineEvent.event_type == "status")
+    rows = await session.execute(
+        select(MachineEvent.machine_id, MachineEvent.value)
         .where(*filters, MachineEvent.happened_at < start)
-        .order_by(MachineEvent.happened_at.desc(), MachineEvent.id.desc())
-        .limit(1)
+        .ext(distinct_on(MachineEvent.machine_id))
+        .order_by(MachineEvent.machine_id, MachineEvent.happened_at.desc(), MachineEvent.id.desc())
     )
+    status = {machine_id: value for machine_id, value in rows}
     events = await session.scalars(
         select(MachineEvent)
         .where(*filters, MachineEvent.happened_at >= start, MachineEvent.happened_at <= end)
         .order_by(MachineEvent.happened_at, MachineEvent.id)
     )
-    cursor, running = start, 0.0
+    cursor, running = dict.fromkeys(ids, start), dict.fromkeys(ids, 0.0)
     for event in events:
-        if status == "running":
-            running += (event.happened_at - cursor).total_seconds()
-        cursor, status = event.happened_at, event.value
-    if status == "running":
-        running += (end - cursor).total_seconds()
-    return round(100 * running / seconds, 2)
+        machine_id = event.machine_id
+        if status.get(machine_id) == "running":
+            running[machine_id] += (event.happened_at - cursor[machine_id]).total_seconds()
+        cursor[machine_id], status[machine_id] = event.happened_at, event.value
+    for machine_id in ids:
+        if status.get(machine_id) == "running":
+            running[machine_id] += (end - cursor[machine_id]).total_seconds()
+    return {machine_id: round(100 * running[machine_id] / seconds, 2) for machine_id in ids}
+
+
+async def utilisation(session, machine_id, start, end):
+    return (await utilisations(session, [machine_id], start, end))[machine_id]
 
 
 async def find_machine(session, machine_id):
@@ -170,30 +180,29 @@ async def overview(machine_id: uuid.UUID, session=Depends(get_session), user=Dep
 @router.get("/floor", response_model=FloorOut)
 async def floor(session=Depends(get_session), user=Depends(current_user)):
     now = datetime.now(UTC)
-    layout = await read_layout(session)
+    layout, every_machine = await read_layout_with_machines(session)
+    # The shared layout lock only protects the layout read; release it instead of holding it
+    # (blocking admin saves) for the rest of the request.
+    await session.commit()
     placed = {item.id: item for item in layout.machines}
-    machines = await session.scalars(select(Machine).order_by(Machine.code))
+    machines = [machine for machine in every_machine if machine.id in placed]
+    ids = [machine.id for machine in machines]
+    jobs = await jobs_for(session, ids, now)
+    shown = {
+        machine.id: jobs[machine.id]
+        for machine in machines
+        if machine.id in jobs and (jobs[machine.id][0].end_at > now or machine.status == "running")
+    }
+    order_numbers = {}
+    if shown:
+        wanted = {slot.order_id for slot, _ in shown.values()}
+        order_numbers = dict((await session.execute(select(Order.id, Order.order_number).where(Order.id.in_(wanted)))).all())
+    busy = await utilisations(session, ids, local_start(now), now)
     rows = []
     for machine in machines:
-        placement = placed.get(machine.id)
-        if placement is None:
-            continue
-        slot = await slot_for(session, machine.id, now)
-        order_number = None
-        count = None
-        if slot and (slot.end_at > now or machine.status == "running"):
-            order_number = await session.scalar(select(Order.order_number).where(Order.id == slot.order_id))
-            count = await session.scalar(
-                select(MachineEvent.value)
-                .where(
-                    MachineEvent.machine_id == machine.id,
-                    MachineEvent.order_id == slot.order_id,
-                    MachineEvent.event_type == "count",
-                    MachineEvent.happened_at >= slot.start_at,
-                )
-                .order_by(MachineEvent.happened_at.desc())
-                .limit(1)
-            )
+        placement = placed[machine.id]
+        slot, count = shown.get(machine.id, (None, None))
+        order_number = order_numbers.get(slot.order_id) if slot else None
         rows.append(
             FloorMachine(
                 id=machine.id,
@@ -206,7 +215,7 @@ async def floor(session=Depends(get_session), user=Depends(current_user)):
                 rotation=placement.rotation,
                 current_order_number=order_number,
                 part_count=int(count or 0),
-                utilisation_today=await utilisation(session, machine.id, local_start(now), now),
+                utilisation_today=busy[machine.id],
             )
         )
     return FloorOut(
