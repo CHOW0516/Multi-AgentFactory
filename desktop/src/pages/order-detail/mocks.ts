@@ -1,5 +1,5 @@
 import { ApiError, registerMock } from "../../api/client";
-import type { FieldCorrection } from "../../api/types";
+import type { CustomerReplyOut, FieldCorrection } from "../../api/types";
 import {
   customerMessages, fieldsByOrder, findOrder, planOptionsFor, timelineFor, users,
 } from "../../components/mock-data";
@@ -52,4 +52,31 @@ registerMock("POST", "/orders/:orderId/customer-message/sent", ({ params }) => {
   if (message) Object.assign(message, { status: "sent_by_sales", sent_at: new Date().toISOString() });
   order.status = "CUSTOMER_REPLIED";
   return message;
+});
+
+const customerReplies: Record<string, CustomerReplyOut[]> = {};
+registerMock("GET", "/orders/:orderId/customer-replies", ({ params }) => {
+  const order = orderOr404(params.orderId);
+  if (!customerReplies[order.id] && order.status === "WAITING_CUSTOMER") {
+    customerReplies[order.id] = [{
+      id: `cr000000${order.id.slice(8)}`, order_id: order.id, created_at: new Date().toISOString(),
+      sender: "purchasing@customer.example", subject: `Re: Purchase order ${order.po_number}`,
+      body: "Hello,\n\nThe new date works for us, please go ahead.\n\nRegards,\nPurchasing",
+      verdict: "accepts", confidence: 0.94, quote: "The new date works for us, please go ahead.",
+      status: "open", handled_at: null,
+    }];
+  }
+  return customerReplies[order.id] ?? [];
+});
+registerMock("POST", "/customer-replies/:replyId/handle", ({ params, body }) => {
+  const action = (body as { action: "accept" | "reject" | "ignore" }).action;
+  const reply = Object.values(customerReplies).flat().find((candidate) => candidate.id === params.replyId);
+  if (!reply) throw new ApiError(404, "Reply not found");
+  if (reply.status !== "open") throw new ApiError(409, "This reply was already handled");
+  reply.status = action === "accept" ? "accepted" : action === "reject" ? "rejected" : "ignored";
+  reply.handled_at = new Date().toISOString();
+  const order = orderOr404(reply.order_id);
+  if (action === "accept") order.status = "RECHECKING";
+  if (action === "reject") order.status = "CANCELLED";
+  return reply;
 });

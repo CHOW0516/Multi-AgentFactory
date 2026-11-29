@@ -12,7 +12,16 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from app.agents.monitoring.energy import energy_alerts
 from app.core.config import settings
 from app.core.db import session_scope
-from app.models import CLOSED_ORDER_STATES, AgentMessage, Approval, AuditLog, Machine, Order, ScheduleSlot
+from app.models import (
+    CLOSED_ORDER_STATES,
+    AgentMessage,
+    Approval,
+    AuditLog,
+    CustomerReply,
+    Machine,
+    Order,
+    ScheduleSlot,
+)
 
 from .outbox import notify
 from .workflow import roles
@@ -83,8 +92,14 @@ async def attention_items(session, now=None) -> list[dict]:
         else:
             continue
         items.append(
-            item("high", "order_at_risk", f"{order.order_number} may miss its date", detail,
-                 f"/orders/{order.id}", "Open order")
+            item(
+                "high",
+                "order_at_risk",
+                f"{order.order_number} may miss its date",
+                detail,
+                f"/orders/{order.id}",
+                "Open order",
+            )
         )
 
     for approval, order in await session.execute(
@@ -138,14 +153,41 @@ async def attention_items(session, now=None) -> list[dict]:
     ):
         sentence, action = PERSON_STEPS[order.status]
         items.append(
-            item("medium", "person_needed", f"{order.order_number}: {sentence}", None,
-                 f"/orders/{order.id}", action)
+            item(
+                "medium",
+                "person_needed",
+                f"{order.order_number}: {sentence}",
+                None,
+                f"/orders/{order.id}",
+                action,
+            )
+        )
+
+    replied = select(CustomerReply.order_id).where(CustomerReply.status == "open")
+    for order in await session.scalars(
+        select(Order)
+        .where(Order.status == "WAITING_CUSTOMER", Order.id.in_(replied))
+        .order_by(Order.order_number)
+    ):
+        items.append(
+            item(
+                "medium",
+                "customer_replied",
+                f"{order.order_number}: customer replied to the offer",
+                "The order agent read the reply. Confirm or ignore it.",
+                f"/orders/{order.id}",
+                "Open order",
+            )
         )
 
     quiet_since = now - timedelta(days=WAITING_CUSTOMER_DAYS)
     for order in await session.scalars(
         select(Order)
-        .where(Order.status == "WAITING_CUSTOMER", Order.updated_at < quiet_since)
+        .where(
+            Order.status == "WAITING_CUSTOMER",
+            Order.updated_at < quiet_since,
+            Order.id.not_in(replied),
+        )
         .order_by(Order.order_number)
     ):
         days = (now - order.updated_at).days

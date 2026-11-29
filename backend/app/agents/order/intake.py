@@ -56,16 +56,24 @@ def address_of(sender: str) -> str:
     return parseaddr(sender)[1].strip().lower()
 
 
-async def known_sender(session, sender: str) -> bool:
-    """A sender is known when the address, or its company domain, matches a customer's email."""
+async def sender_customer_ids(session, sender: str) -> list:
+    """Customers whose email matches the sender's address, or its company domain."""
     address = address_of(sender)
     if "@" not in address:
-        return False
+        return []
     domain = address.rsplit("@", 1)[1]
-    emails = [email.strip().lower() for email in await session.scalars(select(Customer.email)) if email]
-    if address in emails:
-        return True
-    return domain not in PUBLIC_MAIL_DOMAINS and any(email.endswith("@" + domain) for email in emails)
+    rows = (
+        await session.execute(select(Customer.id, Customer.email).where(Customer.email.is_not(None)))
+    ).all()
+    emails = [(customer_id, email.strip().lower()) for customer_id, email in rows]
+    exact = [customer_id for customer_id, email in emails if email == address]
+    if exact or domain in PUBLIC_MAIL_DOMAINS:
+        return exact
+    return [customer_id for customer_id, email in emails if email.endswith("@" + domain)]
+
+
+async def known_sender(session, sender: str) -> bool:
+    return bool(await sender_customer_ids(session, sender))
 
 
 @dataclass(frozen=True)
