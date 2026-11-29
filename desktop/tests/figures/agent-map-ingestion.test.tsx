@@ -258,7 +258,7 @@ describe("AgentMap batched ingestion", () => {
     });
     act(() => { vi.advanceTimersByTime(TRAFFIC_FLUSH_MS + 10); });
 
-    const currentTasks = within(inspector).getByRole("heading", { name: "Current tasks" }).closest("section")!;
+    const currentTasks = within(inspector).getByRole("heading", { name: "Now doing" }).closest("section")!;
     const lastMessages = within(inspector).getByRole("heading", { name: "Last 50 messages" }).closest("section")!;
     expect(within(currentTasks).getByText("schedule batch one")).toBeInTheDocument();
     expect(within(lastMessages).getAllByText("schedule batch one")).toHaveLength(1);

@@ -58,6 +58,9 @@ async def test_attention_lists_what_needs_a_person(db_session, client, auth_head
     assert "Replan approval for SO-WAITING is waiting" in titles
     assert "SO-FIELDS: Check the fields read from the PO" in titles
     assert "SO-SILENT: customer has not answered" in titles
+    agents = {entry["kind"]: entry["agent"] for entry in response.json()}
+    assert agents["machine_down"] == "maintenance"
+    assert agents["customer_silent"] == "order"
     assert not any("SO-FINE" in title for title in titles)
     severities = [entry["severity"] for entry in response.json()]
     assert severities == sorted(severities, key=lambda severity: severity != "high")

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import session_scope
 from app.messaging import publish_event
+from app.messaging.describe import alert_agent
 from app.models import AuditLog, Notification
 
 OUTBOX = "p3_event_outbox"
@@ -33,7 +34,7 @@ def notify(session: AsyncSession, users: list, kind: str, title: str, body=None,
         emit(
             session,
             "event.notification",
-            dict(user_ids=user_ids, kind=kind, title=title, body=body, link=link),
+            dict(user_ids=user_ids, kind=kind, title=title, body=body, link=link, agent=alert_agent(kind)),
         )
 
 

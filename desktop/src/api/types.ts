@@ -72,9 +72,9 @@ export interface ApprovalPack extends ApprovalSummary { document_url: string | n
 export interface ApprovalDecisionIn { decision: "approve" | "reject" | "choose_option" | "question"; chosen_option_id?: Uuid | null; reject_reason?: "replan" | "counter_offer" | "decline" | null; comment?: string | null }
 export interface ChatRequest { message: string; order_id?: Uuid | null }
 export interface AgentSummary { name: AgentName; job_scope: string; uses_llm: boolean; queue_depth: number; in_progress: number; success_rate_today: number; average_latency_ms: number; tokens_today: number; cost_today_usd: number; dead_letter_count: number; last_seen: IsoDateTime | null }
-export interface AgentMessageOut { message_id: Uuid; correlation_id: Uuid | null; order_id: Uuid | null; message_type: "task" | "result" | "event"; from_agent: AgentName; to_agent: AgentName | null; action: string; status: "ok" | "partial" | "failed" | null; payload: Record<string, unknown>; notes: string | null; latency_ms: number | null; tokens_in: number; tokens_out: number; cost_usd: DecimalString; sent_at: IsoDateTime }
+export interface AgentMessageOut { message_id: Uuid; correlation_id: Uuid | null; order_id: Uuid | null; message_type: "task" | "result" | "event"; from_agent: AgentName; to_agent: AgentName | null; action: string; status: "ok" | "partial" | "failed" | null; payload: Record<string, unknown>; notes: string | null; latency_ms: number | null; tokens_in: number; tokens_out: number; cost_usd: DecimalString; sent_at: IsoDateTime; summary?: string }
 export interface TimelineEntry { at: IsoDateTime; kind: "state_change" | "agent_message" | "human_action" | "document"; title: string; detail: Record<string, unknown> | null; actor: string | null }
-export interface AttentionItem { severity: "high" | "medium"; kind: string; title: string; detail: string | null; link: string; action: string }
+export interface AttentionItem { severity: "high" | "medium"; kind: string; title: string; detail: string | null; link: string; action: string; agent?: AgentName | null }
 export interface KpiTile { key: string; label: string; value: number; unit: string | null; trend: number | null }
 export interface ChartSeries { name: string; points: [string, number][] }
 export interface ChartOut { name: string; series: ChartSeries[] }
@@ -94,7 +94,7 @@ export interface LayoutMachine extends GridPlacement { code: string; name: strin
 export interface LayoutDecor extends GridPlacement { kind: string; name: string; width: number; height: number }
 export interface FloorDocument { origin_x: number; origin_y: number; columns: number; rows: number; machines: LayoutMachine[]; decor: LayoutDecor[] }
 export interface FloorLayout extends FloorDocument { revision: number; catalog: FloorCatalogItem[] }
-export interface NotificationOut { id: Uuid; kind: string; title: string; body: string | null; link: string | null; read_at: IsoDateTime | null; created_at: IsoDateTime }
+export interface NotificationOut { id: Uuid; kind: string; title: string; body: string | null; link: string | null; read_at: IsoDateTime | null; created_at: IsoDateTime; agent?: AgentName | null }
 
 // ---- WebSocket (WS /ws) ----
 // Copy of every RabbitMQ envelope plus metrics (from event.agent_message).
@@ -103,14 +103,14 @@ export interface AgentMessageEventData {
   type: "task" | "result" | "event"; from_agent: AgentName; to_agent: AgentName | null; action: string;
   payload: Record<string, unknown>; status: "ok" | "partial" | "failed" | null; notes: string | null;
   attempt: number; in_reply_to: Uuid | null; reply_by: IsoDateTime | null; sent_at: IsoDateTime;
-  latency_ms: number | null; tokens_in: number; tokens_out: number; cost_usd: number;
+  latency_ms: number | null; tokens_in: number; tokens_out: number; cost_usd: number; summary?: string;
 }
 export interface LiveEventDataMap {
   agent_message: AgentMessageEventData;
   order_state_changed: { order_id: Uuid; from_state: OrderState | null; to_state: OrderState };
   approval_created: { approval_id: Uuid; order_id: Uuid; approval_type: "order" | "replan" };
   machine_status_changed: { machine_id: Uuid; status: MachineStatus };
-  notification: { user_ids: Uuid[]; kind: string; title: string; body: string | null; link: string | null };
+  notification: { user_ids: Uuid[]; kind: string; title: string; body: string | null; link: string | null; agent?: AgentName | null };
 }
 export type LiveEventType = keyof LiveEventDataMap;
 export interface LiveEvent<T extends LiveEventType = LiveEventType> { type: T; data: LiveEventDataMap[T]; at: IsoDateTime }

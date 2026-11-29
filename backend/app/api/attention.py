@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
 from app.core.security import require_roles
+from app.messaging.describe import alert_agent
 from app.orchestrator.attention import attention_items
 from app.schemas.api import AttentionItem
 
@@ -15,4 +16,4 @@ router = APIRouter(tags=["dashboard"])
 async def attention(
     session: AsyncSession = Depends(get_session), user=Depends(require_roles("manager", "planner"))
 ):
-    return await attention_items(session)
+    return [entry | {"agent": alert_agent(entry["kind"])} for entry in await attention_items(session)]

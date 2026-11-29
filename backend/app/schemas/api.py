@@ -527,6 +527,7 @@ class AgentMessageOut(ApiModel):
     tokens_out: int
     cost_usd: Decimal
     sent_at: datetime
+    summary: str = ""
 
 
 class TimelineEntry(ApiModel):
@@ -544,6 +545,7 @@ class AttentionItem(ApiModel):
     detail: str | None
     link: str
     action: str
+    agent: str | None = None
 
 
 class KpiTile(ApiModel):
@@ -675,6 +677,7 @@ class NotificationOut(ApiModel):
     link: str | None
     read_at: datetime | None
     created_at: datetime
+    agent: str | None = None
 
 
 class LiveEvent(BaseModel):

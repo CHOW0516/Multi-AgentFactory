@@ -11,6 +11,7 @@ from app.api.machine_ops import local_start
 from app.core.config import settings
 from app.core.db import get_session
 from app.core.security import current_user
+from app.messaging.describe import describe_message, lookup_names
 from app.models import AgentMessage, AuditLog, LlmCall, Order, SourceDocument, User
 from app.schemas.api import AgentMessageOut, AgentSummary, Page, TimelineEntry
 
@@ -170,11 +171,13 @@ async def agent(name: str, session=Depends(get_session), user=Depends(current_us
     return (await stats(session, [name], await queue_counts(), user))[0]
 
 
-def show_message(row, user):
+def show_message(row, user, names=({}, {})):
+    """`names` is (order numbers, machine codes) from describe.lookup_names, for the summary sentence."""
     message = AgentMessageOut.model_validate(row)
     if user.role == "store":
-        return message.model_copy(update={"payload": {}, "notes": None, "cost_usd": 0})
-    return message
+        summary = describe_message(row, *names, payload={})
+        return message.model_copy(update={"payload": {}, "notes": None, "cost_usd": 0, "summary": summary})
+    return message.model_copy(update={"summary": describe_message(row, *names)})
 
 
 async def message_page(session, user, filters, page, page_size, *, replay=False):
@@ -187,7 +190,11 @@ async def message_page(session, user, filters, page, page_size, *, replay=False)
         .offset((page - 1) * page_size)
         .limit(page_size)
     )
-    return dict(items=[show_message(row, user) for row in rows], total=total, page=page, page_size=page_size)
+    rows = list(rows)
+    names = await lookup_names(session, rows)
+    return dict(
+        items=[show_message(row, user, names) for row in rows], total=total, page=page, page_size=page_size
+    )
 
 
 @router.get("/agents/{name}/messages", response_model=Page[AgentMessageOut])
@@ -255,13 +262,16 @@ async def timeline(order_id: uuid.UUID, session=Depends(get_session), user=Depen
                     actor=name or entry.agent,
                 )
             )
-    for message in await session.scalars(select(AgentMessage).where(AgentMessage.order_id == order_id)):
+    messages = list(await session.scalars(select(AgentMessage).where(AgentMessage.order_id == order_id)))
+    names = await lookup_names(session, messages)
+    for message in messages:
+        shown = show_message(message, user, names)
         entries.append(
             TimelineEntry(
                 at=message.sent_at,
                 kind="agent_message",
-                title=message.action,
-                detail=show_message(message, user).model_dump(mode="json"),
+                title=shown.summary,
+                detail=shown.model_dump(mode="json"),
                 actor=message.from_agent,
             )
         )

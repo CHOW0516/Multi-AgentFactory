@@ -199,6 +199,7 @@ class NotificationEvent(Contract):
     title: str
     body: str | None = None
     link: str | None = None
+    agent: str | None = None  # which agent raised it, for display
 
 
 EVENTS: dict[str, type[Contract] | None] = {

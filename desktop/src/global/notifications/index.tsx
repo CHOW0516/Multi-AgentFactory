@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiFetch, useLiveEvents } from "../../api/client";
 import type { LiveEvent, NotificationOut } from "../../api/types";
+import { AgentBadge } from "../../components/AgentBadge";
 import { itemsOf } from "../../components/api-helpers";
 import "../../components/components.css";
 import { timeSince } from "../../components/format";
@@ -11,7 +12,7 @@ import { useAuthStore } from "../../shell/auth-store";
 import { desktop } from "../../shell/desktop-bridge";
 import { Icon } from "../../shell/icons";
 
-interface Toast { id: number; title: string; body: string | null; link: string | null }
+interface Toast { id: number; title: string; body: string | null; link: string | null; agent?: string | null }
 const TOAST_MILLISECONDS = 6000;
 
 /** A live notification is for this user when it names them, or names nobody (everyone). */
@@ -39,7 +40,7 @@ export default function NotificationsGlobal() {
 
   useLiveEvents(["notification"], (event) => {
     if (!isForUser(event, userId)) return;
-    const toast: Toast = { id: Date.now() + Math.random(), title: event.data.title, body: event.data.body, link: event.data.link };
+    const toast: Toast = { id: Date.now() + Math.random(), title: event.data.title, body: event.data.body, link: event.data.link, agent: event.data.agent };
     setToasts((current) => [...current.slice(-2), toast]);
     setTimeout(() => setToasts((current) => current.filter((item) => item.id !== toast.id)), TOAST_MILLISECONDS);
     void desktop.notify(event.data.title, event.data.body ?? "");
@@ -76,7 +77,7 @@ export default function NotificationsGlobal() {
             <ul>{notifications.map((notification) => (
               <li key={notification.id} className={notification.read_at ? undefined : "unread"}>
                 <button type="button" onClick={() => openNotification(notification)}>
-                  <div><strong>{notification.title}</strong></div>
+                  <div className="notification-title"><strong>{notification.title}</strong><AgentBadge agent={notification.agent} link={false} /></div>
                   {notification.body ? <div className="small muted">{notification.body}</div> : null}
                   <div className="small muted">{timeSince(notification.created_at)} ago</div>
                 </button>
@@ -88,7 +89,7 @@ export default function NotificationsGlobal() {
       <div className="toast-stack" aria-live="polite">
         {toasts.map((toast) => (
           <div key={toast.id} className="card toast" role="status">
-            <strong>{toast.title}</strong>
+            <div className="notification-title"><strong>{toast.title}</strong><AgentBadge agent={toast.agent} link={false} /></div>
             {toast.body ? <span className="small muted">{toast.body}</span> : null}
             {toast.link ? (
               <div><button type="button" className="link-button small" onClick={() => { navigate(toast.link as string); setToasts((current) => current.filter((item) => item.id !== toast.id)); }}>Open</button></div>

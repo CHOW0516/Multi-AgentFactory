@@ -39,6 +39,9 @@
 .badge-action { background: var(--color-accent-soft); border-color: transparent; color: var(--color-accent); }
 .badge-problem { background: transparent; border-color: var(--color-danger); color: var(--color-danger); }
 .badge-done { color: var(--color-text-muted); }
+.agent-badge { gap: 4px; padding: 1px 7px; font-size: 11px; color: var(--color-text-muted); text-decoration: none; align-self: flex-start; }
+a.agent-badge:hover { color: var(--color-accent); border-color: var(--color-accent); }
+.notification-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 
 /* table */
