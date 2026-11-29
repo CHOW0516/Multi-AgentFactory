@@ -96,3 +96,25 @@ class AuditLog(TableBase):
     entity_id: Mapped[str | None] = mapped_column(String(60), index=True)
     before: Mapped[dict | None] = mapped_column(JSONB)
     after: Mapped[dict | None] = mapped_column(JSONB)
+
+
+class Huddle(TableBase):
+    """A short meeting of the agents about one problem that hits several orders (display and advice only).
+
+    status: new -> gathering (views asked) -> deciding -> done (with picks) | no_pick (AI not used or failed)
+    views: {agent: {"facts": {order_id: [line, ...]}, "view": str | None}}
+    picks: {order_id: {"option_id": str, "reason": str}}
+    """
+
+    __tablename__ = "huddles"
+
+    trigger_id: Mapped[uuid.UUID] = mapped_column(unique=True)  # the machine replan job it came from
+    reason: Mapped[str] = mapped_column(Text)
+    machine_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("machines.id", ondelete="SET NULL"))
+    order_ids: Mapped[list] = mapped_column(JSONB, default=list)
+    status: Mapped[str] = mapped_column(String(20), default="new", index=True)
+    views: Mapped[dict] = mapped_column(JSONB, default=dict)
+    picks: Mapped[dict] = mapped_column(JSONB, default=dict)
+    summary: Mapped[str | None] = mapped_column(Text)
+    asked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

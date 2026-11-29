@@ -82,6 +82,11 @@ class Settings(BaseSettings):
     # Which date to promise customers: 0 = the solver's date (assumes nothing goes wrong),
     # 50 = the date half the delivery-confidence replays make, 90 = the date 9 in 10 make.
     promise_confidence_percent: float = 0
+    # Agent huddle: when one machine problem hits this many orders, the agents meet and the
+    # orchestrator recommends one option per order (AI: GLM views + one orchestrator call).
+    huddle_enabled: float = 1  # 1 = on, 0 = off
+    huddle_min_orders: float = 2
+    huddle_view_timeout_seconds: int = 120  # decide without an agent that has not answered by then
 
     # Energy (each factory sets its own values in Settings, Energy; these are demo defaults)
     energy_enabled: float = 1  # 1 = on, 0 = off
@@ -153,6 +158,8 @@ EDITABLE_SETTING_KEYS = [
     "planning_solver_time_limit_seconds",
     "breakdown_min_minutes",
     "promise_confidence_percent",
+    "huddle_enabled",
+    "huddle_min_orders",
     "llm_daily_cost_limit_usd",
     "energy_enabled",
     "energy_peak_start_minute",
@@ -171,6 +178,8 @@ EDITABLE_SETTING_KEYS = [
 
 # Allowed ranges for settings that have more limits than "not negative".
 SETTING_LIMITS = {
+    "huddle_enabled": (0, 1),
+    "huddle_min_orders": (1, 50),
     "energy_enabled": (0, 1),
     "energy_peak_start_minute": (0, 1439),
     "energy_peak_end_minute": (0, 1439),

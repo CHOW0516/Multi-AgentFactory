@@ -691,3 +691,31 @@ class LiveEvent(BaseModel):
 
 
 TokenResponse.model_rebuild()
+
+
+class HuddleOrder(ApiModel):
+    order_id: uuid.UUID
+    order_number: str
+
+
+class HuddleView(ApiModel):
+    facts: dict[str, list[str]] = {}  # order id -> fact lines
+    view: str | None = None
+    failed: bool = False
+
+
+class HuddlePick(ApiModel):
+    option_id: uuid.UUID
+    reason: str
+
+
+class HuddleOut(ApiModel):
+    id: uuid.UUID
+    created_at: datetime
+    finished_at: datetime | None
+    reason: str
+    status: Literal["new", "gathering", "deciding", "done", "no_pick"]
+    orders: list[HuddleOrder]
+    views: dict[str, HuddleView]  # planning, material, quality, order
+    picks: dict[str, HuddlePick]  # order id -> pick
+    summary: str | None

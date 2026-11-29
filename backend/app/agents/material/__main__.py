@@ -1,11 +1,12 @@
 import asyncio
 import logging
 
+from app.agents.huddle import give_view, order_numbers
 from app.agents.material import service
 from app.core.db import session_scope
 from app.core.logging import setup_logging
 from app.messaging import publish_result, run_consumer
-from app.schemas.contracts import Empty, OrderRef
+from app.schemas.contracts import Empty, HuddleViewPayload, HuddleViewResult, OrderRef
 from app.schemas.envelope import Envelope
 
 logger = logging.getLogger(__name__)
@@ -19,6 +20,9 @@ ACTIONS = {
 
 
 async def handle(task: Envelope) -> None:
+    if task.action == "huddle_view":
+        await publish_result(task, "ok", await huddle_view(task))
+        return
     order_id = OrderRef.model_validate(task.payload).order_id
     async with session_scope() as session:
         if task.action == "check_and_hold":
@@ -26,6 +30,14 @@ async def handle(task: Envelope) -> None:
         else:
             result = await ACTIONS[task.action](session, order_id)
     await publish_result(task, "ok", result if result is not None else Empty())
+
+
+async def huddle_view(task: Envelope) -> HuddleViewResult:
+    payload = HuddleViewPayload.model_validate(task.payload)
+    async with session_scope() as session:
+        facts = await service.huddle_facts(session, payload.order_ids)
+        numbers = await order_numbers(session, payload.order_ids)
+    return HuddleViewResult(facts=facts, view=await give_view("material", payload.reason, facts, numbers))
 
 
 async def expire_periodically() -> None:

@@ -114,3 +114,14 @@ export interface LiveEventDataMap {
 }
 export type LiveEventType = keyof LiveEventDataMap;
 export interface LiveEvent<T extends LiveEventType = LiveEventType> { type: T; data: LiveEventDataMap[T]; at: IsoDateTime }
+
+// ---- Agent huddles (GET /huddles) ----
+export interface HuddleView { facts: Record<Uuid, string[]>; view: string | null; failed: boolean }
+export interface HuddleOut {
+  id: Uuid; created_at: IsoDateTime; finished_at: IsoDateTime | null; reason: string;
+  status: "new" | "gathering" | "deciding" | "done" | "no_pick";
+  orders: { order_id: Uuid; order_number: string }[];
+  views: Partial<Record<"planning" | "material" | "quality" | "order", HuddleView>>;
+  picks: Record<Uuid, { option_id: Uuid; reason: string }>;
+  summary: string | null;
+}

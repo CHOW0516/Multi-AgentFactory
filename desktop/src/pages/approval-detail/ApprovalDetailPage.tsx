@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type { ApprovalDecisionIn, ApprovalPack, MachineOut, UserOut } from "../../api/types";
+import { useOrderHuddle } from "../../components/AgentHuddle";
 import { useChatPanel } from "../../components/chat-store";
 import { formatDate, timeSince } from "../../components/format";
 import { PageHeader } from "../../components/PageHeader";
@@ -16,6 +17,7 @@ export function ApprovalDetailPage() {
   const packQuery = useQuery({ queryKey: ["approvals", "pack", approvalId], queryFn: () => apiFetch<ApprovalPack>(`/approvals/${approvalId}`) });
   const machinesQuery = useQuery({ queryKey: ["machines"], queryFn: () => apiFetch<MachineOut[]>("/machines") });
   const usersQuery = useQuery({ queryKey: ["users"], queryFn: () => apiFetch<UserOut[]>("/users"), retry: false });
+  const huddle = useOrderHuddle(packQuery.data?.order_id);
 
   const decide = useMutation({
     mutationFn: (decision: ApprovalDecisionIn) => apiFetch(`/approvals/${approvalId}/decision`, { method: "POST", body: decision }),
@@ -34,7 +36,7 @@ export function ApprovalDetailPage() {
           <PageHeader title={`${pack.approval_type === "replan" ? "Re-plan" : "Approve"} ${pack.order_number}`}
             subtitle={`${pack.customer_name ?? ""} · due ${formatDate(pack.due_date)} · waiting ${timeSince(pack.waiting_since)}`} />
           {decide.isError ? <p className="error-text" role="alert">Could not send the decision: {decide.error.message}</p> : null}
-          <ApprovalPackView pack={pack} machines={machinesQuery.data ?? []}
+          <ApprovalPackView pack={pack} machines={machinesQuery.data ?? []} huddle={huddle}
             userName={(userId) => usersQuery.data?.find((user) => user.id === userId)?.name}
             handlers={{
               busy: decide.isPending,

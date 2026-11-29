@@ -4,7 +4,7 @@ import logging
 from app.core.logging import setup_logging
 from app.messaging import RESULT_ROUTING_KEY, RESULTS_QUEUE, get_broker, run_consumer
 
-from . import attention, machine_replans, workflow
+from . import attention, huddles, machine_replans, workflow
 from .outbox import drain_events
 
 EVENTS = [
@@ -20,6 +20,8 @@ logger = logging.getLogger(__name__)
 async def handle(message):
     if message.type == "event" and message.action == "event.machine.unavailable":
         await machine_replans.enqueue(message)
+    elif message.type == "result" and message.action == "huddle_view":
+        await huddles.record_view(message)
     elif message.type == "result" and message.order_id is None:
         await machine_replans.finish(message)
     else:
@@ -31,6 +33,7 @@ async def poll():
         for operation in (
             workflow.tick,
             machine_replans.advance,
+            huddles.advance,
             attention.send_morning_briefing,
             drain_events,
         ):

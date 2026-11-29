@@ -25,6 +25,7 @@ ALERT_AGENTS = {
     "reply_drafted": "order",
     "sender_review": "order",
     "workflow_failed": "orchestrator",
+    "huddle_done": "orchestrator",
     # needs attention
     "machine_down": "maintenance",
     "order_at_risk": "planning",
@@ -87,6 +88,7 @@ TASKS = {
     "replan_for_machine": "Re-planning work after {machine} stopped",
     "create_qc_plan": "Making the inspection plan for {order}",
     "verify_completion": "Checking inspections are done for {order}",
+    "huddle_view": "Sharing its view in the agent huddle",
 }
 
 
@@ -150,6 +152,8 @@ def result_sentence(action, payload, order, machine) -> str:
             if payload["complete"]
             else (f"{plural(missing, 'inspection')} still open for {order}")
         )
+    if action == "huddle_view":
+        return "Gave its view in the agent huddle" if payload.get("view") else "Shared its facts in the agent huddle"
     done = {
         "draft_customer_reply": "Customer reply ready for {order}",
         "close_order": "Closed {order}",
