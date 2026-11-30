@@ -247,7 +247,9 @@ def move_candidates(scenario: Scenario) -> list[list[ScheduleSlot]]:
     return [rows[order.id] for order in eligible]
 
 
-def propose(scenario: Scenario, *, what_if: bool = False) -> tuple[list[Candidate], dict[str, str]]:
+def propose(
+    scenario: Scenario, *, what_if: bool = False, allow_moves: bool = True
+) -> tuple[list[Candidate], dict[str, str]]:
     if scenario.ready_date == date.max:
         return [], {"all": "a material shortage has no supplier lead time"}
     if scenario.blocked_reason:
@@ -263,7 +265,7 @@ def propose(scenario: Scenario, *, what_if: bool = False) -> tuple[list[Candidat
     regular, extra = calendar(scenario.now, horizon, scenario.zone, scenario.shifts, scenario.holidays)
     due = scenario.due_cutoff()
     options, reasons = [], {}
-    move_sets = [] if what_if else move_candidates(scenario)
+    move_sets = move_candidates(scenario) if allow_moves and not what_if else []
     tariff = scenario.tariff
     energy_blocks = heavy_peak_blocks(tariff, scenario.machines, scenario.now, horizon)
     try_energy = not what_if and due is not None and tariff.peak_saves_money and bool(energy_blocks)

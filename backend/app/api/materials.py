@@ -230,6 +230,12 @@ async def cycle_count(
     session: AsyncSession = Depends(get_session),
     user: User = Depends(store_only),
 ):
+    movement = await record_cycle_count(session, user, body)
+    await session.commit()
+    return movement
+
+
+async def record_cycle_count(session, user, body: CycleCountIn):
     validate_quantity(body.counted_quantity, allow_zero=True)
     if body.counted_quantity < 0 or (body.note and len(body.note) > 300):
         raise HTTPException(422, "Count must be non-negative and notes must fit 300 characters")
@@ -258,5 +264,4 @@ async def cycle_count(
         {"stock": str(prior), "last_counted_at": before.isoformat() if before else None},
         {"stock": str(body.counted_quantity), "last_counted_at": now.isoformat()},
     )
-    await session.commit()
     return movement

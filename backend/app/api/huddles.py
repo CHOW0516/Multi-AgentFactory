@@ -43,6 +43,7 @@ async def list_huddles(
             views=huddle.views,
             picks=huddle.picks,
             summary=huddle.summary,
+            localizations=huddle.localizations,
         )
         for huddle in huddles
     ]

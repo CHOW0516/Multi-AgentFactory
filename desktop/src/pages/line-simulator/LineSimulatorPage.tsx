@@ -17,6 +17,7 @@ import {
   CANVAS_WIDTH, CANVAS_HEIGHT, type CanvasBounds, type PaletteItem, type SimLineOut, type SimLineSummary,
 } from "./model";
 import { JobsPanel, ResultsPanel, SettingsPanel } from "./Panels";
+import { useText } from "../../i18n/locale";
 
 const PALETTE: PaletteItem[] = ["source", ...MACHINE_TYPES.map((info) => info.type), "sink"];
 const SPEEDS = [
@@ -35,6 +36,7 @@ interface Dot { id: number; from: string; to: string; jobIndex: number; bornAt: 
 interface Confirm { title: string; message: string; confirmLabel: string; danger?: boolean; run: () => void }
 
 export function LineSimulatorPage() {
+  const t = useText();
   const queryClient = useQueryClient();
   const [lineId, setLineId] = useState<string | null>(null);
   const [name, setName] = useState("New line");
@@ -237,56 +239,56 @@ export function LineSimulatorPage() {
 
   return (
     <div className="ls-page">
-      <PageHeader title="Line simulator"
-        subtitle="Build your own machine line and see how orders flow through it. This is a sandbox: it does not change real machines, orders or the schedule."
+      <PageHeader title={t("Line simulator")}
+        subtitle={t("Build your own machine line and see how orders flow through it. This is a sandbox: it does not change real machines, orders or the schedule.")}
         actions={<>
-          <select aria-label="Open a saved line" className="ls-select" value=""
+          <select aria-label={t("Open a saved line")} className="ls-select" value=""
             onChange={(event) => { const id = event.target.value; if (id) guardUnsaved(() => open.mutate(id)); }}>
-            <option value="">{lines.length ? "Open saved line…" : "No saved lines"}</option>
+            <option value="">{lines.length ? t("Open saved line…") : t("No saved lines")}</option>
             {lines.map((line) => <option key={line.id} value={line.id}>{line.name}</option>)}
           </select>
-          <button type="button" className="button" onClick={() => guardUnsaved(() => { loadDesign(newDesign(), "New line", null); setMessage(null); })}>New</button>
+          <button type="button" className="button" onClick={() => guardUnsaved(() => { loadDesign(newDesign(), "New line", null); setMessage(null); })}>{t("New")}</button>
           <button type="button" className="button" disabled={fromFactory.isPending}
-            onClick={() => guardUnsaved(() => fromFactory.mutate())}>Start from my factory</button>
+            onClick={() => guardUnsaved(() => fromFactory.mutate())}>{t("Start from my factory")}</button>
         </>} />
 
       <div className="ls-toolbar card compact">
-        <input aria-label="Line name" className="inline-input ls-name" value={name} maxLength={120}
+        <input aria-label={t("Line name")} className="inline-input ls-name" value={name} maxLength={120}
           onChange={(event) => { setName(event.target.value); setDirty(true); }} />
-        {dirty ? <span className="small muted">Not saved</span> : null}
-        <button type="button" className="button button-primary" disabled={save.isPending} onClick={() => save.mutate({ asNew: false })}>Save</button>
-        {lineId ? <button type="button" className="button" disabled={save.isPending} onClick={() => save.mutate({ asNew: true })}>Save as new</button> : null}
+        {dirty ? <span className="small muted">{t("Not saved")}</span> : null}
+        <button type="button" className="button button-primary" disabled={save.isPending} onClick={() => save.mutate({ asNew: false })}>{t("Save")}</button>
+        {lineId ? <button type="button" className="button" disabled={save.isPending} onClick={() => save.mutate({ asNew: true })}>{t("Save as new")}</button> : null}
         {lineId ? (
           <button type="button" className="button" onClick={() => setConfirm({
             title: "Delete line?", message: `"${name}" will be deleted for everyone.`, confirmLabel: "Delete", danger: true,
             run: () => remove.mutate(lineId),
-          })}>Delete</button>
+          })}>{t("Delete")}</button>
         ) : null}
         <span className="ls-toolbar-gap" />
-        <button type="button" className="button button-primary" onClick={run} data-testid="line-run">Run</button>
+        <button type="button" className="button button-primary" onClick={run} data-testid="line-run">{t("Run")}</button>
         {result ? (
           <>
             <button type="button" className="button" onClick={() => playing ? setPlaying(false) : clock >= result.endSeconds ? restart() : setPlaying(true)}>
-              {playing ? "Pause" : clock >= result.endSeconds ? "Replay" : "Play"}
+              {playing ? t("Pause") : clock >= result.endSeconds ? t("Replay") : t("Play")}
             </button>
-            <button type="button" className="button" onClick={skipToEnd} disabled={clock >= result.endSeconds}>Skip to end</button>
+            <button type="button" className="button" onClick={skipToEnd} disabled={clock >= result.endSeconds}>{t("Skip to end")}</button>
           </>
         ) : null}
-        <select aria-label="Speed" className="ls-select" value={speed} onChange={(event) => setSpeed(Number(event.target.value))}>
+        <select aria-label={t("Speed")} className="ls-select" value={speed} onChange={(event) => setSpeed(Number(event.target.value))}>
           {SPEEDS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
         <span className="ls-clock mono" aria-live="off" data-testid="line-clock">{formatSimTime(clock)}</span>
       </div>
 
       {message ? <p className="small muted" role="status" style={{ margin: "0 0 8px" }}>{message}</p> : null}
-      {save.isError ? <p className="error-text" role="alert">Could not save: {save.error.message}</p> : null}
-      {open.isError ? <p className="error-text" role="alert">Could not open the line: {open.error.message}</p> : null}
-      {fromFactory.isError ? <p className="error-text" role="alert">Could not load machines: {fromFactory.error.message}</p> : null}
-      {remove.isError ? <p className="error-text" role="alert">Could not delete: {remove.error.message}</p> : null}
+      {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {save.error.message}</p> : null}
+      {open.isError ? <p className="error-text" role="alert">{t("Could not open the line:")} {open.error.message}</p> : null}
+      {fromFactory.isError ? <p className="error-text" role="alert">{t("Could not load machines:")} {fromFactory.error.message}</p> : null}
+      {remove.isError ? <p className="error-text" role="alert">{t("Could not delete:")} {remove.error.message}</p> : null}
 
       <div className="ls-layout">
-        <aside className="ls-palette card compact" aria-label="Blocks you can add">
-          <h2 className="section-title">Add</h2>
+        <aside className="ls-palette card compact" aria-label={t("Blocks you can add")}>
+          <h2 className="section-title">{t("Add")}</h2>
           {PALETTE.map((item) => (
             <button key={item} type="button" className="ls-palette-item" draggable
               onDragStart={(event) => { event.dataTransfer.setData("application/x-line-block", item); event.dataTransfer.effectAllowed = "copy"; }}
@@ -296,10 +298,10 @@ export function LineSimulatorPage() {
             </button>
           ))}
           <p className="small muted ls-legend">
-            <span><i className="ls-state-running" /> Running</span>
-            <span><i className="ls-state-setup" /> Setup</span>
-            <span><i className="ls-state-idle" /> Idle</span>
-            <span><i className="ls-state-down" /> Down</span>
+            <span><i className="ls-state-running" /> {t("Running")}</span>
+            <span><i className="ls-state-setup" /> {t("Setup")}</span>
+            <span><i className="ls-state-idle" /> {t("Idle")}</span>
+            <span><i className="ls-state-down" /> {t("Down")}</span>
           </p>
         </aside>
 
@@ -310,11 +312,11 @@ export function LineSimulatorPage() {
             onDropItem={(item, x, y) => addBlock(item, x, y)} />
         </div>
 
-        <aside className="ls-side card compact" aria-label="Line details">
-          <div className="tabs" role="tablist" aria-label="Line details">
+        <aside className="ls-side card compact" aria-label={t("Line details")}>
+          <div className="tabs" role="tablist" aria-label={t("Line details")}>
             {(["settings", "jobs", "results"] as Tab[]).map((key) => (
               <button key={key} type="button" role="tab" className="tab" aria-selected={tab === key} onClick={() => setTab(key)}>
-                {key === "settings" ? "Settings" : key === "jobs" ? `Jobs (${design.jobs.length})` : "Results"}
+                {key === "settings" ? t("Settings") : key === "jobs" ? t("Jobs ({count})", { count: design.jobs.length }) : t("Results")}
               </button>
             ))}
           </div>
@@ -330,7 +332,7 @@ export function LineSimulatorPage() {
 
       <Dialog open={confirm !== null} title={confirm?.title ?? ""} onClose={() => setConfirm(null)}
         footer={<>
-          <button type="button" className="button" onClick={() => setConfirm(null)}>Cancel</button>
+          <button type="button" className="button" onClick={() => setConfirm(null)}>{t("Cancel")}</button>
           <button type="button" className={`button ${confirm?.danger ? "button-danger" : "button-primary"}`}
             onClick={() => { const action = confirm?.run; setConfirm(null); action?.(); }}>{confirm?.confirmLabel}</button>
         </>}>

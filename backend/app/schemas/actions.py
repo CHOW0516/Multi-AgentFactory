@@ -1,0 +1,71 @@
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.schemas.api import MachineStatus
+
+ActionKind = Literal["schedule", "machine_status", "breakdown", "stock_count"]
+
+
+class ActionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, allow_inf_nan=False)
+    revise: bool = False
+
+
+class ScheduleInput(ActionInput):
+    order_number: str | None = Field(default=None, min_length=1, max_length=80)
+    not_before: date | None = None
+    finish_by: date | None = None
+    avoid_machine: str | None = Field(default=None, min_length=1, max_length=80)
+    use_machine: str | None = Field(default=None, min_length=1, max_length=80)
+    regular_only: bool = False
+    prefer_earliest: bool = False
+
+
+class MachineInput(ActionInput):
+    machine_code: str = Field(min_length=1, max_length=80)
+
+
+class MachineChange(MachineInput):
+    status: MachineStatus
+
+
+class BreakdownInput(MachineInput):
+    expected_hours: float | None = Field(default=None, gt=0, lt=100000)
+    note: str | None = Field(default=None, max_length=300)
+
+
+class StockCountInput(ActionInput):
+    material_code: str = Field(min_length=1, max_length=80)
+    quantity: Decimal = Field(ge=0, lt=100000000000, decimal_places=3)
+    note: str | None = Field(default=None, max_length=300)
+
+
+ACTION_INPUTS = {
+    "schedule": ScheduleInput,
+    "machine_status": MachineChange,
+    "breakdown": BreakdownInput,
+    "stock_count": StockCountInput,
+}
+
+
+class ProposalOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    requester_id: UUID
+    decided_by: UUID | None
+    decided_at: datetime | None
+    created_at: datetime
+    kind: ActionKind
+    status: Literal["pending", "applied", "rejected", "stale", "superseded"]
+    target_label: str
+    change: dict
+    result: dict | None
+
+
+class ProposalDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: Literal["approve", "reject"]

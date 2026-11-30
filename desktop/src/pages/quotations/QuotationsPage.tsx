@@ -11,8 +11,10 @@ import { formatDate, formatNumber } from "../../components/format";
 import { ConfidenceText } from "../../components/DeliveryConfidence";
 import { Money } from "../../components/Money";
 import { PageHeader } from "../../components/PageHeader";
+import { useText } from "../../i18n/locale";
 
 export function QuotationsPage() {
+  const t = useText();
   const [editing, setEditing] = useState<QuotationOut | "new" | null>(null);
   const [checking, setChecking] = useState<QuotationOut | null>(null);
   const [statusFilter, setStatusFilter] = useState("open");
@@ -35,31 +37,31 @@ export function QuotationsPage() {
     { key: "status", header: "Status", render: (quotation) => <span className={`badge${quotation.status === "open" ? " badge-action" : ""}`}>{quotation.status}</span> },
     { key: "actions", header: "", render: (quotation) => (
       <span className="row">
-        <button type="button" className="button button-small" onClick={(event) => { event.stopPropagation(); setChecking(quotation); }}>Can we make this date?</button>
-        {quotation.status === "open" ? <button type="button" className="link-button small" onClick={(event) => { event.stopPropagation(); setEditing(quotation); }}>Edit</button> : null}
+        <button type="button" className="button button-small" onClick={(event) => { event.stopPropagation(); setChecking(quotation); }}>{t("Can we make this date?")}</button>
+        {quotation.status === "open" ? <button type="button" className="link-button small" onClick={(event) => { event.stopPropagation(); setEditing(quotation); }}>{t("Edit")}</button> : null}
       </span>
     ) },
   ];
 
   return (
     <div>
-      <PageHeader title="Quotations" subtitle="Prices and dates promised to customers. A PO is checked against its quotation."
-        actions={<button type="button" className="button button-primary" onClick={() => setEditing("new")}>New quotation</button>} />
+      <PageHeader title={t("Quotations")} subtitle={t("Prices and dates promised to customers. A PO is checked against its quotation.")}
+        actions={<button type="button" className="button button-primary" onClick={() => setEditing("new")}>{t("New quotation")}</button>} />
       <div className="filter-bar">
         <div className="field">
-          <label htmlFor="quote-status">Status</label>
+          <label htmlFor="quote-status">{t("Status")}</label>
           <Select id="quote-status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-            <option value="">All</option><option value="open">Open</option><option value="accepted">Accepted</option>
-            <option value="expired">Expired</option><option value="cancelled">Cancelled</option>
+            <option value="">{t("All")}</option><option value="open">{t("Open")}</option><option value="accepted">{t("Accepted")}</option>
+            <option value="expired">{t("Expired")}</option><option value="cancelled">{t("Cancelled")}</option>
           </Select>
         </div>
       </div>
       <DataTable columns={columns} rows={rows} rowKey={(quotation) => quotation.id} isLoading={quotationsQuery.isPending}
-        error={quotationsQuery.error} onRetry={() => void quotationsQuery.refetch()} emptyText="No quotations." caption="Quotations" />
-      <Drawer open={editing !== null} title={editing === "new" ? "New quotation" : "Edit quotation"} onClose={() => setEditing(null)} wide>
+        error={quotationsQuery.error} onRetry={() => void quotationsQuery.refetch()} emptyText={t("No quotations.")} caption={t("Quotations")} />
+      <Drawer open={editing !== null} title={editing === "new" ? t("New quotation") : t("Edit quotation")} onClose={() => setEditing(null)} wide>
         {editing !== null ? <QuotationForm quotation={editing === "new" ? null : editing} customers={customers} parts={parts} onDone={() => setEditing(null)} /> : null}
       </Drawer>
-      <Drawer open={checking !== null} title="Can we make this date?" onClose={() => setChecking(null)}>
+      <Drawer open={checking !== null} title={t("Can we make this date?")} onClose={() => setChecking(null)}>
         {checking ? <DateCheck quotation={checking} label={`${checking.quote_number} · ${partLabel(checking.part_id)} · ${formatNumber(checking.quantity)} pcs`} /> : null}
       </Drawer>
     </div>
@@ -67,17 +69,19 @@ export function QuotationsPage() {
 }
 
 function WhatIfAnswer({ result }: { result: WhatIfResult }) {
+  const t = useText();
   return (
     <div className={`banner${result.can_meet_due_date ? "" : " banner-warning"}`} role="status">
-      <strong>{result.can_meet_due_date ? "Yes, the date works." : "No, not by that date."}</strong>
-      <div className="small">Earliest finish {formatDate(result.earliest_finish_date)} · material ready {formatDate(result.material_ready_date)}</div>
-      {result.confidence ? <div className="small">Confidence: <ConfidenceText confidence={result.confidence} /></div> : null}
+      <strong>{result.can_meet_due_date ? t("Yes, the date works.") : t("No, not by that date.")}</strong>
+      <div className="small">{t("Earliest finish")} {formatDate(result.earliest_finish_date)} {t("· material ready")} {formatDate(result.material_ready_date)}</div>
+      {result.confidence ? <div className="small">{t("Confidence:")} <ConfidenceText confidence={result.confidence} /></div> : null}
       {result.explanation ? <p className="small" style={{ marginBottom: 0 }}>{result.explanation}</p> : null}
     </div>
   );
 }
 
 function DateCheck({ quotation, label }: { quotation: QuotationOut; label: string }) {
+  const t = useText();
   const check = useQuery({
     queryKey: ["quotations", quotation.id, "check-date"],
     queryFn: () => apiFetch<WhatIfResult>(`/quotations/${quotation.id}/check-date`, { method: "POST" }),
@@ -85,9 +89,9 @@ function DateCheck({ quotation, label }: { quotation: QuotationOut; label: strin
   });
   return (
     <div className="stack">
-      <p className="small muted">{label}, wanted by {formatDate(quotation.quoted_due_date)}. This is a what-if: nothing is booked.</p>
-      {check.isPending ? <p className="muted">Checking the schedule and stock…</p> : null}
-      {check.isError ? <p className="error-text" role="alert">Could not check: {check.error.message}</p> : null}
+      <p className="small muted">{label}{t(", wanted by")} {formatDate(quotation.quoted_due_date)}{t(". This is a what-if: nothing is booked.")}</p>
+      {check.isPending ? <p className="muted">{t("Checking the schedule and stock…")}</p> : null}
+      {check.isError ? <p className="error-text" role="alert">{t("Could not check:")} {check.error.message}</p> : null}
       {check.data ? <WhatIfAnswer result={check.data} /> : null}
     </div>
   );
@@ -96,6 +100,7 @@ function DateCheck({ quotation, label }: { quotation: QuotationOut; label: strin
 function QuotationForm({ quotation, customers, parts, onDone }: {
   quotation: QuotationOut | null; customers: CustomerOut[]; parts: PartOut[]; onDone: () => void;
 }) {
+  const t = useText();
   const queryClient = useQueryClient();
   const [customerId, setCustomerId] = useState(quotation?.customer_id ?? "");
   const [partId, setPartId] = useState(quotation?.part_id ?? "");
@@ -130,39 +135,39 @@ function QuotationForm({ quotation, customers, parts, onDone }: {
   }
 
   return (
-    <form onSubmit={submit} aria-label="Quotation" noValidate>
+    <form onSubmit={submit} aria-label={t("Quotation")} noValidate>
       <div className="field">
-        <label htmlFor="quote-customer">Customer</label>
+        <label htmlFor="quote-customer">{t("Customer")}</label>
         <Select id="quote-customer" value={customerId} onChange={(event) => { setCustomerId(event.target.value); setPartId(""); }}>
-          <option value="">Choose…</option>
+          <option value="">{t("Choose…")}</option>
           {customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
         </Select>
       </div>
       <div className="field">
-        <label htmlFor="quote-part">Part</label>
+        <label htmlFor="quote-part">{t("Part")}</label>
         <Select id="quote-part" value={partId} onChange={(event) => setPartId(event.target.value)}>
-          <option value="">Choose…</option>
-          {customerParts.map((part) => <option key={part.id} value={part.id}>{part.part_number} rev {part.revision} · {part.description}</option>)}
+          <option value="">{t("Choose…")}</option>
+          {customerParts.map((part) => <option key={part.id} value={part.id}>{part.part_number} {t("rev")} {part.revision} · {part.description}</option>)}
         </Select>
       </div>
       <div className="grid-3">
-        <div className="field"><label htmlFor="quote-quantity">Quantity</label>
+        <div className="field"><label htmlFor="quote-quantity">{t("Quantity")}</label>
           <input id="quote-quantity" inputMode="numeric" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></div>
-        <div className="field"><label htmlFor="quote-price">Unit price</label>
+        <div className="field"><label htmlFor="quote-price">{t("Unit price")}</label>
           <input id="quote-price" inputMode="decimal" value={unitPrice} onChange={(event) => setUnitPrice(event.target.value)} /></div>
-        <div className="field"><label htmlFor="quote-date">Delivery date</label>
+        <div className="field"><label htmlFor="quote-date">{t("Delivery date")}</label>
           <DatePicker id="quote-date" value={dueDate} onChange={setDueDate} /></div>
       </div>
       <button type="button" className="button" disabled={!partId || !(Number(quantity) > 0) || !dueDate || whatIf.isPending} onClick={() => whatIf.mutate()}>
-        {whatIf.isPending ? "Checking…" : "Can we make this date?"}
+        {whatIf.isPending ? t("Checking…") : t("Can we make this date?")}
       </button>
       {whatIf.data ? <div style={{ marginTop: 12 }}><WhatIfAnswer result={whatIf.data} /></div> : null}
-      {whatIf.isError ? <p className="error-text">Could not check: {whatIf.error.message}</p> : null}
+      {whatIf.isError ? <p className="error-text">{t("Could not check:")} {whatIf.error.message}</p> : null}
       {problem ? <p className="error-text" role="alert">{problem}</p> : null}
-      {save.isError ? <p className="error-text" role="alert">Could not save: {save.error.message}</p> : null}
+      {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {save.error.message}</p> : null}
       <div className="dialog-footer">
-        <button type="button" className="button" onClick={onDone}>Cancel</button>
-        <button type="submit" className="button button-primary" disabled={save.isPending}>{quotation ? "Save changes" : "Create quotation"}</button>
+        <button type="button" className="button" onClick={onDone}>{t("Cancel")}</button>
+        <button type="submit" className="button button-primary" disabled={save.isPending}>{quotation ? t("Save changes") : t("Create quotation")}</button>
       </div>
     </form>
   );

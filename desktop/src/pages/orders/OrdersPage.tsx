@@ -11,6 +11,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { useHasRole } from "../../components/roles";
 import { OrderStatusBadge, orderTone } from "../../components/StatusBadge";
 import { UploadPoDrawer } from "./UploadPoDrawer";
+import { useText } from "../../i18n/locale";
 
 export const ORDER_STATES: OrderState[] = [
   "RECEIVED", "EXTRACTED", "NEEDS_FIELD_CHECK", "VERIFIED", "MATERIAL_CHECKED", "PLANNED", "WAITING_APPROVAL",
@@ -30,6 +31,7 @@ export function buildOrdersQuery(filters: OrderFilters): string {
 }
 
 export function OrdersPage() {
+  const t = useText();
   const navigate = useNavigate();
   const canUpload = useHasRole("sales", "manager");
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -54,48 +56,48 @@ export function OrdersPage() {
     { key: "status", header: "Status", render: (order) => <OrderStatusBadge state={order.status} />, sortValue: (order) => ORDER_STATES.indexOf(order.status) },
     { key: "due", header: "Due", render: (order) => formatDate(order.due_date), sortValue: (order) => order.due_date ?? "9999" },
     { key: "promised", header: "Promised", render: (order) => formatDate(order.promised_date) },
-    { key: "risk", header: "Late risk", render: (order) => (order.late_risk ? <span className="badge badge-problem">At risk</span> : "—") },
+    { key: "risk", header: "Late risk", render: (order) => (order.late_risk ? <span className="badge badge-problem">{t("At risk")}</span> : "—") },
   ];
 
   const update = (change: Partial<OrderFilters>) => setFilters((current) => ({ ...current, ...change }));
 
   return (
     <div>
-      <PageHeader title="Orders" subtitle={`${ordersQuery.data?.total ?? "…"} orders`}
-        actions={canUpload ? <button type="button" className="button button-primary" onClick={() => setUploadOpen(true)}>Upload PO</button> : null} />
+      <PageHeader title={t("Orders")} subtitle={t("{count} orders", { count: ordersQuery.data?.total ?? "…" })}
+        actions={canUpload ? <button type="button" className="button button-primary" onClick={() => setUploadOpen(true)}>{t("Upload PO")}</button> : null} />
       <div className="filter-bar" role="search">
         <div className="field">
-          <label htmlFor="order-search">Search</label>
-          <input id="order-search" placeholder="Order, PO or customer" value={filters.search} onChange={(event) => update({ search: event.target.value })} />
+          <label htmlFor="order-search">{t("Search")}</label>
+          <input id="order-search" placeholder={t("Order, PO or customer")} value={filters.search} onChange={(event) => update({ search: event.target.value })} />
         </div>
         <div className="field">
-          <label htmlFor="order-status">Status</label>
+          <label htmlFor="order-status">{t("Status")}</label>
           <Select id="order-status" value={filters.status} onChange={(event) => update({ status: event.target.value })}>
-            <option value="">All</option>
+            <option value="">{t("All")}</option>
             {ORDER_STATES.map((state) => <option key={state} value={state}>{stateLabel(state)}</option>)}
           </Select>
         </div>
         <div className="field">
-          <label htmlFor="order-customer">Customer</label>
+          <label htmlFor="order-customer">{t("Customer")}</label>
           <Select id="order-customer" value={filters.customerId} onChange={(event) => update({ customerId: event.target.value })}>
-            <option value="">All</option>
+            <option value="">{t("All")}</option>
             {customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
           </Select>
         </div>
         <div className="field">
-          <label htmlFor="order-due">Due by</label>
+          <label htmlFor="order-due">{t("Due by")}</label>
           <DatePicker id="order-due" value={filters.dueBefore} onChange={(dueBefore) => update({ dueBefore })} />
         </div>
         <label className="row small">
           <input type="checkbox" checked={filters.lateRiskOnly} onChange={(event) => update({ lateRiskOnly: event.target.checked })} />
-          Late risk only
+          {t("Late risk only")}
         </label>
       </div>
       <DataTable columns={columns} rows={rows} rowKey={(order) => order.id}
         onRowClick={(order) => navigate(`/orders/${order.id}`)}
         rowClassName={(order) => (orderTone(order.status) === "action" ? "row-action" : order.late_risk ? "row-warning" : "")}
         isLoading={ordersQuery.isPending} error={ordersQuery.error} onRetry={() => void ordersQuery.refetch()}
-        emptyText="No orders match these filters." caption="Orders" />
+        emptyText={t("No orders match these filters.")} caption={t("Orders")} />
       <UploadPoDrawer open={uploadOpen} onClose={() => setUploadOpen(false)} />
     </div>
   );

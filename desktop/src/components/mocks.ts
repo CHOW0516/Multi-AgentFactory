@@ -2,6 +2,38 @@
 import { ApiError, registerMock } from "../api/client";
 import type { HolidayOut, ShiftOut, UserOut } from "../api/types";
 import { appSettings, customers, holidays, machines, parts, shifts, users } from "./mock-data";
+import type { Preferences } from "../i18n/preferences";
+import { useAuthStore } from "../shell/auth-store";
+
+const preferences = new Map<string, Preferences>();
+const defaults: Preferences = { language: "en", chat_language: "auto", theme: "light", popups: true };
+const currentUserId = () => useAuthStore.getState().user?.id ?? "";
+registerMock("GET", "/me/preferences", () => preferences.get(currentUserId()) ?? defaults);
+registerMock("PATCH", "/me/preferences", ({ body }) => {
+  const key = currentUserId();
+  const saved = { ...(preferences.get(key) ?? defaults), ...(body as Partial<Preferences>) };
+  preferences.set(key, saved);
+  return saved;
+});
+const readApprovalPolicy = () => {
+  const user = users.find((entry) => entry.id === currentUserId());
+  return {
+    reminder_hours: appSettings.values.approval_reminder_hours ?? 4,
+    escalation_hours: appSettings.values.approval_escalation_hours ?? 8,
+    backup_approver_id: user?.backup_approver_id ?? null,
+    eligible_backups: users.filter((entry) => entry.is_active && entry.role === "manager" && entry.id !== user?.id),
+  };
+};
+registerMock("GET", "/approval-policy", readApprovalPolicy);
+registerMock("PATCH", "/approval-policy", ({ body }) => {
+  const change = body as { reminder_hours: number; escalation_hours: number; backup_approver_id: string | null };
+  appSettings.values.approval_reminder_hours = change.reminder_hours;
+  appSettings.values.approval_escalation_hours = change.escalation_hours;
+  const user = users.find((entry) => entry.id === currentUserId());
+  if (user) user.backup_approver_id = change.backup_approver_id;
+  return readApprovalPolicy();
+});
+registerMock("GET", "/action-proposals", () => []);
 
 registerMock("GET", "/users", () => users);
 registerMock("POST", "/users", ({ body }) => {

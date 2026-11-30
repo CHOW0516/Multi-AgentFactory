@@ -215,6 +215,12 @@ class NotificationEvent(Contract):
     body: str | None = None
     link: str | None = None
     agent: str | None = None  # which agent raised it, for display
+    message_template: dict | None = None
+    detail_template: dict | None = None
+
+
+class FactoryActionApplied(Contract):
+    kind: Literal["schedule", "machine_status", "breakdown", "stock_count"]
 
 
 EVENTS: dict[str, type[Contract] | None] = {
@@ -228,5 +234,6 @@ EVENTS: dict[str, type[Contract] | None] = {
     "event.order.state_changed": OrderStateChanged,
     "event.approval.created": ApprovalCreated,
     "event.notification": NotificationEvent,
+    "event.factory_action.applied": FactoryActionApplied,
     "event.agent_message": None,  # the full envelope plus metrics; built by app.messaging
 }

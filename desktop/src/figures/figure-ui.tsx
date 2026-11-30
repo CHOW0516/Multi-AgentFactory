@@ -4,6 +4,7 @@ import { Plate } from "../iso/react/draw";
 import { useThemeStore } from "../theme/theme-store";
 import "../iso/iso.css";
 import "./figures.css";
+import { formatLocale, useLocale, useText } from "../i18n/locale";
 
 export function FigurePage({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   const theme = useThemeStore((state) => state.theme);
@@ -28,6 +29,7 @@ export function Metrics({ items }: { items: [string, ReactNode][] }) {
 }
 
 export function Drawer({ title, onClose, children, testId }: { title: string; onClose: () => void; children: ReactNode; testId?: string }) {
+  const t = useText();
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -48,7 +50,7 @@ export function Drawer({ title, onClose, children, testId }: { title: string; on
     <div className="p5-drawer-body">
       <header>
         <h2 id={id}>{title}</h2>
-        <button type="button" className="icon-button" aria-label="Close details" onClick={onClose}>×</button>
+        <button type="button" className="icon-button" aria-label={t("Close details")} onClick={onClose}>×</button>
       </header>
       {children}
     </div>
@@ -56,15 +58,16 @@ export function Drawer({ title, onClose, children, testId }: { title: string; on
 }
 
 export function QueryNotice({ pending, error, retry }: { pending: boolean; error: boolean; retry: () => void }) {
-  if (pending) return <p className="p5-notice" role="status">Loading…</p>;
+  const t = useText();
+  if (pending) return <p className="p5-notice" role="status">{t("Loading…")}</p>;
   if (!error) return null;
-  return <div className="p5-notice" role="alert">Could not load this data. <button className="button" onClick={retry}>Retry</button></div>;
+  return <div className="p5-notice" role="alert">{t("Could not load this data.")} <button className="button" onClick={retry}>{t("Retry")}</button></div>;
 }
 
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-const percentFormat = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
-export const formatDateTime = (value: string) => dateFormat.format(new Date(value));
-export const percent = (value: number) => percentFormat.format(value);
+export const formatDateTime = (value: string) => new Intl.DateTimeFormat(formatLocale(), {
+  timeZone: useLocale.getState().timezone, dateStyle: "medium", timeStyle: "short",
+}).format(new Date(value));
+export const percent = (value: number) => new Intl.NumberFormat(formatLocale(), { style: "percent", maximumFractionDigits: 1 }).format(value);
 
 export const itemsOf = <T,>(response: T[] | Page<T>) => Array.isArray(response) ? response : response.items;
 

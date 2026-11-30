@@ -504,7 +504,9 @@ async def recheck_plan(session: AsyncSession, order_id: UUID, option_id: UUID) -
     return result
 
 
-async def lock_plan(session: AsyncSession, order_id: UUID, option_id: UUID | None = None) -> None:
+async def lock_plan(
+    session: AsyncSession, order_id: UUID, option_id: UUID | None = None, *, approved_promise: date | None = None
+) -> None:
     await serialize_writes(session)
     if option_id is None:
         option_id = await session.scalar(
@@ -546,7 +548,7 @@ async def lock_plan(session: AsyncSession, order_id: UUID, option_id: UUID | Non
     await clear_proposals(session, order_id)
     order = await session.get(Order, order_id, with_for_update={"key_share": True})
     old_finish = order.promised_date
-    order.promised_date = await promise_date(session, option, order, datetime.now(UTC))
+    order.promised_date = approved_promise or await promise_date(session, option, order, datetime.now(UTC))
     await write_audit(
         session,
         "planning",

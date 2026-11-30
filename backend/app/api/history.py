@@ -12,7 +12,7 @@ from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import get_session
 from app.core.security import current_user, require_roles
-from app.messaging.describe import alert_agent
+from app.messaging.describe import alert_agent, notice_template
 from app.models import AuditLog, Notification, User
 from app.orchestrator.outbox import OUTBOX
 from app.schemas.api import AuditEntryOut, NotificationOut, Page
@@ -123,7 +123,10 @@ async def export_csv(
 
 
 def show_notification(row) -> NotificationOut:
-    return NotificationOut.model_validate(row).model_copy(update={"agent": alert_agent(row.kind)})
+    return NotificationOut.model_validate(row).model_copy(update={
+        "agent": alert_agent(row.kind), "message_template": notice_template(row.title),
+        "detail_template": notice_template(row.body, detail=True),
+    })
 
 
 @router.get("/notifications", response_model=list[NotificationOut])

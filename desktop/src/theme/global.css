@@ -105,3 +105,6 @@ input[type="time"] { color-scheme: inherit; }
 @media (prefers-reduced-motion: reduce) {
   :where(.button, .icon-button, .tab, .dashboard-disclosure):not(:disabled):active { transform: none; }
 }
+html[lang="zh-Hans"] {
+  --font-sans: "Inter", "Microsoft YaHei UI", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif;
+}

@@ -1,0 +1,135 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { apiFetch } from "../../api/client";
+import { ConfirmDialog } from "../../components/Dialog";
+import { formatDate, formatDateTime, formatMoney, formatNumber, stateLabel } from "../../components/format";
+import { QueryState } from "../../components/QueryState";
+import { formatLocale, useText } from "../../i18n/locale";
+import { proposalLabels, proposalStatuses, type ActionProposal, type ProposedSlot } from "./proposal-types";
+
+const proposalsKey = ["action-proposals"];
+
+function Slots({ slots, timeZone }: { slots: ProposedSlot[]; timeZone: string }) {
+  const t = useText();
+  const formatter = new Intl.DateTimeFormat(formatLocale(), { dateStyle: "medium", timeStyle: "short", timeZone });
+  if (!slots.length) return <p className="muted">{t("No slots planned.")}</p>;
+  return <div className="table-wrap"><table className="field-table">
+    <thead><tr>{["Machine", "Routing step", "Starts", "Ends", "Quantity", "Overtime"].map((label) => <th key={label}>{t(label)}</th>)}</tr></thead>
+    <tbody>{slots.map((slot, index) => <tr key={index}>
+      <td>{slot.machine}</td><td>{slot.step}</td>
+      <td>{formatter.format(new Date(slot.start))}</td><td>{formatter.format(new Date(slot.end))}</td>
+      <td>{formatNumber(slot.quantity, 3)}</td><td>{t(slot.overtime ? "Yes" : "No")}</td>
+    </tr>)}</tbody>
+  </table></div>;
+}
+
+function ProposalChanges({ proposal }: { proposal: ActionProposal }) {
+  const t = useText();
+  if (proposal.kind === "schedule") {
+    const { change } = proposal;
+    return <div className="stack">
+      <dl className="row">
+        <div><dt>{t("Requested finish")}</dt><dd>{formatDate(change.target_date)}</dd></div>
+        <div><dt>{t("Expected finish")}</dt><dd>{formatDate(change.finish_date)}</dd></div>
+        <div><dt>{t("Promised delivery")}</dt><dd>{
+          change.previous_promise_date && change.previous_promise_date !== change.promise_date
+            ? `${formatDate(change.previous_promise_date)} → ${formatDate(change.promise_date)}`
+            : formatDate(change.promise_date)
+        }</dd></div>
+        <div><dt>{t("Overtime")}</dt><dd>{formatNumber(change.overtime_hours, 2)} h</dd></div>
+        <div><dt>{t("Extra cost")}</dt><dd>{formatMoney(change.extra_cost, change.currency)}</dd></div>
+        {change.energy_cost && <div><dt>{t("Electricity")}</dt><dd>{formatMoney(change.energy_cost, change.currency)}</dd></div>}
+        <div><dt>{t("Time zone")}</dt><dd>{change.timezone}</dd></div>
+      </dl>
+      {!change.meets_target && <p role="status" className="banner">{t("This plan misses the requested finish date.")}</p>}
+      <div><h3 className="section-title">{t("Current schedule")}</h3>
+        <Slots timeZone={change.timezone} slots={change.current.map((slot) => ({ ...slot, start: slot.start_at, end: slot.end_at }))} />
+      </div>
+      <div><h3 className="section-title">{t("Proposed schedule")}</h3><Slots timeZone={change.timezone} slots={change.slots} /></div>
+    </div>;
+  }
+  if (proposal.kind === "stock_count") {
+    const { change } = proposal;
+    return <div>
+      <dl className="row">
+        <div><dt>{t("Current value")}</dt><dd>{formatNumber(change.before, 3)} {change.unit}</dd></div>
+        <div><dt>{t("Reported count")}</dt><dd>{formatNumber(change.after, 3)} {change.unit}</dd></div>
+        <div><dt>{t("Ledger adjustment")}</dt><dd>{formatNumber(change.adjustment, 3)} {change.unit}</dd></div>
+      </dl>
+      {change.note && <p>{change.note}</p>}
+    </div>;
+  }
+  return <div className="stack">
+    <dl className="row">
+      <div><dt>{t("Current value")}</dt><dd>{stateLabel(proposal.change.before)}</dd></div>
+      <div><dt>{t("Proposed value")}</dt><dd>{stateLabel(proposal.change.after)}</dd></div>
+      {proposal.kind === "breakdown" && <div><dt>{t("Estimated downtime")}</dt>
+        <dd>{proposal.change.expected_hours === null ? t("Unknown") : `${formatNumber(proposal.change.expected_hours, 2)} h`}</dd>
+      </div>}
+    </dl>
+    {proposal.kind === "breakdown" && proposal.change.note && <p>{proposal.change.note}</p>}
+    <div><h3 className="section-title">{t("Affected bookings")}</h3>
+      {proposal.change.bookings.length ? <ul>{proposal.change.bookings.map((slot) => (
+        <li key={slot.id}>{slot.order} · {formatDateTime(slot.start)} – {formatDateTime(slot.end)}</li>
+      ))}</ul> : <p className="muted">{t("No slots planned.")}</p>}
+    </div>
+  </div>;
+}
+
+function ProposalDetail({ proposal, onBack }: { proposal: ActionProposal; onBack(): void }) {
+  const t = useText();
+  const cache = useQueryClient();
+  const [confirm, setConfirm] = useState(false);
+  const decide = useMutation({
+    mutationFn: (decision: "approve" | "reject") => apiFetch<ActionProposal>(`/action-proposals/${proposal.id}/decision`, {
+      method: "POST", body: { decision },
+    }),
+    onSuccess: (updated) => {
+      cache.setQueryData([...proposalsKey, updated.id], updated);
+      void cache.invalidateQueries({ queryKey: proposalsKey, exact: true });
+      for (const area of ["schedule", "orders", "approvals", "materials", "machines", "p5"]) {
+        void cache.invalidateQueries({ queryKey: [area] });
+      }
+      setConfirm(false);
+    },
+  });
+  return <section className="card compact stack">
+    <div className="row">
+      <h2 className="section-title">{t(proposalLabels[proposal.kind])} · {proposal.target_label}</h2>
+      <span className="badge">{t(proposalStatuses[proposal.status])}</span>
+      <button className="button link-button" type="button" onClick={onBack}>{t("Chat proposals")}</button>
+    </div>
+    {proposal.status === "stale" && <div className="banner" role="status">
+      {t("The factory changed. Ask chat for a fresh proposal.")}{proposal.result?.reason && <p>{t(proposal.result.reason)}</p>}
+    </div>}
+    {decide.isError && <p className="error-text" role="alert">{t(decide.error.message)}</p>}
+    <ProposalChanges proposal={proposal} />
+    {proposal.status === "pending" && <div className="row">
+      <button type="button" className="button" disabled={decide.isPending} onClick={() => decide.mutate("reject")}>{t("Reject proposal")}</button>
+      <button type="button" className="button button-primary" disabled={decide.isPending} onClick={() => setConfirm(true)}>{t("Approve and apply")}</button>
+    </div>}
+    <ConfirmDialog open={confirm} title={t("Apply this proposal?")} confirmLabel={t("Approve and apply")}
+      message={<p>{t(proposalLabels[proposal.kind])} · {proposal.target_label}</p>}
+      onClose={() => setConfirm(false)} onConfirm={() => { setConfirm(false); decide.mutate("approve"); }} />
+  </section>;
+}
+
+export function ChatProposals({ selected, onSelect }: { selected: string | null; onSelect(id: string | null): void }) {
+  const t = useText();
+  const detail = useQuery({
+    queryKey: [...proposalsKey, selected], enabled: Boolean(selected),
+    queryFn: () => apiFetch<ActionProposal>(`/action-proposals/${selected}`),
+  });
+  const list = useQuery({
+    queryKey: proposalsKey, enabled: !selected, queryFn: () => apiFetch<ActionProposal[]>("/action-proposals"),
+  });
+  if (selected) return <QueryState query={detail}>{(proposal) => <ProposalDetail key={proposal.id} proposal={proposal} onBack={() => onSelect(null)} />}</QueryState>;
+  return <QueryState query={list}>{(proposals) => proposals.length ?
+    <ul className="stack">{proposals.map((item) => <li className="card row compact" key={item.id}>
+      <strong>{t(proposalLabels[item.kind])} · {item.target_label}</strong>
+      <span className="badge">{t(proposalStatuses[item.status])}</span>
+      <time dateTime={item.created_at}>{formatDateTime(item.created_at)}</time>
+      <button type="button" className="button" onClick={() => onSelect(item.id)}>{t("Review proposal")}</button>
+    </li>)}</ul> : <p className="empty-state">{t("No chat proposals yet.")}</p>
+  }</QueryState>;
+}

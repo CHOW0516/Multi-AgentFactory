@@ -168,114 +168,118 @@ def expected_end(slot, count: int, at: datetime, delay_minutes: int) -> datetime
 
 async def handle(message):
     raw = MachineRaw.model_validate(message.payload)
+    async with session_scope() as session:
+        await apply_reading(session, raw, message.message_id)
+
+
+async def apply_reading(session, raw: MachineRaw, message_id):
     if raw.at.tzinfo is None:
         raise ValueError("Machine events require a timezone")
-    async with session_scope() as session:
-        machine = await session.scalar(select(Machine).where(Machine.id == raw.machine_id).with_for_update())
-        if machine is None or await session.get(MachineEvent, message.message_id):
-            return
-        slot = await slot_for(session, machine.id, raw.at)
-        if raw.kind == "status":
-            if raw.value not in STATUSES:
-                raise ValueError("Unknown machine status")
-            latest = await session.scalar(
-                select(MachineEvent.happened_at)
-                .where(MachineEvent.machine_id == machine.id, MachineEvent.event_type == "status")
-                .order_by(MachineEvent.happened_at.desc())
-                .limit(1)
+    machine = await session.scalar(select(Machine).where(Machine.id == raw.machine_id).with_for_update())
+    if machine is None or await session.get(MachineEvent, message_id):
+        return
+    slot = await slot_for(session, machine.id, raw.at)
+    if raw.kind == "status":
+        if raw.value not in STATUSES:
+            raise ValueError("Unknown machine status")
+        latest = await session.scalar(
+            select(MachineEvent.happened_at)
+            .where(MachineEvent.machine_id == machine.id, MachineEvent.event_type == "status")
+            .order_by(MachineEvent.happened_at.desc())
+            .limit(1)
+        )
+        if (latest is None or latest <= raw.at) and machine.status != raw.value:
+            before = machine.status
+            machine.status = raw.value
+            emit(
+                session,
+                "event.machine.status_changed",
+                dict(machine_id=machine.id, status=raw.value),
+                actor="monitoring",
             )
-            if (latest is None or latest <= raw.at) and machine.status != raw.value:
-                before = machine.status
-                machine.status = raw.value
-                emit(
-                    session,
-                    "event.machine.status_changed",
-                    dict(machine_id=machine.id, status=raw.value),
-                    actor="monitoring",
-                )
-                await write_audit(
-                    session,
-                    "monitoring",
-                    "status_changed",
-                    "machine",
-                    machine.id,
-                    {"status": before},
-                    {"status": raw.value},
-                )
-                if before in DOWN_STATUSES and raw.value not in DOWN_STATUSES:
-                    await close_breakdowns(session, machine.id, raw.at)
-                if raw.value == "down":
-                    breakdown = await session.scalar(
-                        select(MaintenanceEvent.id)
-                        .where(
-                            MaintenanceEvent.machine_id == machine.id,
-                            MaintenanceEvent.start_at == raw.at,
-                            MaintenanceEvent.maintenance_type == "breakdown",
-                        )
-                        .limit(1)
-                    )
-                    if breakdown is None:
-                        session.add(
-                            MaintenanceEvent(
-                                machine_id=machine.id,
-                                maintenance_type="breakdown",
-                                start_at=raw.at,
-                                note="Machine reported down",
-                            )
-                        )
-        elif raw.kind == "power":
-            kilowatts = float(raw.value)
-            if not math.isfinite(kilowatts) or kilowatts < 0:
-                raise ValueError("Power readings must be 0 kW or more")
-        elif int(raw.value) < 0:
-            raise ValueError("Production counts cannot be negative")
-        if raw.kind == "count":
             await write_audit(
                 session,
                 "monitoring",
-                "output_recorded",
+                "status_changed",
                 "machine",
                 machine.id,
-                after={"count": int(raw.value), "order_id": str(slot.order_id) if slot else None},
+                {"status": before},
+                {"status": raw.value},
             )
-            if slot:
-                delay = minutes_behind(slot, int(raw.value), raw.at)
-                if delay > 30:
-                    previous = await session.scalar(
-                        select(MachineEvent)
-                        .where(
-                            MachineEvent.machine_id == machine.id,
-                            MachineEvent.event_type == "count",
-                            MachineEvent.order_id == slot.order_id,
-                            MachineEvent.happened_at >= slot.start_at,
-                            MachineEvent.happened_at <= raw.at,
-                        )
-                        .order_by(MachineEvent.happened_at.desc())
-                        .limit(1)
+            if before in DOWN_STATUSES and raw.value not in DOWN_STATUSES:
+                await close_breakdowns(session, machine.id, raw.at)
+            if raw.value == "down":
+                breakdown = await session.scalar(
+                    select(MaintenanceEvent.id)
+                    .where(
+                        MaintenanceEvent.machine_id == machine.id,
+                        MaintenanceEvent.start_at == raw.at,
+                        MaintenanceEvent.maintenance_type == "breakdown",
                     )
-                    if (
-                        previous is None
-                        or minutes_behind(slot, int(previous.value), previous.happened_at) <= 30
-                    ):
-                        emit(
-                            session,
-                            "event.order.behind_schedule",
-                            dict(
-                                order_id=slot.order_id,
-                                minutes_behind=delay,
-                                machine_id=machine.id,
-                                planned_end_at=slot.end_at,
-                                expected_end_at=expected_end(slot, int(raw.value), raw.at, delay),
-                            ),
-                            actor="monitoring",
+                    .limit(1)
+                )
+                if breakdown is None:
+                    session.add(
+                        MaintenanceEvent(
+                            machine_id=machine.id,
+                            maintenance_type="breakdown",
+                            start_at=raw.at,
+                            note="Machine reported down",
                         )
-        session.add(
-            MachineEvent(
-                id=message.message_id,
-                machine_id=machine.id,
-                event_type=raw.kind,
-                value=raw.value,
-                order_id=slot.order_id if slot else None,
-                happened_at=raw.at,
-            )
+                    )
+    elif raw.kind == "power":
+        kilowatts = float(raw.value)
+        if not math.isfinite(kilowatts) or kilowatts < 0:
+            raise ValueError("Power readings must be 0 kW or more")
+    elif int(raw.value) < 0:
+        raise ValueError("Production counts cannot be negative")
+    if raw.kind == "count":
+        await write_audit(
+            session,
+            "monitoring",
+            "output_recorded",
+            "machine",
+            machine.id,
+            after={"count": int(raw.value), "order_id": str(slot.order_id) if slot else None},
         )
+        if slot:
+            delay = minutes_behind(slot, int(raw.value), raw.at)
+            if delay > 30:
+                previous = await session.scalar(
+                    select(MachineEvent)
+                    .where(
+                        MachineEvent.machine_id == machine.id,
+                        MachineEvent.event_type == "count",
+                        MachineEvent.order_id == slot.order_id,
+                        MachineEvent.happened_at >= slot.start_at,
+                        MachineEvent.happened_at <= raw.at,
+                    )
+                    .order_by(MachineEvent.happened_at.desc())
+                    .limit(1)
+                )
+                if (
+                    previous is None
+                    or minutes_behind(slot, int(previous.value), previous.happened_at) <= 30
+                ):
+                    emit(
+                        session,
+                        "event.order.behind_schedule",
+                        dict(
+                            order_id=slot.order_id,
+                            minutes_behind=delay,
+                            machine_id=machine.id,
+                            planned_end_at=slot.end_at,
+                            expected_end_at=expected_end(slot, int(raw.value), raw.at, delay),
+                        ),
+                        actor="monitoring",
+                    )
+    session.add(
+        MachineEvent(
+            id=message_id,
+            machine_id=machine.id,
+            event_type=raw.kind,
+            value=raw.value,
+            order_id=slot.order_id if slot else None,
+            happened_at=raw.at,
+        )
+    )

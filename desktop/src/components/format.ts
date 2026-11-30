@@ -1,28 +1,28 @@
 // Small display helpers shared by all pages.
 import type { OrderState } from "../api/types";
-
-const dateFormatter = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" });
-const dateTimeFormatter = new Intl.DateTimeFormat("en-GB", {
-  day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit",
-});
+import { formatLocale, translate, useLocale } from "../i18n/locale";
 
 export function formatDate(value: string | null | undefined): string {
   if (!value) return "—";
   const date = new Date(value.length === 10 ? `${value}T00:00:00` : value);
-  return Number.isNaN(date.getTime()) ? value : dateFormatter.format(date);
+  return Number.isNaN(date.getTime()) ? value :
+    new Intl.DateTimeFormat(formatLocale(), { day: "2-digit", month: "short", year: "numeric" }).format(date);
 }
 
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return "—";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : dateTimeFormatter.format(date);
+  return Number.isNaN(date.getTime()) ? value :
+    new Intl.DateTimeFormat(formatLocale(), {
+      timeZone: useLocale.getState().timezone, day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit",
+    }).format(date);
 }
 
 export function formatNumber(value: string | number | null | undefined, decimals = 0): string {
   if (value === null || value === undefined || value === "") return "—";
   const number = Number(value);
   if (Number.isNaN(number)) return String(value);
-  return number.toLocaleString("en-GB", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  return number.toLocaleString(formatLocale(), { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 
 export function formatMoney(value: string | number | null | undefined, currency = "MYR"): string {
@@ -42,7 +42,7 @@ export function timeSince(value: string, now: Date = new Date()): string {
 /** "REPLY_DRAFTED" -> "Reply drafted" */
 export function stateLabel(state: OrderState | string): string {
   const words = state.toLowerCase().split("_").join(" ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  return translate(words.charAt(0).toUpperCase() + words.slice(1));
 }
 
 /** "on_time_delivery" -> "On time delivery" */

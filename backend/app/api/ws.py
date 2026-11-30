@@ -33,6 +33,7 @@ EVENT_TYPES = {
         "approval.created",
         "machine.status_changed",
         "notification",
+        "factory_action.applied",
     )
 }
 PUBLIC_MESSAGE_FIELDS = {
@@ -69,10 +70,15 @@ def project_event(routing_key, envelope, user_id, role):
             return None
         data = {**data, "user_ids": [str(user_id)]}
     elif role == "store" and routing_key == "event.agent_message":
+        template = data.get("public_message_template")
         data = {key: value for key, value in data.items() if key in PUBLIC_MESSAGE_FIELDS}
         data |= {"payload": {}, "notes": None, "cost_usd": 0}
+        if template:
+            data["message_template"] = template
     elif role == "store" and routing_key == "event.approval.created":
         return None
+    if routing_key == "event.agent_message":
+        data = {key: value for key, value in data.items() if key != "public_message_template"}
     return {
         "type": EVENT_TYPES[routing_key],
         "data": data,

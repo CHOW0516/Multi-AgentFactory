@@ -61,6 +61,12 @@ async def current_user(
     return user
 
 
+async def manager_only(user: User = Depends(current_user)) -> User:
+    if user.role != "manager":
+        raise HTTPException(403, "Only managers can do this")
+    return user
+
+
 def require_roles(*allowed_roles: str):
     """Dependency factory. Admin is always allowed."""
 

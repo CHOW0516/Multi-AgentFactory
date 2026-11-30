@@ -8,8 +8,10 @@ import { formatDate, timeSince } from "../../components/format";
 import { PageHeader } from "../../components/PageHeader";
 import { QueryState } from "../../components/QueryState";
 import { ApprovalPackView } from "./ApprovalPackView";
+import { useText } from "../../i18n/locale";
 
 export function ApprovalDetailPage() {
+  const t = useText();
   const { approvalId = "" } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -32,10 +34,10 @@ export function ApprovalDetailPage() {
     <QueryState query={packQuery} rows={10}>
       {(pack) => (
         <div>
-          <Link to="/approvals" className="small">← Approvals</Link>
+          <Link to="/approvals" className="small">{t("← Approvals")}</Link>
           <PageHeader title={`${pack.approval_type === "replan" ? "Re-plan" : "Approve"} ${pack.order_number}`}
             subtitle={`${pack.customer_name ?? ""} · due ${formatDate(pack.due_date)} · waiting ${timeSince(pack.waiting_since)}`} />
-          {decide.isError ? <p className="error-text" role="alert">Could not send the decision: {decide.error.message}</p> : null}
+          {decide.isError ? <p className="error-text" role="alert">{t("Could not send the decision:")} {decide.error.message}</p> : null}
           <ApprovalPackView pack={pack} machines={machinesQuery.data ?? []} huddle={huddle}
             userName={(userId) => usersQuery.data?.find((user) => user.id === userId)?.name}
             handlers={{

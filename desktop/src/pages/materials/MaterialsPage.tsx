@@ -12,11 +12,13 @@ import { Money } from "../../components/Money";
 import { PageHeader } from "../../components/PageHeader";
 import { useCanSeePrices, useHasRole } from "../../components/roles";
 import { MovementForm } from "./MovementForm";
+import { useText } from "../../i18n/locale";
 
 type Tab = "stock" | "holds" | "shortages" | "count";
 const TAB_LABELS: Record<Tab, string> = { stock: "Stock", holds: "Holds", shortages: "Shortages and purchases", count: "Cycle count" };
 
 export function MaterialsPage() {
+  const t = useText();
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>("stock");
   const [movementOpen, setMovementOpen] = useState(false);
@@ -44,9 +46,9 @@ export function MaterialsPage() {
 
   return (
     <div>
-      <PageHeader title="Materials" subtitle="Stock, holds for orders, shortages and counts."
-        actions={canEdit ? <button type="button" className="button button-primary" onClick={() => setMovementOpen(true)}>Record movement</button> : null} />
-      <div className="tabs" role="tablist" aria-label="Material views">
+      <PageHeader title={t("Materials")} subtitle={t("Stock, holds for orders, shortages and counts.")}
+        actions={canEdit ? <button type="button" className="button button-primary" onClick={() => setMovementOpen(true)}>{t("Record movement")}</button> : null} />
+      <div className="tabs" role="tablist" aria-label={t("Material views")}>
         {(Object.keys(TAB_LABELS) as Tab[]).filter((key) => key !== "count" || canEdit).map((key) => (
           <button key={key} type="button" role="tab" className="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{TAB_LABELS[key]}</button>
         ))}
@@ -55,21 +57,21 @@ export function MaterialsPage() {
         <>
           <div className="filter-bar" role="search">
             <div className="field">
-              <label htmlFor="material-search">Search</label>
-              <input id="material-search" placeholder="Code or name" value={search} onChange={(event) => setSearch(event.target.value)} />
+              <label htmlFor="material-search">{t("Search")}</label>
+              <input id="material-search" placeholder={t("Code or name")} value={search} onChange={(event) => setSearch(event.target.value)} />
             </div>
           </div>
           <DataTable columns={stockColumns} rows={visibleMaterials} rowKey={(material) => material.id}
             onRowClick={(material) => navigate(`/materials/${material.id}`)}
             rowClassName={(material) => (material.warnings.length > 0 ? "row-warning" : "")}
             isLoading={materialsQuery.isPending} error={materialsQuery.error} onRetry={() => void materialsQuery.refetch()}
-            emptyText="No materials found." caption="Material stock" />
+            emptyText={t("No materials found.")} caption={t("Material stock")} />
         </>
       ) : null}
       {tab === "holds" ? <HoldsTab codeOf={codeOf} /> : null}
       {tab === "shortages" ? <ShortagesTab materials={materials} codeOf={codeOf} /> : null}
       {tab === "count" && canEdit ? <CycleCountTab materials={materials} /> : null}
-      <Drawer open={movementOpen} title="Record a stock movement" onClose={() => setMovementOpen(false)}>
+      <Drawer open={movementOpen} title={t("Record a stock movement")} onClose={() => setMovementOpen(false)}>
         <MovementForm materials={materials} />
       </Drawer>
     </div>
@@ -77,6 +79,7 @@ export function MaterialsPage() {
 }
 
 function HoldsTab({ codeOf }: { codeOf: (materialId: string) => string }) {
+  const t = useText();
   const holdsQuery = useQuery({ queryKey: ["materials", "holds"], queryFn: () => apiFetch<StockHoldOut[] | Page<StockHoldOut>>("/holds") });
   const ordersQuery = useQuery({ queryKey: ["orders", "all"], queryFn: () => apiFetch<Page<OrderSummary>>("/orders?page_size=200") });
   const orderNumber = (orderId: string) => ordersQuery.data?.items.find((order) => order.id === orderId)?.order_number ?? orderId.slice(0, 8);
@@ -84,14 +87,15 @@ function HoldsTab({ codeOf }: { codeOf: (materialId: string) => string }) {
     { key: "material", header: "Material", render: (hold) => codeOf(hold.material_id) },
     { key: "order", header: "Order", render: (hold) => orderNumber(hold.order_id) },
     { key: "quantity", header: "Quantity", align: "right", render: (hold) => formatNumber(hold.quantity) },
-    { key: "type", header: "Type", render: (hold) => (hold.hold_type === "firm" ? <span className="badge">Firm</span> : <span className="badge badge-action">Temporary</span>) },
+    { key: "type", header: "Type", render: (hold) => (hold.hold_type === "firm" ? <span className="badge">{t("Firm")}</span> : <span className="badge badge-action">{t("Temporary")}</span>) },
     { key: "expires", header: "Expires", render: (hold) => formatDateTime(hold.expires_at), sortValue: (hold) => hold.expires_at ?? "9999" },
   ];
   return <DataTable columns={columns} rows={itemsOf(holdsQuery.data)} rowKey={(hold) => hold.id} isLoading={holdsQuery.isPending}
-    error={holdsQuery.error} onRetry={() => void holdsQuery.refetch()} emptyText="No stock is held." caption="Stock holds" />;
+    error={holdsQuery.error} onRetry={() => void holdsQuery.refetch()} emptyText={t("No stock is held.")} caption={t("Stock holds")} />;
 }
 
 function ShortagesTab({ materials, codeOf }: { materials: MaterialOut[]; codeOf: (materialId: string) => string }) {
+  const t = useText();
   const requestsQuery = useQuery({ queryKey: ["materials", "purchase-requests"], queryFn: () => apiFetch<PurchaseRequestOut[] | Page<PurchaseRequestOut>>("/purchase-requests") });
   const short = materials.filter((material) => Number(material.available) < Number(material.min_stock));
   const requestColumns: Column<PurchaseRequestOut>[] = [
@@ -102,24 +106,25 @@ function ShortagesTab({ materials, codeOf }: { materials: MaterialOut[]; codeOf:
   ];
   return (
     <div className="stack">
-      <section className="card compact" aria-label="Below minimum stock">
-        <h2 className="section-title">Below minimum ({short.length})</h2>
-        {short.length === 0 ? <p className="muted small">Every material is above its minimum.</p> : (
+      <section className="card compact" aria-label={t("Below minimum stock")}>
+        <h2 className="section-title">{t("Below minimum (")}{short.length})</h2>
+        {short.length === 0 ? <p className="muted small">{t("Every material is above its minimum.")}</p> : (
           <ul className="small">{short.map((material) => (
-            <li key={material.id}><strong>{material.code}</strong> {material.name}: {formatNumber(material.available)} available, minimum {formatNumber(material.min_stock)} {material.unit}</li>
+            <li key={material.id}><strong>{material.code}</strong> {material.name}: {formatNumber(material.available)} {t("available, minimum")} {formatNumber(material.min_stock)} {material.unit}</li>
           ))}</ul>
         )}
       </section>
-      <section aria-label="Purchase requests">
-        <h2 className="section-title">Purchase requests</h2>
+      <section aria-label={t("Purchase requests")}>
+        <h2 className="section-title">{t("Purchase requests")}</h2>
         <DataTable columns={requestColumns} rows={itemsOf(requestsQuery.data)} rowKey={(request) => request.id} isLoading={requestsQuery.isPending}
-          error={requestsQuery.error} onRetry={() => void requestsQuery.refetch()} emptyText="No open purchase requests." caption="Purchase requests" />
+          error={requestsQuery.error} onRetry={() => void requestsQuery.refetch()} emptyText={t("No open purchase requests.")} caption={t("Purchase requests")} />
       </section>
     </div>
   );
 }
 
 function CycleCountTab({ materials }: { materials: MaterialOut[] }) {
+  const t = useText();
   const queryClient = useQueryClient();
   const [materialId, setMaterialId] = useState("");
   const [counted, setCounted] = useState("");
@@ -143,35 +148,35 @@ function CycleCountTab({ materials }: { materials: MaterialOut[] }) {
 
   const difference = material && counted !== "" ? Number(counted) - Number(material.stock) : null;
   return (
-    <form className="card compact" style={{ maxWidth: 520 }} onSubmit={submit} aria-label="Cycle count" noValidate>
+    <form className="card compact" style={{ maxWidth: 520 }} onSubmit={submit} aria-label={t("Cycle count")} noValidate>
       <div className="field">
-        <label htmlFor="count-material">Material (oldest count first)</label>
+        <label htmlFor="count-material">{t("Material (oldest count first)")}</label>
         <Select id="count-material" value={materialId} onChange={(event) => setMaterialId(event.target.value)}>
-          <option value="">Choose…</option>
+          <option value="">{t("Choose…")}</option>
           {byOldestCount.map((candidate) => (
             <option key={candidate.id} value={candidate.id}>
-              {candidate.code} · counted {candidate.last_counted_at ? `${timeSince(candidate.last_counted_at)} ago` : "never"}
+              {candidate.code} {t("· counted")} {candidate.last_counted_at ? t("{time} ago", { time: timeSince(candidate.last_counted_at) }) : t("never")}
             </option>
           ))}
         </Select>
       </div>
       <div className="field">
-        <label htmlFor="count-quantity">Counted quantity{material ? ` (${material.unit})` : ""}</label>
+        <label htmlFor="count-quantity">{t("Counted quantity")}{material ? ` (${material.unit})` : ""}</label>
         <input id="count-quantity" inputMode="decimal" value={counted} onChange={(event) => setCounted(event.target.value)} />
         {difference !== null && !Number.isNaN(difference) ? (
           <span className={`small${difference !== 0 ? " mismatch" : " muted"}`}>
-            System says {formatNumber(material?.stock)}; difference {difference > 0 ? "+" : ""}{formatNumber(difference)}
+            {t("System says")} {formatNumber(material?.stock)}{t("; difference")} {difference > 0 ? "+" : ""}{formatNumber(difference)}
           </span>
         ) : null}
       </div>
       <div className="field">
-        <label htmlFor="count-note">Note</label>
+        <label htmlFor="count-note">{t("Note")}</label>
         <input id="count-note" value={note} onChange={(event) => setNote(event.target.value)} />
       </div>
       {problem ? <p className="error-text" role="alert">{problem}</p> : null}
-      {save.isSuccess ? <p className="small" role="status">✓ Count saved.</p> : null}
-      {save.isError ? <p className="error-text" role="alert">Could not save: {save.error.message}</p> : null}
-      <button type="submit" className="button button-primary" disabled={save.isPending}>Save count</button>
+      {save.isSuccess ? <p className="small" role="status">{t("✓ Count saved.")}</p> : null}
+      {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {save.error.message}</p> : null}
+      <button type="submit" className="button button-primary" disabled={save.isPending}>{t("Save count")}</button>
     </form>
   );
 }

@@ -23,7 +23,7 @@ from app.core.config import settings
 from app.core.db import session_scope
 from app.llm.usage import UsageTotals, current_usage
 from app.messaging.broker import Delivery, InMemoryBroker, RabbitBroker
-from app.messaging.describe import describe_message, lookup_names
+from app.messaging.describe import describe_message, lookup_names, message_template
 from app.models import AgentMessage, ProcessedMessage
 from app.schemas.contracts import ACTIONS, EVENTS
 from app.schemas.envelope import Envelope
@@ -136,6 +136,8 @@ async def _record_and_publish(
         )
         orders, machines = await lookup_names(session, [envelope])
         summary = describe_message(envelope, orders, machines)
+        template = message_template(envelope, orders, machines)
+        public_template = message_template(envelope, orders, machines, redact=True)
     broker = get_broker()
     await broker.publish(routing_key, envelope.model_dump_json().encode(), headers)
     copy = envelope.model_dump(mode="json") | {
@@ -144,6 +146,8 @@ async def _record_and_publish(
         "tokens_out": usage.tokens_out,
         "cost_usd": float(usage.cost_usd),
         "summary": summary,
+        "message_template": template,
+        "public_message_template": public_template,
     }
     await broker.publish(AGENT_MESSAGE_EVENT, json.dumps(copy).encode())
 

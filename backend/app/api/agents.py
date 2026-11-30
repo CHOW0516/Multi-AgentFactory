@@ -11,7 +11,7 @@ from app.api.machine_ops import local_start
 from app.core.config import settings
 from app.core.db import get_session
 from app.core.security import current_user
-from app.messaging.describe import describe_message, lookup_names
+from app.messaging.describe import describe_message, lookup_names, message_template
 from app.models import AgentMessage, AuditLog, LlmCall, Order, SourceDocument, User
 from app.schemas.api import AgentMessageOut, AgentSummary, Page, TimelineEntry
 
@@ -174,10 +174,14 @@ async def agent(name: str, session=Depends(get_session), user=Depends(current_us
 def show_message(row, user, names=({}, {})):
     """`names` is (order numbers, machine codes) from describe.lookup_names, for the summary sentence."""
     message = AgentMessageOut.model_validate(row)
-    if user.role == "store":
-        summary = describe_message(row, *names, payload={})
-        return message.model_copy(update={"payload": {}, "notes": None, "cost_usd": 0, "summary": summary})
-    return message.model_copy(update={"summary": describe_message(row, *names)})
+    redacted = user.role == "store"
+    template = message_template(row, *names, redact=redacted)
+    if redacted:
+        summary = template["key"].format(**template["values"])
+        return message.model_copy(update={
+            "payload": {}, "notes": None, "cost_usd": 0, "summary": summary, "message_template": template,
+        })
+    return message.model_copy(update={"summary": describe_message(row, *names), "message_template": template})
 
 
 async def message_page(session, user, filters, page, page_size, *, replay=False):

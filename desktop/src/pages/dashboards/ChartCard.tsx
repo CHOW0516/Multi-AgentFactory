@@ -7,6 +7,7 @@ import type { ChartOut } from "../../api/types";
 import { fetchOrNull } from "../../components/api-helpers";
 import { formatNumber } from "../../components/format";
 import { ErrorState, LoadingSkeleton } from "../../components/QueryState";
+import { useText } from "../../i18n/locale";
 
 export interface ChartDefinition { name: string; title: string; kind: "line" | "bar"; unit: string }
 
@@ -41,6 +42,7 @@ function ChartTooltip({ active, payload, label, unit }: Partial<TooltipContentPr
 }
 
 export function ChartCard({ definition, range }: { definition: ChartDefinition; range: { from: string; to: string } }) {
+  const t = useText();
   const [showTable, setShowTable] = useState(false);
   const chartQuery = useQuery({
     queryKey: ["dashboard", "chart", definition.name, range.from, range.to],
@@ -56,7 +58,7 @@ export function ChartCard({ definition, range }: { definition: ChartDefinition; 
         <h2>{definition.title}</h2>
         {rows.length > 0 ? (
           <button type="button" className="link-button small" onClick={() => setShowTable(!showTable)} aria-pressed={showTable}>
-            {showTable ? "Show chart" : "Show table"}
+            {showTable ? t("Show chart") : t("Show table")}
           </button>
         ) : null}
       </header>
@@ -65,10 +67,10 @@ export function ChartCard({ definition, range }: { definition: ChartDefinition; 
       ) : null}
       {chartQuery.isPending ? <LoadingSkeleton rows={5} /> : null}
       {chartQuery.isError ? <ErrorState error={chartQuery.error} onRetry={() => void chartQuery.refetch()} /> : null}
-      {chartQuery.isSuccess && rows.length === 0 ? <p className="empty-state">No data for this period.</p> : null}
+      {chartQuery.isSuccess && rows.length === 0 ? <p className="empty-state">{t("No data for this period.")}</p> : null}
       {rows.length > 0 && showTable ? (
         <table className="field-table">
-          <thead><tr><th>{definition.kind === "bar" && definition.name === "machine_utilisation" ? "Machine" : "Period"}</th>
+          <thead><tr><th>{definition.kind === "bar" && definition.name === "machine_utilisation" ? t("Machine") : t("Period")}</th>
             {seriesNames.map((name) => <th key={name} className="align-right">{name} ({definition.unit})</th>)}</tr></thead>
           <tbody>{rows.map((row) => (
             <tr key={String(row.label)}><td>{row.label}</td>{seriesNames.map((name) => <td key={name} className="align-right">{formatNumber(row[name] as number, 1)}</td>)}</tr>

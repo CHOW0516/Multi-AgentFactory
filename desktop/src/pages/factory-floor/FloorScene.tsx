@@ -10,6 +10,7 @@ import { floorProjection, floorViewport, inspectorOffset, locateInView, projecti
 import { mechanismTransform, statusNames } from "./model";
 import { useFloorCamera } from "./use-floor-camera";
 import { floorCell, footprint, isMachine, rotationOffset, type FloorItem } from "./editor-model";
+import { useText } from "../../i18n/locale";
 
 function Display({ transform, line, detail, width = 27, height = 15 }: {
   transform: string; line: string; detail: string; width?: number; height?: number;
@@ -69,13 +70,14 @@ const Machine = memo(function Machine({ machine, active, onInspect, onHover, art
   interactive?: boolean;
   hitPath?: string;
 }) {
+  const t = useText();
   const kind = kindFor(machine.machine_type);
   const model = kind ? art.machineArt[kind] : art.genericMachineArt;
   const select = () => onInspect(machine.id);
   return <g transform={position ?? art.floor.position([machine.floor_x, machine.floor_y, 0])} data-floor-item={machine.id}
     className="p5-scene-target p5-machine" data-machine={machine.id} data-kind={kind ?? "generic"} data-status={machine.status}
-    data-tooltip={`${machine.code} · ${machine.current_order_number ?? "No current order"} · ${machine.part_count} parts`}
-    data-active={active || undefined} role={interactive ? "button" : undefined} tabIndex={interactive ? 0 : undefined} aria-hidden={!interactive || undefined} aria-label={`${machine.name}, ${statusNames[machine.status]}`}
+    data-tooltip={t("{name} · {state} · {count} parts", { name: machine.code, state: machine.current_order_number ?? t("No current order"), count: machine.part_count })}
+    data-active={active || undefined} role={interactive ? "button" : undefined} tabIndex={interactive ? 0 : undefined} aria-hidden={!interactive || undefined} aria-label={`${machine.name}, ${t(statusNames[machine.status])}`}
     onClick={select} onKeyDown={(event) => activateOnKey(event, select)} onPointerEnter={() => onHover(machine.id)}
     onPointerLeave={() => onHover(null)} onFocus={() => onHover(machine.id)} onBlur={() => onHover(null)}>
     {hitPath && <path d={hitPath} fill="transparent" />}
@@ -113,6 +115,7 @@ export function FloorScene({ machines, approvals, active, onInspect, onHover, ar
   onHover: (id: string | null) => void; arrival: CartArrival | null; focus?: FocusRequest | null; inspecting?: boolean;
   layout?: FloorDocument & { catalog?: FloorCatalogItem[] }; editor?: FloorSceneEditing;
 }) {
+  const t = useText();
   const hint = useId();
   const scene = useRef<SVGSVGElement>(null);
   const world = useRef<SVGGElement>(null);
@@ -238,12 +241,12 @@ export function FloorScene({ machines, approvals, active, onInspect, onHover, ar
   const marker = selected && art.floor.at([selected.floor_x + 48, selected.floor_y + 34, markerArt.markerHeight]);
 
   return <>
-    <span className="sr-only" id={hint}>{editor ? "Click a palette item then a cell, or drag it onto the floor. Drag items to move. Arrows move the grid cursor; Enter places or moves the selected item. R rotates, Delete removes. Right-drag pans; scroll zooms." : "Drag to orbit. Hold right click and drag to pan. Scroll or pinch to zoom. On the keyboard, use the arrows, plus, minus, and Home."}</span>
+    <span className="sr-only" id={hint}>{editor ? t("Click a palette item then a cell, or drag it onto the floor. Drag items to move. Arrows move the grid cursor; Enter places or moves the selected item. R rotates, Delete removes. Right-drag pans; scroll zooms.") : t("Drag to orbit. Hold right click and drag to pan. Scroll or pinch to zoom. On the keyboard, use the arrows, plus, minus, and Home.")}</span>
     <div className="floor-viewport" data-moving={controls.moving || undefined}>
       <svg ref={scene} className="iso-svg p5-scene floor-model" data-animate={visible && !reduced || undefined}
         data-detail={controls.lowDetail ? "motion" : "full"}
         data-azimuth={azimuth} data-elevation={elevation} data-zoom={view.zoom.toFixed(2)}
-        viewBox={`0 0 ${floorViewport.width} ${floorViewport.height}`} aria-label="Interactive isometric factory floor"
+        viewBox={`0 0 ${floorViewport.width} ${floorViewport.height}`} aria-label={t("Interactive isometric factory floor")}
         aria-describedby={hint} role="group" tabIndex={0}
         {...controls.handlers}
         onPointerDown={(event) => {

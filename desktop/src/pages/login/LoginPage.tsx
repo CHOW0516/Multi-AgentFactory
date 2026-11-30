@@ -4,6 +4,8 @@ import { ApiError, apiFetch } from "../../api/client";
 import type { TokenResponse } from "../../api/types";
 import { useAuthStore } from "../../shell/auth-store";
 import { Icon } from "../../shell/icons";
+import { LanguagePicker } from "../../i18n/LanguagePicker";
+import { useLocale, useText } from "../../i18n/locale";
 import "../../components/components.css";
 
 export function LoginPage() {
@@ -15,6 +17,8 @@ export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const returnTo = (location.state as { from?: string } | null)?.from;
+  const { language, select } = useLocale();
+  const t = useText();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -35,27 +39,28 @@ export function LoginPage() {
 
   return (
     <div className="login-screen">
-      <form className="card" onSubmit={submit} aria-label="Log in">
+      <form className="card" onSubmit={submit} aria-label={t("Log in")}>
         <div className="row" style={{ marginBottom: "var(--space-5)" }}>
           <Icon name="factory" size={22} />
           <div>
             <h1 style={{ margin: 0, fontSize: 20 }}>Factory Commit</h1>
-            <p className="muted small" style={{ margin: 0 }}>From customer PO to a confirmed plan</p>
+            <p className="muted small" style={{ margin: 0 }}>{t("From customer PO to a confirmed plan")}</p>
           </div>
         </div>
+        <LanguagePicker value={language} onChange={select} />
         <div className="field">
-          <label htmlFor="login-email">Email</label>
+          <label htmlFor="login-email">{t("Email")}</label>
           <input id="login-email" type="email" autoComplete="username" value={email}
             onChange={(event) => setEmail(event.target.value)} required autoFocus />
         </div>
         <div className="field">
-          <label htmlFor="login-password">Password</label>
+          <label htmlFor="login-password">{t("Password")}</label>
           <input id="login-password" type="password" autoComplete="current-password" value={password}
             onChange={(event) => setPassword(event.target.value)} required />
         </div>
-        {error ? <p className="error-text" role="alert">{error}</p> : null}
+        {error ? <p className="error-text" role="alert">{t(error)}</p> : null}
         <button className="button button-primary" type="submit" disabled={busy} style={{ width: "100%", justifyContent: "center" }}>
-          {busy ? "Logging in…" : "Log in"}
+          {t(busy ? "Logging in…" : "Log in")}
         </button>
       </form>
     </div>

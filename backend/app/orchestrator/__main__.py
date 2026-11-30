@@ -4,7 +4,7 @@ import logging
 from app.core.logging import setup_logging
 from app.messaging import RESULT_ROUTING_KEY, RESULTS_QUEUE, get_broker, run_consumer
 
-from . import attention, huddles, machine_replans, workflow
+from . import action_reminders, attention, huddles, machine_replans, workflow
 from .outbox import drain_events
 
 EVENTS = [
@@ -34,6 +34,7 @@ async def poll():
             workflow.tick,
             machine_replans.advance,
             huddles.advance,
+            action_reminders.advance,
             attention.send_morning_briefing,
             drain_events,
         ):

@@ -3,16 +3,18 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiFetch, useLiveEvents } from "../../api/client";
-import type { LiveEvent, NotificationOut } from "../../api/types";
-import { AgentBadge } from "../../components/AgentBadge";
+import type { LiveEvent, NotificationOut, NoticeTemplates } from "../../api/types";
+import { AgentBadge, messageText } from "../../components/AgentBadge";
 import { itemsOf } from "../../components/api-helpers";
 import "../../components/components.css";
 import { timeSince } from "../../components/format";
 import { useAuthStore } from "../../shell/auth-store";
 import { desktop } from "../../shell/desktop-bridge";
 import { Icon } from "../../shell/icons";
+import { usePreferences } from "../../i18n/preferences";
+import { useText } from "../../i18n/locale";
 
-interface Toast { id: number; title: string; body: string | null; link: string | null; agent?: string | null }
+interface Toast extends NoticeTemplates { id: number; title: string; body: string | null; link: string | null; agent?: string | null }
 const TOAST_MILLISECONDS = 6000;
 
 /** A live notification is for this user when it names them, or names nobody (everyone). */
@@ -21,9 +23,11 @@ export function isForUser(event: LiveEvent<"notification">, userId: string | und
 }
 
 export default function NotificationsGlobal() {
+  const t = useText();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const userId = useAuthStore((state) => state.user?.id);
+  const popups = usePreferences().data?.popups ?? true;
   const [open, setOpen] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -40,11 +44,15 @@ export default function NotificationsGlobal() {
 
   useLiveEvents(["notification"], (event) => {
     if (!isForUser(event, userId)) return;
-    const toast: Toast = { id: Date.now() + Math.random(), title: event.data.title, body: event.data.body, link: event.data.link, agent: event.data.agent };
+    void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+    if (!popups) return;
+    const toast: Toast = { ...event.data, id: Date.now() + Math.random() };
     setToasts((current) => [...current.slice(-2), toast]);
     setTimeout(() => setToasts((current) => current.filter((item) => item.id !== toast.id)), TOAST_MILLISECONDS);
-    void desktop.notify(event.data.title, event.data.body ?? "");
-    void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+    void desktop.notify(
+      toast.message_template ? messageText(toast.message_template) : t(toast.title),
+      toast.detail_template ? messageText(toast.detail_template) : t(toast.body ?? ""),
+    );
   });
 
   useEffect(() => {
@@ -71,15 +79,15 @@ export default function NotificationsGlobal() {
         {unread > 0 ? <span className="count-badge" aria-hidden="true">{unread > 9 ? "9+" : unread}</span> : null}
       </button>
       {open ? (
-        <div className="card notification-popover" ref={popoverRef} role="dialog" aria-label="Notifications">
-          <header><strong>Notifications</strong><span className="small muted">{unread} unread</span></header>
-          {notifications.length === 0 ? <p className="empty-state">Nothing yet.</p> : (
+        <div className="card notification-popover" ref={popoverRef} role="dialog" aria-label={t("Notifications")}>
+          <header><strong>{t("Notifications")}</strong><span className="small muted">{unread} {t("unread")}</span></header>
+          {notifications.length === 0 ? <p className="empty-state">{t("Nothing yet.")}</p> : (
             <ul>{notifications.map((notification) => (
               <li key={notification.id} className={notification.read_at ? undefined : "unread"}>
                 <button type="button" onClick={() => openNotification(notification)}>
-                  <div className="notification-title"><strong>{notification.title}</strong><AgentBadge agent={notification.agent} link={false} /></div>
-                  {notification.body ? <div className="small muted">{notification.body}</div> : null}
-                  <div className="small muted">{timeSince(notification.created_at)} ago</div>
+                  <div className="notification-title"><strong>{notification.message_template ? messageText(notification.message_template) : t(notification.title)}</strong><AgentBadge agent={notification.agent} link={false} /></div>
+                  {notification.body ? <div className="small muted">{notification.detail_template ? messageText(notification.detail_template) : t(notification.body)}</div> : null}
+                  <div className="small muted">{timeSince(notification.created_at)} {t("ago")}</div>
                 </button>
               </li>
             ))}</ul>
@@ -89,10 +97,10 @@ export default function NotificationsGlobal() {
       <div className="toast-stack" aria-live="polite">
         {toasts.map((toast) => (
           <div key={toast.id} className="card toast" role="status">
-            <div className="notification-title"><strong>{toast.title}</strong><AgentBadge agent={toast.agent} link={false} /></div>
-            {toast.body ? <span className="small muted">{toast.body}</span> : null}
+            <div className="notification-title"><strong>{toast.message_template ? messageText(toast.message_template) : t(toast.title)}</strong><AgentBadge agent={toast.agent} link={false} /></div>
+            {toast.body ? <span className="small muted">{toast.detail_template ? messageText(toast.detail_template) : t(toast.body)}</span> : null}
             {toast.link ? (
-              <div><button type="button" className="link-button small" onClick={() => { navigate(toast.link as string); setToasts((current) => current.filter((item) => item.id !== toast.id)); }}>Open</button></div>
+              <div><button type="button" className="link-button small" onClick={() => { navigate(toast.link as string); setToasts((current) => current.filter((item) => item.id !== toast.id)); }}>{t("Open")}</button></div>
             ) : null}
           </div>
         ))}

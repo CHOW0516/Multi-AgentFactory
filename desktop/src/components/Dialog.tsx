@@ -2,6 +2,7 @@ import "./components.css";
 // Modal dialog and a slide-in drawer. Escape closes both; focus moves into them when they open.
 import { useEffect, useRef, type ReactNode } from "react";
 import { Icon } from "../shell/icons";
+import { useText } from "../i18n/locale";
 
 function useEscapeAndFocus(open: boolean, onClose: () => void) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -42,10 +43,11 @@ export function ConfirmDialog({ open, title, message, confirmLabel = "Confirm", 
   open: boolean; title: string; message: ReactNode; confirmLabel?: string; danger?: boolean;
   onConfirm: () => void; onClose: () => void;
 }) {
+  const t = useText();
   return (
     <Dialog open={open} title={title} onClose={onClose} footer={
       <>
-        <button type="button" className="button" onClick={onClose}>Cancel</button>
+        <button type="button" className="button" onClick={onClose}>{t("Cancel")}</button>
         <button type="button" className={danger ? "button button-danger" : "button button-primary"} onClick={onConfirm}>
           {confirmLabel}
         </button>
@@ -59,6 +61,7 @@ export function ConfirmDialog({ open, title, message, confirmLabel = "Confirm", 
 export function Drawer({ open, title, onClose, children, testId, wide }: {
   open: boolean; title: string; onClose: () => void; children: ReactNode; testId?: string; wide?: boolean;
 }) {
+  const t = useText();
   const panelRef = useEscapeAndFocus(open, onClose);
   if (!open) return null;
   return (
@@ -67,7 +70,7 @@ export function Drawer({ open, title, onClose, children, testId, wide }: {
         ref={panelRef} data-testid={testId}>
         <div className="drawer-header">
           <h2>{title}</h2>
-          <button type="button" className="icon-button" onClick={onClose} aria-label="Close"><Icon name="close" size={17} /></button>
+          <button type="button" className="icon-button" onClick={onClose} aria-label={t("Close")}><Icon name="close" size={17} /></button>
         </div>
         <div className="drawer-body">{children}</div>
       </aside>

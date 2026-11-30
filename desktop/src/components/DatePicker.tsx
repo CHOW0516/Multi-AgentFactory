@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { createPortal } from "react-dom";
 import { Icon } from "../shell/icons";
 import "./components.css";
+import { formatLocale, useText } from "../i18n/locale";
 
 type DatePickerProps = {
   id?: string; value: string; onChange: (value: string) => void; min?: string; max?: string;
@@ -19,6 +20,7 @@ const shiftDate = (date: Date, days: number) => new Date(date.getFullYear(), dat
 
 /** A typed ISO date field with an app-themed, keyboard-operable calendar. */
 export function DatePicker({ id, value, onChange, min, max, "aria-label": label, required, disabled }: DatePickerProps) {
+  const t = useText();
   const generated = useId();
   const inputId = id ?? generated;
   const popupId = `${inputId}-calendar`;
@@ -105,8 +107,9 @@ export function DatePicker({ id, value, onChange, min, max, "aria-label": label,
   const first = new Date(month.getFullYear(), month.getMonth(), 1, 12);
   const start = shiftDate(first, -(first.getDay() + 6) % 7);
   const days = Array.from({ length: 42 }, (_, index) => shiftDate(start, index));
-  const monthLabel = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(month);
-  const dayLabel = new Intl.DateTimeFormat(undefined, { dateStyle: "full" });
+  const monthLabel = new Intl.DateTimeFormat(formatLocale(), { month: "long", year: "numeric" }).format(month);
+  const dayLabel = new Intl.DateTimeFormat(formatLocale(), { dateStyle: "full" });
+  const weekdayLabel = new Intl.DateTimeFormat(formatLocale(), { weekday: "short" });
 
   return <span ref={root} className="date-picker">
     <input ref={input} id={inputId} type="text" inputMode="numeric" autoComplete="off" placeholder="YYYY-MM-DD"
@@ -118,16 +121,16 @@ export function DatePicker({ id, value, onChange, min, max, "aria-label": label,
       }}
       onKeyDown={(event) => { if (event.key === "ArrowDown") { event.preventDefault(); show(); } }} />
     <button className="icon-button date-picker-trigger" type="button" disabled={disabled}
-      aria-label={`Choose ${fieldLabel}`} aria-haspopup="dialog" aria-expanded={open}
+      aria-label={t("Choose {field}", { field: t(fieldLabel) })} aria-haspopup="dialog" aria-expanded={open}
       onClick={() => open ? setOpen(false) : show()}><Icon name="schedule" size={16} /></button>
-    {open && createPortal(<div ref={popup} id={popupId} role="dialog" aria-label="Choose date" className="date-calendar"
+    {open && createPortal(<div ref={popup} id={popupId} role="dialog" aria-label={t("Choose date")} className="date-calendar"
       style={position}>
       <header className="date-calendar-heading">
         <span className="date-calendar-title"><Icon name="schedule" size={17} /><strong aria-live="polite">{monthLabel}</strong></span>
-        <button type="button" className="icon-button" aria-label="Previous month" onClick={() => moveMonth(-1)}><Icon name="chevron-left" size={16} /></button>
-        <button type="button" className="icon-button" aria-label="Next month" onClick={() => moveMonth(1)}><Icon name="chevron-right" size={16} /></button>
+        <button type="button" className="icon-button" aria-label={t("Previous month")} onClick={() => moveMonth(-1)}><Icon name="chevron-left" size={16} /></button>
+        <button type="button" className="icon-button" aria-label={t("Next month")} onClick={() => moveMonth(1)}><Icon name="chevron-right" size={16} /></button>
       </header>
-      <div className="date-calendar-week" aria-hidden="true">{["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((day) => <span key={day}>{day}</span>)}</div>
+      <div className="date-calendar-week" aria-hidden="true">{days.slice(0, 7).map((day) => <span key={isoDate(day)}>{weekdayLabel.format(day)}</span>)}</div>
       <div className="date-calendar-days" role="group" aria-label={monthLabel}>{days.map((day) => {
         const iso = isoDate(day);
         return <button key={iso} type="button" data-date={iso} data-outside={day.getMonth() !== month.getMonth() || undefined}
@@ -136,8 +139,8 @@ export function DatePicker({ id, value, onChange, min, max, "aria-label": label,
           tabIndex={iso === focused ? 0 : -1} onKeyDown={(event) => navigate(event, day)}
           onClick={() => { if (valid(iso)) choose(iso); }}>{day.getDate()}</button>;
       })}</div>
-      <footer><button type="button" className="link-button" disabled={!valid(today)} onClick={() => choose(today)}>Today</button>
-        <span>YYYY-MM-DD</span>{!required && <button type="button" className="link-button" onClick={() => choose("")}>Clear</button>}</footer>
+      <footer><button type="button" className="link-button" disabled={!valid(today)} onClick={() => choose(today)}>{t("Today")}</button>
+        <span>YYYY-MM-DD</span>{!required && <button type="button" className="link-button" onClick={() => choose("")}>{t("Clear")}</button>}</footer>
     </div>, document.body)}
   </span>;
 }
