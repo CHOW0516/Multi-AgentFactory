@@ -6,11 +6,13 @@ import { apiFetch } from "../../api/client";
 import type { OrderSummary } from "../../api/types";
 import { Drawer } from "../../components/Dialog";
 import { desktop, isElectron } from "../../shell/desktop-bridge";
+import { useText } from "../../i18n/locale";
 
 const ACCEPTED_TYPES = ".pdf,.png,.jpg,.jpeg,.tif,.tiff";
 const MAX_BYTES = 20 * 1024 * 1024;
 
 export function UploadPoDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useText();
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -52,23 +54,23 @@ export function UploadPoDrawer({ open, onClose }: { open: boolean; onClose: () =
   }
 
   return (
-    <Drawer open={open} title="Upload a purchase order" onClose={onClose}>
-      <p className="muted small">The Order agent reads it the same way as an emailed PO.</p>
+    <Drawer open={open} title={t("Upload a purchase order")} onClose={onClose}>
+      <p className="muted small">{t("The Order agent reads it the same way as an emailed PO.")}</p>
       <label className={`drop-zone${dragging ? " dragging" : ""}`}
         onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)} onDrop={onDrop}>
         <input type="file" accept={ACCEPTED_TYPES} className="visually-hidden"
-          onChange={(event) => choose(event.target.files?.[0] ?? null)} aria-label="PO file" />
-        <strong>Drop the PO file here</strong>
-        <span className="muted small">or click to choose (PDF, PNG, JPG, TIFF, up to 20 MB)</span>
+          onChange={(event) => choose(event.target.files?.[0] ?? null)} aria-label={t("PO file")} />
+        <strong>{t("Drop the PO file here")}</strong>
+        <span className="muted small">{t("or click to choose (PDF, PNG, JPG, TIFF, up to 20 MB)")}</span>
       </label>
-      {isElectron ? <button type="button" className="link-button" onClick={() => void pickWithDesktopDialog()}>Open file dialog…</button> : null}
-      {file ? <p>Selected: <strong>{file.name}</strong></p> : null}
+      {isElectron ? <button type="button" className="link-button" onClick={() => void pickWithDesktopDialog()}>{t("Open file dialog…")}</button> : null}
+      {file ? <p>{t("Selected:")} <strong>{file.name}</strong></p> : null}
       {error ? <p className="error-text" role="alert">{error}</p> : null}
       <div className="dialog-footer">
-        <button type="button" className="button" onClick={onClose}>Cancel</button>
+        <button type="button" className="button" onClick={onClose}>{t("Cancel")}</button>
         <button type="button" className="button button-primary" disabled={!file || upload.isPending}
-          onClick={() => file && upload.mutate(file)}>{upload.isPending ? "Uploading…" : "Upload"}</button>
+          onClick={() => file && upload.mutate(file)}>{upload.isPending ? t("Uploading…") : t("Upload")}</button>
       </div>
     </Drawer>
   );

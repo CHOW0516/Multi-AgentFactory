@@ -10,6 +10,7 @@ import { useFloorCamera } from "../factory-floor/use-floor-camera";
 import { iso } from "../../iso/iso-kit";
 import type { Selection } from "./model";
 import { parcelFor, scheduleParcel, type Message, type ScheduledParcel } from "./model";
+import { translate } from "../../i18n/locale";
 
 type MapArt = ReturnType<typeof createMapArt>;
 const poolSize = 48;
@@ -209,11 +210,11 @@ export const MapScene = memo(function MapScene({ names, summaries, live, replay,
   const selectedStation = selection && stationArt[selection.name];
   const marker = selectedStation && iso([selectedStation.depthPoint[0], selectedStation.depthPoint[1], 100], camera);
   return <>
-    <span className="sr-only" id={hint}>Drag to orbit. Hold right click and drag to pan. Scroll or pinch to zoom. Use arrows, plus, minus and Home on the keyboard.</span>
+    <span className="sr-only" id={hint}>{translate("Drag to orbit. Hold right click and drag to pan. Scroll or pinch to zoom. Use arrows, plus, minus and Home on the keyboard.")}</span>
     <div className="floor-viewport" data-moving={controls.moving || undefined}><svg ref={scene} className="iso-svg p5-scene floor-model"
     data-detail={controls.lowDetail ? "motion" : "full"}
     data-azimuth={azimuth} data-elevation={elevation} data-zoom={view.zoom.toFixed(2)}
-    viewBox={`0 0 ${floorViewport.width} ${floorViewport.height}`} aria-label="Interactive isometric agent control room" role="group" tabIndex={0}
+    viewBox={`0 0 ${floorViewport.width} ${floorViewport.height}`} aria-label={translate("Interactive isometric agent control room")} role="group" tabIndex={0}
     aria-describedby={hint} {...controls.handlers} onClickCapture={(event) => {
       if (!controls.moved.current || event.detail === 0) return;
       event.stopPropagation(); controls.moved.current = false;

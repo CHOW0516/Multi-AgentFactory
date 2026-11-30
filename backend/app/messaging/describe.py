@@ -3,7 +3,9 @@
 Display only: nothing here changes what the agents do. No AI calls.
 """
 
+import re
 import uuid
+from string import Formatter
 
 from sqlalchemy import select
 
@@ -42,6 +44,48 @@ ALERT_AGENTS = {
 
 def alert_agent(kind: str | None) -> str | None:
     return ALERT_AGENTS.get(kind or "")
+
+
+NOTICE_TITLES = (
+    "Chat proposal pending for {target}", "Chat proposal needs backup review for {target}",
+    "Approval needed for {order}", "Approval pending for {order}", "Backup approval needed for {order}",
+    "Workflow failed for {order}", "{order} was cancelled", "Review fields for {order}", "Reply ready for {order}",
+    "QC checks pending for {order}", "{order} is behind schedule", "{machine} is unavailable",
+    "{order} may miss its date", "{approval} approval for {order} is waiting", "{order} is short of material",
+    "{order}: customer replied to the offer",
+    "{machine} uses {percent}% more power than normal", "{machine} is switched on {condition}",
+    "Customer replied about {order}: {verdict}", "Could not read a PO email from {sender}",
+    "PO email from an unknown sender: {sender}", "Agents met: {reason}",
+    "{order}: {step}", "{machine} is {status}",
+)
+NOTICE_DETAILS = (
+    "Waiting {hours} h.",
+    "It was {status} on {date} and is not finished.",
+    "Planned to finish on {finish}, but {status} on {date}.",
+    "Estimated delay is {minutes} minutes. The planner is checking whether any due date is at risk.",
+)
+
+
+def template_patterns(keys):
+    return [
+        (key, re.compile("".join(re.escape(text) + (f"(?P<{name}>.+?)" if name else "")
+                                 for text, name, _, _ in Formatter().parse(key))))
+        for key in keys
+    ]
+
+
+TITLE_PATTERNS = template_patterns(NOTICE_TITLES)
+DETAIL_PATTERNS = template_patterns(NOTICE_DETAILS)
+
+
+def notice_template(text, *, detail=False):
+    if text is None:
+        return None
+    for key, pattern in DETAIL_PATTERNS if detail else TITLE_PATTERNS:
+        match = pattern.fullmatch(text)
+        if match:
+            return {"key": key, "values": match.groupdict()}
+    return {"key": text, "values": {}}
 
 
 async def lookup_names(session, messages) -> tuple[dict, dict]:
@@ -232,3 +276,69 @@ def describe_message(message, orders: dict, machines: dict, payload=None) -> str
         orders.get(str(message.order_id)) if message.order_id else None,
         machines.get(str(machine_id)) if machine_id else None,
     )
+
+
+def message_template(message, orders, machines, *, redact=False):
+    """Build a translation key with the same role-specific evidence as the activity feed."""
+    kind = getattr(message, "message_type", None) or getattr(message, "type", None)
+    action = message.action
+    raw = message.payload or {}
+    payload = {} if redact else raw
+    values = {
+        "order": orders.get(str(message.order_id), "an order"),
+        "machine": machines.get(str(raw.get("machine_id")), "a machine"),
+        "action": words(action).capitalize(),
+    }
+    if kind == "task":
+        key = TASKS.get(action, "{action} for {order}")
+        if action == "draft_customer_reply" and "plan_option_id" in payload and not payload["plan_option_id"]:
+            key = "Drafting a decline reply for {order}"
+        elif action == "replan_for_machine" and payload.get("late_order_id"):
+            key = "Re-planning work behind a late job on {machine}"
+    elif kind == "result":
+        key = "Finished: {action} for {order}"
+        if message.status == "failed":
+            key = "Could not finish: {action} for {order}"
+        elif action == "check_and_hold":
+            key = "Material availability checked for {order}"
+            if "shortages" in payload:
+                values["count"] = len(payload["shortages"] or [])
+                key = "Material held for {order}" if not values["count"] else "{count} material shortages for {order}"
+        elif action == "plan_order" and "plan_option_ids" in payload:
+            values["count"] = len(payload["plan_option_ids"] or [])
+            key = "Made {count} plan options for {order}"
+        elif action == "verify_completion" and "complete" in payload:
+            key = "All inspections passed for {order}" if payload["complete"] else "Inspections still open for {order}"
+    else:
+        key = {
+            "event.order.received": "New PO received for {order}",
+            "event.order.fields_corrected": "Fields corrected for {order}",
+            "event.order.revised": "Revised PO received for {order}",
+            "event.approval.created": "Approval needed for {order}",
+            "event.machine.unavailable": "{machine} is unavailable",
+            "event.notification": "Sent a notification",
+            "event.factory_action.applied": "Applied a manager-approved change",
+        }.get(action, "Event: {action}")
+        if action == "event.machine.status_changed":
+            key = "{machine} status changed"
+            if payload.get("status"):
+                key = "{machine} is now {status}"
+                values["status"] = str(payload["status"]).capitalize()
+        elif action == "event.machine.raw":
+            key = "New reading from {machine}"
+            if "value" in payload:
+                values["value"] = str(payload["value"])
+                key = {"power": "{machine} uses {value} kW", "count": "{machine} count is {value}"}.get(
+                    payload.get("kind"), key
+                )
+        elif action == "event.order.behind_schedule":
+            key = "{order} is behind schedule"
+            if "minutes_behind" in payload:
+                key = "{order} is {minutes} min behind schedule"
+                values["minutes"] = payload["minutes_behind"]
+        elif action == "event.order.state_changed":
+            key = "{order} changed state"
+            if payload.get("to_state"):
+                key = "{order} moved to {status}"
+                values["status"] = words(payload["to_state"]).capitalize()
+    return {"key": key, "values": values}

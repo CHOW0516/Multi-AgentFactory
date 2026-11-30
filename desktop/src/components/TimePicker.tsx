@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { createPortal } from "react-dom";
 import { Icon } from "../shell/icons";
 import "./TimePicker.css";
+import { useText } from "../i18n/locale";
 
 type TimePickerProps = {
   id?: string; value: string; onChange: (value: string) => void; min?: string; max?: string;
@@ -14,6 +15,7 @@ const numbers = { hours: Array.from({ length: 24 }, (_, hour) => hour), minutes:
 
 /** Local wall-clock time, kept as HH:mm throughout; no date or timezone conversion. */
 export function TimePicker({ id, value, onChange, min, max, "aria-label": label, required, disabled }: TimePickerProps) {
+  const t = useText();
   const generated = useId();
   const fieldId = id ?? generated;
   const popupId = `${fieldId}-time-picker`;
@@ -139,10 +141,10 @@ export function TimePicker({ id, value, onChange, min, max, "aria-label": label,
     <button className="icon-button time-picker-trigger" type="button" disabled={disabled} aria-haspopup="dialog" aria-expanded={open}
       aria-label={`Choose ${fieldLabel}`}
       onClick={() => open ? close() : show()}><Icon name="clock" size={16} /></button>
-    {open && createPortal(<div ref={popup} id={popupId} role="dialog" aria-label="Choose time" className="time-picker-popup" style={position}>
-      <header className="time-picker-heading"><span><Icon name="clock" size={17} /><strong>Choose time</strong></span><output aria-live="polite">{pending}</output></header>
+    {open && createPortal(<div ref={popup} id={popupId} role="dialog" aria-label={t("Choose time")} className="time-picker-popup" style={position}>
+      <header className="time-picker-heading"><span><Icon name="clock" size={17} /><strong>{t("Choose time")}</strong></span><output aria-live="polite">{pending}</output></header>
       <div className="time-picker-columns">{(["hours", "minutes"] as const).map((axis) => <div key={axis} className="time-picker-column">
-        <span id={`${popupId}-${axis}`}>{axis === "hours" ? "Hour" : "Minute"}</span>
+        <span id={`${popupId}-${axis}`}>{axis === "hours" ? t("Hour") : t("Minute")}</span>
         <div role="listbox" aria-labelledby={`${popupId}-${axis}`} className="time-picker-options">
           {numbers[axis].map((number) => {
             const selected = number === (axis === "hours" ? hour : minute);
@@ -154,8 +156,8 @@ export function TimePicker({ id, value, onChange, min, max, "aria-label": label,
           })}
         </div>
       </div>)}</div>
-      <footer><span>24-hour time</span><button type="button" className="button button-small" onClick={() => close()}>Cancel</button>
-        <button type="button" className="button button-small button-primary" disabled={!valid(pending)} onClick={() => commit()}>Set time</button></footer>
+      <footer><span>{t("24-hour time")}</span><button type="button" className="button button-small" onClick={() => close()}>{t("Cancel")}</button>
+        <button type="button" className="button button-small button-primary" disabled={!valid(pending)} onClick={() => commit()}>{t("Set time")}</button></footer>
     </div>, document.body)}
   </span>;
 }

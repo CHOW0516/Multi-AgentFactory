@@ -6,6 +6,7 @@ import type { CustomerReplyOut, OrderDetail } from "../../api/types";
 import { AgentBadge } from "../../components/AgentBadge";
 import { formatDateTime } from "../../components/format";
 import { useHasRole } from "../../components/roles";
+import { useText } from "../../i18n/locale";
 
 export const VERDICT_TEXT: Record<CustomerReplyOut["verdict"], string> = {
   accepts: "Customer accepts the new date",
@@ -32,6 +33,7 @@ export function useCustomerReplies(orderId: string, enabled: boolean) {
 }
 
 export function CustomerReplies({ order, replies }: { order: OrderDetail; replies: CustomerReplyOut[] }) {
+  const t = useText();
   const queryClient = useQueryClient();
   const isSales = useHasRole("sales");
   const handle = useMutation({
@@ -47,7 +49,7 @@ export function CustomerReplies({ order, replies }: { order: OrderDetail; replie
           <p className="small muted">{formatDateTime(reply.created_at)} · {reply.sender} · {reply.subject}</p>
           <p className="reply-verdict"><AgentBadge agent="order" /><strong>{verdictLine(reply)}</strong></p>
           {reply.quote ? <blockquote className="reply-quote">"{reply.quote}"</blockquote> : null}
-          <details><summary className="small">Full email</summary><pre className="message-preview">{reply.body}</pre></details>
+          <details><summary className="small">{t("Full email")}</summary><pre className="message-preview">{reply.body}</pre></details>
           {reply.status !== "open" ? <p className="small muted">{HANDLED_TEXT[reply.status]} {formatDateTime(reply.handled_at)}</p> : null}
           {reply.status === "open" && isSales ? (
             <div className="dialog-footer">
@@ -55,17 +57,17 @@ export function CustomerReplies({ order, replies }: { order: OrderDetail; replie
                 <>
                   <button type="button" className={`button${reply.verdict === "accepts" ? " button-primary" : ""}`}
                     disabled={handle.isPending} onClick={() => handle.mutate({ id: reply.id, action: "accept" })}>
-                    Confirm accepted
+                    {t("Confirm accepted")}
                   </button>
                   <button type="button" className={`button${reply.verdict === "rejects" ? " button-primary" : ""}`}
                     disabled={handle.isPending} onClick={() => handle.mutate({ id: reply.id, action: "reject" })}>
-                    Confirm rejected
+                    {t("Confirm rejected")}
                   </button>
                 </>
               ) : null}
               <button type="button" className="button" disabled={handle.isPending}
                 onClick={() => handle.mutate({ id: reply.id, action: "ignore" })}>
-                Ignore
+                {t("Ignore")}
               </button>
             </div>
           ) : null}

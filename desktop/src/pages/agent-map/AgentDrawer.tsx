@@ -7,12 +7,14 @@ import { Inspector } from "../../components/Inspector";
 import { CompactList } from "../../components/CompactList";
 import { messageSentence } from "../../components/AgentBadge";
 import { messageType, parcelFor, pendingTasks, sortMessages, type Message, type Selection } from "./model";
+import { useText } from "../../i18n/locale";
 
 function MessageContent({ message }: { message: Message }) {
+  const t = useText();
   return <details>
       <summary><strong>{messageSentence(message)}</strong>
         <span className="p5-message-state" data-kind={message.status === "failed" ? "failed" : messageType(message)}>
-          {message.status === "failed" ? "failed" : messageType(message)}
+          {message.status === "failed" ? t("failed") : messageType(message)}
         </span>
         <small>{message.from_agent} → {message.to_agent ?? "event exchange"} · {formatDateTime(message.sent_at)}</small>
       </summary>
@@ -22,6 +24,7 @@ function MessageContent({ message }: { message: Message }) {
 }
 
 export function AgentDrawer({ selection, live, onClose, onLocate }: { selection: Selection; live: Message[]; onClose: () => void; onLocate: () => void }) {
+  const t = useText();
   const name = selection.name;
   const station = selection.type === "station";
   const path = `/agents/${encodeURIComponent(name)}`;
@@ -45,18 +48,18 @@ export function AgentDrawer({ selection, live, onClose, onLocate }: { selection:
       {stats && <>
         <p className="agent-scope">{stats.job_scope}</p>
         <dl className="floor-inspector-metrics">
-          <div><dt>In progress</dt><dd>{stats.in_progress}</dd></div>
-          <div><dt>Queued</dt><dd>{stats.queue_depth}</dd></div>
+          <div><dt>{t("In progress")}</dt><dd>{stats.in_progress}</dd></div>
+          <div><dt>{t("Queued")}</dt><dd>{stats.queue_depth}</dd></div>
         </dl>
         <dl className="p5-details">
-          <div><dt>Success rate today</dt><dd>{percent(stats.success_rate_today)}</dd></div>
-          <div><dt>Average latency</dt><dd>{Math.round(stats.average_latency_ms)} ms</dd></div>
+          <div><dt>{t("Success rate today")}</dt><dd>{percent(stats.success_rate_today)}</dd></div>
+          <div><dt>{t("Average latency")}</dt><dd>{Math.round(stats.average_latency_ms)} ms</dd></div>
         </dl>
-        <section><h3>Now doing</h3>
-          <CompactList items={pending} label="tasks" empty={stats.in_progress ? "No corresponding task appears in the recent messages." : "No tasks in progress."}
+        <section><h3>{t("Now doing")}</h3>
+          <CompactList items={pending} label={t("tasks")} empty={stats.in_progress ? "No corresponding task appears in the recent messages." : "No tasks in progress."}
             itemKey={(message) => message.message_id} render={(message) => <MessageContent message={message} />} />
         </section>
-        <details className="inspector-more inspector-section"><summary>Usage & diagnostics</summary>
+        <details className="inspector-more inspector-section"><summary>{t("Usage & diagnostics")}</summary>
           <dl className="p5-details">
             {([
               ["Uses an LLM", stats.uses_llm ? "Yes" : "No"], ["Tokens today", stats.tokens_today.toLocaleString()],
@@ -68,9 +71,9 @@ export function AgentDrawer({ selection, live, onClose, onLocate }: { selection:
       </>}
     </>}
     <section>
-      <h3>{station ? "Last 50 messages" : "Recent messages on this link"}</h3>
+      <h3>{station ? t("Last 50 messages") : t("Recent messages on this link")}</h3>
       <QueryNotice pending={messages.isPending && !recent.length} error={messages.isError} retry={() => void messages.refetch()} />
-      <CompactList items={recent} label="messages" empty="No messages yet." itemKey={(message) => message.message_id}
+      <CompactList items={recent} label={t("messages")} empty="No messages yet." itemKey={(message) => message.message_id}
         render={(message) => <MessageContent message={message} />} />
     </section>
   </Inspector>;

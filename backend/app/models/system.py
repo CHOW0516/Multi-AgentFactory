@@ -86,6 +86,25 @@ class AppSetting(TableBase):
     value: Mapped[str] = mapped_column(String(200))
 
 
+class ActionProposal(TableBase):
+    __tablename__ = "action_proposals"
+    __table_args__ = (UniqueConstraint("requester_id", "request_id"),)
+
+    requester_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    request_id: Mapped[uuid.UUID]
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    escalated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    kind: Mapped[str] = mapped_column(String(24))
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    target_id: Mapped[uuid.UUID]
+    target_label: Mapped[str] = mapped_column(String(120))
+    change: Mapped[dict] = mapped_column(JSONB)
+    baseline: Mapped[dict] = mapped_column(JSONB)
+    result: Mapped[dict | None] = mapped_column(JSONB)
+
+
 class AuditLog(TableBase):
     __tablename__ = "audit_log"
 
@@ -116,5 +135,6 @@ class Huddle(TableBase):
     views: Mapped[dict] = mapped_column(JSONB, default=dict)
     picks: Mapped[dict] = mapped_column(JSONB, default=dict)
     summary: Mapped[str | None] = mapped_column(Text)
+    localizations: Mapped[dict | None] = mapped_column(JSONB)
     asked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

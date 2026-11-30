@@ -31,6 +31,7 @@ from app.models.orders import (
 from app.models.people import Customer, User
 from app.models.simulation import SimLine
 from app.models.system import (
+    ActionProposal,
     AgentMessage,
     AppSetting,
     AuditLog,
@@ -78,6 +79,7 @@ __all__ = [
     "Customer",
     "User",
     "SimLine",
+    "ActionProposal",
     "AgentMessage",
     "AppSetting",
     "AuditLog",

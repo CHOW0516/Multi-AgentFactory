@@ -5,6 +5,7 @@ import { BLOCK_HEIGHT, BLOCK_WIDTH, blockAt, snapPosition, newId, removeBlock, t
 import { Icon } from "../../shell/icons";
 import { LineContextMenu } from "./LineContextMenu";
 import { MAX_LINE_ZOOM, MIN_LINE_ZOOM, useLineCamera } from "./use-line-camera";
+import { useText } from "../../i18n/locale";
 
 export type Selection = { kind: "block" | "link"; id: string } | null;
 
@@ -64,6 +65,7 @@ export function LineCanvas({ design, onChange, selection, onSelect, playback, on
   playback: PlaybackView | null;
   onViewportChange: (bounds: CanvasBounds) => void;
 }) {
+  const t = useText();
   const svgRef = useRef<SVGSVGElement>(null);
   const camera = useLineCamera(svgRef, design.blocks);
   const [gesture, setGesture] = useState<Gesture | null>(null);
@@ -165,7 +167,7 @@ export function LineCanvas({ design, onChange, selection, onSelect, playback, on
   return (<>
     <svg ref={svgRef} className="ls-canvas" viewBox={`${x} ${y} ${width} ${height}`} role="application"
       data-moving={camera.moving || undefined} data-zoom={camera.view.zoom}
-      aria-label="Machine line canvas. Drag blocks to move; drag from a round output port to connect. Right-click an element for actions, or right-drag to pan. Scroll to zoom. Arrows pan, plus and minus zoom, F fits the line, Home resets. Delete removes the selected element."
+      aria-label={t("Machine line canvas. Drag blocks to move; drag from a round output port to connect. Right-click an element for actions, or right-drag to pan. Scroll to zoom. Arrows pan, plus and minus zoom, F fits the line, Home resets. Delete removes the selected element.")}
       tabIndex={0} data-testid="line-canvas"
       onPointerDownCapture={(event) => { event.currentTarget.dataset.pointerFocus = "true"; }}
       onBlur={(event) => { if (event.target === event.currentTarget) delete event.currentTarget.dataset.pointerFocus; }}
@@ -201,7 +203,7 @@ export function LineCanvas({ design, onChange, selection, onSelect, playback, on
         const path = linkPath(from, to);
         return (
           <g key={link.id} className={`ls-link${selected ? " is-selected" : ""}`} data-testid={`line-link-${link.from}-${link.to}`}
-            data-link-id={link.id} role="button" tabIndex={0} aria-label={`Connection from ${from.name} to ${to.name}`}
+            data-link-id={link.id} role="button" tabIndex={0} aria-label={t("Connection from {start} to {end}", { start: from.name, end: to.name })}
             onFocus={() => onSelect({ kind: "link", id: link.id })}
             onPointerDown={(event) => { if (event.button !== 0) return; event.stopPropagation(); closeMenu(); camera.moved.current = false;
               svgRef.current?.focus({ preventScroll: true }); onSelect({ kind: "link", id: link.id }); }}>
@@ -233,7 +235,7 @@ export function LineCanvas({ design, onChange, selection, onSelect, playback, on
             <text className="ls-block-tag" x="22" y="24">{tagFor(block)}</text>
             <text className="ls-block-name" x="22" y="44">{block.name.length > 13 ? `${block.name.slice(0, 12)}…` : block.name}</text>
             {block.kind === "machine" && playback ? (
-              <g transform={`translate(${BLOCK_WIDTH - 34} 6)`} aria-label={`Queue ${queue}`}>
+              <g transform={`translate(${BLOCK_WIDTH - 34} 6)`} aria-label={t("Queue {count}", { count: queue })}>
                 <rect className="ls-queue" width="28" height="16" rx="8" />
                 <text className="ls-queue-text" x="14" y="12">{queue}</text>
               </g>
@@ -254,15 +256,15 @@ export function LineCanvas({ design, onChange, selection, onSelect, playback, on
         return <circle key={dot.id} cx={point.x} cy={point.y} r="5" className={`ls-dot ls-job-${dot.jobIndex % 6}`} />;
       })}
     </svg>
-    <div className="ls-camera-controls" role="group" aria-label="Canvas controls">
-      <button type="button" className="icon-button" aria-label="Zoom in" data-tooltip="Zoom in" disabled={camera.view.zoom >= MAX_LINE_ZOOM} onClick={() => { closeMenu(); camera.zoom(1.22); }}><Icon name="plus" /></button>
-      <output aria-label="Canvas zoom">{Math.round(camera.view.zoom * 100)}%</output>
-      <button type="button" className="icon-button" aria-label="Zoom out" data-tooltip="Zoom out" disabled={camera.view.zoom <= MIN_LINE_ZOOM} onClick={() => { closeMenu(); camera.zoom(1 / 1.22); }}><Icon name="minus" /></button>
+    <div className="ls-camera-controls" role="group" aria-label={t("Canvas controls")}>
+      <button type="button" className="icon-button" aria-label={t("Zoom in")} data-tooltip={t("Zoom in")} disabled={camera.view.zoom >= MAX_LINE_ZOOM} onClick={() => { closeMenu(); camera.zoom(1.22); }}><Icon name="plus" /></button>
+      <output aria-label={t("Canvas zoom")}>{Math.round(camera.view.zoom * 100)}%</output>
+      <button type="button" className="icon-button" aria-label={t("Zoom out")} data-tooltip={t("Zoom out")} disabled={camera.view.zoom <= MIN_LINE_ZOOM} onClick={() => { closeMenu(); camera.zoom(1 / 1.22); }}><Icon name="minus" /></button>
       <span className="ls-camera-divider" />
-      <button type="button" className="icon-button" aria-label="Fit line" data-tooltip="Fit line (F)" onClick={() => { closeMenu(); camera.fit(); }}><Icon name="focus" /></button>
-      <button type="button" className="icon-button" aria-label="Reset camera" data-tooltip="Reset camera (Home)" onClick={() => { closeMenu(); camera.reset(); }}><Icon name="home" /></button>
+      <button type="button" className="icon-button" aria-label={t("Fit line")} data-tooltip={t("Fit line (F)")} onClick={() => { closeMenu(); camera.fit(); }}><Icon name="focus" /></button>
+      <button type="button" className="icon-button" aria-label={t("Reset camera")} data-tooltip={t("Reset camera (Home)")} onClick={() => { closeMenu(); camera.reset(); }}><Icon name="home" /></button>
     </div>
-    <p className="ls-canvas-hint">Right-drag to pan · Scroll to zoom · Right-click an element for actions</p>
+    <p className="ls-canvas-hint">{t("Right-drag to pan · Scroll to zoom · Right-click an element for actions")}</p>
     {menu && <LineContextMenu x={menu.x} y={menu.y} kind={menu.target.kind} onClose={closeMenu} onDelete={() => deleteItem(menu.target)} />}
   </>);
 }

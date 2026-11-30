@@ -1,0 +1,945 @@
+App language	应用语言	Bahasa aplikasi
+Chat reply language	聊天回复语言	Bahasa balasan sembang
+Auto	自动	Automatik
+Theme	主题	Tema
+Light	浅色	Cerah
+Dark	深色	Gelap
+Show notification popups	显示通知弹窗	Paparkan pemberitahuan timbul
+My preferences	我的偏好	Keutamaan saya
+Team approvals	团队审批	Kelulusan pasukan
+Factory settings	工厂设置	Tetapan kilang
+Reminder after (hours)	提醒等待时间（小时）	Peringatan selepas (jam)
+Escalate after (hours)	升级等待时间（小时）	Eskalasi selepas (jam)
+Escalation must be at or after the reminder	升级时间必须在提醒时间之后或与其相同	Eskalasi mesti pada atau selepas peringatan
+Settings saved	设置已保存	Tetapan disimpan
+Chat proposals	聊天提案	Cadangan sembang
+Review proposal	查看提案	Semak cadangan
+Reject proposal	拒绝提案	Tolak cadangan
+Approve and apply	批准并应用	Luluskan dan laksanakan
+Apply this proposal?	应用此提案？	Laksanakan cadangan ini?
+Pending review	待审核	Menunggu semakan
+Current schedule	当前排程	Jadual semasa
+Proposed schedule	建议排程	Jadual dicadangkan
+Requested finish	要求完成日期	Tarikh siap diminta
+Expected finish	预计完成日期	Tarikh siap dijangka
+Promised delivery	承诺交付日期	Tarikh penghantaran dijanjikan
+This plan misses the requested finish date.	此方案无法满足要求的完成日期。	Pelan ini tidak memenuhi tarikh siap yang diminta.
+Reported count	实盘数量	Kiraan fizikal
+Ledger adjustment	库存账调整	Pelarasan lejar
+Current value	当前值	Nilai semasa
+Proposed value	建议值	Nilai dicadangkan
+Affected bookings	受影响的排程	Tempahan terjejas
+Estimated downtime	预计停机时长	Anggaran masa henti
+Unknown	未知	Tidak diketahui
+Applied	已应用	Dilaksanakan
+Rejected	已拒绝	Ditolak
+Stale	已失效	Lapuk
+Superseded	已替换	Digantikan
+No chat proposals yet.	暂无聊天提案。	Belum ada cadangan sembang.
+The factory changed. Ask chat for a fresh proposal.	工厂数据已变化，请在聊天中请求新提案。	Data kilang telah berubah. Minta cadangan baharu dalam sembang.
+Schedule change	排程变更	Perubahan jadual
+Machine status change	设备状态变更	Perubahan status mesin
+Breakdown report	故障报告	Laporan kerosakan
+Physical stock count	实物盘点	Kiraan stok fizikal
+Approvals	审批	Kelulusan
+Settings	设置	Tetapan
+Schedule	排程	Jadual
+Factory floor	工厂布局	Lantai kilang
+Agent map	智能体地图	Peta ejen
+Agent Map	智能体地图	Peta ejen
+Line simulator	生产线模拟器	Pensimulasi barisan
+Orders	订单	Pesanan
+Materials	物料	Bahan
+Quotations	报价	Sebut harga
+Dashboards	仪表板	Papan pemuka
+Quality	质量	Kualiti
+History	历史	Sejarah
+Users	用户	Pengguna
+Machines	设备	Mesin
+Energy	能源	Tenaga
+Demo	演示	Demo
+Manager	经理	Pengurus
+Admin	管理员	Pentadbir
+Planner	计划员	Perancang
+Sales	销售	Jualan
+Store	仓库	Stor
+Qc	质检	Pemeriksaan kualiti
+Cancel	取消	Batal
+Confirm	确认	Sahkan
+Retry	重试	Cuba semula
+Save	保存	Simpan
+Close	关闭	Tutup
+Back	返回	Kembali
+Name	名称	Nama
+Email	邮箱	E-mel
+Password	密码	Kata laluan
+Log in	登录	Log masuk
+Logging in…	正在登录…	Sedang log masuk…
+Log out	退出登录	Log keluar
+Wrong email or password.	邮箱或密码错误。	E-mel atau kata laluan salah.
+Cannot reach the server. Check that it is running.	无法连接服务器，请确认服务已启动。	Pelayan tidak dapat dihubungi. Semak sama ada pelayan sedang berjalan.
+From customer PO to a confirmed plan	从客户采购订单到确认排程	Daripada PO pelanggan kepada pelan yang disahkan
+Expand sidebar	展开侧边栏	Kembangkan bar sisi
+Collapse sidebar	收起侧边栏	Kuncupkan bar sisi
+Switch to dark theme	切换到深色主题	Tukar kepada tema gelap
+Switch to light theme	切换到浅色主题	Tukar kepada tema cerah
+Dismiss navigation	关闭导航	Tutup navigasi
+Workspace	工作区	Ruang kerja
+Main	主导航	Utama
+No pages yet	暂无页面	Belum ada halaman
+You do not have access to this page.	您无权访问此页面。	Anda tiada akses ke halaman ini.
+Page not found.	未找到页面。	Halaman tidak ditemui.
+Ask the orchestrator	询问主智能体	Tanya ejen utama
+Orchestrator chat	主智能体聊天	Sembang ejen utama
+Close chat	关闭聊天	Tutup sembang
+About	关于	Mengenai
+About {order}	关于 {order}	Mengenai {order}
+Thinking…	正在思考…	Sedang berfikir…
+Message	消息	Mesej
+Type a question…	输入问题…	Taip soalan…
+Stop	停止	Henti
+Send	发送	Hantar
+The orchestrator could not answer. Try again.	主智能体无法回答，请重试。	Ejen utama tidak dapat menjawab. Cuba lagi.
+What needs my attention today?	今天有哪些事项需要处理？	Apakah yang memerlukan perhatian saya hari ini?
+Why is this order late?	为什么这张订单延迟了？	Mengapakah pesanan ini lewat?
+Which machines are overloaded this week?	本周哪些设备负荷过高？	Mesin manakah yang terlebih beban minggu ini?
+Ask about orders, plans, stock or machines. It answers from the live data and says which tools it used.	询问订单、排程、库存或设备。智能体会依据实时数据回答，并显示使用的工具。	Tanya tentang pesanan, pelan, stok atau mesin. Jawapan menggunakan data semasa dan memaparkan alat yang digunakan.
+Managers can also ask it to propose a change for approval.	经理还可以请求拟定变更提案并审核。	Pengurus juga boleh meminta cadangan perubahan untuk kelulusan.
+Order	订单	Pesanan
+Stock	库存	Stok
+Material	物料	Bahan
+Machine	设备	Mesin
+Status	状态	Status
+Quantity	数量	Kuantiti
+Unit	单位	Unit
+Started	已开始	Dimulakan
+Starts	开始时间	Mula
+Ends	结束时间	Tamat
+Due	交期	Tarikh akhir
+Promised	承诺交期	Dijanjikan
+Planning	计划	Perancangan
+Running	运行中	Beroperasi
+Idle	空闲	Terbiar
+Setup	准备中	Persediaan
+Down	停机	Rosak
+Maintenance	维护	Penyelenggaraan
+Tentative	暂定	Tentatif
+Locked	已锁定	Dikunci
+Done	已完成	Selesai
+Waiting	待审批	Menunggu
+Decided	已决定	Diputuskan
+Cancelled	已取消	Dibatalkan
+Loading	正在加载	Memuatkan
+Loading…	正在加载…	Memuatkan…
+Could not load this.	无法加载。	Tidak dapat memuatkan.
+Could not load this data.	无法加载数据。	Data tidak dapat dimuatkan.
+All	全部	Semua
+None	无	Tiada
+Open	打开	Buka
+Close details	关闭详情	Tutup butiran
+Choose…	请选择…	Pilih…
+Select an option	请选择一项	Pilih satu pilihan
+Search	搜索	Cari
+Today	今天	Hari ini
+Date	日期	Tarikh
+Time	时间	Masa
+Older data may still be in its original language.	较早的记录可能仍以原语言显示。	Rekod lama mungkin masih dalam bahasa asal.
+Code	代码	Kod
+Type	类型	Jenis
+Action	操作	Tindakan
+Record	记录	Rekod
+Yes	是	Ya
+No	否	Tidak
+Added	已添加	Ditambah
+Available	可用	Tersedia
+Held	已预留	Dipegang
+Firm	正式预留	Tempahan tetap
+Temporary	临时预留	Tempahan sementara
+Needed	所需	Diperlukan
+Short	短缺	Kekurangan
+Arrives	到货时间	Tiba
+Counted	已盘点	Dikira
+Last counted	上次盘点	Kiraan terakhir
+Min	最低值	Minimum
+Unit cost	单位成本	Kos seunit
+Unit price	单价	Harga seunit
+Customer	客户	Pelanggan
+Part	零件	Komponen
+Rev	版本	Semakan
+Revision	版本	Semakan
+Field	字段	Medan
+Value	值	Nilai
+Before	变更前	Sebelum
+After	变更后	Selepas
+Reason	原因	Sebab
+Reference	参考编号	Rujukan
+Note	备注	Catatan
+Notes	备注	Catatan
+From	从	Dari
+To	至	Hingga
+When	时间	Bila
+Who	人员	Siapa
+Text	文本	Teks
+Page	页	Halaman
+of	共	daripada
+Previous	上一页	Sebelumnya
+Next	下一页	Seterusnya
+Add	添加	Tambah
+Edit	编辑	Sunting
+Remove	移除	Alih keluar
+Delete	删除	Padam
+New	新建	Baharu
+Clear	清除	Kosongkan
+Start	开始	Mula
+End	结束	Tamat
+Finish	完成	Siap
+Ready	就绪	Sedia
+Time zone	时区	Zon waktu
+Day	星期	Hari
+Shift	班次	Syif
+Overtime	加班	Kerja lebih masa
+Extra cost	额外成本	Kos tambahan
+Electricity	用电	Elektrik
+Margin	利润率	Margin
+Confidence	置信度	Keyakinan
+Late	延迟	Lewat
+On time	准时	Tepat pada masa
+(late)	（延迟）	(lewat)
+At risk	存在风险	Berisiko
+Late risk	延迟风险	Risiko kelewatan
+Late risk only	仅显示可能延迟的订单	Risiko kelewatan sahaja
+Selected:	已选择：	Dipilih:
+Active	启用	Aktif
+Role	角色	Peranan
+Backup approver	备用审批人	Pelulus sandaran
+Settings sections	设置分区	Bahagian tetapan
+Business rules	业务规则	Peraturan perniagaan
+Shifts and holidays	班次和假期	Syif dan cuti
+Shifts	班次	Syif
+Holidays	假期	Cuti
+Add a user	添加用户	Tambah pengguna
+Add user	添加用户	Tambah pengguna
+First password	初始密码	Kata laluan awal
+Add a shift	添加班次	Tambah syif
+Add shift	添加班次	Tambah syif
+Add a holiday	添加假期	Tambah cuti
+Add holiday	添加假期	Tambah cuti
+End must be after start.	结束时间必须晚于开始时间。	Masa tamat mesti selepas masa mula.
+Edit floor layout	编辑工厂布局	Sunting susun atur kilang
+Power use (kW)	用电功率（kW）	Penggunaan kuasa (kW)
+All registered machines, including machines currently off the floor. Leave power use empty for a machine you do not want energy costs for.	显示所有已登记设备，包括未放置在工厂布局中的设备。不计算某台设备的电费时，将功率留空。	Semua mesin berdaftar, termasuk mesin di luar lantai kilang. Kosongkan kuasa jika kos tenaga tidak diperlukan untuk mesin itu.
+People, machines, working time and the rules the agents follow.	人员、设备、工作时间及智能体遵循的规则。	Pekerja, mesin, waktu bekerja dan peraturan yang diikuti ejen.
+Changes apply to new work right away. Currency	变更会立即应用于新任务。货币	Perubahan digunakan terus untuk kerja baharu. Mata wang
+, time zone	，时区	, zon waktu
+Every value must be a number of 0 or more.	所有值都必须是大于或等于零的数字。	Setiap nilai mestilah nombor sifar atau lebih.
+Save rules	保存规则	Simpan peraturan
+Save energy settings	保存能源设置	Simpan tetapan tenaga
+Energy features on	启用能源功能	Aktifkan ciri tenaga
+These are demo values. Replace them with your own and save.	这些是演示值，请替换为实际值并保存。	Ini ialah nilai demo. Gantikan dengan nilai anda dan simpan.
+Peak starts	高峰时段开始	Mula waktu puncak
+Peak ends	高峰时段结束	Tamat waktu puncak
+Same start and end means there is no peak time.	开始和结束时间相同表示没有高峰时段。	Masa mula dan tamat yang sama bermakna tiada waktu puncak.
+Peak runs past midnight into the next morning.	高峰时段跨越午夜至次日早晨。	Waktu puncak berlanjutan melepasi tengah malam.
+Saturday and Sunday have peak hours too	周六和周日也有高峰时段	Sabtu dan Ahad juga mempunyai waktu puncak
+Public holidays have peak hours too	公共假期也有高峰时段	Cuti umum juga mempunyai waktu puncak
+Peak rate (	高峰费率（	Kadar puncak (
+Off-peak rate (	非高峰费率（	Kadar luar puncak (
+per kWh)	每千瓦时）	setiap kWh)
+Heavy machine from (kW)	高耗能设备门槛（kW）	Ambang mesin berat (kW)
+Set each machine's power use on the Machines tab.	请在设备选项卡中设置各台设备的功率。	Tetapkan kuasa setiap mesin dalam tab Mesin.
+Waste alerts	能耗浪费提醒	Amaran pembaziran
+Shown in Needs attention on Dashboards and in the morning briefing.	显示在仪表板的待处理事项和晨间简报中。	Dipaparkan di Perlu perhatian pada papan pemuka dan taklimat pagi.
+Idle but switched on for (minutes)	空闲但通电时长（分钟）	Terbiar tetapi dihidupkan selama (minit)
+No alert this long before a job (warm-up, minutes)	作业前免提醒时长（预热，分钟）	Tiada amaran sebelum kerja selama (pemanasan, minit)
+Power above normal by (%)	功率高于正常值（%）	Kuasa melebihi biasa sebanyak (%)
+...for at least (minutes)	至少持续（分钟）	...sekurang-kurangnya (minit)
+Rates, kW and warm-up must be 0 or more; the other alert values must be 1 or more.	费率、功率和预热时长必须大于或等于零，其他提醒值必须大于或等于一。	Kadar, kW dan pemanasan mestilah sifar atau lebih. Nilai amaran lain mestilah satu atau lebih.
+Use the times and rates on your electricity bill. The planner uses them for the electricity cost of each plan, and offers a "Cheaper energy" plan that keeps heavy machines out of peak hours when the due date allows. Times are in	请使用电费账单中的时段和费率。计划智能体据此计算电费，并在交期允许时提供避开高峰时段的低电费方案。所用时区为	Gunakan waktu dan kadar pada bil elektrik. Perancang menggunakannya untuk kos elektrik dan menawarkan pelan tenaga lebih murah di luar waktu puncak apabila tarikh akhir mengizinkan. Waktu mengikut
+Reset demo data	重置演示数据	Tetapkan semula data demo
+Reset all demo data?	重置所有演示数据？	Tetapkan semula semua data demo?
+Deletes every order, approval and stock movement and loads the demo factory again. Everyone, including you, must log in again afterwards. Only possible in demo mode.	删除所有订单、审批和库存变动，再加载演示工厂。所有用户都必须重新登录。仅可在演示模式下执行。	Memadam semua pesanan, kelulusan dan pergerakan stok sebelum memuatkan kilang demo semula. Semua pengguna mesti log masuk semula. Hanya tersedia dalam mod demo.
+✓ Saved.	✓ 已保存。	✓ Disimpan.
+✓ Demo data was reset.	✓ 演示数据已重置。	✓ Data demo ditetapkan semula.
+Could not update:	无法更新：	Tidak dapat mengemas kini:
+Could not save:	无法保存：	Tidak dapat menyimpan:
+Could not reset:	无法重置：	Tidak dapat menetapkan semula:
+Choose date	选择日期	Pilih tarikh
+Previous month	上个月	Bulan sebelumnya
+Next month	下个月	Bulan seterusnya
+Choose time	选择时间	Pilih masa
+24-hour time	24 小时制	Waktu 24 jam
+Set time	设置时间	Tetapkan masa
+Show	显示	Paparkan
+more	更多	lagi
+Show fewer	收起	Paparkan kurang
+Focus selection	聚焦所选项	Fokus pilihan
+vs last period	与上期相比	berbanding tempoh lalu
+No document.	无文档。	Tiada dokumen.
+The PDF shows here when connected to the server.	连接服务器后在此显示 PDF。	PDF dipaparkan di sini apabila bersambung ke pelayan.
+No options available.	没有可用选项。	Tiada pilihan tersedia.
+Camera controls	视角控制	Kawalan kamera
+Zoom in	放大	Zum masuk
+Zoom out	缩小	Zum keluar
+Rotate left	向左旋转	Putar ke kiri
+Rotate right	向右旋转	Putar ke kanan
+Reset camera	重置视角	Tetapkan semula kamera
+Retry live data refresh	重新刷新实时数据	Cuba semula muat semula data langsung
+Notifications	通知	Pemberitahuan
+unread	未读	belum dibaca
+Nothing yet.	暂无内容。	Belum ada apa-apa.
+ago	前	lalu
+In progress	进行中	Sedang berjalan
+Queued	排队中	Dalam giliran
+Success rate today	今日成功率	Kadar kejayaan hari ini
+Average latency	平均延迟	Purata kependaman
+Now doing	正在执行	Sedang dilakukan
+tasks	任务	tugasan
+Usage & diagnostics	用量和诊断	Penggunaan dan diagnostik
+messages	消息	mesej
+Messages / min	消息／分钟	Mesej / minit
+Tasks in progress	执行中的任务	Tugasan sedang berjalan
+Failures observed today	今日失败数	Kegagalan dikesan hari ini
+Drag to orbit · Right-drag to pan · Scroll to zoom	拖动旋转 · 右键拖动平移 · 滚动缩放	Seret untuk mengorbit · Seret kanan untuk mengalih · Tatal untuk zum
+Drag to orbit · Pinch to zoom	拖动旋转 · 双指缩放	Seret untuk mengorbit · Cubit untuk zum
+Agents in the control room	控制室内的智能体	Ejen dalam bilik kawalan
+Agents	智能体	Ejen
+Find an agent	查找智能体	Cari ejen
+No matching agents.	没有符合条件的智能体。	Tiada ejen sepadan.
+Order replay and huddles	订单回放和协作会议	Ulang tayang pesanan dan perbincangan
+Order replay	订单回放	Ulang tayang pesanan
+Live traffic	实时消息	Trafik langsung
+Speed	速度	Kelajuan
+Replay time	回放时间	Masa ulang tayang
+This order has no messages to replay.	此订单没有可回放的消息。	Pesanan ini tiada mesej untuk diulang tayang.
+No agent huddles yet. The agents meet when one machine problem hits several orders.	暂无智能体会议。设备故障影响多张订单时，智能体会召开会议。	Belum ada perbincangan ejen. Ejen berbincang apabila masalah mesin menjejaskan beberapa pesanan.
+Agent huddles	智能体协作会议	Perbincangan ejen
+Agent huddle	智能体协作会议	Perbincangan ejen
+Huddle pick	会议推荐	Pilihan perbincangan
+Huddle pick:	会议推荐：	Pilihan perbincangan:
+Drag to orbit. Hold right click and drag to pan. Scroll or pinch to zoom. Use arrows, plus, minus and Home on the keyboard.	拖动旋转，按住右键拖动平移，滚动或双指缩放。键盘可使用方向键、加号、减号和 Home 键。	Seret untuk mengorbit. Tahan klik kanan dan seret untuk mengalih. Tatal atau cubit untuk zum. Gunakan anak panah, tambah, tolak dan Home.
+Interactive isometric agent control room	交互式等距智能体控制室	Bilik kawalan ejen isometrik interaktif
+← Approvals	← 审批	← Kelulusan
+Could not send the decision:	无法发送审批决定：	Tidak dapat menghantar keputusan:
+What changed since the last plan	与上一版方案相比的变化	Perubahan sejak pelan terakhir
+This approval is	此审批处于	Rekod kelulusan ini
+. It can no longer be changed.	。无法再更改。	. Ia tidak boleh diubah lagi.
+Original purchase order	原始采购订单	Pesanan belian asal
+Original PO	原始采购订单	PO asal
+Extracted fields	提取字段	Medan diekstrak
+Quotation comparison	报价对比	Perbandingan sebut harga
+PO vs quotation	采购订单与报价对比	PO berbanding sebut harga
+No quotation found for this order.	未找到此订单的报价。	Tiada sebut harga bagi pesanan ini.
+PO	采购订单	PO
+Quotation	报价	Sebut harga
+· ready	· 就绪	· sedia
+Temporary holds expire	临时预留到期时间	Tempahan sementara tamat
+Plan options	方案选项	Pilihan pelan
+Schedule impact	排程影响	Kesan terhadap jadual
+This order and the orders that move	此订单及需要调整的订单	Pesanan ini dan pesanan yang dialihkan
+No slots planned.	暂无计划时段。	Tiada slot dirancang.
+This order	此订单	Pesanan ini
+Other orders	其他订单	Pesanan lain
+Customer message	客户消息	Mesej pelanggan
+Draft customer message	客户消息草稿	Draf mesej pelanggan
+Drafted after you decide.	在您作出决定后拟定。	Disediakan selepas anda membuat keputusan.
+Open order	打开订单	Buka pesanan
+Ask orchestrator	询问主智能体	Tanya ejen utama
+Reject	拒绝	Tolak
+Approve option	批准方案	Luluskan pilihan
+No plan options.	暂无方案。	Tiada pilihan pelan.
+Recommended	推荐	Disyorkan
+First part	首批	Batch pertama
+pcs by	件，完成于	unit sebelum
+kWh,	千瓦时，	kWh,
+Re-plan	重新排程	Rancang semula
+Counter-offer	提出替代条件	Tawaran balas
+Decline the order	拒绝订单	Tolak pesanan
+Reject this plan	拒绝此方案	Tolak pelan ini
+Why?	原因？	Mengapa?
+Choose a reason.	请选择原因。	Pilih sebab.
+Comment (shared with planning and sales)	备注（计划和销售人员可见）	Ulasan (dikongsi dengan perancangan dan jualan)
+Approval	审批	Kelulusan
+New order	新订单	Pesanan baharu
+A reminder was sent	提醒已发送	Peringatan telah dihantar
+Reminder sent	已发送提醒	Peringatan dihantar
+One decision per order: approve a plan option, or reject with a reason.	每张订单只需审批一次，可批准方案或说明拒绝原因。	Satu keputusan bagi setiap pesanan. Luluskan pilihan pelan atau nyatakan sebab penolakan.
+Approval status	审批状态	Status kelulusan
+Nothing is waiting for you.	暂无待审批事项。	Tiada perkara menunggu anda.
+No approvals here.	暂无审批记录。	Tiada rekod kelulusan.
+No data for this period.	此期间无数据。	Tiada data bagi tempoh ini.
+On-time delivery (weekly)	按时交付率（每周）	Penghantaran tepat masa (mingguan)
+PO received to approved	采购订单接收到批准	PO diterima hingga diluluskan
+Machine utilisation	设备利用率	Penggunaan mesin
+PO fields not corrected by people	无需人工更正的采购订单字段	Medan PO tanpa pembetulan manusia
+Planned vs actual run time	计划与实际运行时间	Masa operasi dirancang berbanding sebenar
+AI cost per day	每日 AI 成本	Kos AI setiap hari
+Failed workflows and dead letters	失败工作流和死信	Aliran kerja gagal dan mesej gagal dihantar
+Electricity per day	每日用电量	Elektrik setiap hari
+Electricity cost per day	每日电费	Kos elektrik setiap hari
+7 days	7 天	7 hari
+30 days	30 天	30 hari
+90 days	90 天	90 hari
+How orders, machines and agents are doing.	查看订单、设备和智能体的运行情况。	Prestasi pesanan, mesin dan ejen.
+Date range	日期范围	Julat tarikh
+Reporting period	报告期间	Tempoh laporan
+“From” must be on or before “To”.	开始日期必须早于或等于结束日期。	“Dari” mestilah pada atau sebelum “Hingga”.
+No KPIs yet.	暂无关键指标。	Belum ada KPI.
+Performance at a glance	绩效概览	Ringkasan prestasi
+More operational metrics	更多运营指标	Metrik operasi tambahan
+Production & delivery	生产与交付	Pengeluaran dan penghantaran
+Delivery reliability, approval speed and machine capacity.	交付可靠性、审批速度及设备产能。	Kebolehpercayaan penghantaran, kelajuan kelulusan dan kapasiti mesin.
+Electricity in peak and off-peak hours, and power used while no job was running.	高峰和非高峰时段用电量，以及无作业时的耗电量。	Elektrik pada waktu puncak dan luar puncak serta kuasa digunakan ketika tiada kerja.
+Quality & workflow diagnostics	质量与工作流诊断	Diagnostik kualiti dan aliran kerja
+Extraction accuracy, run time, AI cost and workflow failures	提取准确性、运行时间、AI 成本和工作流失败	Ketepatan pengekstrakan, masa operasi, kos AI dan kegagalan aliran kerja
+4 reports	4 份报告	4 laporan
+Needs attention	待处理	Perlu perhatian
+What the agents found that needs a person today.	智能体发现的今日待人工处理事项。	Perkara yang ditemui ejen dan memerlukan tindakan manusia hari ini.
+items	项	item
+Machines on the floor	车间内的设备	Mesin di lantai kilang
+Find a machine	查找设备	Cari mesin
+No matching machines.	没有符合条件的设备。	Tiada mesin sepadan.
+Edit floor	编辑工厂布局	Sunting lantai
+Machines running	运行中的设备	Mesin beroperasi
+Orders in production	生产中的订单	Pesanan dalam pengeluaran
+Pending approvals	待审批	Menunggu kelulusan
+No machines are registered.	暂无已登记的设备。	Tiada mesin berdaftar.
+Drag to orbit	拖动旋转	Seret untuk mengorbit
+Right-drag to pan	右键拖动平移	Seret kanan untuk mengalih
+Scroll to zoom	滚动缩放	Tatal untuk zum
+Pinch to zoom	双指缩放	Cubit untuk zum
+Machine status legend	设备状态图例	Petunjuk status mesin
+parts	零件	komponen
+Floor editor	工厂布局编辑器	Penyunting lantai
+Undo	撤销	Buat asal
+Redo	重做	Buat semula
+Rotate 90°	旋转 90°	Putar 90°
+Exit edit mode	退出编辑模式	Keluar daripada mod sunting
+Item palette	项目面板	Palet item
+Place items	放置项目	Letakkan item
+Drag onto the floor, or select an item then click a cell. Draw a wall with one drag.	拖到工厂布局中，或选中项目后点击网格。拖动一次即可绘制墙体。	Seret ke atas lantai atau pilih item dan klik petak. Seret sekali untuk melukis dinding.
+Could not load unplaced machines.	无法加载未放置的设备。	Tidak dapat memuatkan mesin yang belum ditempatkan.
+Unplaced machines	未放置的设备	Mesin belum ditempatkan
+Layout properties	布局属性	Sifat susun atur
+Machine code	设备代码	Kod mesin
+Machine type	设备类型	Jenis mesin
+Removing this item leaves its production record and history intact.	移除此项目会保留其生产记录和历史。	Mengalih keluar item ini mengekalkan rekod dan sejarah pengeluarannya.
+Production status:	生产状态：	Status pengeluaran:
+Rotation:	旋转角度：	Putaran:
+Type:	类型：	Jenis:
+(cells)	（格）	(petak)
+Select a machine or decoration to edit it. Each cell is 10 world units.	选择设备或装饰进行编辑。每格等于 10 个场景单位。	Pilih mesin atau hiasan untuk disunting. Setiap petak bersamaan 10 unit ruang.
+Floor size	工厂布局大小	Saiz lantai
+Width (cells)	宽度（格）	Lebar (petak)
+Depth (cells)	深度（格）	Kedalaman (petak)
+Resize floor	调整工厂布局大小	Ubah saiz lantai
+Save failed:	保存失败：	Gagal menyimpan:
+Your draft is still open.	草稿仍处于打开状态。	Draf anda masih terbuka.
+layout issue	布局问题	masalah susun atur
+to resolve before Save	需解决后才能保存	perlu diselesaikan sebelum menyimpan
+Discard unsaved floor changes?	放弃尚未保存的工厂布局修改？	Buang perubahan lantai yang belum disimpan?
+Interactive isometric factory floor	交互式等距工厂布局	Lantai kilang isometrik interaktif
+Utilisation today	今日利用率	Penggunaan hari ini
+Parts recorded	已记录零件数	Komponen direkodkan
+Current job	当前作业	Kerja semasa
+Next jobs	后续作业	Kerja seterusnya
+jobs	作业	kerja
+Recent events	近期事件	Peristiwa terkini
+events	事件	peristiwa
+Maintenance history	维护历史	Sejarah penyelenggaraan
+records	记录	rekod
+Set status	设置状态	Tetapkan status
+Log breakdown	记录故障	Rekod kerosakan
+Machine updated.	设备已更新。	Mesin dikemas kini.
+Breakdown note	故障备注	Catatan kerosakan
+Estimated downtime (hours)	预计停机时间（小时）	Anggaran masa henti (jam)
+Every action by people and agents, with before and after values.	查看人员和智能体的所有操作及变更前后的值。	Semua tindakan pekerja dan ejen, dengan nilai sebelum dan selepas.
+Export CSV	导出 CSV	Eksport CSV
+Order number, value…	订单编号、值…	Nombor pesanan, nilai…
+User or agent	用户或智能体	Pengguna atau ejen
+e.g. planning	例如：planning	Contohnya: planning
+Record type	记录类型	Jenis rekod
+Nothing matches these filters.	没有符合筛选条件的内容。	Tiada padanan untuk penapis ini.
+Audit log	审计日志	Log audit
+agent	智能体	ejen
+Canvas controls	画布控制	Kawalan kanvas
+Canvas zoom	画布缩放	Zum kanvas
+Fit line	适应整条生产线	Muatkan barisan
+Fit line (F)	适应整条生产线（F）	Muatkan barisan (F)
+Reset camera (Home)	重置视角（Home）	Tetapkan semula kamera (Home)
+Right-drag to pan · Scroll to zoom · Right-click an element for actions	右键拖动平移 · 滚动缩放 · 右键点击元素查看操作	Seret kanan untuk mengalih · Tatal untuk zum · Klik kanan elemen untuk tindakan
+Machine line canvas. Drag blocks to move; drag from a round output port to connect. Right-click an element for actions, or right-drag to pan. Scroll to zoom. Arrows pan, plus and minus zoom, F fits the line, Home resets. Delete removes the selected element.	生产线画布。拖动模块移动，从圆形输出端拖动建立连接。右键点击查看操作，右键拖动平移。滚动缩放。方向键平移，加减键缩放，F 显示整条生产线，Home 重置。Delete 删除所选元素。	Kanvas barisan mesin. Seret blok untuk mengalih atau seret dari port keluaran bulat untuk menyambung. Klik kanan untuk tindakan dan seret kanan untuk mengalih. Tatal untuk zum. Anak panah mengalih, tambah dan tolak mengezum, F memuatkan barisan, Home menetapkan semula dan Delete memadam elemen.
+Element actions	元素操作	Tindakan elemen
+1 min per second	每秒 1 分钟	1 min setiap saat
+10 min per second	每秒 10 分钟	10 min setiap saat
+1 hour per second	每秒 1 小时	1 jam setiap saat
+6 hours per second	每秒 6 小时	6 jam setiap saat
+1 day per second	每秒 1 天	1 hari setiap saat
+Discard changes?	放弃修改？	Buang perubahan?
+Build your own machine line and see how orders flow through it. This is a sandbox: it does not change real machines, orders or the schedule.	搭建自己的生产线并观察订单流转。模拟不会修改实际设备、订单或排程。	Bina barisan mesin anda dan lihat aliran pesanan. Simulasi tidak mengubah mesin sebenar, pesanan atau jadual.
+Open a saved line	打开已保存的生产线	Buka barisan yang disimpan
+Start from my factory	从我的工厂开始	Mula daripada kilang saya
+Line name	生产线名称	Nama barisan
+Not saved	尚未保存	Belum disimpan
+Save as new	另存为新生产线	Simpan sebagai baharu
+Delete line?	删除生产线？	Padam barisan?
+Run	运行	Jalankan
+Skip to end	跳到结束	Langkau ke akhir
+Could not open the line:	无法打开生产线：	Tidak dapat membuka barisan:
+Could not load machines:	无法加载设备：	Tidak dapat memuatkan mesin:
+Could not delete:	无法删除：	Tidak dapat memadam:
+Blocks you can add	可添加的模块	Blok yang boleh ditambah
+Line details	生产线详情	Butiran barisan
+Link from	连接自	Sambung dari
+to	到	ke
+Remove link	移除连接	Alih keluar sambungan
+Add blocks from the left. Drag a block to move it. Drag from the round port on its right side to another block to link them. Click a block to change its settings.	从左侧添加模块。拖动模块可移动，从右侧圆形端口拖到其他模块可连接。点击模块可修改设置。	Tambah blok dari sebelah kiri. Seret untuk mengalih, atau seret dari port bulat ke blok lain untuk menyambung. Klik blok untuk menukar tetapannya.
+Fix these before running:	请在运行前修正：	Betulkan perkara ini sebelum menjalankan:
+Cycle time per part (s)	每件加工时间（秒）	Masa kitaran sekomponen (s)
+Setup per job (min)	每项作业准备时间（分钟）	Persediaan setiap kerja (min)
+Scrap (%)	报废率（%）	Sekerap (%)
+Breakdowns per day	每日故障次数	Kerosakan sehari
+Repair time (min)	维修时间（分钟）	Masa pembaikan (min)
+Remove block	移除模块	Alih keluar blok
+Hours count from the start of the simulation (Day 1, 00:00).	小时数从模拟开始时计算（第 1 天 00:00）。	Jam dikira dari permulaan simulasi (Hari 1, 00:00).
+Job name	作业名称	Nama kerja
+Start (hour)	开始时间（小时）	Mula (jam)
+Due (hour)	交期（小时）	Tarikh akhir (jam)
+Add job	添加作业	Tambah kerja
+Press Run to see results.	点击“运行”查看结果。	Tekan Jalankan untuk melihat hasil.
+The line did not finish within 365 days. Some jobs are not done.	生产线未在 365 天内完成，部分作业尚未结束。	Barisan tidak selesai dalam 365 hari. Beberapa kerja masih belum selesai.
+No parts can reach:	零件无法到达：	Komponen tidak dapat sampai ke:
+All done	全部完成	Semua selesai
+Good parts	合格零件	Komponen baik
+scrapped	报废	dilupuskan
+Parts per hour	每小时零件数	Komponen sejam
+Bottleneck	瓶颈	Kekangan utama
+% busy	% 忙碌	% sibuk
+Jobs	作业	Kerja
+Job	作业	Kerja
+Good	合格	Baik
+Done at	完成时间	Selesai pada
+Busy	忙碌	Sibuk
+Parts	零件	Komponen
+Max queue	最长队列	Giliran maksimum
+scrap)	报废）	sekerap)
+← Materials	← 物料	← Bahan
+Held for orders	为订单预留	Ditempah untuk pesanan
+Movement history	库存变动历史	Sejarah pergerakan
+No movements yet.	暂无库存变动。	Belum ada pergerakan.
+Record a movement	记录库存变动	Rekod pergerakan
+Record movement	记录库存变动	Rekod pergerakan
+Stock, holds for orders, shortages and counts.	库存、订单预留、短缺和盘点。	Stok, tempahan bahan untuk pesanan, kekurangan dan kiraan.
+Material views	物料视图	Paparan bahan
+Code or name	代码或名称	Kod atau nama
+No materials found.	未找到物料。	Tiada bahan ditemui.
+Material stock	物料库存	Stok bahan
+Record a stock movement	记录一次库存变动	Rekod pergerakan stok
+Expires	到期	Tamat
+No stock is held.	没有预留库存。	Tiada stok ditempah.
+Stock holds	库存预留	Tempahan stok
+Needed by	需求日期	Perlu sebelum
+Below minimum stock	低于最低库存	Di bawah stok minimum
+Below minimum (	低于最低库存（	Di bawah minimum (
+Every material is above its minimum.	所有物料库存均高于最低值。	Semua bahan melebihi paras minimum.
+available, minimum	可用，最低	tersedia, minimum
+Purchase requests	采购申请	Permintaan pembelian
+No open purchase requests.	暂无未结采购申请。	Tiada permintaan pembelian terbuka.
+Cycle count	周期盘点	Kiraan kitaran
+Material (oldest count first)	物料（最早盘点优先）	Bahan (kiraan tertua dahulu)
+· counted	· 已盘点	· dikira
+Counted quantity	盘点数量	Kuantiti dikira
+System says	系统库存	Stok dalam sistem
+; difference	，差额	, perbezaan
+✓ Count saved.	✓ 盘点已保存。	✓ Kiraan disimpan.
+Save count	保存盘点	Simpan kiraan
+Stock movement	库存变动	Pergerakan stok
+Material code	物料代码	Kod bahan
+in stock	有库存	dalam stok
+Adjust direction	调整方向	Arah pelarasan
+Add to stock	增加库存	Tambah stok
+Remove from stock	减少库存	Kurangkan stok
+Reference (delivery note, order number)	参考编号（送货单、订单号）	Rujukan (nota penghantaran, nombor pesanan)
+Needed for scrap and adjustments. For a paper slip: “Paper slip, happened <date>”	报废及调整时必填。纸质单据可填写“纸质单据，发生于<日期>”。	Diperlukan untuk sekerap dan pelarasan. Bagi slip kertas, nyatakan “Slip kertas, berlaku <tarikh>”.
+Full email	完整邮件	E-mel penuh
+Confirm accepted	确认接受	Sahkan penerimaan
+Confirm rejected	确认拒绝	Sahkan penolakan
+Ignore	忽略	Abaikan
+Corrected by	更正人	Dibetulkan oleh
+Sender checked, read this PO	已核对发件人，读取此采购订单	Pengirim disemak, baca PO ini
+Customer accepted	客户已接受	Pelanggan menerima
+Customer rejected	客户已拒绝	Pelanggan menolak
+Retry failed step	重试失败步骤	Cuba semula langkah gagal
+Cancel order	取消订单	Batalkan pesanan
+Cancel this order	取消此订单	Batalkan pesanan ini
+Keep order	保留订单	Kekalkan pesanan
+Stock holds, machine time and draft purchase requests for this order are released.	释放此订单的库存预留、设备时段和采购申请草稿。	Tempahan stok, masa mesin dan draf permintaan pembelian pesanan ini dilepaskan.
+← Orders	← 订单	← Pesanan
+· PO	· 采购订单	· PO
+· due	· 交期	· perlu sebelum
+Could not save the field check:	无法保存字段复核：	Tidak dapat menyimpan semakan medan:
+Purchase order document	采购订单文件	Dokumen pesanan belian
+Purchase order	采购订单	Pesanan belian
+Order lines	订单明细	Baris pesanan
+Lines	明细	Baris
+Plan	方案	Pelan
+Option	选项	Pilihan
+Why	原因	Sebab
+No plan yet.	暂无方案。	Belum ada pelan.
+Customer reply	客户回复	Balasan pelanggan
+Mark as sent	标记为已发送	Tandakan sebagai dihantar
+No reply drafted yet.	暂无回复草稿。	Belum ada draf balasan.
+Customer replies	客户回复	Balasan pelanggan
+Timeline	时间线	Garis masa
+No history yet.	暂无历史。	Belum ada sejarah.
+Customer PO	客户采购订单	PO pelanggan
+Upload PO	上传采购订单	Muat naik PO
+Order, PO or customer	订单、采购订单或客户	Pesanan, PO atau pelanggan
+Due by	交期截止	Perlu selewat-lewatnya
+No orders match these filters.	没有符合筛选条件的订单。	Tiada pesanan sepadan dengan penapis ini.
+Upload a purchase order	上传采购订单	Muat naik pesanan belian
+The Order agent reads it the same way as an emailed PO.	订单智能体以与邮件采购订单相同的方式读取此文件。	Ejen pesanan membacanya seperti PO yang dihantar melalui e-mel.
+PO file	采购订单文件	Fail PO
+Drop the PO file here	将采购订单文件拖到此处	Lepaskan fail PO di sini
+or click to choose (PDF, PNG, JPG, TIFF, up to 20 MB)	或点击选择（PDF、PNG、JPG、TIFF，最多 20 MB）	atau klik untuk memilih (PDF, PNG, JPG, TIFF, sehingga 20 MB)
+Open file dialog…	打开文件选择器…	Buka dialog fail…
+Checks for orders in production. Record each result as you measure.	检查生产中的订单，测量时即时记录结果。	Pemeriksaan untuk pesanan dalam pengeluaran. Rekod setiap hasil ketika mengukur.
+Orders needing checks	待检验订单	Pesanan perlu diperiksa
+No orders in production.	暂无生产中的订单。	Tiada pesanan dalam pengeluaran.
+Checklist	检查清单	Senarai semak
+Choose an order to see its checklist.	选择订单以查看检查清单。	Pilih pesanan untuk melihat senarai semaknya.
+No QC plan for this order yet.	此订单尚无质检方案。	Belum ada pelan kawalan kualiti untuk pesanan ini.
+⚠ Missing:	⚠ 缺少：	⚠ Tiada:
+Spec:	规格：	Spesifikasi:
+Measured value	测量值	Nilai diukur
+Quote	报价	Sebut harga
+Quoted date	报价交期	Tarikh disebut
+Can we make this date?	可以在此日期前完成吗？	Bolehkah tarikh ini dicapai?
+Prices and dates promised to customers. A PO is checked against its quotation.	管理承诺给客户的价格和日期。采购订单会与报价核对。	Harga dan tarikh yang dijanjikan kepada pelanggan. PO disemak berbanding sebut harganya.
+New quotation	新建报价	Sebut harga baharu
+Accepted	已接受	Diterima
+Expired	已过期	Tamat tempoh
+No quotations.	暂无报价。	Tiada sebut harga.
+Earliest finish	最早完成日期	Tarikh siap terawal
+· material ready	· 物料就绪	· bahan sedia
+Confidence:	置信度：	Keyakinan:
+, wanted by	，要求完成时间	, dikehendaki sebelum
+. This is a what-if: nothing is booked.	。此为假设估算，尚未预订任何时段。	. Ini ialah anggaran, tiada tempahan dibuat.
+Checking the schedule and stock…	正在检查排程和库存…	Menyemak jadual dan stok…
+Could not check:	无法检查：	Tidak dapat menyemak:
+rev	版本	semakan
+Delivery date	交付日期	Tarikh penghantaran
+pcs	件	unit
+Machine schedule. Scroll for more hours and machines.	设备排程。滚动查看更多时段和设备。	Jadual mesin. Tatal untuk melihat lebih banyak jam dan mesin.
+Routing step	工序	Langkah penghalaan
+pieces	件	unit
+Machine bookings and downtime	设备排程和停机时段	Tempahan mesin dan masa henti
+Schedule date	排程日期	Tarikh jadual
+Previous day	上一天	Hari sebelumnya
+Next day	下一天	Hari berikutnya
+Go to today and the current time	跳到今天和当前时间	Pergi ke hari ini dan masa semasa
+All machine types	所有设备类型	Semua jenis mesin
+Booking statuses	排程状态	Status tempahan
+This date has no local hours in the factory time zone.	此日期在工厂所在时区没有可用时段。	Tarikh ini tiada waktu tempatan dalam zon waktu kilang.
+No machines match this view.	没有符合此视图的设备。	Tiada mesin sepadan dengan paparan ini.
+Create	创建	Cipta
+Saving…	正在保存…	Menyimpan…
+Close menu	关闭菜单	Tutup menu
+Records	记录	Rekod
+Order agent	订单智能体	Ejen pesanan
+Material agent	物料智能体	Ejen bahan
+Planning agent	计划智能体	Ejen perancangan
+Quality agent	质检智能体	Ejen kualiti
+Monitoring agent	监控智能体	Ejen pemantauan
+Maintenance agent	维护智能体	Ejen penyelenggaraan
+Orchestrator	主智能体	Ejen utama
+Simulator	模拟器	Pensimulasi
+Received	已接收	Diterima
+Extracted	已提取	Diekstrak
+Needs field check	待字段复核	Perlu semakan medan
+Verified	已验证	Disahkan
+Material checked	已检查物料	Bahan disemak
+Planned	已排程	Dirancang
+Waiting approval	等待审批	Menunggu kelulusan
+Rechecking	正在复查	Menyemak semula
+Confirmed	已确认	Disahkan
+Reply drafted	已拟定回复	Balasan didraf
+Customer replied	客户已回复	Pelanggan membalas
+In production	生产中	Dalam pengeluaran
+Completed	已完成	Selesai
+Declined	已拒绝	Ditolak
+Replan needed	需要重新排程	Perlu rancang semula
+Failed	失败	Gagal
+Waiting customer	等待客户	Menunggu pelanggan
+Sender review	待核对发件人	Semakan pengirim
+As requested	按要求	Seperti diminta
+Delay	延期	Kelewatan
+Split	分批	Pisah
+Move other order	调整其他订单	Alih pesanan lain
+Cheaper energy	低电费方案	Tenaga lebih murah
+Receive	入库	Terima
+Issue	出库	Keluarkan
+Scrap	报废	Sekerap
+Return	退回	Pulangkan
+Adjust	调整	Laras
+Mon	周一	Isn
+Tue	周二	Sel
+Wed	周三	Rab
+Thu	周四	Kha
+Fri	周五	Jum
+Sat	周六	Sab
+Sun	周日	Aha
+get_order	查询订单	Semak pesanan
+get_order_timeline	查看订单时间线	Lihat garis masa pesanan
+get_material_status	检查物料状态	Semak status bahan
+get_schedule	查看排程	Lihat jadual
+run_what_if	估算交期	Anggar tarikh penghantaran
+list_machines	查看设备列表	Lihat senarai mesin
+get_machine_overview	查看设备概况	Lihat ringkasan mesin
+get_kpis	查看关键指标	Lihat KPI
+get_huddles	查看协作会议	Lihat perbincangan ejen
+energy_summary	查看能耗摘要	Lihat ringkasan tenaga
+propose_schedule	拟定排程提案	Draf cadangan jadual
+propose_machine_status	拟定设备状态提案	Draf cadangan status mesin
+propose_breakdown	拟定故障提案	Draf cadangan kerosakan
+propose_stock_count	拟定盘点提案	Draf cadangan kiraan stok
+Only managers can do this	只有经理可以执行此操作	Hanya pengurus boleh melakukan ini
+Proposal not found	未找到提案	Cadangan tidak ditemui
+The order no longer exists.	此订单已不存在。	Pesanan itu tidak lagi wujud.
+The order, routing, bookings or material forecast changed.	订单、工艺路线、排程或物料预测已变化。	Pesanan, penghalaan, tempahan atau ramalan bahan telah berubah.
+A proposed machine changed or no longer exists.	提案中的设备已变更或不存在。	Mesin yang dicadangkan telah berubah atau tiada lagi.
+The machine, its bookings or its maintenance changed after the preview.	预览后，设备或其排程、维护记录已变化。	Mesin, tempahan atau penyelenggaraannya berubah selepas pratonton.
+The material or its stock balance changed after the preview.	预览后，物料或库存余额已变化。	Bahan atau baki stok berubah selepas pratonton.
+Choose another active manager as backup	请选择另一位在职经理作为备用审批人	Pilih pengurus aktif lain sebagai sandaran
+Open {agent} on the Agent Map	在智能体地图中打开{agent}	Buka {agent} pada peta ejen
+an order	某张订单	suatu pesanan
+a machine	某台设备	suatu mesin
+Reading the PO for {order}	正在读取 {order} 的采购订单	Sedang membaca PO untuk {order}
+Drafting the customer reply for {order}	正在拟定 {order} 的客户回复	Sedang mendraf balasan pelanggan untuk {order}
+Drafting a decline reply for {order}	正在拟定 {order} 的拒绝回复	Sedang mendraf penolakan untuk {order}
+Closing {order}	正在关闭 {order}	Sedang menutup {order}
+Checking stock and holding material for {order}	正在检查并预留 {order} 的物料	Sedang menyemak stok dan menempah bahan untuk {order}
+Re-checking held material for {order}	正在复查 {order} 的物料预留	Sedang menyemak semula tempahan bahan untuk {order}
+Confirming material holds for {order}	正在确认 {order} 的物料预留	Sedang mengesahkan tempahan bahan untuk {order}
+Releasing held material for {order}	正在释放 {order} 的物料预留	Sedang melepaskan tempahan bahan untuk {order}
+Raising purchase requests for {order}	正在为 {order} 发起采购申请	Sedang menyediakan permintaan pembelian untuk {order}
+Planning {order}	正在为 {order} 排程	Sedang merancang {order}
+Re-checking the chosen plan for {order}	正在复查 {order} 的选定方案	Sedang menyemak semula pelan dipilih untuk {order}
+Locking the plan for {order}	正在锁定 {order} 的方案	Sedang mengunci pelan untuk {order}
+Releasing the plan for {order}	正在释放 {order} 的方案	Sedang melepaskan pelan untuk {order}
+Re-planning work after {machine} stopped	{machine} 停机后正在重新排程	Sedang merancang semula kerja selepas {machine} berhenti
+Re-planning work behind a late job on {machine}	正在调整 {machine} 上延迟作业的后续排程	Sedang merancang semula kerja selepas kelewatan pada {machine}
+Making the inspection plan for {order}	正在为 {order} 制定检验方案	Sedang menyediakan pelan pemeriksaan untuk {order}
+Checking inspections are done for {order}	正在确认 {order} 的检验是否完成	Sedang menyemak penyelesaian pemeriksaan untuk {order}
+{action} for {order}	{order}：{action}	{action} untuk {order}
+Finished: {action} for {order}	{order} 已完成：{action}	Selesai: {action} untuk {order}
+Could not finish: {action} for {order}	{order} 未能完成：{action}	Tidak dapat menyelesaikan {action} untuk {order}
+Material availability checked for {order}	已检查 {order} 的物料可用性	Ketersediaan bahan disemak untuk {order}
+Material held for {order}	已为 {order} 预留物料	Bahan ditempah untuk {order}
+{count} material shortages for {order}	{order} 有 {count} 项物料短缺	{count} kekurangan bahan untuk {order}
+Made {count} plan options for {order}	已为 {order} 制定 {count} 个方案	{count} pilihan pelan disediakan untuk {order}
+All inspections passed for {order}	{order} 的所有检验均已通过	Semua pemeriksaan lulus untuk {order}
+Inspections still open for {order}	{order} 仍有待完成的检验	Pemeriksaan masih terbuka untuk {order}
+New PO received for {order}	已收到 {order} 的新采购订单	PO baharu diterima untuk {order}
+Fields corrected for {order}	已更正 {order} 的字段	Medan dibetulkan untuk {order}
+Revised PO received for {order}	已收到 {order} 的修订采购订单	PO disemak diterima untuk {order}
+Approval needed for {order}	{order} 需要审批	Kelulusan diperlukan untuk {order}
+{machine} is unavailable	{machine} 不可用	{machine} tidak tersedia
+Sent a notification	已发送通知	Pemberitahuan dihantar
+Event: {action}	事件：{action}	Peristiwa: {action}
+{machine} status changed	{machine} 状态已变更	Status {machine} berubah
+{machine} is now {status}	{machine} 当前状态：{status}	{machine} kini {status}
+New reading from {machine}	{machine} 有新读数	Bacaan baharu daripada {machine}
+{machine} uses {value} kW	{machine} 使用 {value} kW	{machine} menggunakan {value} kW
+{machine} count is {value}	{machine} 计数为 {value}	Kiraan {machine} ialah {value}
+{order} is behind schedule	{order} 进度落后	{order} lewat daripada jadual
+{order} is {minutes} min behind schedule	{order} 落后 {minutes} 分钟	{order} lewat {minutes} min
+{order} changed state	{order} 状态已变更	Status {order} berubah
+{order} moved to {status}	{order} 已变更为{status}	{order} bertukar kepada {status}
+Picked	已推荐	Dipilih
+No pick	未推荐	Tiada pilihan
+Agents are meeting	智能体正在开会	Ejen sedang berbincang
+also about {orders}	还涉及 {orders}	juga berkaitan {orders}
+Could not answer.	无法回答。	Tidak dapat menjawab.
+I could not answer.	我无法回答。	Saya tidak dapat menjawab.
+Nothing to report.	暂无事项。	Tiada perkara untuk dilaporkan.
+see the marked option	查看标记的方案	lihat pilihan yang ditandakan
+I have {count} options for {orders} orders.	我为 {orders} 张订单准备了 {count} 个方案。	Saya ada {count} pilihan untuk {orders} pesanan.
+The agents shared their facts. No option was picked, so choose on the approval page as usual.	智能体已共享事实。尚无推荐方案，请在审批页面选择。	Ejen telah berkongsi fakta. Tiada pilihan dibuat, sila pilih pada halaman kelulusan.
+Pause huddle	暂停会议回放	Jeda perbincangan
+Play huddle	播放会议	Mainkan perbincangan
+Play	播放	Mainkan
+Pause	暂停	Jeda
+Nothing here yet.	暂无内容。	Belum ada apa-apa.
+Choose {field}	选择{field}	Pilih {field}
+Ongoing	进行中	Sedang berlangsung
+Current time {time}	当前时间 {time}	Masa semasa {time}
+Save failed: {error} Your draft is still open.	保存失败：{error}。草稿仍处于打开状态。	Gagal menyimpan: {error} Draf anda masih terbuka.
+Approval pending for {order}	{order} 正在等待审批	Kelulusan untuk {order} masih menunggu
+Backup approval needed for {order}	{order} 需要备用审批人审批	{order} memerlukan kelulusan sandaran
+Workflow failed for {order}	{order} 的工作流失败	Aliran kerja gagal untuk {order}
+{order} was cancelled	{order} 已取消	{order} telah dibatalkan
+Review fields for {order}	复核 {order} 的字段	Semak medan untuk {order}
+Reply ready for {order}	{order} 的回复已就绪	Balasan untuk {order} sedia
+QC checks pending for {order}	{order} 正在等待质量检验	Pemeriksaan kualiti untuk {order} masih menunggu
+{order} may miss its date	{order} 可能无法按期完成	{order} mungkin terlepas tarikh
+{approval} approval for {order} is waiting	{order} 正在等待{approval}审批	Kelulusan {approval} untuk {order} sedang menunggu
+{order} is short of material	{order} 物料短缺	{order} kekurangan bahan
+{order}: customer replied to the offer	{order}：客户已回复替代报价	{order}: pelanggan membalas tawaran
+{order}: {step}	{order}：{step}	{order}: {step}
+{machine} is {status}	{machine} 状态：{status}	{machine} berstatus {status}
+{machine} uses {percent}% more power than normal	{machine} 功率比正常值高 {percent}%	{machine} menggunakan {percent}% lebih kuasa daripada biasa
+{machine} is switched on {condition}	{machine} {condition}仍通电	{machine} dihidupkan {condition}
+Customer replied about {order}: {verdict}	客户已回复 {order}：{verdict}	Pelanggan membalas tentang {order}: {verdict}
+Could not read a PO email from {sender}	无法读取来自 {sender} 的采购订单邮件	Tidak dapat membaca e-mel PO daripada {sender}
+PO email from an unknown sender: {sender}	未知发件人发来的采购订单邮件：{sender}	E-mel PO daripada pengirim tidak dikenali: {sender}
+Agents met: {reason}	智能体已召开会议：{reason}	Ejen telah berbincang: {reason}
+Waiting {hours} h.	已等待 {hours} 小时。	Menunggu {hours} jam.
+It was {status} on {date} and is not finished.	原定{status}为 {date}，尚未完成。	{status} pada {date} dan belum selesai.
+Planned to finish on {finish}, but {status} on {date}.	计划于 {finish} 完成，但{status}为 {date}。	Dirancang siap pada {finish}, tetapi {status} pada {date}.
+Estimated delay is {minutes} minutes. The planner is checking whether any due date is at risk.	预计延迟 {minutes} 分钟。计划智能体正在检查交期风险。	Anggaran kelewatan ialah {minutes} minit. Perancang sedang menyemak risiko tarikh akhir.
+Jobs on this machine are being replanned. Check the replan approvals.	此设备上的作业正在重新排程，请查看重新排程审批。	Kerja pada mesin ini sedang dirancang semula. Semak kelulusannya.
+Check the purchase requests for this order.	请查看此订单的采购申请。	Semak permintaan pembelian bagi pesanan ini.
+The order agent read the reply. Confirm or ignore it.	订单智能体已读取回复，请确认或忽略。	Ejen pesanan telah membaca balasan. Sahkan atau abaikan.
+Check the fields read from the PO	复核从采购订单读取的字段	Semak medan yang dibaca daripada PO
+PO came from an unknown sender. Accept or reject it	采购订单来自未知发件人，请接受或拒绝	PO datang daripada pengirim tidak dikenali. Terima atau tolaknya
+Workflow failed. Retry or cancel the order	工作流失败，请重试或取消订单	Aliran kerja gagal. Cuba lagi atau batalkan pesanan
+Customer reply is drafted and not sent yet	客户回复已拟定，尚未发送	Balasan pelanggan telah didraf dan belum dihantar
+Outside shift hours	班次之外	di luar waktu syif
+With no job running	无作业时	tanpa kerja berjalan
+Open floor	打开工厂布局	Buka lantai kilang
+Decide	作出决定	Buat keputusan
+Check fields	检查字段	Semak medan
+Review sender	核对发件人	Semak pengirim
+Send reply	发送回复	Hantar balasan
+Urgent	紧急	Segera
+To do	待办	Perlu dibuat
+Nothing needs attention. All orders are on track.	暂无待处理事项。所有订单均按计划进行。	Tiada perkara perlu perhatian. Semua pesanan mengikut jadual.
+Focus machine	聚焦设备	Fokus mesin
+Focus agent	聚焦智能体	Fokus ejen
+Hour	小时	Jam
+Minute	分钟	Minit
+Failed result	执行失败	Hasil gagal
+failed	失败	gagal
+Last 50 messages	最近 50 条消息	50 mesej terakhir
+Recent messages on this link	此连接上的近期消息	Mesej terkini pada sambungan ini
+Never	从未	Tidak pernah
+never	从未	tidak pernah
+None move	无需移动	Tiada dialihkan
+Sending…	正在发送…	Menghantar…
+Show chart	显示图表	Paparkan carta
+Show table	显示表格	Paparkan jadual
+Period	期间	Tempoh
+Unsaved changes	尚未保存的修改	Perubahan belum disimpan
+All changes saved	所有修改已保存	Semua perubahan disimpan
+Selected item	所选项目	Item dipilih
+Floor	工厂布局	Lantai
+Wall length	墙长	Panjang dinding
+Width	宽度	Lebar
+Depth	深度	Kedalaman
+R rotates · Delete removes · Ctrl/Cmd+Z undoes · Right-drag pans · Alt+arrows orbit	R 旋转 · Delete 移除 · Ctrl/Cmd+Z 撤销 · 右键拖动平移 · Alt+方向键旋转	R memutar · Delete mengalih keluar · Ctrl/Cmd+Z membuat asal · Seret kanan mengalih · Alt+anak panah mengorbit
+Placement valid	放置位置有效	Penempatan sah
+Click a palette item then a cell, or drag it onto the floor. Drag items to move. Arrows move the grid cursor; Enter places or moves the selected item. R rotates, Delete removes. Right-drag pans; scroll zooms.	选择面板项目后点击网格，或直接拖入工厂布局。拖动可移动项目。方向键移动网格光标，Enter 放置或移动所选项目。R 旋转，Delete 移除。右键拖动平移，滚动缩放。	Klik item palet kemudian petak atau seret ke lantai. Seret item untuk mengalih. Anak panah menggerakkan kursor, Enter meletak atau mengalih item, R memutar dan Delete mengalih keluar. Seret kanan mengalih paparan dan tatal mengezum.
+Drag to orbit. Hold right click and drag to pan. Scroll or pinch to zoom. On the keyboard, use the arrows, plus, minus, and Home.	拖动旋转，按住右键拖动平移，滚动或双指缩放。也可使用方向键、加号、减号和 Home 键。	Seret untuk mengorbit. Tahan klik kanan dan seret untuk mengalih. Tatal atau cubit untuk zum. Gunakan anak panah, tambah, tolak dan Home pada papan kekunci.
+No current job	暂无当前作业	Tiada kerja semasa
+· Ongoing	· 进行中	· Sedang berlangsung
+System	系统	Sistem
+Hide	隐藏	Sembunyikan
+Changes	修改	Perubahan
+block	模块	blok
+connection	连接	sambungan
+Open saved line…	打开已保存的生产线…	Buka barisan disimpan…
+No saved lines	暂无已保存的生产线	Tiada barisan disimpan
+Replay	回放	Ulang tayang
+Results	结果	Hasil
+Parts of every job start here.	每项作业的零件都从这里开始。	Komponen setiap kerja bermula di sini.
+Finished parts leave the line here.	成品零件从这里离开生产线。	Komponen siap meninggalkan barisan di sini.
+Not done	未完成	Belum selesai
+Save movement	保存库存变动	Simpan pergerakan
+Confirm fields	确认字段	Sahkan medan
+Field check	字段复核	Semakan medan
+draft	草稿	draf
+Uploading…	正在上传…	Memuat naik…
+Upload	上传	Muat naik
+first piece	首件	unit pertama
+final	终检	akhir
+✓ Pass	✓ 通过	✓ Lulus
+✕ Fail	✕ 不通过	✕ Gagal
+Pass	通过	Lulus
+Fail	不通过	Gagal
+Edit quotation	编辑报价	Sunting sebut harga
+Yes, the date works.	可以满足此交期。	Ya, tarikh ini boleh dicapai.
+No, not by that date.	无法在该日期前完成。	Tidak dapat disiapkan sebelum tarikh itu.
+Checking…	正在检查…	Menyemak…
+Save changes	保存修改	Simpan perubahan
+Create quotation	创建报价	Cipta sebut harga
+Your draft will be discarded. The last saved layout will be kept.	草稿将被放弃，最后保存的布局会保留。	Draf akan dibuang. Susun atur terakhir yang disimpan dikekalkan.
+Discard changes	放弃修改	Buang perubahan
+Reset	重置	Tetapkan semula
+All current demo orders and changes are lost. This cannot be undone.	当前所有演示订单及修改都会丢失，此操作无法撤销。	Semua pesanan dan perubahan demo semasa akan hilang. Tindakan ini tidak boleh dibuat asal.
+% on time	% 准时	% tepat pada masa
+Likely	预计	Kemungkinan
+, 9 in 10 by	，九成在此日前完成：	, 9 daripada 10 sebelum
+runs with random breakdowns)	次随机故障模拟）	simulasi dengan kerosakan rawak)
+Rough guess: some machines have few finished jobs on record.	这是粗略估算，部分设备的已完成作业记录较少。	Anggaran kasar. Sesetengah mesin mempunyai sedikit rekod kerja yang telah selesai.
+field	字段	medan
+need a check. Compare with the PO and correct if needed.	需要复核，请与采购订单对比并更正。	perlu disemak. Bandingkan dengan PO dan betulkan jika perlu.
+(was “	（原值“	(sebelum ini “
+PO for {order}	{order} 的采购订单	PO untuk {order}
+{time} ago	{time}前	{time} lalu
+Approve {order}	审批 {order}	Luluskan {order}
+Re-plan {order}	为 {order} 重新排程	Rancang semula {order}
+Due {date} · waiting {time}	交期 {date} · 已等待 {time}	Perlu sebelum {date} · menunggu {time}
+Notifications ({count} unread)	通知（{count} 条未读）	Pemberitahuan ({count} belum dibaca)
+{queued} queued · {active} in progress	{queued} 项排队 · {active} 项进行中	{queued} dalam giliran · {active} sedang berjalan
+{agent} station	{agent} 工作台	Stesen {agent}
+{agent} rail	{agent} 消息线路	Landasan {agent}
+{name} · {state} · {count} parts	{name} · {state} · {count} 件零件	{name} · {state} · {count} komponen
+Add {name}	添加{name}	Tambah {name}
+Place {name}	放置{name}	Letakkan {name}
+Placing {name}. Click a cell or use arrows and Enter.	正在放置{name}。点击网格或使用方向键和 Enter。	Sedang meletakkan {name}. Klik petak atau gunakan anak panah dan Enter.
+No matching layout items.	没有符合条件的布局项目。	Tiada item susun atur sepadan.
+Connection from {start} to {end}	从{start}到{end}的连接	Sambungan dari {start} ke {end}
+Queue {count}	队列 {count}	Giliran {count}
+Jobs ({count})	作业（{count}）	Kerja ({count})
+Remove {name}	移除{name}	Alih keluar {name}
+Measured value for {check}	{check}的测量值	Nilai diukur bagi {check}
+Note for {check}	{check}的备注	Catatan bagi {check}
+every {count} pcs	每 {count} 件	setiap {count} unit
+{count} orders	{count} 张订单	{count} pesanan
+{machine} power use	{machine} 功率	Penggunaan kuasa {machine}
+{machine} running kW	{machine} 运行功率（kW）	Kuasa operasi {machine} (kW)
+{machine} idle kW	{machine} 空闲功率（kW）	Kuasa terbiar {machine} (kW)
+Role of {user}	{user} 的角色	Peranan {user}
+Backup approver for {user}	{user} 的备用审批人	Pelulus sandaran bagi {user}
+{user} is active	{user} 已启用	{user} aktif
+{title}, {status}, {machine}, {start} to {end}	{title}，{status}，{machine}，{start} 至 {end}	{title}, {status}, {machine}, {start} hingga {end}
+Applied a manager-approved change	已应用经理批准的变更	Perubahan diluluskan pengurus telah dilaksanakan
+Demo updates	演示更新	Kemas kini demo
+Live activity is simulated.	实时活动为模拟数据。	Aktiviti langsung disimulasikan.
+Live disconnected	实时连接已断开	Sambungan langsung terputus
+Live updates are disconnected. Displayed data may be stale.	实时更新已断开，显示的数据可能过时。	Kemas kini langsung terputus. Data yang dipaparkan mungkin lapuk.
+Live connecting	正在连接实时更新	Menyambung kemas kini langsung
+Connecting to live updates. Displayed data may be stale.	正在连接实时更新，显示的数据可能过时。	Sedang menyambung kemas kini langsung. Data dipaparkan mungkin lapuk.
+Live reconnecting	正在重新连接实时更新	Menyambung semula kemas kini langsung
+Live updates were interrupted. Displayed data may be stale.	实时更新已中断，显示的数据可能过时。	Kemas kini langsung terganggu. Data dipaparkan mungkin lapuk.
+Live refreshing	正在刷新实时数据	Muat semula data langsung
+Live updates reconnected. Refreshing current data.	实时更新已重新连接，正在刷新当前数据。	Kemas kini langsung disambungkan semula. Data semasa sedang dimuat semula.
+Live connected	实时连接已建立	Sambungan langsung aktif
+Live updates are connected. Activity counts reflect events observed this session.	已连接实时更新，活动计数仅反映本次会话收到的事件。	Kemas kini langsung disambungkan. Kiraan aktiviti menunjukkan peristiwa yang dilihat dalam sesi ini.
+Live data stale	实时数据已过时	Data langsung lapuk
+Live updates are connected, but current data could not be refreshed. Retry the refresh.	实时连接正常，但无法刷新当前数据，请重试。	Kemas kini langsung disambungkan tetapi data semasa gagal dimuat semula. Cuba lagi.
+Disconnected	已断开	Terputus
+Connecting	正在连接	Menyambung
+Reconnecting	正在重连	Menyambung semula
+Refreshing	正在刷新	Memuat semula
+Live	实时	Langsung
+Data stale	数据已过时	Data lapuk
+Breakdown	故障	Kerosakan
+find_factory_records	查找工厂记录	Cari rekod kilang
+Chat proposals are disabled in this environment	此环境未启用聊天提案	Cadangan sembang dilumpuhkan dalam persekitaran ini
+A newer machine reading superseded the proposed status.	较新的设备读数已取代所提议的状态。	Bacaan mesin yang lebih baharu menggantikan status yang dicadangkan.
+No current order	暂无当前订单	Tiada pesanan semasa
+Sample	抽检	Sampel
+Chat proposal pending for {target}	{target} 的聊天提案等待审批	Cadangan sembang untuk {target} menunggu kelulusan
+Chat proposal needs backup review for {target}	{target} 的聊天提案需要备用审批人审核	Cadangan sembang untuk {target} memerlukan semakan sandaran
+Existing backup	现有备用审批人	Pelulus sandaran sedia ada

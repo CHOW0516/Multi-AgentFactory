@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, use
 import { createPortal } from "react-dom";
 import { Icon } from "../shell/icons";
 import "./Select.css";
+import { translate } from "../i18n/locale";
 
 /** Keep native form/value semantics, but render and control the option menu ourselves. */
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select(
@@ -136,7 +137,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
         onPointerDown={(event) => event.preventDefault()} onClick={() => choose(index)}>
         <span>{option.text}</span>{index === selected && <Icon name="approvals" size={15} />}
       </div>)}
-      {!list.length && <div className="select-empty">No options available.</div>}
+      {!list.length && <div className="select-empty">{translate("No options available.")}</div>}
     </div>, document.body)}
   </span>;
 });

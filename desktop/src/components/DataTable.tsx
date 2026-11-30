@@ -2,6 +2,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { EmptyState, ErrorState, LoadingSkeleton } from "./QueryState";
 import { Icon } from "../shell/icons";
+import { useText } from "../i18n/locale";
 
 export interface Column<Row> {
   key: string;
@@ -30,6 +31,7 @@ export function DataTable<Row>({
   columns, rows, rowKey, onRowClick, rowTestId, rowClassName, isLoading, error, onRetry,
   emptyText = "Nothing here yet.", caption,
 }: DataTableProps<Row>) {
+  const t = useText();
   const visibleColumns = columns.filter((column) => !column.hidden);
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortAscending, setSortAscending] = useState(true);
@@ -48,7 +50,7 @@ export function DataTable<Row>({
 
   if (isLoading) return <LoadingSkeleton />;
   if (error) return <ErrorState error={error} onRetry={onRetry} />;
-  if (sortedRows.length === 0) return <EmptyState>{emptyText}</EmptyState>;
+  if (sortedRows.length === 0) return <EmptyState>{t(emptyText)}</EmptyState>;
 
   function toggleSort(key: string) {
     if (sortKey === key) setSortAscending(!sortAscending);
@@ -58,7 +60,7 @@ export function DataTable<Row>({
   return (
     <div className="table-wrap">
       <table className="data-table">
-        {caption ? <caption className="visually-hidden">{caption}</caption> : null}
+        {caption ? <caption className="visually-hidden">{t(caption)}</caption> : null}
         <thead>
           <tr>
             {visibleColumns.map((column) => (
@@ -66,9 +68,9 @@ export function DataTable<Row>({
                 aria-sort={sortKey === column.key ? (sortAscending ? "ascending" : "descending") : undefined}>
                 {column.sortValue ? (
                   <button type="button" className="sort-button" onClick={() => toggleSort(column.key)}>
-                    {column.header}<Icon name={sortKey === column.key && !sortAscending ? "chevron-down" : "chevron-up"} size={13} />
+                    {t(column.header)}<Icon name={sortKey === column.key && !sortAscending ? "chevron-down" : "chevron-up"} size={13} />
                   </button>
-                ) : column.header}
+                ) : t(column.header)}
               </th>
             ))}
           </tr>

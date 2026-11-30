@@ -11,8 +11,10 @@ import { QueryState } from "../../components/QueryState";
 import { useCanSeePrices, useHasRole } from "../../components/roles";
 import { MovementForm } from "../materials/MovementForm";
 import { MOVEMENT_LABELS } from "../materials/movement-rules";
+import { useText } from "../../i18n/locale";
 
 export function MaterialDetailPage() {
+  const t = useText();
   const { materialId = "" } = useParams();
   const canEdit = useHasRole("store");
   const canSeePrices = useCanSeePrices();
@@ -36,26 +38,26 @@ export function MaterialDetailPage() {
     <QueryState query={materialQuery}>
       {(material) => (
         <div className="stack">
-          <Link to="/materials" className="small">← Materials</Link>
+          <Link to="/materials" className="small">{t("← Materials")}</Link>
           <PageHeader title={`${material.code}`} subtitle={material.name} />
           {material.warnings.length > 0 ? <div className="banner banner-warning">{material.warnings.join(". ")}</div> : null}
           <div className="grid-tiles">
-            <div className="card compact"><div className="kpi-label">Stock</div><div className="kpi-value">{formatNumber(material.stock)} <span className="kpi-unit">{material.unit}</span></div></div>
-            <div className="card compact"><div className="kpi-label">Held for orders</div><div className="kpi-value">{formatNumber(material.held)}</div></div>
-            <div className="card compact"><div className="kpi-label">Available</div><div className="kpi-value">{formatNumber(material.available)}</div></div>
-            <div className="card compact"><div className="kpi-label">Last counted</div><div className="kpi-value" style={{ fontSize: 18 }}>{material.last_counted_at ? `${timeSince(material.last_counted_at)} ago` : "Never"}</div></div>
-            {canSeePrices ? <div className="card compact"><div className="kpi-label">Unit cost</div><div className="kpi-value" style={{ fontSize: 18 }}><Money value={material.unit_cost} /></div></div> : null}
+            <div className="card compact"><div className="kpi-label">{t("Stock")}</div><div className="kpi-value">{formatNumber(material.stock)} <span className="kpi-unit">{material.unit}</span></div></div>
+            <div className="card compact"><div className="kpi-label">{t("Held for orders")}</div><div className="kpi-value">{formatNumber(material.held)}</div></div>
+            <div className="card compact"><div className="kpi-label">{t("Available")}</div><div className="kpi-value">{formatNumber(material.available)}</div></div>
+            <div className="card compact"><div className="kpi-label">{t("Last counted")}</div><div className="kpi-value" style={{ fontSize: 18 }}>{material.last_counted_at ? t("{time} ago", { time: timeSince(material.last_counted_at) }) : t("Never")}</div></div>
+            {canSeePrices ? <div className="card compact"><div className="kpi-label">{t("Unit cost")}</div><div className="kpi-value" style={{ fontSize: 18 }}><Money value={material.unit_cost} /></div></div> : null}
           </div>
           <div className={canEdit ? "split-view" : undefined}>
-            <section aria-label="Movement history">
-              <h2 className="section-title">Movement history</h2>
+            <section aria-label={t("Movement history")}>
+              <h2 className="section-title">{t("Movement history")}</h2>
               <DataTable columns={columns} rows={itemsOf(movementsQuery.data)} rowKey={(movement) => movement.id}
                 isLoading={movementsQuery.isPending} error={movementsQuery.error} onRetry={() => void movementsQuery.refetch()}
-                emptyText="No movements yet." caption="Movement history" />
+                emptyText={t("No movements yet.")} caption={t("Movement history")} />
             </section>
             {canEdit ? (
-              <section className="card compact" aria-label="Record a movement">
-                <h2 className="section-title">Record a movement</h2>
+              <section className="card compact" aria-label={t("Record a movement")}>
+                <h2 className="section-title">{t("Record a movement")}</h2>
                 <MovementForm materials={[material]} presetCode={material.code} />
               </section>
             ) : null}

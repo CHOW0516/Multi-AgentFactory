@@ -1,0 +1,76 @@
+import { act, fireEvent, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, it, vi } from "vitest";
+import { registerMock } from "../../src/api/client";
+import { useChatPanel } from "../../src/components/chat-store";
+import { ChatPanel } from "../../src/global/chat/ChatPanel";
+import type { StreamChat } from "../../src/global/chat/stream";
+import { useLocale } from "../../src/i18n/locale";
+import { useAccountPreferences } from "../../src/i18n/preferences";
+import { ChatProposals } from "../../src/pages/approvals/ChatProposals";
+import type { ActionProposal } from "../../src/pages/approvals/proposal-types";
+import { PreferencesTab } from "../../src/pages/settings/AccountSettings";
+import { logInAs, renderPage } from "./helpers";
+
+vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-api")).mockedClient(importOriginal));
+
+const base: ActionProposal = {
+  id: "count-1", requester_id: "manager", decided_by: null, created_at: "2026-11-29T08:00:00Z",
+  status: "pending", kind: "stock_count", target_label: "AL-01", result: null,
+  change: { before: "10", after: "15.125", unit: "kg", adjustment: "5.125", note: null },
+};
+
+afterEach(() => {
+  act(() => useLocale.getState().select("en"));
+  act(() => useChatPanel.getState().closeChat());
+});
+
+it("keeps the proposal values exact when the manager reads and approves it in Chinese", async () => {
+  logInAs("manager");
+  act(() => useLocale.getState().select("zh-Hans"));
+  let state: ActionProposal = base;
+  registerMock("GET", "/action-proposals/count-1", () => state);
+  const decision = vi.fn(() => {
+    state = { ...base, status: "applied" };
+    return state;
+  });
+  registerMock("POST", "/action-proposals/count-1/decision", decision);
+  renderPage(<ChatProposals selected={base.id} onSelect={() => undefined} />);
+  expect(await screen.findByText(/实物盘点 · AL-01/)).toBeInTheDocument();
+  expect(screen.getByText("15.125 kg")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "批准并应用" }));
+  expect(decision).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("dialog").querySelector("button.button-primary") as HTMLButtonElement);
+  expect(await screen.findByText("已应用")).toBeInTheDocument();
+  expect(decision).toHaveBeenCalledWith(expect.objectContaining({ body: { decision: "approve" } }));
+});
+
+it("does not send when Enter confirms Chinese composition, and renders a structured proposal link", async () => {
+  logInAs("manager");
+  act(() => useChatPanel.setState({ open: true, orderId: null, orderLabel: null }));
+  const stream = vi.fn<StreamChat>(async (_text, _id, onChunk, _signal, options) => {
+    options?.onProposal?.(base);
+    onChunk("Review the stock count.");
+  });
+  renderPage(<ChatPanel stream={stream} />);
+  const input = screen.getByRole("textbox", { name: "Message" });
+  fireEvent.change(input, { target: { value: "盘点 AL-01" } });
+  fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+  expect(stream).not.toHaveBeenCalled();
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(await screen.findByRole("link", { name: "Review proposal" })).toHaveAttribute("href", "/approvals?proposal=count-1");
+});
+
+it("saves Bahasa Melayu without changing the independent chat language preference", async () => {
+  logInAs("manager");
+  function Page() {
+    useAccountPreferences();
+    return <PreferencesTab />;
+  }
+  renderPage(<Page />);
+  await userEvent.selectOptions(await screen.findByLabelText("App language"), "ms");
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByRole("heading", { name: "Keutamaan saya" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Bahasa balasan sembang")).toHaveValue("auto");
+  expect(document.documentElement.lang).toBe("ms");
+});

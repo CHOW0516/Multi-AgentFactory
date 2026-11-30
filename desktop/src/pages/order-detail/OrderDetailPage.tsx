@@ -18,8 +18,10 @@ import { OrderActions } from "./OrderActions";
 import { CustomerReplies, useCustomerReplies } from "./CustomerReplies";
 import { HuddleCard, useOrderHuddle } from "../../components/AgentHuddle";
 import { Timeline } from "./Timeline";
+import { useText } from "../../i18n/locale";
 
 export function OrderDetailPage() {
+  const t = useText();
   const { orderId = "" } = useParams();
   const queryClient = useQueryClient();
   const openChat = useChatPanel((state) => state.openChat);
@@ -61,24 +63,24 @@ export function OrderDetailPage() {
           ?? planQuery.data?.find((option) => option.is_recommended);
         return (
           <div className="stack">
-            <Link to="/orders" className="small">← Orders</Link>
+            <Link to="/orders" className="small">{t("← Orders")}</Link>
             <PageHeader title={order.order_number}
-              subtitle={<>{order.customer_name} · PO {order.po_number ?? "—"} · due {formatDate(order.due_date)}{order.promised_date ? ` · promised ${formatDate(order.promised_date)}` : ""}</>}
+              subtitle={<>{order.customer_name} {t("· PO")} {order.po_number ?? "—"} {t("· due")} {formatDate(order.due_date)}{order.promised_date ? ` · promised ${formatDate(order.promised_date)}` : ""}</>}
               actions={<>
                 <OrderStatusBadge state={order.status} testId="order-status" />
                 <OrderActions order={order} />
-                <button type="button" className="button" onClick={() => openChat({ id: order.id, label: order.order_number })}>Ask orchestrator</button>
+                <button type="button" className="button" onClick={() => openChat({ id: order.id, label: order.order_number })}>{t("Ask orchestrator")}</button>
               </>} />
 
-            {confirmFields.isError ? <p className="error-text" role="alert">Could not save the field check: {String(confirmFields.error.message)}</p> : null}
+            {confirmFields.isError ? <p className="error-text" role="alert">{t("Could not save the field check:")} {String(confirmFields.error.message)}</p> : null}
 
             <div className="split-view">
-              <section className="card compact" aria-label="Purchase order document">
-                <h2 className="section-title">Purchase order</h2>
+              <section className="card compact" aria-label={t("Purchase order document")}>
+                <h2 className="section-title">{t("Purchase order")}</h2>
                 <PdfViewer path={order.source_document_id ? `/orders/${order.id}/document` : null} title={`PO ${order.po_number ?? ""}`} />
               </section>
-              <section className="card compact" aria-label={needsFieldCheck ? "Field check" : "Extracted fields"}>
-                <h2 className="section-title">{needsFieldCheck ? "Field check" : "Extracted fields"}</h2>
+              <section className="card compact" aria-label={needsFieldCheck ? t("Field check") : t("Extracted fields")}>
+                <h2 className="section-title">{needsFieldCheck ? t("Field check") : t("Extracted fields")}</h2>
                 <QueryState query={fieldsQuery}>
                   {(fields) => (
                     <FieldCheck fields={fields} editable={needsFieldCheck && canCheckFields} saving={confirmFields.isPending}
@@ -88,10 +90,10 @@ export function OrderDetailPage() {
               </section>
             </div>
 
-            <section className="card compact" aria-label="Order lines">
-              <h2 className="section-title">Lines</h2>
+            <section className="card compact" aria-label={t("Order lines")}>
+              <h2 className="section-title">{t("Lines")}</h2>
               <table className="field-table">
-                <thead><tr><th>#</th><th>Part</th><th>Rev</th><th className="align-right">Quantity</th>{canSeePrices ? <th className="align-right">Unit price</th> : null}</tr></thead>
+                <thead><tr><th>#</th><th>{t("Part")}</th><th>{t("Rev")}</th><th className="align-right">{t("Quantity")}</th>{canSeePrices ? <th className="align-right">{t("Unit price")}</th> : null}</tr></thead>
                 <tbody>
                   {order.lines.map((line) => (
                     <tr key={line.id}>
@@ -105,51 +107,51 @@ export function OrderDetailPage() {
             </section>
 
             <div className="grid-2">
-              <section className="card compact" aria-label="Plan">
-                <h2 className="section-title">Plan</h2>
+              <section className="card compact" aria-label={t("Plan")}>
+                <h2 className="section-title">{t("Plan")}</h2>
                 {chosenPlan ? (
                   <dl className="small">
-                    <dt className="muted">Option</dt><dd>{nameLabel(chosenPlan.option_type)}</dd>
-                    <dt className="muted">Finish</dt><dd>{formatDate(chosenPlan.finish_date)}</dd>
-                    {Number(chosenPlan.overtime_hours) > 0 ? <><dt className="muted">Overtime</dt><dd>{chosenPlan.overtime_hours} h</dd></> : null}
-                    {chosenPlan.explanation ? <><dt className="muted">Why</dt><dd>{chosenPlan.explanation}</dd></> : null}
+                    <dt className="muted">{t("Option")}</dt><dd>{nameLabel(chosenPlan.option_type)}</dd>
+                    <dt className="muted">{t("Finish")}</dt><dd>{formatDate(chosenPlan.finish_date)}</dd>
+                    {Number(chosenPlan.overtime_hours) > 0 ? <><dt className="muted">{t("Overtime")}</dt><dd>{chosenPlan.overtime_hours} h</dd></> : null}
+                    {chosenPlan.explanation ? <><dt className="muted">{t("Why")}</dt><dd>{chosenPlan.explanation}</dd></> : null}
                   </dl>
-                ) : <p className="muted small">No plan yet.</p>}
+                ) : <p className="muted small">{t("No plan yet.")}</p>}
               </section>
-              <section className="card compact" aria-label="Customer reply">
-                <h2 className="section-title">Customer reply</h2>
+              <section className="card compact" aria-label={t("Customer reply")}>
+                <h2 className="section-title">{t("Customer reply")}</h2>
                 {message ? (
                   <>
-                    <p className="small muted">{message.subject} · {message.status === "sent_by_sales" ? `sent ${formatDateTime(message.sent_at)}` : "draft"}</p>
+                    <p className="small muted">{message.subject} · {message.status === "sent_by_sales" ? `sent ${formatDateTime(message.sent_at)}` : t("draft")}</p>
                     <pre className="message-preview" data-testid="customer-reply-draft">{message.draft_text}</pre>
                     {canMarkSent && message.status === "draft" ? (
                       <div className="dialog-footer">
                         <button type="button" className="button button-primary" disabled={markSent.isPending} onClick={() => markSent.mutate()}>
-                          Mark as sent
+                          {t("Mark as sent")}
                         </button>
                       </div>
                     ) : null}
                   </>
-                ) : <p className="muted small">No reply drafted yet.</p>}
+                ) : <p className="muted small">{t("No reply drafted yet.")}</p>}
               </section>
             </div>
 
             {repliesQuery.data?.length ? (
-              <section className="card compact" aria-label="Customer replies">
-                <h2 className="section-title">Customer replies</h2>
+              <section className="card compact" aria-label={t("Customer replies")}>
+                <h2 className="section-title">{t("Customer replies")}</h2>
                 <CustomerReplies order={order} replies={repliesQuery.data} />
               </section>
             ) : null}
 
             {huddle ? (
-              <section className="card compact" aria-label="Agent huddle">
-                <h2 className="section-title">Agent huddle</h2>
+              <section className="card compact" aria-label={t("Agent huddle")}>
+                <h2 className="section-title">{t("Agent huddle")}</h2>
                 <HuddleCard huddle={huddle} orderId={orderId} />
               </section>
             ) : null}
 
-            <section className="card compact" aria-label="Timeline">
-              <h2 className="section-title">Timeline</h2>
+            <section className="card compact" aria-label={t("Timeline")}>
+              <h2 className="section-title">{t("Timeline")}</h2>
               <QueryState query={timelineQuery}>{(entries) => <Timeline entries={entries} />}</QueryState>
             </section>
           </div>

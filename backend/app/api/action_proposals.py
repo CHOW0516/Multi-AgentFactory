@@ -1,0 +1,297 @@
+"""Manager-only proposals. Chat can draft here. Approval always uses a separate authenticated request."""
+
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.encoders import jsonable_encoder
+from sqlalchemy import func, select, text
+
+from app.agents.material.service import ZERO, balances
+from app.agents.monitoring import apply_reading
+from app.agents.planning.service import serialize_writes
+from app.api.materials import lock_material, record_cycle_count
+from app.core.audit import write_audit
+from app.core.config import settings
+from app.core.db import get_session
+from app.core.security import manager_only
+from app.models import (
+    ActionProposal,
+    Machine,
+    MachineEvent,
+    MaintenanceEvent,
+    Material,
+    Order,
+    ScheduleSlot,
+    User,
+)
+from app.orchestrator.chat_schedule import apply_schedule, preview_schedule
+from app.orchestrator.outbox import emit
+from app.schemas.actions import ACTION_INPUTS, ProposalDecision, ProposalOut
+from app.schemas.api import CycleCountIn
+from app.schemas.contracts import MachineRaw
+
+router = APIRouter(tags=["chat proposals"])
+
+
+async def by_code(session, model, column, code):
+    rows = list(await session.scalars(select(model).where(func.upper(column) == code.upper()).limit(2)))
+    if len(rows) != 1:
+        raise ValueError(f"Provide a unique existing code or order number. Could not identify {code}.")
+    return rows[0]
+
+
+async def machine_baseline(session, machine):
+    latest = await session.scalar(
+        select(MachineEvent.id)
+        .where(MachineEvent.machine_id == machine.id, MachineEvent.event_type == "status")
+        .order_by(MachineEvent.happened_at.desc(), MachineEvent.id)
+        .limit(1)
+    )
+    bookings = (
+        await session.execute(
+            select(ScheduleSlot.id, Order.order_number, ScheduleSlot.start_at, ScheduleSlot.end_at)
+            .join(Order)
+            .where(
+                ScheduleSlot.machine_id == machine.id,
+                ScheduleSlot.status == "locked",
+                ScheduleSlot.end_at > datetime.now(UTC),
+            )
+            .order_by(ScheduleSlot.start_at, ScheduleSlot.id)
+        )
+    ).all()
+    maintenance = (
+        await session.execute(
+            select(MaintenanceEvent.id, MaintenanceEvent.start_at, MaintenanceEvent.end_at)
+            .where(MaintenanceEvent.machine_id == machine.id)
+            .order_by(MaintenanceEvent.id)
+        )
+    ).all()
+    return jsonable_encoder(
+        {
+            "status": machine.status,
+            "latest": latest,
+            "bookings": [
+                {"id": row.id, "order": row.order_number, "start": row.start_at, "end": row.end_at}
+                for row in bookings
+            ],
+            "maintenance": [list(row) for row in maintenance],
+        }
+    )
+
+
+async def stock_baseline(session, material):
+    current, _ = await balances(session, [material.id], datetime.now(UTC))
+    return {
+        "stock": str(current.get(material.id, ZERO)),
+        "unit": material.unit,
+        "last_counted": material.last_counted_at.isoformat() if material.last_counted_at else None,
+    }
+
+
+async def draft(session, user, kind, arguments, order_id, request_id, previous_id=None):
+    if user.role != "manager":
+        raise HTTPException(403, "Only managers can draft a change")
+    if not settings.can_use_chat_actions:
+        raise HTTPException(403, "Chat proposals are disabled in this environment")
+    # The request lock deduplicates retries across workers without holding the account row.
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:request_key, 0))"),
+        {"request_key": f"chat.action:{user.id}:{request_id}"},
+    )
+    existing = await session.scalar(
+        select(ActionProposal).where(
+            ActionProposal.requester_id == user.id, ActionProposal.request_id == request_id
+        )
+    )
+    if existing:
+        return existing
+    previous = None
+    if arguments.get("revise") and previous_id:
+        previous = await session.get(ActionProposal, previous_id, with_for_update=True)
+        if (
+            not previous
+            or previous.requester_id != user.id
+            or previous.kind != kind
+            or previous.status != "pending"
+        ):
+            raise ValueError("The previous proposal is unavailable. Ask for a fresh proposal.")
+        arguments = previous.change["request"] | arguments
+    request = ACTION_INPUTS[kind].model_validate(arguments)
+    if kind == "schedule":
+        order = (
+            await by_code(session, Order, Order.order_number, request.order_number)
+            if request.order_number
+            else await session.get(Order, order_id)
+            if order_id
+            else None
+        )
+        if order is None:
+            raise ValueError("Open an order or provide its order number.")
+        baseline, change = await preview_schedule(session, order, request)
+        target, label = order.id, order.order_number
+        change["request"]["order_number"] = label
+    elif kind == "stock_count":
+        material = await by_code(session, Material, Material.code, request.material_code)
+        baseline = await stock_baseline(session, material)
+        target, label = material.id, material.code
+        change = {
+            "before": baseline["stock"],
+            "after": str(request.quantity),
+            "unit": material.unit,
+            "adjustment": str(request.quantity - Decimal(baseline["stock"])),
+            "note": request.note,
+        }
+    else:
+        machine = await by_code(session, Machine, Machine.code, request.machine_code)
+        baseline = await machine_baseline(session, machine)
+        target, label = machine.id, machine.code
+        change = {"before": baseline["status"], "bookings": baseline["bookings"]}
+        if kind == "breakdown":
+            if any(
+                ending is None or datetime.fromisoformat(ending) > datetime.now(UTC)
+                for _, starting, ending in baseline["maintenance"]
+                if datetime.fromisoformat(starting) <= datetime.now(UTC)
+            ):
+                raise ValueError("This machine already has an active maintenance or breakdown window.")
+            change |= {"after": "down", "expected_hours": request.expected_hours, "note": request.note}
+        else:
+            if baseline["status"] == request.status:
+                raise ValueError("The machine already has that status.")
+            change["after"] = request.status
+    if kind != "schedule":
+        change["request"] = request.model_dump(mode="json", exclude_none=True)
+    if previous:
+        previous.status = "superseded"
+    proposal = ActionProposal(
+        requester_id=user.id,
+        request_id=request_id,
+        kind=kind,
+        target_id=target,
+        target_label=label,
+        change=change,
+        baseline=baseline,
+    )
+    session.add(proposal)
+    await session.flush()
+    await write_audit(
+        session, user, "draft_action", "action_proposal", proposal.id, after={"kind": kind, "change": change}
+    )
+    return proposal
+
+
+async def apply_proposal(session, proposal, user):
+    if proposal.kind == "schedule":
+        return await apply_schedule(session, proposal, user)
+    change = proposal.change
+    if proposal.kind == "stock_count":
+        material = await lock_material(session, proposal.target_id)
+        if (
+            material.code != proposal.target_label
+            or await stock_baseline(session, material) != proposal.baseline
+        ):
+            raise ValueError("The material or its stock balance changed after the preview.")
+        movement = await record_cycle_count(
+            session,
+            user,
+            CycleCountIn(
+                material_id=material.id, counted_quantity=Decimal(change["after"]), note=change["note"]
+            ),
+        )
+        return {"movement_id": str(movement.id)}
+    await serialize_writes(session)
+    machine = await session.get(Machine, proposal.target_id, with_for_update=True, populate_existing=True)
+    if (
+        machine is None
+        or machine.code != proposal.target_label
+        or await machine_baseline(session, machine) != proposal.baseline
+    ):
+        raise ValueError("The machine, its bookings or its maintenance changed after the preview.")
+    now = datetime.now(UTC)
+    result = {"machine_id": str(machine.id)}
+    if proposal.kind == "breakdown":
+        hours = change["expected_hours"]
+        event = MaintenanceEvent(
+            machine_id=machine.id,
+            maintenance_type="breakdown",
+            note=change["note"],
+            start_at=now,
+            end_at=now + timedelta(hours=hours) if hours is not None else None,
+        )
+        session.add(event)
+        await session.flush()
+        result["maintenance_event_id"] = str(event.id)
+    await apply_reading(
+        session, MachineRaw(machine_id=machine.id, kind="status", value=change["after"], at=now), proposal.id
+    )
+    if machine.status != change["after"]:
+        raise ValueError("A newer machine reading superseded the proposed status.")
+    return result
+
+
+@router.get("/action-proposals", response_model=list[ProposalOut])
+async def list_proposals(session=Depends(get_session), user: User = Depends(manager_only)):
+    return list(
+        await session.scalars(
+            select(ActionProposal)
+            .order_by(
+                (ActionProposal.status == "pending").desc(),
+                ActionProposal.created_at.desc(),
+                ActionProposal.id,
+            )
+            .limit(100)
+        )
+    )
+
+
+async def get_proposal(session, identifier, *, lock=False):
+    row = await session.get(ActionProposal, identifier, with_for_update=lock, populate_existing=lock)
+    if row is None:
+        raise HTTPException(404, "Proposal not found")
+    return row
+
+
+@router.get("/action-proposals/{proposal_id}", response_model=ProposalOut)
+async def read_proposal(proposal_id: UUID, session=Depends(get_session), user: User = Depends(manager_only)):
+    return await get_proposal(session, proposal_id)
+
+
+@router.post("/action-proposals/{proposal_id}/decision", response_model=ProposalOut)
+async def decide(
+    proposal_id: UUID,
+    body: ProposalDecision,
+    session=Depends(get_session),
+    user: User = Depends(manager_only),
+):
+    proposal = await get_proposal(session, proposal_id, lock=True)
+    if proposal.status != "pending":
+        return proposal
+    if body.decision == "reject":
+        proposal.status = "rejected"
+    else:
+        if not settings.can_use_chat_actions:
+            raise HTTPException(403, "Chat proposals are disabled in this environment")
+        try:
+            async with session.begin_nested():
+                proposal.result = await apply_proposal(session, proposal, user)
+        except (ValueError, HTTPException) as error:
+            await session.refresh(proposal)
+            proposal.status = "stale"
+            proposal.result = {
+                "reason": str(error.detail) if isinstance(error, HTTPException) else str(error)
+            }
+        else:
+            proposal.status = "applied"
+            emit(session, "event.factory_action.applied", {"kind": proposal.kind})
+    proposal.decided_at, proposal.decided_by = datetime.now(UTC), user.id
+    await write_audit(
+        session,
+        user,
+        "decide_action",
+        "action_proposal",
+        proposal.id,
+        after={"decision": body.decision, "status": proposal.status, "result": proposal.result},
+    )
+    await session.commit()
+    return proposal

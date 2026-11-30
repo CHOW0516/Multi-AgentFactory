@@ -4,8 +4,10 @@ import { useNavigate } from "react-router-dom";
 import { apiFetch, ApiError } from "../api/client";
 import type { TokenResponse } from "../api/types";
 import { useAuthStore } from "./auth-store";
+import { useText } from "../i18n/locale";
 
 export function LoginFallback() {
+  const t = useText();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -30,20 +32,20 @@ export function LoginFallback() {
 
   return (
     <div className="login-screen">
-      <form className="card" onSubmit={submit} aria-label="Log in">
+      <form className="card" onSubmit={submit} aria-label={t("Log in")}>
         <h1 style={{ marginTop: 0, fontSize: 20 }}>Factory Commit</h1>
         <div className="field">
-          <label htmlFor="login-email">Email</label>
+          <label htmlFor="login-email">{t("Email")}</label>
           <input id="login-email" type="email" autoComplete="username" value={email}
             onChange={(event) => setEmail(event.target.value)} required />
         </div>
         <div className="field">
-          <label htmlFor="login-password">Password</label>
+          <label htmlFor="login-password">{t("Password")}</label>
           <input id="login-password" type="password" autoComplete="current-password" value={password}
             onChange={(event) => setPassword(event.target.value)} required />
         </div>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
-        <button className="button button-primary" type="submit" disabled={busy}>{busy ? "Logging in…" : "Log in"}</button>
+        <button className="button button-primary" type="submit" disabled={busy}>{busy ? t("Logging in…") : t("Log in")}</button>
       </form>
     </div>
   );

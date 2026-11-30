@@ -1,6 +1,7 @@
 // A small read-only Gantt: one row per lane (machine or order), bars placed by time.
 import type { CSSProperties } from "react";
 import { formatDate, formatDateTime } from "./format";
+import { useText } from "../i18n/locale";
 
 export interface GanttBar {
   id: string;
@@ -22,6 +23,7 @@ interface MiniGanttProps {
 }
 
 export function MiniGantt({ lanes, bars, from, to, showToday = true, ariaLabel = "Schedule" }: MiniGanttProps) {
+  const t = useText();
   const start = new Date(from).getTime();
   const end = new Date(to).getTime();
   const span = Math.max(end - start, 1);
@@ -59,7 +61,7 @@ export function MiniGantt({ lanes, bars, from, to, showToday = true, ariaLabel =
               );
             })}
             {showToday && now > start && now < end ? (
-              <span className="gantt-today" style={{ left: `${percentOf(now)}%` }} aria-label="Today" />
+              <span className="gantt-today" style={{ left: `${percentOf(now)}%` }} aria-label={t("Today")} />
             ) : null}
           </div>
         </div>

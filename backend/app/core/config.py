@@ -15,6 +15,7 @@ class Settings(BaseSettings):
 
     # App
     app_mode: str = "production"  # set APP_MODE=demo for the simulator and demo reset
+    chat_actions_enabled: bool | None = None
     app_name: str = "Factory Commit"
     app_timezone: str = "Asia/Kuala_Lumpur"
     log_level: str = "INFO"
@@ -143,6 +144,10 @@ class Settings(BaseSettings):
     @property
     def is_demo(self) -> bool:
         return self.app_mode == "demo"
+
+    @property
+    def can_use_chat_actions(self) -> bool:
+        return self.is_demo if self.chat_actions_enabled is None else self.chat_actions_enabled
 
 
 # Business thresholds that an admin may override at runtime through the app_settings table.

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ApprovalDecisionIn } from "../../api/types";
 import { Dialog } from "../../components/Dialog";
+import { useText } from "../../i18n/locale";
 
 type RejectReason = NonNullable<ApprovalDecisionIn["reject_reason"]>;
 
@@ -14,6 +15,7 @@ export function RejectDialog({ open, onClose, onSubmit, busy }: {
   open: boolean; onClose: () => void; busy?: boolean;
   onSubmit: (reason: RejectReason, comment: string) => void;
 }) {
+  const t = useText();
   const [reason, setReason] = useState<RejectReason | null>(null);
   const [comment, setComment] = useState("");
   const [showError, setShowError] = useState(false);
@@ -24,16 +26,16 @@ export function RejectDialog({ open, onClose, onSubmit, busy }: {
   }
 
   return (
-    <Dialog open={open} title="Reject this plan" onClose={onClose} testId="reject-dialog" footer={
+    <Dialog open={open} title={t("Reject this plan")} onClose={onClose} testId="reject-dialog" footer={
       <>
-        <button type="button" className="button" onClick={onClose}>Cancel</button>
+        <button type="button" className="button" onClick={onClose}>{t("Cancel")}</button>
         <button type="button" className="button button-danger" data-testid="reject-submit" disabled={busy} onClick={submit}>
-          {busy ? "Sending…" : "Reject"}
+          {busy ? t("Sending…") : t("Reject")}
         </button>
       </>
     }>
       <fieldset className="radio-list" style={{ border: "none", padding: 0, margin: 0 }}>
-        <legend className="small muted" style={{ marginBottom: 8 }}>Why?</legend>
+        <legend className="small muted" style={{ marginBottom: 8 }}>{t("Why?")}</legend>
         {REASONS.map((option) => (
           <label key={option.value}>
             <input type="radio" name="reject-reason" value={option.value} data-testid={`reject-reason-${option.value}`}
@@ -42,9 +44,9 @@ export function RejectDialog({ open, onClose, onSubmit, busy }: {
           </label>
         ))}
       </fieldset>
-      {showError ? <p className="error-text" role="alert">Choose a reason.</p> : null}
+      {showError ? <p className="error-text" role="alert">{t("Choose a reason.")}</p> : null}
       <div className="field">
-        <label htmlFor="reject-comment">Comment (shared with planning and sales)</label>
+        <label htmlFor="reject-comment">{t("Comment (shared with planning and sales)")}</label>
         <textarea id="reject-comment" data-testid="reject-comment" value={comment} onChange={(event) => setComment(event.target.value)} />
       </div>
     </Dialog>

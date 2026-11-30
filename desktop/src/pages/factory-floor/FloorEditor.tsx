@@ -8,6 +8,7 @@ import { useThemeStore } from "../../theme/theme-store";
 import { FloorScene, type FloorSceneEditing } from "./FloorScene";
 import { draftReducer, isMachine, layoutProblems, newItem, placementProblems, removeItem, replaceItem, sameDocument, startDraft, wallRun, type FloorItem } from "./editor-model";
 import { floorKey, statusNames } from "./model";
+import { useText } from "../../i18n/locale";
 
 type Cell = [number, number];
 type Armed = { entry: FloorCatalogItem; existing?: LayoutMachine; item: FloorItem };
@@ -15,6 +16,7 @@ type Gesture = { item: FloorItem; start: Cell; offset: Cell; wall: boolean };
 const textTarget = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest("input, textarea, select, [contenteditable=true], [role=combobox]"));
 
 export function FloorEditor({ initial, liveMachines, onClose }: { initial: FloorLayout; liveMachines: FloorMachine[]; onClose(): void }) {
+  const t = useText();
   const [state, dispatch] = useReducer(draftReducer, initial, startDraft);
   const [catalog, setCatalog] = useState(initial.catalog);
   const root = useRef<HTMLElement>(null);
@@ -152,84 +154,84 @@ export function FloorEditor({ initial, liveMachines, onClose }: { initial: Floor
   const unplaced = (allMachines.data ?? []).filter((machine) => !doc.machines.some((placed) => placed.id === machine.id));
   const select = (id: string) => { if (!save.isPending) { setSelected(id); setArmed(null); cancelGesture(); } };
 
-  return <section ref={root} className="floor-workspace floor-editor p5-page iso" data-theme={theme} aria-label="Floor editor" onKeyDown={keyDown}>
+  return <section ref={root} className="floor-workspace floor-editor p5-page iso" data-theme={theme} aria-label={t("Floor editor")} onKeyDown={keyDown}>
     <FloorScene machines={sceneMachines} approvals={0} active={selected} onInspect={select} onHover={() => undefined}
       arrival={null} layout={{ ...doc, catalog }} editor={sceneEditor} />
     <header className="floor-editor-toolbar floor-panel">
-      <div><h1>Edit floor</h1><span role="status">{save.isPending ? "Saving…" : dirty ? "Unsaved changes" : "All changes saved"}</span></div>
+      <div><h1>{t("Edit floor")}</h1><span role="status">{save.isPending ? t("Saving…") : dirty ? t("Unsaved changes") : t("All changes saved")}</span></div>
       <div className="floor-editor-actions">
-        <button className="button" type="button" disabled={!state.past.length || save.isPending} onClick={() => history("undo")} title="Ctrl/Cmd+Z">Undo</button>
-        <button className="button" type="button" disabled={!state.future.length || save.isPending} onClick={() => history("redo")} title="Ctrl/Cmd+Shift+Z or Ctrl+Y">Redo</button>
-        <button className="button" type="button" disabled={!(item || armed) || save.isPending} onClick={rotate}>Rotate 90°</button>
-        <button className="button" type="button" disabled={!item || save.isPending} onClick={remove}>Remove</button>
-        <button className="button button-primary" type="button" disabled={!dirty || errors.length > 0 || save.isPending || Boolean(ghost)} onClick={() => save.mutate()}>Save</button>
-        <button className="button" type="button" disabled={save.isPending} onClick={() => { dispatch({ type: "cancel" }); onClose(); }}>Cancel</button>
-        <button className="button" type="button" disabled={save.isPending} onClick={leave} aria-pressed="true">Exit edit mode</button>
+        <button className="button" type="button" disabled={!state.past.length || save.isPending} onClick={() => history("undo")} title="Ctrl/Cmd+Z">{t("Undo")}</button>
+        <button className="button" type="button" disabled={!state.future.length || save.isPending} onClick={() => history("redo")} title="Ctrl/Cmd+Shift+Z or Ctrl+Y">{t("Redo")}</button>
+        <button className="button" type="button" disabled={!(item || armed) || save.isPending} onClick={rotate}>{t("Rotate 90°")}</button>
+        <button className="button" type="button" disabled={!item || save.isPending} onClick={remove}>{t("Remove")}</button>
+        <button className="button button-primary" type="button" disabled={!dirty || errors.length > 0 || save.isPending || Boolean(ghost)} onClick={() => save.mutate()}>{t("Save")}</button>
+        <button className="button" type="button" disabled={save.isPending} onClick={() => { dispatch({ type: "cancel" }); onClose(); }}>{t("Cancel")}</button>
+        <button className="button" type="button" disabled={save.isPending} onClick={leave} aria-pressed="true">{t("Exit edit mode")}</button>
       </div>
     </header>
-    <aside className="floor-editor-palette floor-panel" aria-label="Item palette">
-      <h2>Place items</h2><p className="small muted">Drag onto the floor, or select an item then click a cell. Draw a wall with one drag.</p>
+    <aside className="floor-editor-palette floor-panel" aria-label={t("Item palette")}>
+      <h2>{t("Place items")}</h2><p className="small muted">{t("Drag onto the floor, or select an item then click a cell. Draw a wall with one drag.")}</p>
       {(["Machines", "Structure", "Furniture", "Markings"] as const).map((category) => <section key={category}>
         <h3>{category}</h3><div className="floor-palette-items">{catalog.filter((entry) => entry.category === category).map((entry) =>
           <button className="floor-palette-item" type="button" key={entry.kind} draggable={!save.isPending} disabled={save.isPending}
-            aria-label={`Add ${entry.label}`}
+            aria-label={t("Add {name}", { name: entry.label })}
             aria-pressed={armed?.entry === entry && !armed.existing} onClick={() => arm(entry)}
             onDragStart={(event) => { arm(entry); event.dataTransfer.setData("text/plain", entry.kind); event.dataTransfer.effectAllowed = "copy"; }}>
             <span>{entry.label}</span><small>{entry.width} × {entry.height}</small>
           </button>)}</div>
       </section>)}
-      {allMachines.isError && <p role="alert" className="error-text">Could not load unplaced machines. <button type="button" className="button" onClick={() => void allMachines.refetch()}>Retry</button></p>}
-      {unplaced.length > 0 && <section><h3>Unplaced machines</h3>{unplaced.map((machine) => {
+      {allMachines.isError && <p role="alert" className="error-text">{t("Could not load unplaced machines.")} <button type="button" className="button" onClick={() => void allMachines.refetch()}>{t("Retry")}</button></p>}
+      {unplaced.length > 0 && <section><h3>{t("Unplaced machines")}</h3>{unplaced.map((machine) => {
         const entry = catalog.find((part) => part.category === "Machines" && part.kind === machine.machine_type) ??
           { kind: machine.machine_type, label: machine.machine_type, category: "Machines" as const, width: 12, height: 9, solid: true, resizable: false };
         const existing: LayoutMachine = { id: machine.id, code: machine.code, name: machine.name, machine_type: machine.machine_type, x: 0, y: 0, rotation: 0 };
         return <button key={machine.id} type="button" className="floor-palette-item" disabled={save.isPending} draggable={!save.isPending}
-          aria-label={`Place ${machine.code}`}
+          aria-label={t("Place {name}", { name: machine.code })}
           onClick={() => arm(entry, existing)} onDragStart={(event) => { arm(entry, existing); event.dataTransfer.setData("text/plain", machine.id); }}>
           <span>{machine.code}</span><small>{machine.name}</small></button>;
       })}</section>}
     </aside>
-    <aside className="floor-editor-properties floor-panel" aria-label="Layout properties">
-      <h2>{item ? "Selected item" : "Floor"}</h2>
+    <aside className="floor-editor-properties floor-panel" aria-label={t("Layout properties")}>
+      <h2>{item ? t("Selected item") : t("Floor")}</h2>
       {item ? <div className="stack" key={item.id}>
-        <div className="field"><label htmlFor="floor-item-name">Name</label><input key={item.name} id="floor-item-name" defaultValue={item.name} maxLength={120} disabled={save.isPending}
+        <div className="field"><label htmlFor="floor-item-name">{t("Name")}</label><input key={item.name} id="floor-item-name" defaultValue={item.name} maxLength={120} disabled={save.isPending}
           onBlur={(e) => { if (!updateItem({ ...item, name: e.target.value.trim() })) e.target.value = item.name; }} /></div>
         {isMachine(item) && <>
-          <div className="field"><label htmlFor="floor-machine-code">Machine code</label><input key={item.code} id="floor-machine-code" defaultValue={item.code} maxLength={30} disabled={save.isPending}
+          <div className="field"><label htmlFor="floor-machine-code">{t("Machine code")}</label><input key={item.code} id="floor-machine-code" defaultValue={item.code} maxLength={30} disabled={save.isPending}
             onBlur={(e) => { if (!updateItem({ ...item, code: e.target.value.trim() })) e.target.value = item.code; }} /></div>
-          <div className="field"><label htmlFor="floor-machine-type">Machine type</label><input key={item.machine_type} id="floor-machine-type" list="floor-machine-types" defaultValue={item.machine_type} maxLength={40} disabled={save.isPending}
+          <div className="field"><label htmlFor="floor-machine-type">{t("Machine type")}</label><input key={item.machine_type} id="floor-machine-type" list="floor-machine-types" defaultValue={item.machine_type} maxLength={40} disabled={save.isPending}
             onBlur={(e) => { if (!updateItem({ ...item, machine_type: e.target.value.trim() })) e.target.value = item.machine_type; }} />
             <datalist id="floor-machine-types">{catalog.filter((e) => e.category === "Machines").map((e) => <option key={e.kind} value={e.kind} />)}</datalist></div>
-          <p className="small muted">Removing this item leaves its production record and history intact.</p>
-          <p className="small">Production status: {statusNames[liveMachines.find((machine) => machine.id === item.id)?.status ?? "idle"]}</p>
+          <p className="small muted">{t("Removing this item leaves its production record and history intact.")}</p>
+          <p className="small">{t("Production status:")} {statusNames[liveMachines.find((machine) => machine.id === item.id)?.status ?? "idle"]}</p>
         </>}
-        <p className="small">ID <code className="floor-item-id">{item.id}</code></p><p className="small">Rotation: {item.rotation}°</p>
-        {!isMachine(item) && <p className="small">Type: {selectedEntry?.label ?? item.kind}</p>}
+        <p className="small">ID <code className="floor-item-id">{item.id}</code></p><p className="small">{t("Rotation:")} {item.rotation}°</p>
+        {!isMachine(item) && <p className="small">{t("Type:")} {selectedEntry?.label ?? item.kind}</p>}
         {!isMachine(item) && selectedEntry?.resizable && <div className="grid-2">{(["width", "height"] as const).filter((axis) => item.kind !== "wall" || axis === "width").map((axis) =>
-          <div className="field" key={axis}><label htmlFor={`floor-item-${axis}`}>{axis === "width" && item.kind === "wall" ? "Wall length" : axis === "width" ? "Width" : "Depth"} (cells)</label>
+          <div className="field" key={axis}><label htmlFor={`floor-item-${axis}`}>{axis === "width" && item.kind === "wall" ? t("Wall length") : axis === "width" ? t("Width") : t("Depth")} {t("(cells)")}</label>
             <input key={item[axis]} id={`floor-item-${axis}`} type="number" min={1} max={10000} defaultValue={item[axis]} disabled={save.isPending}
               onBlur={(e) => { if (!updateItem({ ...item, [axis]: Number(e.target.value) })) e.target.value = String(item[axis]); }} /></div>)}</div>}
-      </div> : <p className="small muted">Select a machine or decoration to edit it. Each cell is 10 world units.</p>}
+      </div> : <p className="small muted">{t("Select a machine or decoration to edit it. Each cell is 10 world units.")}</p>}
       <form className="stack floor-resize-form" key={`${doc.columns}/${doc.rows}`} onSubmit={(event) => {
         event.preventDefault(); const fields = new FormData(event.currentTarget);
         const next = { ...doc, columns: Number(fields.get("columns")), rows: Number(fields.get("rows")) };
         const invalid = layoutProblems(next, catalog).filter((error) => error.startsWith("Outside") || error.startsWith("Floor dimensions"));
         if (invalid.length) setProblem(`Resize blocked. ${invalid[0]}`); else commit(next);
       }}>
-        <h3>Floor size</h3><div className="grid-2">
-          <div className="field"><label htmlFor="floor-columns">Width (cells)</label><input id="floor-columns" name="columns" type="number" required min={1} max={10000} step={1} defaultValue={doc.columns} disabled={save.isPending} /></div>
-          <div className="field"><label htmlFor="floor-rows">Depth (cells)</label><input id="floor-rows" name="rows" type="number" required min={1} max={10000} step={1} defaultValue={doc.rows} disabled={save.isPending} /></div>
-        </div><button className="button" disabled={save.isPending}>Resize floor</button>
+        <h3>{t("Floor size")}</h3><div className="grid-2">
+          <div className="field"><label htmlFor="floor-columns">{t("Width (cells)")}</label><input id="floor-columns" name="columns" type="number" required min={1} max={10000} step={1} defaultValue={doc.columns} disabled={save.isPending} /></div>
+          <div className="field"><label htmlFor="floor-rows">{t("Depth (cells)")}</label><input id="floor-rows" name="rows" type="number" required min={1} max={10000} step={1} defaultValue={doc.rows} disabled={save.isPending} /></div>
+        </div><button className="button" disabled={save.isPending}>{t("Resize floor")}</button>
       </form>
     </aside>
     <div className="floor-editor-notice floor-panel" role={problem || save.isError || errors.length ? "alert" : "status"}>
-      {save.isError ? <p className="error-text">Save failed: {save.error.message} Your draft is still open.</p> : problem ? <p className="error-text">{problem}</p> :
-        <p>{armed ? `Placing ${armed.entry.label}. Click a cell or use arrows and Enter.` : "R rotates · Delete removes · Ctrl/Cmd+Z undoes · Right-drag pans · Alt+arrows orbit"}</p>}
-      {errors.length > 0 && <details><summary>{errors.length} layout issue{errors.length === 1 ? "" : "s"} to resolve before Save</summary><ul>{errors.slice(0, 12).map((error, i) => <li key={i}>{error}</li>)}</ul></details>}
-      {ghost && <p>{sceneEditor.valid ? "Placement valid" : placementProblems(doc, ghost, catalog)[0]}</p>}
+      {save.isError ? <p className="error-text">{t("Save failed: {error} Your draft is still open.", { error: save.error.message })}</p> : problem ? <p className="error-text">{problem}</p> :
+        <p>{armed ? t("Placing {name}. Click a cell or use arrows and Enter.", { name: armed.entry.label }) : t("R rotates · Delete removes · Ctrl/Cmd+Z undoes · Right-drag pans · Alt+arrows orbit")}</p>}
+      {errors.length > 0 && <details><summary>{errors.length} {t("layout issue")}{errors.length === 1 ? "" : "s"} {t("to resolve before Save")}</summary><ul>{errors.slice(0, 12).map((error, i) => <li key={i}>{error}</li>)}</ul></details>}
+      {ghost && <p>{sceneEditor.valid ? t("Placement valid") : placementProblems(doc, ghost, catalog)[0]}</p>}
     </div>
     <ConfirmDialog open={!save.isPending && (exitRequested || blocker.state === "blocked" || Boolean(leaveAction))}
-      title="Discard unsaved floor changes?" message="Your draft will be discarded. The last saved layout will be kept." confirmLabel="Discard changes" danger
+      title={t("Discard unsaved floor changes?")} message={t("Your draft will be discarded. The last saved layout will be kept.")} confirmLabel={t("Discard changes")} danger
       onClose={() => { setExitRequested(false); setLeaveAction(null); if (blocker.state === "blocked") blocker.reset(); }}
       onConfirm={() => { if (blocker.state === "blocked") blocker.proceed(); else { onClose(); leaveAction?.(); } }} />
   </section>;

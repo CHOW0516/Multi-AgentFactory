@@ -2,21 +2,23 @@ import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import type { MachineOut } from "../../api/types";
 import { Icon } from "../../shell/icons";
 import { bookingLabels, hour, hourHeight, placeBookings, type Booking, type ScheduledBooking } from "./calendar";
+import { formatLocale, useText } from "../../i18n/locale";
 
 function BookingCard({ block, start, time, machine, onSelect }: {
   block: ScheduledBooking; start: number; time: Intl.DateTimeFormat; machine: MachineOut; onSelect: () => void;
 }) {
+  const t = useText();
   const { booking } = block;
-  const label = bookingLabels[booking.tone];
+  const label = t(bookingLabels[booking.tone]);
   const from = block.start === booking.start ? time.format(block.start) : "↳ " + time.format(block.start);
   const to = Number.isFinite(booking.end) ?
-    (block.end === booking.end ? time.format(block.end) : "24:00 →") : "Ongoing";
+    (block.end === booking.end ? time.format(block.end) : "24:00 →") : t("Ongoing");
   const height = (block.end - block.start) / hour * hourHeight;
   const compact = height < 56 || block.columns > 1;
 
   return <button type="button" className="schedule-booking" data-tone={booking.tone} data-compact={compact || undefined}
     data-short={height < 32 || undefined}
-    aria-label={`${booking.title}, ${label}, ${machine.code}, ${from} to ${to}`}
+    aria-label={t("{title}, {status}, {machine}, {start} to {end}", { title: booking.title, status: label, machine: machine.code, start: from, end: to })}
     data-tooltip={`${booking.title} · ${label} · ${from} – ${to}`} onClick={onSelect}
     style={{
       top: (block.start - start) / hour * hourHeight,
@@ -29,7 +31,7 @@ function BookingCard({ block, start, time, machine, onSelect }: {
         <span className="schedule-booking-time">{from} – {to}</span>
         <strong>{booking.title}</strong>
         {!compact && "slot" in booking && <span className="schedule-booking-meta">
-          {label} · {Number(booking.slot.quantity).toLocaleString()} pcs{booking.slot.is_overtime ? " · OT" : ""}
+          {label} · {Number(booking.slot.quantity).toLocaleString(formatLocale())} {t("pcs")}{booking.slot.is_overtime ? " · OT" : ""}
         </span>}
       </span>
     </span>
@@ -40,12 +42,14 @@ export function ScheduleCalendar({ machines, bookings, start, end, now, timeZone
   machines: MachineOut[]; bookings: Booking[]; start: number; end: number; now: number; timeZone: string;
   jump: number; onSelect: (booking: Booking, machine: MachineOut) => void;
 }) {
+  const t = useText();
+  const locale = formatLocale();
   const scroll = useRef<HTMLDivElement>(null);
   const header = useRef<HTMLDivElement>(null);
-  const time = useMemo(() => new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }), [timeZone]);
-  const timeWithOffset = useMemo(() => new Intl.DateTimeFormat("en-GB", {
+  const time = useMemo(() => new Intl.DateTimeFormat(locale, { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }), [locale, timeZone]);
+  const timeWithOffset = useMemo(() => new Intl.DateTimeFormat(locale, {
     timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "shortOffset",
-  }), [timeZone]);
+  }), [locale, timeZone]);
   const placements = useMemo(() => placeBookings(bookings, start, end), [bookings, start, end]);
   const height = (end - start) / hour * hourHeight;
   const isToday = now >= start && now < end;
@@ -64,11 +68,11 @@ export function ScheduleCalendar({ machines, bookings, start, end, now, timeZone
     // The calendar remounts on date changes. Only Today repositions an already-open date.
   }, [jump]);
 
-  return <div ref={scroll} className="schedule-calendar" role="region" tabIndex={0} aria-label="Machine schedule. Scroll for more hours and machines.">
+  return <div ref={scroll} className="schedule-calendar" role="region" tabIndex={0} aria-label={t("Machine schedule. Scroll for more hours and machines.")}>
     <div className="schedule-grid" style={{ "--machine-count": machines.length, "--schedule-height": `${height}px`,
       "--hour-height": `${hourHeight}px` } as CSSProperties}>
       <div className="schedule-grid-heading" ref={header}>
-        <div className="schedule-time-heading"><Icon name="clock" size={15} /><span>Time</span></div>
+        <div className="schedule-time-heading"><Icon name="clock" size={15} /><span>{t("Time")}</span></div>
         {machines.map((machine) => <div className="schedule-machine" key={machine.id}>
           <span className="schedule-machine-icon"><Icon name="factory" size={16} /></span>
           <span><strong>{machine.code}</strong><small>{machine.name}</small></span>
@@ -80,7 +84,7 @@ export function ScheduleCalendar({ machines, bookings, start, end, now, timeZone
             {tickLabels.indexOf(tickLabels[index]) === tickLabels.lastIndexOf(tickLabels[index]) ? tickLabels[index] : timeWithOffset.format(tick)}
           </span>)}
           {isToday && <time className="schedule-now-label" style={{ top: nowPosition }}
-            dateTime={new Date(now).toISOString()} aria-label={`Current time ${time.format(now)}`}>{time.format(now)}</time>}
+            dateTime={new Date(now).toISOString()} aria-label={t("Current time {time}", { time: time.format(now) })}>{time.format(now)}</time>}
         </div>
         {machines.map((machine) => <div key={machine.id} className="schedule-lane" aria-label={machine.name}>
           {placements.get(machine.id)?.map((block) =>

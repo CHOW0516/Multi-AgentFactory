@@ -10,6 +10,7 @@ import { QueryState } from "../../components/QueryState";
 import { ChartCard, type ChartDefinition } from "./ChartCard";
 import { NeedsAttention } from "./NeedsAttention";
 import { Icon } from "../../shell/icons";
+import { useText } from "../../i18n/locale";
 
 // Chart names agreed with P3 (see docs/requests/p4.md). A chart the backend lacks shows "No data".
 export const CHARTS: ChartDefinition[] = [
@@ -31,6 +32,7 @@ const PRESETS = [{ days: 7, label: "7 days" }, { days: 30, label: "30 days" }, {
 const PRIMARY_KPIS = ["on_time_rate", "pending_approvals", "utilisation_today", "open_shortages"];
 
 export function DashboardsPage() {
+  const t = useText();
   const [range, setRange] = useState({ from: addDays(todayIso(), -30), to: todayIso() });
   const [diagnostics, setDiagnostics] = useState(false);
   const rangeIsValid = Boolean(range.from && range.to && range.from <= range.to);
@@ -42,14 +44,14 @@ export function DashboardsPage() {
 
   return (
     <div className="stack dashboard-page">
-      <PageHeader title="Dashboards" subtitle="How orders, machines and agents are doing." />
+      <PageHeader title={t("Dashboards")} subtitle={t("How orders, machines and agents are doing.")} />
       <NeedsAttention />
-      <div className="filter-bar dashboard-range" role="group" aria-label="Date range">
-        <div className="field"><label htmlFor="dashboard-from">From</label>
+      <div className="filter-bar dashboard-range" role="group" aria-label={t("Date range")}>
+        <div className="field"><label htmlFor="dashboard-from">{t("From")}</label>
           <DatePicker id="dashboard-from" value={range.from} max={range.to} required onChange={(from) => setRange({ ...range, from })} /></div>
-        <div className="field"><label htmlFor="dashboard-to">To</label>
+        <div className="field"><label htmlFor="dashboard-to">{t("To")}</label>
           <DatePicker id="dashboard-to" value={range.to} min={range.from} required onChange={(to) => setRange({ ...range, to })} /></div>
-        <div className="range-presets" role="group" aria-label="Reporting period">
+        <div className="range-presets" role="group" aria-label={t("Reporting period")}>
         {PRESETS.map((preset) => (
           <button key={preset.days} type="button" className="button button-small"
             aria-pressed={range.from === addDays(todayIso(), -preset.days) && range.to === todayIso()}
@@ -57,20 +59,20 @@ export function DashboardsPage() {
         ))}
         </div>
       </div>
-      {!rangeIsValid ? <p className="error-text">“From” must be on or before “To”.</p> : (
+      {!rangeIsValid ? <p className="error-text">{t("“From” must be on or before “To”.")}</p> : (
         <>
           <QueryState query={kpisQuery}>
             {(tiles) => {
-              if (!tiles.length) return <p className="empty-state">No KPIs yet.</p>;
+              if (!tiles.length) return <p className="empty-state">{t("No KPIs yet.")}</p>;
               const ranked = [...tiles].sort((first, second) => {
                 const rank = (key: string) => PRIMARY_KPIS.includes(key) ? PRIMARY_KPIS.indexOf(key) : PRIMARY_KPIS.length;
                 return rank(first.key) - rank(second.key);
               });
               return (
-              <section className="dashboard-summary" aria-label="Performance at a glance">
+              <section className="dashboard-summary" aria-label={t("Performance at a glance")}>
                 <div className="grid-tiles">{ranked.slice(0, 4).map((tile) => <KpiTile key={tile.key} tile={tile} />)}</div>
                 {ranked.length > 4 && <details className="dashboard-extra-metrics inspector-more">
-                  <summary>More operational metrics <span>{ranked.length - 4}</span></summary>
+                  <summary>{t("More operational metrics")} <span>{ranked.length - 4}</span></summary>
                   <div className="grid-tiles">{ranked.slice(4).map((tile) => <KpiTile key={tile.key} tile={tile} />)}</div>
                 </details>}
               </section>
@@ -78,20 +80,20 @@ export function DashboardsPage() {
           </QueryState>
           <section className="dashboard-section" aria-labelledby="production-health">
             <header className="dashboard-section-heading"><span className="section-symbol"><Icon name="factory" size={18} /></span>
-              <div><h2 id="production-health">Production & delivery</h2><p>Delivery reliability, approval speed and machine capacity.</p></div></header>
+              <div><h2 id="production-health">{t("Production & delivery")}</h2><p>{t("Delivery reliability, approval speed and machine capacity.")}</p></div></header>
             <div className="grid-charts dashboard-primary">{CHARTS.slice(0, 3).map((definition) => <ChartCard key={definition.name} definition={definition} range={range} />)}</div>
           </section>
           <section className="dashboard-section" aria-labelledby="energy-heading">
             <header className="dashboard-section-heading"><span className="section-symbol"><Icon name="dashboards" size={18} /></span>
-              <div><h2 id="energy-heading">Energy</h2><p>Electricity in peak and off-peak hours, and power used while no job was running.</p></div></header>
+              <div><h2 id="energy-heading">{t("Energy")}</h2><p>{t("Electricity in peak and off-peak hours, and power used while no job was running.")}</p></div></header>
             <div className="grid-charts">{ENERGY_CHARTS.map((definition) => <ChartCard key={definition.name} definition={definition} range={range} />)}</div>
           </section>
           <section className="dashboard-section dashboard-diagnostics" aria-labelledby="diagnostics-heading">
             <button type="button" className="dashboard-disclosure" aria-expanded={diagnostics} aria-controls="dashboard-diagnostics"
               onClick={() => setDiagnostics(!diagnostics)}>
               <span className="section-symbol"><Icon name="agents" size={18} /></span>
-              <span><strong id="diagnostics-heading">Quality & workflow diagnostics</strong><small>Extraction accuracy, run time, AI cost and workflow failures</small></span>
-              <span className="disclosure-count">4 reports</span><Icon name={diagnostics ? "chevron-up" : "chevron-down"} size={17} />
+              <span><strong id="diagnostics-heading">{t("Quality & workflow diagnostics")}</strong><small>{t("Extraction accuracy, run time, AI cost and workflow failures")}</small></span>
+              <span className="disclosure-count">{t("4 reports")}</span><Icon name={diagnostics ? "chevron-up" : "chevron-down"} size={17} />
             </button>
             {diagnostics && <div id="dashboard-diagnostics" className="grid-charts">{CHARTS.slice(3).map((definition) => <ChartCard key={definition.name} definition={definition} range={range} />)}</div>}
           </section>

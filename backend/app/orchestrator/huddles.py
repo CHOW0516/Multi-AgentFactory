@@ -12,8 +12,10 @@ Steps, driven by `advance()` in the orchestrator's poll loop:
 """
 
 import logging
+import re
 import string
 import uuid
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
@@ -39,8 +41,25 @@ SYSTEM = (
     "and order agents give their facts and views. Pick exactly one option per order, thinking about all "
     "orders together: protect the most important customers and the hardest due dates, avoid options "
     "the other agents warn about, and keep extra cost low. Give each pick a reason of one short "
-    "sentence, and a summary of at most two sentences. Use only the facts given."
+    "sentence, and a summary of at most two sentences. Use only the facts given. Also give translations "
+    "of that same summary, each pick reason, and each supplied agent's spoken view in Simplified Chinese "
+    "and Bahasa Melayu. Keep identifiers, every number, units, and the recommendation unchanged."
 )
+
+TRANSLATED_HUDDLE = {
+    "type": "object",
+    "properties": {
+        "summary": {"type": "string"},
+        "reasons": {
+            "type": "array",
+            "items": {
+                "type": "object", "properties": {"order": {"type": "string"}, "reason": {"type": "string"}},
+                "required": ["order", "reason"],
+            },
+        },
+        "views": {"type": "object", "properties": {agent: {"type": "string"} for agent in SPEAKERS}},
+    },
+}
 
 PICK_SCHEMA = {
     "type": "object",
@@ -58,6 +77,7 @@ PICK_SCHEMA = {
             },
         },
         "summary": {"type": "string"},
+        "localizations": {"type": "object", "properties": {"zh-Hans": TRANSLATED_HUDDLE, "ms": TRANSLATED_HUDDLE}},
     },
     "required": ["picks", "summary"],
 }
@@ -189,6 +209,49 @@ def valid_picks(data, huddle: Huddle, numbers: dict[str, str]) -> dict:
     return picks
 
 
+FACT_TOKEN = re.compile(r"[A-Z]+(?:-[A-Z]+)*-\d+(?:-\d+)*|[+-]?\d+(?:[.,]\d+)*")
+
+
+def matching_translation(source, translated):
+    if not isinstance(source, str) or not isinstance(translated, str):
+        return None
+    translated = translated.strip()
+    if not translated or len(translated) > 800:
+        return None
+    if Counter(FACT_TOKEN.findall(source)) != Counter(FACT_TOKEN.findall(translated)):
+        return None
+    return translated
+
+
+def localize_views(data, huddle, picks, numbers, summary):
+    localizations = {}
+    options = data.get("localizations") if isinstance(data, dict) else None
+    if not isinstance(options, dict):
+        return localizations
+    for language in ("zh-Hans", "ms"):
+        view = options.get(language)
+        if not isinstance(view, dict):
+            continue
+        translated = view.get("reasons")
+        reasons = {
+            entry.get("order"): entry.get("reason") for entry in translated
+            if isinstance(entry, dict) and isinstance(entry.get("order"), str)
+        } if isinstance(translated, list) else {}
+        views = view.get("views") if isinstance(view.get("views"), dict) else {}
+        localizations[language] = {
+            "summary": matching_translation(summary, view.get("summary")),
+            "reasons": {
+                identifier: matching_translation(pick["reason"], reasons.get(numbers[identifier]))
+                for identifier, pick in picks.items()
+            },
+            "views": {
+                agent: matching_translation((huddle.views.get(agent) or {}).get("view"), views.get(agent))
+                for agent in SPEAKERS
+            },
+        }
+    return localizations
+
+
 async def decide(session, huddle: Huddle, now: datetime) -> None:
     orders = list(
         await session.scalars(
@@ -209,10 +272,11 @@ async def decide(session, huddle: Huddle, now: datetime) -> None:
             [{"role": "user", "content": prompt_text(huddle, numbers, dates)}],
             system=SYSTEM,
             response_schema=PICK_SCHEMA,
-            max_tokens=800,
+            max_tokens=2600,
         )
         picks = valid_picks(result.data, huddle, numbers)
         summary = str((result.data or {}).get("summary") or "").strip()[:600] or None
+        huddle.localizations = localize_views(result.data, huddle, picks, numbers, summary)
     except Exception as error:
         logger.warning("Huddle %s made no pick: %s", huddle.id, error)
         picks, summary = {}, None

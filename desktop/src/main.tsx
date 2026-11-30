@@ -8,8 +8,10 @@ import { TooltipLayer } from "./components/TooltipLayer";
 import { ErrorState } from "./components/QueryState";
 import "./theme/global.css";
 import { initTheme } from "./theme/theme-store";
+import { useLocale } from "./i18n/locale";
 
 initTheme();
+document.documentElement.lang = useLocale.getState().language;
 const router = createHashRouter([{
   path: "*", element: <App />,
   errorElement: <ErrorState error={new Error("The page could not be loaded. Try loading the application again.")}

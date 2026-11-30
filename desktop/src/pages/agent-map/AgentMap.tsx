@@ -18,6 +18,7 @@ import {
   createTrafficBuffer, currentActivity, ingestTraffic, pendingTasks, replayPlan, snapshotTraffic, TRAFFIC_FLUSH_MS,
   type Message, type Selection, type TrafficBuffer, type TrafficSnapshot,
 } from "./model";
+import { useText } from "../../i18n/locale";
 
 const emptyMessages: Message[] = [];
 const emptySummaries: AgentSummary[] = [];
@@ -102,6 +103,7 @@ function useTraffic() {
 }
 
 export function AgentMap() {
+  const t = useText();
   const summary = useQuery({
     queryKey: ["p5", "agents"], queryFn: async ({ signal }) => itemsOf(await apiFetch<AgentSummary[] | Page<AgentSummary>>("/agents", { signal })),
     refetchInterval: 15_000,
@@ -196,55 +198,55 @@ export function AgentMap() {
     <MapScene names={names} summaries={summaries} live={recent} replay={motion}
       onStation={onStation} onRail={onRail} focus={focus} selection={selection} hover={hover} onHover={setHover} />
     <header className="floor-overview">
-      <h1>Agent map</h1>
+      <h1>{t("Agent map")}</h1>
       <dl className="floor-metrics">
-        <SceneMetric icon="agents" label="Messages / min" value={rate} />
-        <SceneMetric icon="orders" label="Tasks in progress" value={summary.data || liveTasks ? activeTasks : "—"} />
-        <SceneMetric icon="quality" label="Failures observed today" value={failed} />
+        <SceneMetric icon="agents" label={t("Messages / min")} value={rate} />
+        <SceneMetric icon="orders" label={t("Tasks in progress")} value={summary.data || liveTasks ? activeTasks : "—"} />
+        <SceneMetric icon="quality" label={t("Failures observed today")} value={failed} />
       </dl>
       <QueryNotice pending={summary.isPending} error={summary.isError} retry={() => void summary.refetch()} />
     </header>
     <div className="floor-guide floor-panel">
       <div className="floor-guide-title"><Icon name="orbit" size={17} />
-        <span className="floor-pointer-hint">Drag to orbit · Right-drag to pan · Scroll to zoom</span>
-        <span className="floor-touch-hint">Drag to orbit · Pinch to zoom</span>
+        <span className="floor-pointer-hint">{t("Drag to orbit · Right-drag to pan · Scroll to zoom")}</span>
+        <span className="floor-touch-hint">{t("Drag to orbit · Pinch to zoom")}</span>
       </div>
       <div className="floor-legend">{["task", "result", "event", "failed"].map((kind) =>
-        <span key={kind}><i className="p5-parcel-key" data-kind={kind} />{kind === "failed" ? "Failed result" : kind[0].toUpperCase() + kind.slice(1)}</span>)}</div>
+        <span key={kind}><i className="p5-parcel-key" data-kind={kind} />{kind === "failed" ? t("Failed result") : kind[0].toUpperCase() + kind.slice(1)}</span>)}</div>
       {hover && !selection && <div className="floor-hover-info"><strong>{stationArt[hover].label}</strong>
         <span>{currentActivity(recent, hover) ?? `${summary.data?.find((entry) => entry.name === hover)?.in_progress ?? 0} in progress · ${summary.data?.find((entry) => entry.name === hover)?.queue_depth ?? 0} queued`}</span></div>}
     </div>
-    {!selection && <section className="floor-roster floor-panel" aria-label="Agents in the control room">
+    {!selection && <section className="floor-roster floor-panel" aria-label={t("Agents in the control room")}>
       <button type="button" className="floor-roster-heading" aria-expanded={rosterOpen} onClick={() => setRosterOpen(!rosterOpen)}>
-        <span className="floor-tile-icon"><Icon name="agents" size={17} /></span><strong>Agents</strong><span className="floor-roster-count">{names.length + 1}</span><Icon name={rosterOpen ? "chevron-down" : "chevron-up"} size={16} />
+        <span className="floor-tile-icon"><Icon name="agents" size={17} /></span><strong>{t("Agents")}</strong><span className="floor-roster-count">{names.length + 1}</span><Icon name={rosterOpen ? "chevron-down" : "chevron-up"} size={16} />
       </button>
-      {rosterOpen && <><label className="floor-search"><Icon name="search" size={15} /><span className="sr-only">Find an agent</span>
-        <input type="search" value={search} placeholder="Find an agent" onChange={(event) => setSearch(event.target.value)} /></label>
+      {rosterOpen && <><label className="floor-search"><Icon name="search" size={15} /><span className="sr-only">{t("Find an agent")}</span>
+        <input type="search" value={search} placeholder={t("Find an agent")} onChange={(event) => setSearch(event.target.value)} /></label>
         <ul className="floor-roster-list">{(["orchestrator", ...names] as MapAgent[]).filter((name) => stationArt[name].label.toLowerCase().includes(search.toLowerCase())).map((name) => {
           const stats = summary.data?.find((entry) => entry.name === name);
           return <li key={name}><button type="button" onClick={() => onStation(name)}><span><strong>{stationArt[name].label}</strong><small>{currentActivity(recent, name) ?? `${stats?.in_progress ?? 0} in progress · ${stats?.queue_depth ?? 0} queued`}</small></span><Icon name="chevron-right" size={14} /></button></li>;
         })}</ul>
-        {!["orchestrator", ...names].some((name) => stationArt[name as MapAgent].label.toLowerCase().includes(search.toLowerCase())) && <p className="floor-roster-empty">No matching agents.</p>}
+        {!["orchestrator", ...names].some((name) => stationArt[name as MapAgent].label.toLowerCase().includes(search.toLowerCase())) && <p className="floor-roster-empty">{t("No matching agents.")}</p>}
       </>}
     </section>}
-    <details className="agent-replay floor-panel"><summary><Icon name="history" size={16} />Order replay and huddles <Icon name="chevron-down" size={14} /></summary>
-    <section aria-label="Order replay" className="p5-replay">
-      <div className="p5-replay-field"><label htmlFor={orderControl}>Order replay</label>
+    <details className="agent-replay floor-panel"><summary><Icon name="history" size={16} />{t("Order replay and huddles")} <Icon name="chevron-down" size={14} /></summary>
+    <section aria-label={t("Order replay")} className="p5-replay">
+      <div className="p5-replay-field"><label htmlFor={orderControl}>{t("Order replay")}</label>
         <Select id={orderControl} value={order} onChange={(event) => { setPlaying(false); seek(0); setOrder(event.target.value); }}>
-          <option value="">Live traffic</option>
+          <option value="">{t("Live traffic")}</option>
           {orders.data?.map((entry) => <option key={entry.id} value={entry.id}>{entry.order_number}</option>)}
         </Select>
       </div>
       <button className="button" type="button" disabled={!order || !plan.end} onClick={() => {
         if (!playing && position.current >= plan.end) seek(0);
         setPlaying(!playing);
-      }}>{playing ? "Pause" : "Play"}</button>
-      <div className="p5-replay-field"><label htmlFor={speedControl}>Speed</label>
+      }}>{playing ? t("Pause") : t("Play")}</button>
+      <div className="p5-replay-field"><label htmlFor={speedControl}>{t("Speed")}</label>
         <Select id={speedControl} value={speed} onChange={(event) => setSpeed(event.target.value === "4" ? 4 : 1)}>
           <option value="1">1×</option><option value="4">4×</option>
         </Select>
       </div>
-      <label className="p5-scrubber">Replay time
+      <label className="p5-scrubber">{t("Replay time")}
         <input key={order} ref={slider} type="range" min="0" max={plan.end || 1} step="1" defaultValue="0"
           aria-valuetext="0:00" disabled={!plan.end} onChange={(event) => seek(Number(event.target.value))} />
       </label>
@@ -252,7 +254,7 @@ export function AgentMap() {
     </section>
     <QueryNotice pending={orders.isPending || Boolean(order && history.isPending)} error={orders.isError || history.isError}
       retry={() => void (orders.isError ? orders.refetch() : history.refetch())} />
-    {order && history.isSuccess && !plan.ordered.length && <p className="p5-notice">This order has no messages to replay.</p>}
+    {order && history.isSuccess && !plan.ordered.length && <p className="p5-notice">{t("This order has no messages to replay.")}</p>}
     <HuddlePanel onSpeak={onSpeak} />
     </details>
     {selection && <AgentDrawer key={`${selection.type}-${selection.name}`} selection={selection} live={recent}

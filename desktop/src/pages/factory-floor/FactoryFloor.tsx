@@ -14,6 +14,7 @@ import { FloorEditor } from "./FloorEditor";
 import { floorKey, issueDestination, overviewKey, statusNames, withMachineStatus } from "./model";
 import { createRefresher } from "./refresh-scheduler";
 import "./factory-floor.css";
+import { useText } from "../../i18n/locale";
 
 const emptyMachines: FloorOut["machines"] = [];
 
@@ -25,20 +26,21 @@ export function SceneMetric({ icon, label, value }: { icon: string; label: strin
 }
 
 function MachineRoster({ machines, onInspect }: { machines: FloorMachine[]; onInspect: (id: string) => void }) {
+  const t = useText();
   const [open, setOpen] = useState(() => window.matchMedia?.("(min-width: 720px)")?.matches ?? true);
   const [filter, setFilter] = useState("");
   const search = filter.trim().toLowerCase();
   const shown = machines.filter((machine) => `${machine.code} ${machine.name} ${statusNames[machine.status]}`.toLowerCase().includes(search));
-  return <section className="floor-roster floor-panel" aria-label="Machines on the floor">
+  return <section className="floor-roster floor-panel" aria-label={t("Machines on the floor")}>
     <button type="button" className="floor-roster-heading" onClick={() => setOpen(!open)} aria-expanded={open}>
       <span className="floor-tile-icon"><Icon name="factory" size={17} /></span>
-      <strong>Machines</strong><span className="floor-roster-count">{machines.length}</span>
+      <strong>{t("Machines")}</strong><span className="floor-roster-count">{machines.length}</span>
       <Icon name={open ? "chevron-down" : "chevron-up"} size={16} />
     </button>
     {open && <>
       <label className="floor-search">
-        <Icon name="search" size={15} /><span className="sr-only">Find a machine</span>
-        <input type="search" value={filter} placeholder="Find a machine" onChange={(event) => setFilter(event.target.value)} />
+        <Icon name="search" size={15} /><span className="sr-only">{t("Find a machine")}</span>
+        <input type="search" value={filter} placeholder={t("Find a machine")} onChange={(event) => setFilter(event.target.value)} />
       </label>
       <ul className="floor-roster-list">
         {shown.map((machine) => <li key={machine.id}>
@@ -48,13 +50,14 @@ function MachineRoster({ machines, onInspect }: { machines: FloorMachine[]; onIn
             <Icon name="chevron-right" size={14} />
           </button>
         </li>)}
-        {shown.length === 0 && <li className="floor-roster-empty">No matching machines.</li>}
+        {shown.length === 0 && <li className="floor-roster-empty">{t("No matching machines.")}</li>}
       </ul>
     </>}
   </section>;
 }
 
 export function FactoryFloor() {
+  const t = useText();
   const client = useQueryClient();
   const role = useRole();
   const { search } = useLocation();
@@ -118,8 +121,8 @@ export function FactoryFloor() {
 
   if (editing && role === "admin") {
     if (editingLayout) return <FloorEditor initial={editingLayout} liveMachines={machines} onClose={() => { setEditing(false); setEditingLayout(null); void floor.refetch(); }} />;
-    return <section className="p5-page"><h1>Edit floor</h1><QueryNotice pending={layout.isFetching} error={layout.isError} retry={() => void layout.refetch()} />
-      <button className="button" type="button" onClick={() => setEditing(false)}>Cancel</button></section>;
+    return <section className="p5-page"><h1>{t("Edit floor")}</h1><QueryNotice pending={layout.isFetching} error={layout.isError} retry={() => void layout.refetch()} />
+      <button className="button" type="button" onClick={() => setEditing(false)}>{t("Cancel")}</button></section>;
   }
 
   return <section ref={page} className="floor-workspace p5-page iso" data-theme={theme}
@@ -129,27 +132,27 @@ export function FactoryFloor() {
     {floor.data && <FloorScene machines={machines} approvals={floor.data.pending_approvals} active={selected ?? hover}
       onInspect={inspect} onHover={setHover} arrival={arrival} focus={focus} inspecting={Boolean(machine)} layout={floor.data.layout} />}
     <header className="floor-overview">
-      <h1>Factory floor</h1>
-      {role === "admin" && <button type="button" className="button floor-edit-toggle" aria-pressed="false" onClick={() => { setEditingLayout(null); setEditing(true); }}>Edit floor</button>}
+      <h1>{t("Factory floor")}</h1>
+      {role === "admin" && <button type="button" className="button floor-edit-toggle" aria-pressed="false" onClick={() => { setEditingLayout(null); setEditing(true); }}>{t("Edit floor")}</button>}
       <dl className="floor-metrics">
-        <SceneMetric icon="factory" label="Machines running" value={floor.data ? <>{running}<span> / {machines.length}</span></> : "—"} />
-        <SceneMetric icon="orders" label="Orders in production" value={floor.data?.orders_in_production ?? "—"} />
-        <SceneMetric icon="approvals" label="Pending approvals" value={floor.data?.pending_approvals ?? "—"} />
+        <SceneMetric icon="factory" label={t("Machines running")} value={floor.data ? <>{running}<span> / {machines.length}</span></> : "—"} />
+        <SceneMetric icon="orders" label={t("Orders in production")} value={floor.data?.orders_in_production ?? "—"} />
+        <SceneMetric icon="approvals" label={t("Pending approvals")} value={floor.data?.pending_approvals ?? "—"} />
       </dl>
       <QueryNotice pending={floor.isPending} error={floor.isError} retry={() => void floor.refetch()} />
-      {floor.data && machines.length === 0 && <p className="p5-notice">No machines are registered.</p>}
+      {floor.data && machines.length === 0 && <p className="p5-notice">{t("No machines are registered.")}</p>}
     </header>
     {floor.data && <div className="floor-guide floor-panel">
       <div className="floor-guide-title">
         <Icon name="orbit" size={17} />
-        <span className="floor-pointer-hint">Drag to orbit <span>·</span> Right-drag to pan <span>·</span> Scroll to zoom</span>
-        <span className="floor-touch-hint">Drag to orbit <span>·</span> Pinch to zoom</span>
+        <span className="floor-pointer-hint">{t("Drag to orbit")} <span>·</span> {t("Right-drag to pan")} <span>·</span> {t("Scroll to zoom")}</span>
+        <span className="floor-touch-hint">{t("Drag to orbit")} <span>·</span> {t("Pinch to zoom")}</span>
       </div>
-      <div className="floor-legend" aria-label="Machine status legend">
+      <div className="floor-legend" aria-label={t("Machine status legend")}>
         {Object.entries(statusNames).map(([status, name]) => <span key={status} data-status={status}><i />{name}</span>)}
       </div>
       {highlighted && !machine && <div className="floor-hover-info">
-        <strong>{highlighted.name}</strong><span>{highlighted.current_order_number ?? "No current order"} · {highlighted.part_count} parts</span>
+        <strong>{highlighted.name}</strong><span>{highlighted.current_order_number ?? "No current order"} · {highlighted.part_count} {t("parts")}</span>
       </div>}
     </div>}
     {machines.length > 0 && !machine && <MachineRoster machines={machines} onInspect={openFromRoster} />}

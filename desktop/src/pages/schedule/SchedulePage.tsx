@@ -13,6 +13,7 @@ import { Icon } from "../../shell/icons";
 import { bookingLabels, calendarDayFormatter, collectBookings, dayInZone, dayRange, defaultTimezone, type Booking } from "./calendar";
 import { ScheduleCalendar } from "./ScheduleCalendar";
 import "./schedule.css";
+import { formatLocale, useText } from "../../i18n/locale";
 
 function useClock() {
   const [now, setNow] = useState(Date.now);
@@ -31,30 +32,33 @@ function useClock() {
 function BookingDetails({ selection, timeZone, onClose }: {
   selection: { booking: Booking; machine: MachineOut } | null; timeZone: string; onClose: () => void;
 }) {
-  const dateTime = useMemo(() => new Intl.DateTimeFormat("en-GB", {
+  const t = useText();
+  const locale = formatLocale();
+  const dateTime = useMemo(() => new Intl.DateTimeFormat(locale, {
     timeZone, weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  }), [timeZone]);
+  }), [locale, timeZone]);
   if (!selection) return null;
   const { booking, machine } = selection;
 
   return <Drawer open title={booking.title} onClose={onClose}>
-    <span className="schedule-detail-status" data-tone={booking.tone}>{bookingLabels[booking.tone]}</span>
+    <span className="schedule-detail-status" data-tone={booking.tone}>{t(bookingLabels[booking.tone])}</span>
     <dl className="schedule-details">
-      <div><dt>Machine</dt><dd>{machine.code} · {machine.name}</dd></div>
-      <div><dt>Starts</dt><dd>{dateTime.format(booking.start)}</dd></div>
-      <div><dt>Ends</dt><dd>{Number.isFinite(booking.end) ? dateTime.format(booking.end) : "Ongoing"}</dd></div>
+      <div><dt>{t("Machine")}</dt><dd>{machine.code} · {machine.name}</dd></div>
+      <div><dt>{t("Starts")}</dt><dd>{dateTime.format(booking.start)}</dd></div>
+      <div><dt>{t("Ends")}</dt><dd>{Number.isFinite(booking.end) ? dateTime.format(booking.end) : t("Ongoing")}</dd></div>
       {"slot" in booking && <>
-        <div><dt>Routing step</dt><dd>{booking.slot.routing_step}</dd></div>
-        <div><dt>Quantity</dt><dd>{formatNumber(booking.slot.quantity)} pieces</dd></div>
-        <div><dt>Overtime</dt><dd>{booking.slot.is_overtime ? "Yes" : "No"}</dd></div>
+        <div><dt>{t("Routing step")}</dt><dd>{booking.slot.routing_step}</dd></div>
+        <div><dt>{t("Quantity")}</dt><dd>{formatNumber(booking.slot.quantity)} {t("pieces")}</dd></div>
+        <div><dt>{t("Overtime")}</dt><dd>{booking.slot.is_overtime ? t("Yes") : t("No")}</dd></div>
       </>}
-      <div><dt>Time zone</dt><dd>{timeZone.replaceAll("_", " ")}</dd></div>
+      <div><dt>{t("Time zone")}</dt><dd>{timeZone.replaceAll("_", " ")}</dd></div>
     </dl>
-    {"slot" in booking && <Link className="button button-primary" to={`/orders/${booking.slot.order_id}`}>Open order <Icon name="chevron-right" size={15} /></Link>}
+    {"slot" in booking && <Link className="button button-primary" to={`/orders/${booking.slot.order_id}`}>{t("Open order")} <Icon name="chevron-right" size={15} /></Link>}
   </Drawer>;
 }
 
 export function SchedulePage() {
+  const t = useText();
   const now = useClock();
   const settingsQuery = useQuery({
     queryKey: ["settings"], queryFn: ({ signal }) => apiFetch<SettingsOut>("/settings", { signal }),
@@ -90,48 +94,48 @@ export function SchedulePage() {
   }
 
   return <section className="schedule-page">
-    <PageHeader title="Schedule" subtitle="Machine bookings and downtime" />
+    <PageHeader title={t("Schedule")} subtitle={t("Machine bookings and downtime")} />
     <div className="schedule-workspace">
       <div className="schedule-toolbar">
-        <div className="schedule-day-controls" role="group" aria-label="Schedule date">
+        <div className="schedule-day-controls" role="group" aria-label={t("Schedule date")}>
           <div className="schedule-arrows">
-            <button type="button" className="icon-button" aria-label="Previous day" data-tooltip="Previous day" onClick={() => selectDay(addDays(date, -1))}>
+            <button type="button" className="icon-button" aria-label={t("Previous day")} data-tooltip={t("Previous day")} onClick={() => selectDay(addDays(date, -1))}>
               <Icon name="chevron-left" size={17} />
             </button>
-            <button type="button" className="icon-button" aria-label="Next day" data-tooltip="Next day" onClick={() => selectDay(addDays(date, 1))}>
+            <button type="button" className="icon-button" aria-label={t("Next day")} data-tooltip={t("Next day")} onClick={() => selectDay(addDays(date, 1))}>
               <Icon name="chevron-right" size={17} />
             </button>
           </div>
           <div className="schedule-date">
-            <DatePicker aria-label="Date" value={date} required onChange={selectDay} />
+            <DatePicker aria-label={t("Date")} value={date} required onChange={selectDay} />
           </div>
-          <button className="button" type="button" data-tooltip="Go to today and the current time" onClick={() => {
+          <button className="button" type="button" data-tooltip={t("Go to today and the current time")} onClick={() => {
             setPicked(null);
             setJump((value) => value + 1);
             close();
-          }}>Today</button>
+          }}>{t("Today")}</button>
         </div>
         <div className="schedule-toolbar-end">
           <span className="schedule-zone" data-tooltip={timeZone}><Icon name="clock" size={15} />{timeZone.replaceAll("_", " ").split("/").at(-1)}</span>
-          <label className="schedule-filter"><span className="sr-only">Machine type</span>
+          <label className="schedule-filter"><span className="sr-only">{t("Machine type")}</span>
             <Select value={machineType} onChange={(event) => { setMachineType(event.target.value); close(); }}>
-              <option value="">All machine types</option>
+              <option value="">{t("All machine types")}</option>
               {machineTypes.map((type) => <option key={type} value={type}>{nameLabel(type)}</option>)}
             </Select>
           </label>
         </div>
       </div>
-      <div className="schedule-legend" aria-label="Booking statuses">
+      <div className="schedule-legend" aria-label={t("Booking statuses")}>
         {Object.entries(bookingLabels).map(([tone, label]) => <span key={tone} data-tone={tone}><i />{label}</span>)}
       </div>
-      {end <= start ? <EmptyState>This date has no local hours in the factory time zone.</EmptyState> : (
+      {end <= start ? <EmptyState>{t("This date has no local hours in the factory time zone.")}</EmptyState> : (
         <QueryState query={machinesQuery}>
           {(allMachines) => {
             const machines = allMachines.filter((machine) => !machineType || machine.machine_type === machineType);
             return machines.length ? <QueryState query={scheduleQuery}>
               {() => <ScheduleCalendar key={`${date}:${timeZone}`} machines={machines} bookings={bookings}
                 start={start} end={end} now={now} timeZone={timeZone} jump={jump} onSelect={(booking, machine) => setSelection({ booking, machine })} />}
-            </QueryState> : <EmptyState>No machines match this view.</EmptyState>;
+            </QueryState> : <EmptyState>{t("No machines match this view.")}</EmptyState>;
           }}
         </QueryState>
       )}

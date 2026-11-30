@@ -1,6 +1,7 @@
 import { retryLiveSync, useLiveConnectionStatus, type LiveConnectionStatus } from "../../api/client";
 import { useAuthStore } from "../../shell/auth-store";
 import "./connection-status.css";
+import { useText } from "../../i18n/locale";
 
 const labels: Record<LiveConnectionStatus, [string, string, string]> = {
   demo: ["Demo updates", "Live activity is simulated.", "Demo"],
@@ -13,15 +14,16 @@ const labels: Record<LiveConnectionStatus, [string, string, string]> = {
 };
 
 export default function ConnectionStatus() {
+  const t = useText();
   const status = useLiveConnectionStatus();
   const token = useAuthStore((state) => state.token);
   if (!token) return null;
   const [label, description, compact] = labels[status];
   return <div className="live-connection" data-state={status}>
-    <span role="status" aria-live="polite" aria-atomic="true" data-tooltip={description}>
-      <i aria-hidden="true" /><span className="live-connection-label">{label}</span>
-      <span className="live-connection-compact" aria-hidden="true">{compact}</span><span className="sr-only">. {description}</span>
+    <span role="status" aria-live="polite" aria-atomic="true" data-tooltip={t(description)}>
+      <i aria-hidden="true" /><span className="live-connection-label">{t(label)}</span>
+      <span className="live-connection-compact" aria-hidden="true">{t(compact)}</span><span className="sr-only">. {t(description)}</span>
     </span>
-    {status === "stale" && <button type="button" className="button" onClick={retryLiveSync} aria-label="Retry live data refresh">Retry</button>}
+    {status === "stale" && <button type="button" className="button" onClick={retryLiveSync} aria-label={t("Retry live data refresh")}>{t("Retry")}</button>}
   </div>;
 }

@@ -9,6 +9,7 @@ import { FieldCheck } from "../order-detail/FieldCheck";
 import { HuddleCard } from "../../components/AgentHuddle";
 import { OPTION_TITLES, PlanOptionCards } from "./PlanOptionCards";
 import { RejectDialog } from "./RejectDialog";
+import { useText } from "../../i18n/locale";
 
 export interface DecisionHandlers {
   onApprove: (optionId: string) => void;
@@ -34,6 +35,7 @@ export function ApprovalPackView({ pack, machines, userName, handlers, huddle }:
   pack: ApprovalPack; machines: MachineOut[]; userName?: (userId: string | null) => string | undefined; handlers: DecisionHandlers;
   huddle?: HuddleOut;
 }) {
+  const t = useText();
   const recommended = pack.plan_options.find((option) => option.is_recommended) ?? pack.plan_options[0];
   const [selectedId, setSelectedId] = useState<string | null>(recommended?.id ?? null);
   const [rejectOpen, setRejectOpen] = useState(false);
@@ -48,29 +50,29 @@ export function ApprovalPackView({ pack, machines, userName, handlers, huddle }:
     <div className="stack" data-testid="approval-pack">
       {pack.what_changed && pack.what_changed.length > 0 ? (
         <div className="banner" data-testid="approval-what-changed" role="status">
-          <strong>What changed since the last plan</strong>
+          <strong>{t("What changed since the last plan")}</strong>
           <ul>{pack.what_changed.map((change) => <li key={change}>{change}</li>)}</ul>
         </div>
       ) : null}
-      {!waiting ? <div className="banner">This approval is {pack.status}. It can no longer be changed.</div> : null}
+      {!waiting ? <div className="banner">{t("This approval is")} {pack.status}{t(". It can no longer be changed.")}</div> : null}
 
       <div className="split-view">
-        <section className="card compact" aria-label="Original purchase order">
-          <h2 className="section-title">Original PO</h2>
-          <PdfViewer path={pack.document_url} title={`PO for ${pack.order_number}`} />
+        <section className="card compact" aria-label={t("Original purchase order")}>
+          <h2 className="section-title">{t("Original PO")}</h2>
+          <PdfViewer path={pack.document_url} title={t("PO for {order}", { order: pack.order_number })} />
         </section>
-        <section className="card compact" aria-label="Extracted fields">
-          <h2 className="section-title">Extracted fields</h2>
+        <section className="card compact" aria-label={t("Extracted fields")}>
+          <h2 className="section-title">{t("Extracted fields")}</h2>
           <FieldCheck fields={pack.fields} editable={false} userName={userName} />
         </section>
       </div>
 
       <div className="grid-2">
-        <section className="card compact" aria-label="Quotation comparison">
-          <h2 className="section-title">PO vs quotation</h2>
-          {pack.quotation_comparison.length === 0 ? <p className="muted small">No quotation found for this order.</p> : (
+        <section className="card compact" aria-label={t("Quotation comparison")}>
+          <h2 className="section-title">{t("PO vs quotation")}</h2>
+          {pack.quotation_comparison.length === 0 ? <p className="muted small">{t("No quotation found for this order.")}</p> : (
             <table className="field-table">
-              <thead><tr><th>Field</th><th>PO</th><th>Quotation</th></tr></thead>
+              <thead><tr><th>{t("Field")}</th><th>{t("PO")}</th><th>{t("Quotation")}</th></tr></thead>
               <tbody>
                 {pack.quotation_comparison.map((row) => (
                   <tr key={row.field}>
@@ -83,11 +85,11 @@ export function ApprovalPackView({ pack, machines, userName, handlers, huddle }:
             </table>
           )}
         </section>
-        <section className="card compact" aria-label="Material">
-          <h2 className="section-title">Material {pack.material.material_ready_date ? <span className="muted small">· ready {formatDate(pack.material.material_ready_date)}</span> : null}</h2>
+        <section className="card compact" aria-label={t("Material")}>
+          <h2 className="section-title">{t("Material")} {pack.material.material_ready_date ? <span className="muted small">{t("· ready")} {formatDate(pack.material.material_ready_date)}</span> : null}</h2>
           {pack.material.data_warnings.map((warning) => <p key={warning} className="error-text">⚠ {warning}</p>)}
           <table className="field-table">
-            <thead><tr><th>Material</th><th className="align-right">Needed</th><th className="align-right">Available</th><th className="align-right">Held</th><th className="align-right">Short</th><th>Arrives</th><th>Counted</th></tr></thead>
+            <thead><tr><th>{t("Material")}</th><th className="align-right">{t("Needed")}</th><th className="align-right">{t("Available")}</th><th className="align-right">{t("Held")}</th><th className="align-right">{t("Short")}</th><th>{t("Arrives")}</th><th>{t("Counted")}</th></tr></thead>
             <tbody>
               {pack.material.needs.map((need) => (
                 <tr key={need.material_id}>
@@ -97,56 +99,56 @@ export function ApprovalPackView({ pack, machines, userName, handlers, huddle }:
                   <td className="align-right">{formatNumber(need.held)}</td>
                   <td className={`align-right${Number(need.short) > 0 ? " mismatch" : ""}`}>{formatNumber(need.short)}</td>
                   <td>{formatDate(need.arrives)}</td>
-                  <td className="small muted">{need.last_counted_at ? `${timeSince(need.last_counted_at)} ago` : "Never"}</td>
+                  <td className="small muted">{need.last_counted_at ? t("{time} ago", { time: timeSince(need.last_counted_at) }) : t("Never")}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {pack.material.hold_expires_at ? <p className="small muted">Temporary holds expire {formatDateTime(pack.material.hold_expires_at)}.</p> : null}
+          {pack.material.hold_expires_at ? <p className="small muted">{t("Temporary holds expire")} {formatDateTime(pack.material.hold_expires_at)}.</p> : null}
         </section>
       </div>
 
-      <section className="card compact" aria-label="Plan options">
-        <h2 className="section-title">Plan options</h2>
+      <section className="card compact" aria-label={t("Plan options")}>
+        <h2 className="section-title">{t("Plan options")}</h2>
         <PlanOptionCards options={pack.plan_options} selectedId={selectedId} onSelect={setSelectedId} disabled={!waiting}
           huddlePick={huddle?.picks[pack.order_id]} />
       </section>
 
       {huddle ? (
-        <section className="card compact" aria-label="Agent huddle">
-          <h2 className="section-title">Agent huddle</h2>
+        <section className="card compact" aria-label={t("Agent huddle")}>
+          <h2 className="section-title">{t("Agent huddle")}</h2>
           <HuddleCard huddle={huddle} orderId={pack.order_id} optionName={optionName} />
         </section>
       ) : null}
 
       <div className="grid-2">
-        <section className="card compact" aria-label="Schedule impact">
-          <h2 className="section-title">Schedule impact</h2>
-          {gantt ? <MiniGantt {...gantt} ariaLabel="This order and the orders that move" /> : <p className="muted small">No slots planned.</p>}
+        <section className="card compact" aria-label={t("Schedule impact")}>
+          <h2 className="section-title">{t("Schedule impact")}</h2>
+          {gantt ? <MiniGantt {...gantt} ariaLabel={t("This order and the orders that move")} /> : <p className="muted small">{t("No slots planned.")}</p>}
           <div className="gantt-legend">
-            <span><i className="gantt-highlight" /> This order</span>
-            <span><i className="gantt-moved" /> Other orders</span>
+            <span><i className="gantt-highlight" /> {t("This order")}</span>
+            <span><i className="gantt-moved" /> {t("Other orders")}</span>
           </div>
         </section>
-        <section className="card compact" aria-label="Customer message">
-          <h2 className="section-title">Draft customer message</h2>
+        <section className="card compact" aria-label={t("Customer message")}>
+          <h2 className="section-title">{t("Draft customer message")}</h2>
           {pack.customer_message ? (
             <>
               <p className="small muted">{pack.customer_message.subject}</p>
               <pre className="message-preview">{pack.customer_message.draft_text}</pre>
             </>
-          ) : <p className="muted small">Drafted after you decide.</p>}
+          ) : <p className="muted small">{t("Drafted after you decide.")}</p>}
         </section>
       </div>
 
       {waiting ? (
         <div className="decision-bar">
-          <Link to={`/orders/${pack.order_id}`} className="small">Open order</Link>
+          <Link to={`/orders/${pack.order_id}`} className="small">{t("Open order")}</Link>
           <span className="spacer" />
-          <button type="button" className="button" onClick={handlers.onAsk}>Ask orchestrator</button>
-          <button type="button" className="button" data-testid="reject-button" disabled={handlers.busy} onClick={() => setRejectOpen(true)}>Reject</button>
+          <button type="button" className="button" onClick={handlers.onAsk}>{t("Ask orchestrator")}</button>
+          <button type="button" className="button" data-testid="reject-button" disabled={handlers.busy} onClick={() => setRejectOpen(true)}>{t("Reject")}</button>
           <button type="button" className="button button-primary" data-testid="approve-button" disabled={handlers.busy || !selectedId}
-            onClick={() => selectedId && handlers.onApprove(selectedId)}>Approve option</button>
+            onClick={() => selectedId && handlers.onApprove(selectedId)}>{t("Approve option")}</button>
         </div>
       ) : null}
 

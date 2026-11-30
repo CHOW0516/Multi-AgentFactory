@@ -6,10 +6,14 @@ import { Layout } from "./shell/Layout";
 import { LoginFallback } from "./shell/LoginFallback";
 import { LoadingSkeleton } from "./components/QueryState";
 import { canOpen, discoverRoutes, type PageRoute } from "./shell/routes";
+import { useAccountPreferences } from "./i18n/preferences";
+import { useText } from "./i18n/locale";
 
 export function App({ routes = discoverRoutes() }: { routes?: PageRoute[] }) {
   const { token, user, ready, restore } = useAuthStore();
   const location = useLocation();
+  const t = useText();
+  useAccountPreferences();
 
   useEffect(() => {
     if (!ready) void restore();
@@ -36,11 +40,11 @@ export function App({ routes = discoverRoutes() }: { routes?: PageRoute[] }) {
       <Suspense fallback={<LoadingSkeleton />}><Routes>
         {appRoutes.map((route) => (
           <Route key={route.path} path={route.path}
-            element={canOpen(route, user.role) ? route.element : <p className="empty-state">You do not have access to this page.</p>} />
+            element={canOpen(route, user.role) ? route.element : <p className="empty-state">{t("You do not have access to this page.")}</p>} />
         ))}
         <Route path="/login" element={<Navigate to="/" replace />} />
         <Route path="*" element={firstPage && firstPage.path !== "/" ? <Navigate to={firstPage.path} replace />
-          : <p className="empty-state">{appRoutes.length === 0 ? "No pages yet. Pages are added in src/pages/." : "Page not found."}</p>} />
+          : <p className="empty-state">{t(appRoutes.length === 0 ? "No pages yet" : "Page not found.")}</p>} />
       </Routes></Suspense>
     </Layout>
   );

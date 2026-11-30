@@ -12,6 +12,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.floor import LayoutOut
+from app.schemas.preferences import ReplyLanguage
 
 Role = Literal["manager", "sales", "planner", "store", "qc", "admin"]
 MachineStatus = Literal["running", "idle", "setup", "down", "maintenance"]
@@ -204,6 +205,7 @@ class SettingsOut(ApiModel):
     currency: str
     timezone: str
     values: dict[str, float]
+    chat_actions_enabled: bool = False
 
 
 class SettingsPatch(BaseModel):
@@ -495,6 +497,9 @@ class ApprovalDecisionIn(BaseModel):
 class ChatRequest(BaseModel):
     message: str
     order_id: uuid.UUID | None = None
+    request_id: uuid.UUID = Field(default_factory=uuid.uuid4)
+    previous_proposal_id: uuid.UUID | None = None
+    reply_language: ReplyLanguage | None = None
 
 
 class AgentSummary(ApiModel):
@@ -528,6 +533,7 @@ class AgentMessageOut(ApiModel):
     cost_usd: Decimal
     sent_at: datetime
     summary: str = ""
+    message_template: dict | None = None
 
 
 class TimelineEntry(ApiModel):
@@ -546,6 +552,8 @@ class AttentionItem(ApiModel):
     link: str
     action: str
     agent: str | None = None
+    message_template: dict | None = None
+    detail_template: dict | None = None
 
 
 class KpiTile(ApiModel):
@@ -678,6 +686,8 @@ class NotificationOut(ApiModel):
     read_at: datetime | None
     created_at: datetime
     agent: str | None = None
+    message_template: dict | None = None
+    detail_template: dict | None = None
 
 
 class LiveEvent(BaseModel):
@@ -719,6 +729,7 @@ class HuddleOut(ApiModel):
     views: dict[str, HuddleView]  # planning, material, quality, order
     picks: dict[str, HuddlePick]  # order id -> pick
     summary: str | None
+    localizations: dict | None = None
 
 
 class CustomerReplyOut(ApiModel):

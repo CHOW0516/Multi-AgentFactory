@@ -13,16 +13,16 @@ describe("sidebar by role", () => {
   const labelsFor = (role: Role) =>
     sidebarRoutes(routes, role).map((route) => route.label).filter((label) => !p5Labels.includes(label));
 
-  it("store sees only materials and qc only quality", () => {
-    expect(labelsFor("store")).toEqual(["Materials"]);
-    expect(labelsFor("qc")).toEqual(["Quality"]);
+  it("store and qc have settings alongside their workspaces", () => {
+    expect(labelsFor("store")).toEqual(["Materials", "Settings"]);
+    expect(labelsFor("qc")).toEqual(["Quality", "Settings"]);
   });
-  it("sales sees orders and quotations, not approvals or settings", () => {
-    expect(labelsFor("sales")).toEqual(["Orders", "Quotations"]);
+  it("sales sees orders, quotations, and personal settings", () => {
+    expect(labelsFor("sales")).toEqual(["Orders", "Quotations", "Settings"]);
   });
-  it("manager sees approvals first and no settings; admin sees settings", () => {
+  it("manager sees approvals first and both managers and admins have settings", () => {
     expect(labelsFor("manager")[0]).toBe("Approvals");
-    expect(labelsFor("manager")).not.toContain("Settings");
+    expect(labelsFor("manager")).toContain("Settings");
     expect(labelsFor("admin")).toContain("Settings");
   });
   it("detail pages and login never show in the sidebar", () => {

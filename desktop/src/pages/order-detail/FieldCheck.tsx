@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { ExtractedFieldOut, FieldCorrection } from "../../api/types";
 import { formatNumber, nameLabel } from "../../components/format";
+import { useText } from "../../i18n/locale";
 
 const LOW_CONFIDENCE = 0.85;
 const FIELD_LABELS: Record<string, string> = {
@@ -17,6 +18,7 @@ export function FieldCheck({ fields, editable, saving, onConfirm, userName }: {
   onConfirm?: (corrections: FieldCorrection[]) => void;
   userName?: (userId: string | null) => string | undefined;
 }) {
+  const t = useText();
   const [edits, setEdits] = useState<Record<string, string>>({});
   const flaggedCount = fields.filter((field) => field.needs_check).length;
 
@@ -30,10 +32,10 @@ export function FieldCheck({ fields, editable, saving, onConfirm, userName }: {
   return (
     <div>
       {editable && flaggedCount > 0 ? (
-        <div className="banner">{flaggedCount} field{flaggedCount === 1 ? "" : "s"} need a check. Compare with the PO and correct if needed.</div>
+        <div className="banner">{flaggedCount} {t("field")}{flaggedCount === 1 ? "" : "s"} {t("need a check. Compare with the PO and correct if needed.")}</div>
       ) : null}
       <table className="field-table">
-        <thead><tr><th>Field</th><th>Value</th><th>Confidence</th></tr></thead>
+        <thead><tr><th>{t("Field")}</th><th>{t("Value")}</th><th>{t("Confidence")}</th></tr></thead>
         <tbody>
           {fields.map((field) => {
             const confidence = Number(field.confidence);
@@ -52,7 +54,7 @@ export function FieldCheck({ fields, editable, saving, onConfirm, userName }: {
                     <span data-field={field.field_name}>{shownValue || "—"}</span>
                   )}
                   {field.corrected_by ? (
-                    <div className="corrected-note">Corrected by {userName?.(field.corrected_by) ?? "a user"} (was “{field.value ?? "—"}”)</div>
+                    <div className="corrected-note">{t("Corrected by")} {userName?.(field.corrected_by) ?? "a user"} {t("(was “")}{field.value ?? "—"}”)</div>
                   ) : null}
                 </td>
                 <td className={confidence < LOW_CONFIDENCE ? "confidence-low" : undefined}>{formatNumber(confidence * 100)}%</td>
@@ -64,7 +66,7 @@ export function FieldCheck({ fields, editable, saving, onConfirm, userName }: {
       {editable ? (
         <div className="dialog-footer">
           <button type="button" className="button button-primary" data-testid="field-check-confirm" disabled={saving} onClick={confirm}>
-            {saving ? "Saving…" : "Confirm fields"}
+            {saving ? t("Saving…") : t("Confirm fields")}
           </button>
         </div>
       ) : null}
