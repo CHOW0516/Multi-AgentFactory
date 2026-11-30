@@ -2,6 +2,7 @@
 
 from app.models.base import Base, TableBase
 from app.models.catalog import BomLine, Material, Part, Quotation, Routing, Supplier, SupplierItem
+from app.models.chat import ChatEntry, ChatReadState, ChatThread
 from app.models.factory import (
     FloorLayout,
     FloorPlacement,
@@ -52,6 +53,9 @@ __all__ = [
     "Routing",
     "Supplier",
     "SupplierItem",
+    "ChatEntry",
+    "ChatReadState",
+    "ChatThread",
     "Holiday",
     "Machine",
     "FloorLayout",

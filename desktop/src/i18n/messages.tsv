@@ -95,6 +95,41 @@ Close chat	关闭聊天	Tutup sembang
 About	关于	Mengenai
 About {order}	关于 {order}	Mengenai {order}
 Thinking…	正在思考…	Sedang berfikir…
+Agent Chat	智能体聊天	Sembang Ejen
+Agent Chat, unread conversations {count}	智能体聊天，有 {count} 个未读会话	Sembang Ejen, {count} perbualan belum dibaca
+PO chats	采购订单聊天	Sembang pesanan belian
+My chats	我的聊天	Sembang saya
+New chat	新建聊天	Sembang baharu
+Conversation	会话	Perbualan
+Conversations	会话列表	Senarai perbualan
+Conversation history	聊天记录	Sejarah perbualan
+Conversation not found	找不到会话	Perbualan tidak ditemui
+No conversations	暂无会话	Tiada perbualan
+Choose a conversation or start a new chat.	请选择一个会话，或开始新的聊天。	Pilih perbualan atau mulakan sembang baharu.
+Loading conversation…	正在加载会话…	Sedang memuatkan perbualan…
+Loading conversations…	正在加载会话列表…	Sedang memuatkan senarai perbualan…
+Opening conversation…	正在打开会话…	Sedang membuka perbualan…
+Could not open the conversation.	无法打开会话。	Perbualan tidak dapat dibuka.
+Could not load the conversation.	无法加载会话。	Perbualan tidak dapat dimuatkan.
+Could not load conversations.	无法加载会话列表。	Senarai perbualan tidak dapat dimuatkan.
+Could not send the message. Try again.	无法发送消息，请重试。	Mesej tidak dapat dihantar. Cuba lagi.
+Load older messages	加载更早的消息	Muatkan mesej terdahulu
+Open full chat	打开完整聊天页	Buka halaman sembang
+Minimize chat	最小化聊天	Minimumkan sembang
+Unread	未读	Belum dibaca
+You	您	Anda
+Ask about orders, machine availability, stock, or the schedule.	可询问订单、机器可用性、库存或排程。	Tanya tentang pesanan, ketersediaan mesin, stok atau jadual.
+Purchase order {po} received	已收到采购订单 {po}	Pesanan belian {po} diterima
+Revision received for PO {po}	已收到采购订单 {po} 的修订版	Semakan pesanan belian {po} diterima
+Revision {revision}	修订版 {revision}	Semakan {revision}
+Due {date}	交期 {date}	Tarikh akhir {date}
+View order {order}	查看订单 {order}	Lihat pesanan {order}
+Purchase order received for {order}	已收到新采购订单，订单号 {order}	Pesanan belian diterima untuk {order}
+The PO chat will open once the purchase order is identified.	识别采购订单后将创建聊天。	Sembang akan dibuka setelah pesanan belian dikenal pasti.
+The sender needs review before the purchase order can be identified.	请先审核发件人，再识别采购订单。	Pengirim perlu disemak sebelum pesanan belian boleh dikenal pasti.
+Overlapping proposals awaiting review	时段重叠的待审核提案	Cadangan bertindih yang menunggu semakan
+Pending proposals do not reserve machine time.	待审核提案不会预留机器时段。	Cadangan yang menunggu semakan tidak menempah masa mesin.
+get_schedule_proposals	查询排程提案	Semak cadangan penjadualan
 Message	消息	Mesej
 Type a question…	输入问题…	Taip soalan…
 Stop	停止	Henti

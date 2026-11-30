@@ -138,6 +138,7 @@ async def store_documents(
             trusted = email is None or await known_sender(session, email.sender)
             if not orders:
                 year = datetime.now(UTC).astimezone(ZoneInfo(settings.app_timezone)).year
+                managers = list(await session.scalars(select(User).where(User.role == "manager", User.is_active)))
                 for attachment in attachments:
                     document_id, order_id = uuid4(), uuid4()
                     stored_path = f"{document_id.hex}{attachment.suffix}"
@@ -169,6 +170,12 @@ async def store_documents(
                     )
                     session.add(order)
                     orders.append(order)
+                    notify(
+                        session, managers, "po_receipt", f"Purchase order received for {order.order_number}",
+                        "The PO chat will open once the purchase order is identified." if trusted
+                        else "The sender needs review before the purchase order can be identified.",
+                        f"/orders/{order.id}",
+                    )
                     if trusted:
                         await stage_event(
                             session,

@@ -34,6 +34,8 @@ EVENT_TYPES = {
         "machine.status_changed",
         "notification",
         "factory_action.applied",
+        "chat.thread_changed",
+        "chat.proposal_changed",
     )
 }
 PUBLIC_MESSAGE_FIELDS = {
@@ -65,7 +67,18 @@ def project_event(routing_key, envelope, user_id, role):
         if str(user_id) not in {str(identifier) for identifier in notification.get("user_ids", [])}:
             return None
         data = {**data, "payload": {**notification, "user_ids": [str(user_id)]}}
-    if routing_key == "event.notification":
+    if routing_key == "event.chat.thread_changed":
+        owner = data.get("owner_id")
+        if owner is None:
+            if role != "manager":
+                return None
+        elif str(owner) != str(user_id) or data.get("owner_role") != role:
+            return None
+        data = {"thread_id": data["thread_id"]}
+    elif routing_key == "event.chat.proposal_changed":
+        if role != "manager":
+            return None
+    elif routing_key == "event.notification":
         if str(user_id) not in {str(identifier) for identifier in data.get("user_ids", [])}:
             return None
         data = {**data, "user_ids": [str(user_id)]}

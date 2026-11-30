@@ -26,6 +26,7 @@ ALERT_AGENTS = {
     "qc_incomplete": "quality",
     "reply_drafted": "order",
     "sender_review": "order",
+    "po_receipt": "order",
     "workflow_failed": "orchestrator",
     "huddle_done": "orchestrator",
     "customer_reply": "order",
@@ -56,6 +57,7 @@ NOTICE_TITLES = (
     "{machine} uses {percent}% more power than normal", "{machine} is switched on {condition}",
     "Customer replied about {order}: {verdict}", "Could not read a PO email from {sender}",
     "PO email from an unknown sender: {sender}", "Agents met: {reason}",
+    "Purchase order received for {order}",
     "{order}: {step}", "{machine} is {status}",
 )
 NOTICE_DETAILS = (

@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.encoders import jsonable_encoder
-from sqlalchemy import func, select, text
+from sqlalchemy import func, or_, select, text
 
 from app.agents.material.service import ZERO, balances
 from app.agents.monitoring import apply_reading
@@ -28,11 +28,41 @@ from app.models import (
 )
 from app.orchestrator.chat_schedule import apply_schedule, preview_schedule
 from app.orchestrator.outbox import emit
-from app.schemas.actions import ACTION_INPUTS, ProposalDecision, ProposalOut
+from app.schemas.actions import ACTION_INPUTS, ProposalDecision, ProposalOut, ScheduleConflict
 from app.schemas.api import CycleCountIn
 from app.schemas.contracts import MachineRaw
 
 router = APIRouter(tags=["chat proposals"])
+
+
+async def describe_proposal(session, proposal) -> ProposalOut:
+    result = ProposalOut.model_validate(proposal)
+    if proposal.kind != "schedule" or proposal.status != "pending":
+        return result
+    slots = proposal.change["slots"]
+    machines = {slot["machine_id"] for slot in slots}
+    if not machines:
+        return result
+    others = await session.scalars(
+        select(ActionProposal)
+        .where(
+            ActionProposal.id != proposal.id, ActionProposal.kind == "schedule", ActionProposal.status == "pending",
+            or_(*(ActionProposal.change.contains({"slots": [{"machine_id": machine}]}) for machine in machines)),
+        )
+        .order_by(ActionProposal.created_at, ActionProposal.id)
+    )
+    for other in others:
+        for candidate in other.change["slots"]:
+            start, end = datetime.fromisoformat(candidate["start"]), datetime.fromisoformat(candidate["end"])
+            if any(
+                slot["machine_id"] == candidate["machine_id"]
+                and datetime.fromisoformat(slot["start"]) < end and datetime.fromisoformat(slot["end"]) > start
+                for slot in slots
+            ):
+                result.conflicts.append(ScheduleConflict(
+                    proposal_id=other.id, order=other.target_label, machine=candidate["machine"], start=start, end=end,
+                ))
+    return result
 
 
 async def by_code(session, model, column, code):
@@ -178,6 +208,7 @@ async def draft(session, user, kind, arguments, order_id, request_id, previous_i
     await write_audit(
         session, user, "draft_action", "action_proposal", proposal.id, after={"kind": kind, "change": change}
     )
+    emit(session, "event.chat.proposal_changed", {"proposal_id": proposal.id})
     return proposal
 
 
@@ -254,7 +285,7 @@ async def get_proposal(session, identifier, *, lock=False):
 
 @router.get("/action-proposals/{proposal_id}", response_model=ProposalOut)
 async def read_proposal(proposal_id: UUID, session=Depends(get_session), user: User = Depends(manager_only)):
-    return await get_proposal(session, proposal_id)
+    return await describe_proposal(session, await get_proposal(session, proposal_id))
 
 
 @router.post("/action-proposals/{proposal_id}/decision", response_model=ProposalOut)
@@ -293,5 +324,6 @@ async def decide(
         proposal.id,
         after={"decision": body.decision, "status": proposal.status, "result": proposal.result},
     )
+    emit(session, "event.chat.proposal_changed", {"proposal_id": proposal.id})
     await session.commit()
     return proposal

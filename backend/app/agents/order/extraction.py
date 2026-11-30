@@ -28,6 +28,7 @@ from app.core.config import settings
 from app.core.db import session_scope
 from app.llm.client import call_ai, document_block, image_block
 from app.models import AuditLog, Customer, ExtractedField, Order, OrderLine, Part, Quotation, SourceDocument
+from app.orchestrator.chat_threads import lock_po_identity, po_identity, record_po
 from app.schemas.contracts import ExtractDocumentResult, QuotationMismatch
 
 logger = logging.getLogger(__name__)
@@ -460,19 +461,27 @@ async def find_previous(session: AsyncSession, order: Order) -> PreviousOrder | 
 
 
 async def link_previous(
-    session: AsyncSession, order: Order, rows: list[ExtractedField] | None = None
+    session: AsyncSession, order: Order, rows: list[ExtractedField] | None = None, *, has_mismatches: bool = False,
 ) -> None:
-    """Revision: stage event.order.revised so the old order is released. Duplicate or a revision of
+    """Release an old order when its revision is ready. A duplicate or a revision of
     an order in production: flag the PO number for sales (only during extraction, when rows are given)."""
+    identified = bool(po_identity(order)) and not any(
+        row.needs_check for row in rows or [] if row.field_name in ("customer_name", "po_number", "po_revision")
+    )
+    if po_identity(order):
+        await lock_po_identity(session, order)
     found = await find_previous(session, order)
+    if identified:
+        await record_po(session, order, found.order if found else None)
     order.previous_order_id = None
     if found is None:
         return
     if found.kind == "revision":
         order.previous_order_id = found.order.id
-        await stage_event(
-            session, order.id, "event.order.revised", from_agent="order", previous_order_id=found.order.id
-        )
+        if not has_mismatches and not any(row.needs_check for row in rows or []):
+            await stage_event(
+                session, order.id, "event.order.revised", from_agent="order", previous_order_id=found.order.id
+            )
         return
     if rows is None:
         return  # sales has already reviewed and confirmed this order as a new one
@@ -580,7 +589,7 @@ async def extract_document(document_id: UUID) -> ExtractDocumentResult:
             check_against_document(rows, blocks)
             reconciled = await reconcile(session, order, rows)
             session.add_all(rows + reconciled.lines)
-            await link_previous(session, order, rows)
+            await link_previous(session, order, rows, has_mismatches=bool(reconciled.mismatches))
             result = ExtractDocumentResult(
                 order_id=order.id,
                 fields_needing_check=[row.field_name for row in rows if row.needs_check],

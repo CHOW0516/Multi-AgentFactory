@@ -496,6 +496,7 @@ class ApprovalDecisionIn(BaseModel):
 
 class ChatRequest(BaseModel):
     message: str
+    thread_id: uuid.UUID | None = None
     order_id: uuid.UUID | None = None
     request_id: uuid.UUID = Field(default_factory=uuid.uuid4)
     previous_proposal_id: uuid.UUID | None = None
