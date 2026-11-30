@@ -44,7 +44,7 @@ export function ApprovalDetailPage() {
               busy: decide.isPending,
               onApprove: (optionId) => decide.mutate({ decision: "approve", chosen_option_id: optionId }),
               onReject: (reason, comment) => decide.mutate({ decision: "reject", reject_reason: reason, comment: comment || null }),
-              onAsk: () => openChat({ id: pack.order_id, label: pack.order_number }),
+              onAsk: () => openChat({ id: pack.order_id }),
             }} />
         </div>
       )}

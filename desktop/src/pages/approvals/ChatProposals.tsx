@@ -6,6 +6,8 @@ import { formatDate, formatDateTime, formatMoney, formatNumber, stateLabel } fro
 import { QueryState } from "../../components/QueryState";
 import { formatLocale, useText } from "../../i18n/locale";
 import { proposalLabels, proposalStatuses, type ActionProposal, type ProposedSlot } from "./proposal-types";
+import { ProposalConflicts } from "./ProposalConflicts";
+import { messagesKey, useChatAccount } from "../../global/chat/threads";
 
 const proposalsKey = ["action-proposals"];
 
@@ -79,6 +81,7 @@ function ProposalChanges({ proposal }: { proposal: ActionProposal }) {
 function ProposalDetail({ proposal, onBack }: { proposal: ActionProposal; onBack(): void }) {
   const t = useText();
   const cache = useQueryClient();
+  const account = useChatAccount();
   const [confirm, setConfirm] = useState(false);
   const decide = useMutation({
     mutationFn: (decision: "approve" | "reject") => apiFetch<ActionProposal>(`/action-proposals/${proposal.id}/decision`, {
@@ -87,6 +90,7 @@ function ProposalDetail({ proposal, onBack }: { proposal: ActionProposal; onBack
     onSuccess: (updated) => {
       cache.setQueryData([...proposalsKey, updated.id], updated);
       void cache.invalidateQueries({ queryKey: proposalsKey, exact: true });
+      void cache.invalidateQueries({ queryKey: messagesKey(account) });
       for (const area of ["schedule", "orders", "approvals", "materials", "machines", "p5"]) {
         void cache.invalidateQueries({ queryKey: [area] });
       }
@@ -104,6 +108,7 @@ function ProposalDetail({ proposal, onBack }: { proposal: ActionProposal; onBack
     </div>}
     {decide.isError && <p className="error-text" role="alert">{t(decide.error.message)}</p>}
     <ProposalChanges proposal={proposal} />
+    <ProposalConflicts proposal={proposal} />
     {proposal.status === "pending" && <div className="row">
       <button type="button" className="button" disabled={decide.isPending} onClick={() => decide.mutate("reject")}>{t("Reject proposal")}</button>
       <button type="button" className="button button-primary" disabled={decide.isPending} onClick={() => setConfirm(true)}>{t("Approve and apply")}</button>

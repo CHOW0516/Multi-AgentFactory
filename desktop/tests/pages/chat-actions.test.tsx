@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { registerMock } from "../../src/api/client";
 import { useChatPanel } from "../../src/components/chat-store";
 import { ChatPanel } from "../../src/global/chat/ChatPanel";
-import type { StreamChat } from "../../src/global/chat/stream";
+import type { ChatEntry } from "../../src/global/chat/threads";
 import { useLocale } from "../../src/i18n/locale";
 import { useAccountPreferences } from "../../src/i18n/preferences";
 import { ChatProposals } from "../../src/pages/approvals/ChatProposals";
@@ -19,6 +19,18 @@ const base: ActionProposal = {
   status: "pending", kind: "stock_count", target_label: "AL-01", result: null,
   change: { before: "10", after: "15.125", unit: "kg", adjustment: "5.125", note: null },
 };
+
+const imeEntries: ChatEntry[] = [];
+const sendImeMessage = vi.fn(() => {
+  imeEntries.push({
+    id: "ime-turn", kind: "turn", status: "complete", position: 1, reply_position: 2,
+    created_at: base.created_at, finished_at: base.created_at, author: "Manager", author_id: base.requester_id,
+    order_id: null, content: "盘点 AL-01", answer: "Review the stock count.", details: null, proposal: base,
+  });
+  return { id: "ime-turn" };
+});
+registerMock("GET", "/chat/threads/ime-thread/messages", () => ({ entries: [...imeEntries], before: null }));
+registerMock("POST", "/chat", sendImeMessage);
 
 afterEach(() => {
   act(() => useLocale.getState().select("en"));
@@ -47,16 +59,11 @@ it("keeps the proposal values exact when the manager reads and approves it in Ch
 
 it("does not send when Enter confirms Chinese composition, and renders a structured proposal link", async () => {
   logInAs("manager");
-  act(() => useChatPanel.setState({ open: true, orderId: null, orderLabel: null }));
-  const stream = vi.fn<StreamChat>(async (_text, _id, onChunk, _signal, options) => {
-    options?.onProposal?.(base);
-    onChunk("Review the stock count.");
-  });
-  renderPage(<ChatPanel stream={stream} />);
+  renderPage(<ChatPanel threadId="ime-thread" />);
   const input = screen.getByRole("textbox", { name: "Message" });
   fireEvent.change(input, { target: { value: "盘点 AL-01" } });
   fireEvent.keyDown(input, { key: "Enter", isComposing: true });
-  expect(stream).not.toHaveBeenCalled();
+  expect(sendImeMessage).not.toHaveBeenCalled();
   fireEvent.keyDown(input, { key: "Enter" });
   expect(await screen.findByRole("link", { name: "Review proposal" })).toHaveAttribute("href", "/approvals?proposal=count-1");
 });

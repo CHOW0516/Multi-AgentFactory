@@ -1,5 +1,6 @@
 """FastAPI app. Every module in app/api/ that defines `router` is included automatically under /api."""
 
+import asyncio
 import importlib
 import logging
 import pkgutil
@@ -30,9 +31,17 @@ def discover_routers() -> list[tuple[str, APIRouter]]:
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
+    from app.api.chat import chat_worker
+
     setup_logging()
-    yield
-    await get_broker().close()
+    workers = [asyncio.create_task(chat_worker(application)) for _ in range(2)]
+    try:
+        yield
+    finally:
+        for worker in workers:
+            worker.cancel()
+        await asyncio.gather(*workers, return_exceptions=True)
+        await get_broker().close()
 
 
 def create_app() -> FastAPI:

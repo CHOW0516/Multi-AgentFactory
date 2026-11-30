@@ -40,6 +40,7 @@ interface ProposalBase {
   status: ProposalStatus;
   target_label: string;
   result: { reason?: string } | null;
+  conflicts?: { proposal_id: string; order: string; machine: string; start: string; end: string }[];
 }
 
 export type ActionProposal = {

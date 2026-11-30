@@ -14,14 +14,15 @@ describe("sidebar by role", () => {
     sidebarRoutes(routes, role).map((route) => route.label).filter((label) => !p5Labels.includes(label));
 
   it("store and qc have settings alongside their workspaces", () => {
-    expect(labelsFor("store")).toEqual(["Materials", "Settings"]);
-    expect(labelsFor("qc")).toEqual(["Quality", "Settings"]);
+    expect(labelsFor("store")).toEqual(["Materials", "Agent Chat", "Settings"]);
+    expect(labelsFor("qc")).toEqual(["Quality", "Agent Chat", "Settings"]);
   });
   it("sales sees orders, quotations, and personal settings", () => {
-    expect(labelsFor("sales")).toEqual(["Orders", "Quotations", "Settings"]);
+    expect(labelsFor("sales")).toEqual(["Orders", "Quotations", "Agent Chat", "Settings"]);
   });
   it("manager sees approvals first and both managers and admins have settings", () => {
     expect(labelsFor("manager")[0]).toBe("Approvals");
+    expect(labelsFor("manager")).toContain("Agent Chat");
     expect(labelsFor("manager")).toContain("Settings");
     expect(labelsFor("admin")).toContain("Settings");
   });

@@ -1,13 +1,14 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import { emitMockEvent } from "../../src/api/client";
+import { emitMockEvent, registerMock } from "../../src/api/client";
 import type { LiveEvent } from "../../src/api/types";
-import { useChatPanel } from "../../src/components/chat-store";
 import { ChatMarkdown, parseBlocks } from "../../src/global/chat/ChatMarkdown";
 import { ChatPanel } from "../../src/global/chat/ChatPanel";
-import { splitToolLines, type StreamChat } from "../../src/global/chat/stream";
+import type { ChatEntry } from "../../src/global/chat/threads";
+import ChatGlobal from "../../src/global/chat";
+import { AgentChatPage } from "../../src/pages/agent-chat/AgentChatPage";
 import LiveRefresh, { queryKeysFor } from "../../src/global/live-refresh";
 import NotificationsGlobal, { isForUser } from "../../src/global/notifications";
 import { desktop } from "../../src/shell/desktop-bridge";
@@ -17,33 +18,20 @@ import userEvent from "@testing-library/user-event";
 vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-api")).mockedClient(importOriginal));
 
 describe("chat", () => {
-  it("streams the reply and shows the tools used", async () => {
-    const stream: StreamChat = async (_message, orderId, onChunk) => {
-      expect(orderId).toBe("order-1");
-      for (const chunk of ["[tool] get_order(SO-1)\n", "The order ", "is on time."]) {
-        await new Promise((resolve) => setTimeout(resolve, 5));
-        onChunk(chunk);
-      }
+  it("renders saved turns and groups repeated tools", async () => {
+    const author = logInAs("manager");
+    const entry: ChatEntry = {
+      id: "saved", kind: "turn", status: "complete", position: 1, reply_position: 2,
+      created_at: "2026-11-30T01:00:00Z", finished_at: "2026-11-30T01:00:03Z",
+      author: author.name, author_id: author.id, order_id: null, content: "Machines?",
+      answer: "The machine is available.", proposal: null,
+      details: { tools: ["get_machine_overview", "get_machine_overview"] },
     };
-    act(() => useChatPanel.setState({ open: true, orderId: "order-1", orderLabel: "SO-1" }));
-    render(<ChatPanel stream={stream} />);
-    expect(screen.getByText("About SO-1")).toBeInTheDocument();
-    await userEvent.type(screen.getByLabelText("Message"), "Is it late?{Enter}");
-    expect(await screen.findByText("Is it late?")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByText("The order is on time.")).toBeInTheDocument());
-    expect(screen.getByText(/get_order\(SO-1\)/)).toBeInTheDocument();
-  });
-
-  it("shows a clear message when the reply fails", async () => {
-    const stream: StreamChat = async () => { throw new Error("down"); };
-    act(() => useChatPanel.setState({ open: true, orderId: null, orderLabel: null }));
-    render(<ChatPanel stream={stream} />);
-    await userEvent.type(screen.getByLabelText("Message"), "Hello{Enter}");
-    await waitFor(() => expect(screen.getByText(/could not answer/)).toBeInTheDocument());
-  });
-
-  it("splits tool lines from the answer", () => {
-    expect(splitToolLines("[tool] a()\nHello\n[tool] b()\nworld")).toEqual({ tools: ["a()", "b()"], answer: "Hello\nworld" });
+    registerMock("GET", "/chat/threads/saved-thread/messages", () => ({ entries: [entry], before: null }));
+    renderPage(<ChatPanel threadId="saved-thread" />);
+    expect(await screen.findByText("The machine is available.")).toBeInTheDocument();
+    expect(screen.getByText("Machines?")).toBeInTheDocument();
+    expect(screen.getByText(/×2/)).toBeInTheDocument();
   });
 
   it("shows a Markdown table, list and bold text formatted", () => {
@@ -64,12 +52,26 @@ describe("chat", () => {
     expect(parseBlocks("| a | b |\n| 1 | 2 |")).toEqual([{ kind: "table", header: [], rows: [["a", "b"], ["1", "2"]] }]);
   });
 
-  it("shows a tool used twice once, with a count", async () => {
-    const stream: StreamChat = async (_message, _orderId, onChunk) => { onChunk("[tool] get_machine_overview\n[tool] get_machine_overview\nDone."); };
-    act(() => useChatPanel.setState({ open: true, orderId: null, orderLabel: null }));
-    render(<ChatPanel stream={stream} />);
-    await userEvent.type(screen.getByLabelText("Message"), "Machines?{Enter}");
-    await waitFor(() => expect(screen.getByText("⚙ get_machine_overview ×2")).toBeInTheDocument());
+  it("switches from the compact window to the same PO history in the sidebar page", async () => {
+    logInAs("manager");
+    renderPage(<><ChatGlobal /><Routes>
+      <Route path="/agent-chat" element={<AgentChatPage />} />
+    </Routes></>, { route: "/*" });
+    const button = await screen.findByRole("button", { name: /Agent Chat, unread conversations/ });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(button);
+    const select = await screen.findByRole("combobox", { name: "Conversation" });
+    const order = (select as HTMLSelectElement).selectedOptions[0];
+    expect(order).toBeDefined();
+    const po = order.textContent?.split(" · ")[0]?.trim();
+    expect(await screen.findByText(`Purchase order ${po} received`)).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(button).toHaveFocus();
+    await userEvent.click(button);
+    await userEvent.click(await screen.findByRole("link", { name: "Open full chat" }));
+    expect(await screen.findByRole("heading", { name: "Agent Chat" })).toBeInTheDocument();
+    expect(await screen.findByText(`Purchase order ${po} received`)).toBeInTheDocument();
   });
 });
 

@@ -186,10 +186,8 @@ button.gantt-bar { cursor: pointer; }
 .diff .changed { color: var(--color-accent); font-weight: 600; }
 
 /* chat panel (non-modal, stays open while you work) */
-.chat-panel { position: fixed; top: var(--topbar-height); right: 0; bottom: 0; width: min(460px, 100vw); background: var(--color-surface); border-left: 1px solid var(--color-border); display: flex; flex-direction: column; z-index: 40; box-shadow: -4px 0 16px rgba(20, 22, 26, 0.06); }
-.chat-panel .drawer-header { padding: var(--space-4); }
 .chat-messages { flex: 1; overflow: auto; padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
-.chat-bubble { max-width: 90%; padding: var(--space-2) var(--space-3); border-radius: var(--radius); font-size: 14px; white-space: pre-wrap; }
+.chat-bubble { max-width: 90%; padding: var(--space-2) var(--space-3); border-radius: var(--radius); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-you { align-self: flex-end; background: var(--color-accent); color: #fff; }
 .chat-reply { align-self: flex-start; background: var(--color-surface-muted); }
 .chat-failed { border: 1px solid var(--color-danger); }
@@ -207,8 +205,8 @@ button.gantt-bar { cursor: pointer; }
 .chat-table th, .chat-table td { padding: 6px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--color-border); }
 .chat-table th { font-weight: 600; background: var(--color-surface-muted); }
 .chat-table tr:last-child td { border-bottom: 0; }
-.chat-input { display: flex; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--color-border); align-items: flex-end; }
-.chat-input textarea { flex: 1; resize: none; padding: 8px 10px; border-radius: var(--radius-small); border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font: inherit; }
+.chat-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--color-border); align-items: end; }
+.chat-input textarea { min-width: 0; resize: vertical; padding: 8px 10px; border-radius: var(--radius-small); border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font: inherit; }
 
 /* notifications */
 .bell { position: relative; }

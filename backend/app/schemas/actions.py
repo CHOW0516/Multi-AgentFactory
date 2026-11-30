@@ -52,6 +52,14 @@ ACTION_INPUTS = {
 }
 
 
+class ScheduleConflict(BaseModel):
+    proposal_id: UUID
+    order: str
+    machine: str
+    start: datetime
+    end: datetime
+
+
 class ProposalOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
@@ -64,6 +72,7 @@ class ProposalOut(BaseModel):
     target_label: str
     change: dict
     result: dict | None
+    conflicts: list[ScheduleConflict] = Field(default_factory=list)
 
 
 class ProposalDecision(BaseModel):

@@ -1,22 +1,32 @@
-// Lets any page open the orchestrator chat panel (global/chat), optionally about one order.
 import { create } from "zustand";
+import { useAuthStore } from "../shell/auth-store";
 
 interface ChatPanelState {
   open: boolean;
   orderId: string | null;
-  orderLabel: string | null;
-  openChat(order?: { id: string; label: string }): void;
+  threadId: string | null;
+  openChat(order?: { id: string }): void;
   closeChat(): void;
+  selectThread(threadId: string): void;
 }
 
 export const useChatPanel = create<ChatPanelState>((set) => ({
   open: false,
   orderId: null,
-  orderLabel: null,
+  threadId: null,
   openChat(order) {
-    set(order ? { open: true, orderId: order.id, orderLabel: order.label } : { open: true });
+    set(order ? { open: true, orderId: order.id } : { open: true });
   },
   closeChat() {
-    set({ open: false });
+    set({ open: false, orderId: null });
+  },
+  selectThread(threadId) {
+    set({ threadId, orderId: null });
   },
 }));
+
+useAuthStore.subscribe(({ user }, previous) => {
+  if (user?.id !== previous.user?.id || user?.role !== previous.user?.role) {
+    useChatPanel.setState({ open: false, orderId: null, threadId: null });
+  }
+});

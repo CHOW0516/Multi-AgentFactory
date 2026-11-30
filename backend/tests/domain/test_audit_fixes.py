@@ -181,6 +181,40 @@ async def extract_po(fake_ai, po_revision="A"):
     return order, await extract_document(order.source_document_id)
 
 
+async def test_po_inbox_opens_after_intake_identifies_the_document(
+    client, auth_headers, catalog, fake_ai,
+):
+    manager = auth_headers("manager")
+    (order,) = await store_documents([Attachment(FILES[0].name, FILES[0].read_bytes())])
+    assert (await client.get("/api/chat/threads", headers=manager)).json() == []
+    notices = (await client.get("/api/notifications", headers=manager)).json()
+    assert any(notice["kind"] == "po_receipt" and notice["link"] == f"/orders/{order.id}" for notice in notices)
+    fake_ai.add_response(text=json.dumps(extraction()))
+    await extract_document(order.source_document_id)
+    inbox = (await client.get("/api/chat/threads", headers=manager)).json()
+    assert len(inbox) == 1 and inbox[0]["title"] == "PO-100"
+    await extract_po(fake_ai)
+    entries = (await client.get(f"/api/chat/threads/{inbox[0]['id']}/messages", headers=manager)).json()["entries"]
+    assert len(entries) == 1 and entries[0]["order_id"] == str(order.id)
+
+
+async def test_po_revision_waits_for_pending_field_review_before_releasing_current_order(
+    make_order, db_session, fake_ai, fake_broker,
+):
+    first = await make_order(status="CONFIRMED", po_number="PO-100")
+    first.po_revision = "A"
+    await db_session.commit()
+    data = extraction()
+    data["po_revision"] = field("B")
+    data["due_date"]["confidence"] = 0.1
+    fake_ai.add_response(text=json.dumps(data))
+    (revision,) = await store_documents([Attachment(FILES[0].name, FILES[0].read_bytes())])
+    result = await extract_document(revision.source_document_id)
+    assert "due_date" in result.fields_needing_check
+    assert not fake_broker.published_to("event.order.revised")
+    assert (await db_session.get(Order, first.id, populate_existing=True)).status == "CONFIRMED"
+
+
 @pytest.mark.parametrize("first_status", ["WAITING_APPROVAL", "CONFIRMED", "IN_PRODUCTION"])
 async def test_resent_po_is_flagged_as_duplicate(first_status, db_session, make_order, fake_ai, fake_broker):
     """C3: the same PO number and revision again is a duplicate; the first order is untouched."""

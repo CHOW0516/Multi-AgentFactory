@@ -113,6 +113,8 @@ export interface LiveEventDataMap {
   approval_created: { approval_id: Uuid; order_id: Uuid; approval_type: "order" | "replan" };
   machine_status_changed: { machine_id: Uuid; status: MachineStatus };
   factory_action_applied: { kind: "schedule" | "machine_status" | "breakdown" | "stock_count" };
+  chat_thread_changed: { thread_id: Uuid };
+  chat_proposal_changed: { proposal_id: Uuid };
   notification: NoticeTemplates & { user_ids: Uuid[]; kind: string; title: string; body: string | null; link: string | null; agent?: AgentName | null };
 }
 export type LiveEventType = keyof LiveEventDataMap;
