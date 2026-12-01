@@ -17,8 +17,9 @@ import { useAuthStore } from "../../shell/auth-store";
 import { useText } from "../../i18n/locale";
 import { PreferencesTab, TeamApprovalsTab } from "./AccountSettings";
 import { PermissionsTab } from "./PermissionsTab";
+import { MailboxTab } from "./MailboxTab";
 
-type Tab = "preferences" | "approvals" | "factory" | "users" | "permissions" | "machines" | "calendar" | "thresholds" | "energy" | "demo";
+type Tab = "preferences" | "approvals" | "factory" | "users" | "permissions" | "machines" | "calendar" | "thresholds" | "energy" | "demo" | "mailbox";
 const ROLES: AssignableRole[] = ["manager", "sales", "planner", "store", "admin"];
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -36,6 +37,7 @@ export function SettingsPage() {
   const t = useText();
   const settingsQuery = useQuery({ queryKey: ["settings"], queryFn: () => apiFetch<SettingsOut>("/settings"), enabled: role === "admin" });
   const factoryTabs: [Tab, string][] = [["users", "Users"], ["permissions", "Permissions"], ["machines", "Machines"], ["calendar", "Shifts and holidays"], ["thresholds", "Business rules"], ["energy", "Energy"]];
+  factoryTabs.push(["mailbox", "Mailbox"]);
   if (settingsQuery.data?.app_mode === "demo") factoryTabs.push(["demo", "Demo"]);
   const factory = role === "admin" && factoryTabs.some(([key]) => key === tab);
 
@@ -55,6 +57,7 @@ export function SettingsPage() {
         </div>
         {tab === "users" && <UsersTab />}
         {tab === "permissions" && <PermissionsTab />}
+        {tab === "mailbox" && <MailboxTab />}
         {tab === "machines" && <MachinesTab />}
         {tab === "calendar" && <CalendarTab />}
         {tab === "thresholds" && <QueryState query={settingsQuery}>{(settings) => <ThresholdsTab settings={settings} />}</QueryState>}

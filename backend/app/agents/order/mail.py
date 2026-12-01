@@ -22,7 +22,7 @@ from app.agents.order.intake import (
 from app.core.config import settings
 from app.core.db import session_scope
 from app.core.permissions import users_with
-from app.orchestrator.outbox import notify
+from app.orchestrator.outbox import notify, notify_once
 
 logger = logging.getLogger(__name__)
 # Images this small are logos and signatures, not scanned POs.
@@ -88,10 +88,15 @@ def message_parts(raw: bytes) -> tuple[EmailMetadata, list[Attachment], list[str
     return metadata, attachments, skipped
 
 
-async def report_skipped(metadata: EmailMetadata, skipped: list[str]) -> None:
+async def report_skipped(metadata: EmailMetadata, skipped: list[str], *, dedupe_key=None) -> None:
     """A PO in a format we cannot read must not disappear silently: tell sales."""
     async with session_scope() as session:
-        sales = await users_with(session, "orders.review", include_admins=False)
+        sales = await users_with(session, "orders.review", include_admins=dedupe_key is not None)
+        if dedupe_key:
+            await notify_once(session, sales, "email_skipped", "A Gmail attachment could not be read",
+                              f"Subject: {metadata.subject[:200]}. Files: {', '.join(skipped)}. Ask for a supported, valid document.",
+                              "/orders", dedupe_key=dedupe_key, severity="warning", actionable=True)
+            return
         notify(
             session,
             sales,
@@ -118,6 +123,14 @@ def open_mailbox():
 
 
 async def poll_once() -> None:
+    if settings.mail_source != "imap":
+        return
+    from app.models.mail import MailConnection
+    from sqlalchemy import select
+    async with session_scope() as session:
+        if await session.scalar(select(MailConnection.id).where(MailConnection.encrypted_token.is_not(None))):
+            logger.warning("IMAP is suspended while the organisation Gmail connection is active")
+            return
     connection = await asyncio.to_thread(open_mailbox)
     try:
         status, response = await asyncio.to_thread(connection.uid, "SEARCH", None, "UNSEEN")
@@ -145,13 +158,20 @@ async def poll_once() -> None:
 
 
 async def poll_periodically() -> None:
+    if settings.mail_source == "gmail":
+        from app.mail.google import oauth_configured
+        oauth_configured()  # Refuse Gmail startup without encryption/client configuration.
     while True:
         try:
             await flush_events(retry=True)
         except Exception:
             logger.exception("Could not load pending order events")
         try:
-            await poll_once()
+            if settings.mail_source == "gmail":
+                from app.mail.sync import poll_once as gmail_poll
+                await gmail_poll()
+            else:
+                await poll_once()
         except Exception:
             logger.exception("Could not poll the orders mailbox")
         await asyncio.sleep(settings.email_poll_seconds)

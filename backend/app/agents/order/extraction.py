@@ -217,6 +217,34 @@ def check_against_document(rows: list[ExtractedField], blocks: list[dict]) -> No
             row.check_reason = problem
 
 
+def check_email_conflicts(rows, email_extraction, email_body, failed=False):
+    if failed:
+        for row in rows:
+            row.needs_check, row.check_reason = True, "Could not compare email body with attachment"
+        return
+    if email_extraction is None:
+        return
+    email_rows = {item.field_name: item for item in field_rows(rows[0].order_id, email_extraction)}
+    for row in rows:
+        other = email_rows.get(row.field_name)
+        if not other or not row.value or not other.value:
+            continue
+        equal = same_value(row.value, other.value)
+        if NUMERIC_FIELDS.match(row.field_name):
+            try:
+                equal = Decimal(row.value.replace(',', '')) == Decimal(other.value.replace(',', ''))
+            except InvalidOperation:
+                equal = False
+        if equal:
+            continue
+        row.needs_check = True
+        if other.source_text and compact(other.source_text) in compact(email_body):
+            row.check_reason = "Email body and attachment disagree; review both source quotes"
+            row.source_text = f'Attachment: {row.source_text or row.value}\nEmail body: {other.source_text}'
+        else:
+            row.check_reason = "Email comparison quote could not be verified; review both sources"
+
+
 def same_value(left: str, right: str) -> bool:
     return left.strip().casefold() == right.strip().casefold()
 
@@ -579,6 +607,17 @@ async def extract_document(document_id: UUID) -> ExtractDocumentResult:
     digest = hashlib.sha256(data).hexdigest()
     blocks = await asyncio.to_thread(input_blocks, document)
     extraction, source = await read_purchase_order(document, order_id, blocks, digest)
+    email_extraction, comparison_failed = None, False
+    if source != "demo" and document.email_body and document.email_body.strip() and document.mime_type != "text/plain":
+        try:
+            response = await call_ai(
+                "order", "extraction", [{"role": "user", "content": [{"type": "text", "text": document.email_body[:20000]}]}],
+                system=SYSTEM_PROMPT + " Read only this email body, independently of any attachment. Missing fields are null.",
+                response_schema=PurchaseOrder.model_json_schema(), order_id=order_id,
+            )
+            email_extraction = PurchaseOrder.model_validate(response.data)
+        except Exception:
+            comparison_failed = True
 
     # Step 3: save. Another worker may have finished first; then its result wins.
     async with session_scope() as session:
@@ -587,6 +626,7 @@ async def extract_document(document_id: UUID) -> ExtractDocumentResult:
         if result is None:
             rows = field_rows(order.id, extraction)
             check_against_document(rows, blocks)
+            check_email_conflicts(rows, email_extraction, document.email_body or "", comparison_failed)
             reconciled = await reconcile(session, order, rows)
             session.add_all(rows + reconciled.lines)
             await link_previous(session, order, rows, has_mismatches=bool(reconciled.mismatches))

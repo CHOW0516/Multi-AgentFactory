@@ -149,3 +149,20 @@ export interface CustomerReplyOut {
   confidence: number | null; quote: string | null;
   status: "open" | "accepted" | "rejected" | "ignored"; handled_at: IsoDateTime | null;
 }
+
+// Shared Gmail integration. Google credentials are never part of the renderer contract.
+export interface GoogleMailStatus {
+  source: "imap" | "gmail";
+  configured: boolean;
+  account_email: string | null;
+  status: "disconnected" | "connected" | "syncing" | "expired" | "revoked" | "error";
+  connected: boolean;
+  scopes: string[];
+  last_sync_at: string | null;
+  last_error: string | null;
+}
+export interface GoogleMailDesktop {
+  connect(apiBase: string, sessionToken: string): Promise<void>;
+  cancel(): Promise<void>;
+}
+declare global { interface Window { factoryGoogleMail?: GoogleMailDesktop } }

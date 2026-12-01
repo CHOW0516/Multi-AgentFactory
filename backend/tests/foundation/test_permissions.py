@@ -39,10 +39,11 @@ async def test_admin_passes_every_formerly_exact_role_guard(client, auth_headers
     for role, expected in (("admin", 422), ("store", 422), ("sales", 403), ("manager", 403)):
         response = await client.post("/api/stock-movements", json={}, headers=auth_headers(role))
         assert response.status_code == expected, (role, response.text)
-    # Manager-only proposals and approval policy.
+    # Sales can review email-send proposals; approval policy remains manager-only.
     for path in ("/api/action-proposals", "/api/approval-policy"):
         assert (await client.get(path, headers=auth_headers("admin"))).status_code == 200, path
-        assert (await client.get(path, headers=auth_headers("sales"))).status_code == 403, path
+        expected = 200 if path == "/api/action-proposals" else 403
+        assert (await client.get(path, headers=auth_headers("sales"))).status_code == expected, path
 
 
 async def test_reads_follow_department_access(client, auth_headers):
