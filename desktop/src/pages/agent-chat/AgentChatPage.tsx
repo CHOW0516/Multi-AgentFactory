@@ -1,9 +1,8 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useChatPanel } from "../../components/chat-store";
 import { formatDateTime } from "../../components/format";
 import { ChatPanel } from "../../global/chat/ChatPanel";
-import { createThread, threadsKey, threadUrl, useChatAccount, useThreads, type ChatThread } from "../../global/chat/threads";
+import { threadUrl, useCreateThread, useThreads, type ChatThread } from "../../global/chat/threads";
 import { useText } from "../../i18n/locale";
 import { useAuthStore } from "../../shell/auth-store";
 import { Icon } from "../../shell/icons";
@@ -31,8 +30,6 @@ export function AgentChatPage() {
   const t = useText();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const account = useChatAccount();
-  const cache = useQueryClient();
   const threads = useThreads();
   const manager = useAuthStore((state) => state.user?.role === "manager");
   const activeId = useChatPanel((state) => state.threadId);
@@ -41,22 +38,15 @@ export function AgentChatPage() {
   const inbox = threads.data ?? [];
   const selected = requestedId ? inbox.find((thread) => thread.id === requestedId)
     : inbox.find((thread) => thread.id === activeId);
-  const start = useMutation({
-    mutationFn: () => createThread(),
-    onSuccess: (thread) => {
-      cache.setQueryData(threadsKey(account), (known: ChatThread[] | undefined) => [thread, ...(known ?? [])]);
-      const user = useAuthStore.getState().user;
-      if (user && account === `${user.id}:${user.role}`) {
-        selectThread(thread.id);
-        navigate(threadUrl(thread.id));
-      }
-    },
+  const start = useCreateThread((thread) => {
+    selectThread(thread.id);
+    navigate(threadUrl(thread.id));
   });
 
   return <section className="agent-chat-page" aria-labelledby="agent-chat-heading">
     <header className="agent-chat-heading">
       <h1 id="agent-chat-heading">{t("Agent Chat")}</h1>
-      <button className="button button-primary" type="button" disabled={start.isPending} onClick={() => start.mutate()}>
+      <button className="button button-primary" type="button" disabled={start.isPending} onClick={() => start.mutate(undefined)}>
         {t("New chat")}
       </button>
     </header>

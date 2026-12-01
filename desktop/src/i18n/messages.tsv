@@ -89,11 +89,7 @@ Main	主导航	Utama
 No pages yet	暂无页面	Belum ada halaman
 You do not have access to this page.	您无权访问此页面。	Anda tiada akses ke halaman ini.
 Page not found.	未找到页面。	Halaman tidak ditemui.
-Ask the orchestrator	询问主智能体	Tanya ejen utama
-Orchestrator chat	主智能体聊天	Sembang ejen utama
-Close chat	关闭聊天	Tutup sembang
 About	关于	Mengenai
-About {order}	关于 {order}	Mengenai {order}
 Thinking…	正在思考…	Sedang berfikir…
 Agent Chat	智能体聊天	Sembang Ejen
 Agent Chat, unread conversations {count}	智能体聊天，有 {count} 个未读会话	Sembang Ejen, {count} perbualan belum dibaca
@@ -135,11 +131,6 @@ Type a question…	输入问题…	Taip soalan…
 Stop	停止	Henti
 Send	发送	Hantar
 The orchestrator could not answer. Try again.	主智能体无法回答，请重试。	Ejen utama tidak dapat menjawab. Cuba lagi.
-What needs my attention today?	今天有哪些事项需要处理？	Apakah yang memerlukan perhatian saya hari ini?
-Why is this order late?	为什么这张订单延迟了？	Mengapakah pesanan ini lewat?
-Which machines are overloaded this week?	本周哪些设备负荷过高？	Mesin manakah yang terlebih beban minggu ini?
-Ask about orders, plans, stock or machines. It answers from the live data and says which tools it used.	询问订单、排程、库存或设备。智能体会依据实时数据回答，并显示使用的工具。	Tanya tentang pesanan, pelan, stok atau mesin. Jawapan menggunakan data semasa dan memaparkan alat yang digunakan.
-Managers can also ask it to propose a change for approval.	经理还可以请求拟定变更提案并审核。	Pengurus juga boleh meminta cadangan perubahan untuk kelulusan.
 Order	订单	Pesanan
 Stock	库存	Stok
 Material	物料	Bahan
