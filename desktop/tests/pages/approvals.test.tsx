@@ -51,31 +51,30 @@ describe("approval pack", () => {
   });
 });
 
+const decideApprove = vi.fn(() => ({ status: "decided" }));
+const decideCounter = vi.fn(() => ({ status: "decided" }));
+registerMock("GET", "/approvals/test-approve", () => ({ ...approvalPackFor(approvals[0]), id: "test-approve", status: "waiting" }));
+registerMock("POST", "/approvals/test-approve/decision", decideApprove);
+registerMock("GET", "/approvals/test-counter", () => ({ ...approvalPackFor(approvals[0]), id: "test-counter", status: "waiting" }));
+registerMock("POST", "/approvals/test-counter/decision", decideCounter);
+
 describe("approval detail API payloads", () => {
   it("sends approve without chosen_option_id", async () => {
     logInAs("manager");
-    const approval = approvals[0];
-    const pack = approvalPackFor(approval);
-    const decide = vi.fn(() => ({ status: "decided" }));
-    registerMock("GET", `/approvals/${approval.id}`, () => pack);
-    registerMock("POST", `/approvals/${approval.id}/decision`, decide);
-    renderPage(<ApprovalDetailPage />, { path: `/approvals/${approval.id}`, route: "/approvals/:approvalId" });
+    decideApprove.mockClear();
+    renderPage(<ApprovalDetailPage />, { path: "/approvals/test-approve", route: "/approvals/:approvalId" });
     await userEvent.click(await screen.findByTestId("approve-button"));
-    await waitFor(() => expect(decide).toHaveBeenCalled());
-    expect(decide).toHaveBeenCalledWith(expect.objectContaining({ body: { decision: "approve" } }));
+    await waitFor(() => expect(decideApprove).toHaveBeenCalled());
+    expect(decideApprove).toHaveBeenCalledWith(expect.objectContaining({ body: { decision: "approve" } }));
   });
 
   it("sends counter-offer as reject_reason counter_offer without chosen_option_id", async () => {
     logInAs("manager");
-    const approval = approvals[0];
-    const pack = approvalPackFor(approval);
-    const decide = vi.fn(() => ({ status: "decided" }));
-    registerMock("GET", `/approvals/${approval.id}`, () => pack);
-    registerMock("POST", `/approvals/${approval.id}/decision`, decide);
-    renderPage(<ApprovalDetailPage />, { path: `/approvals/${approval.id}`, route: "/approvals/:approvalId" });
+    decideCounter.mockClear();
+    renderPage(<ApprovalDetailPage />, { path: "/approvals/test-counter", route: "/approvals/:approvalId" });
     await userEvent.click(await screen.findByTestId("counter-offer-button"));
-    await waitFor(() => expect(decide).toHaveBeenCalled());
-    expect(decide).toHaveBeenCalledWith(expect.objectContaining({ body: { decision: "reject", reject_reason: "counter_offer" } }));
+    await waitFor(() => expect(decideCounter).toHaveBeenCalled());
+    expect(decideCounter).toHaveBeenCalledWith(expect.objectContaining({ body: { decision: "reject", reject_reason: "counter_offer" } }));
   });
 });
 
