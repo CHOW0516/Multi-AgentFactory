@@ -363,3 +363,73 @@ def test_expected_end_follows_the_pace_with_a_cap():
     assert expected_end(slot, 0, start + timedelta(hours=1), 60) == start + timedelta(hours=5)
     # 1 part after 2 hours would mean 200 hours. Capped at twice the planned time.
     assert expected_end(slot, 1, start + timedelta(hours=2), 118) == start + timedelta(hours=8)
+
+
+async def test_chat_lists_all_materials_and_respects_permissions(db_session, users):
+    from app.api.chat import read_tool
+    from app.core.permissions import load_capabilities
+    from app.models import Material
+
+    db_session.add_all([
+        Material(code="AL-5052", name="Sheet 1.5mm", unit="sheet", min_stock=10, unit_cost=150),
+        Material(code="SS-304", name="Rod 16mm", unit="m", min_stock=5, unit_cost=40),
+    ])
+    await db_session.commit()
+    manager = await load_capabilities(db_session, users["manager"])
+    store = await load_capabilities(db_session, users["store"])
+    sales = await load_capabilities(db_session, users["sales"])
+
+    rows = await read_tool("list_materials", {}, None, manager, None)
+    assert [row.code for row in rows] == ["AL-5052", "SS-304"]
+    assert rows[0].unit_cost == 150
+
+    store_rows = await read_tool("list_materials", {}, None, store, None)
+    assert [row.code for row in store_rows] == ["AL-5052", "SS-304"]
+    assert store_rows[0].unit_cost is None
+
+    denied = await read_tool("list_materials", {}, None, sales, None)
+    assert denied == {"error": "Your department cannot see this information."}
+
+
+async def test_chat_lists_workspace_records_with_permissions(db_session, users):
+    from app.api.chat import read_tool
+    from app.core.permissions import load_capabilities
+    from app.models import Approval, AuditLog, Customer, Material, Order, Part, PurchaseRequest, Quotation
+
+    customer = Customer(code="CUST-1", name="Acme Co", email="buyer@acme.invalid")
+    material = Material(code="BR-360", name="Brass Rod", unit="m", min_stock=5, unit_cost=20)
+    db_session.add_all([customer, material])
+    await db_session.flush()
+    part = Part(part_number="P-100", revision="A", description="Shaft", customer_id=customer.id)
+    order = Order(order_number="SO-LIST-1", customer_id=customer.id, status="WAITING_APPROVAL")
+    db_session.add_all([part, order])
+    await db_session.flush()
+    db_session.add_all([
+        Approval(order_id=order.id, approval_type="order", status="waiting"),
+        Quotation(quote_number="Q-1", customer_id=customer.id, part_id=part.id, quantity=10, unit_price=50, status="open"),
+        PurchaseRequest(material_id=material.id, order_id=order.id, quantity=25, status="draft"),
+        AuditLog(action="create", entity="order", entity_id=str(order.id)),
+    ])
+    await db_session.commit()
+
+    manager = await load_capabilities(db_session, users["manager"])
+    store = await load_capabilities(db_session, users["store"])
+    sales = await load_capabilities(db_session, users["sales"])
+
+    orders_page = await read_tool("list_orders", {"status": "WAITING_APPROVAL"}, None, manager, None)
+    assert [item.order_number for item in orders_page.items] == ["SO-LIST-1"]
+    assert len(await read_tool("list_approvals", {}, None, manager, None)) == 1
+    assert [q.quote_number for q in await read_tool("list_quotations", {}, None, manager, None)] == ["Q-1"]
+    assert len(await read_tool("list_purchase_requests", {}, None, manager, None)) == 1
+    assert [c.code for c in await read_tool("list_customers", {}, None, manager, None)] == ["CUST-1"]
+    assert [p.part_number for p in await read_tool("list_parts", {}, None, manager, None)] == ["P-100"]
+    assert isinstance(await read_tool("list_attention", {}, None, manager, None), list)
+    hist = await read_tool("list_audit_history", {"entity": "order"}, None, manager, None)
+    assert hist["total"] == 1 and len(hist["items"]) == 1
+
+    # Permission boundaries enforced per tool (including prices.view on quotations).
+    assert "error" in await read_tool("list_quotations", {}, None, store, None)
+    assert "error" in await read_tool("list_orders", {}, None, store, None)
+    assert "error" in await read_tool("list_approvals", {}, None, store, None)
+    assert "error" in await read_tool("list_purchase_requests", {}, None, sales, None)
+    assert "error" in await read_tool("list_audit_history", {}, None, sales, None)

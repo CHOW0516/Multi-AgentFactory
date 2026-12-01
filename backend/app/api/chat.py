@@ -16,8 +16,15 @@ from sqlalchemy.orm import aliased
 from app.agents.monitoring.energy import daily_energy, energy_alerts, tariff_for
 from app.api.action_proposals import can_review, describe_proposal, draft
 from app.api.agents import timeline
+from app.api.approvals import inbox as list_approvals_inbox
+from app.api.attention import attention as list_attention_items
 from app.api.dashboard import kpi_tiles
+from app.api.history import history as list_history
 from app.api.machine_ops import overview
+from app.api.master_data import list_customers, list_parts
+from app.api.materials import list_materials, purchase_requests
+from app.api.orders import list_orders
+from app.api.quotations import list_quotations
 from app.api.sim_lines import prepare_scenario
 from app.core.config import settings
 from app.core.db import session_scope
@@ -45,7 +52,16 @@ from app.orchestrator.chat_threads import (
 )
 from app.orchestrator.read_models import material_status, schedule_rows
 from app.schemas.actions import ACTION_INPUTS
-from app.schemas.api import ChatRequest, OrderLineOut, WhatIfRequest
+from app.schemas.api import (
+    AuditEntryOut,
+    ChatRequest,
+    CustomerOut,
+    OrderLineOut,
+    PartOut,
+    PurchaseRequestOut,
+    QuotationOut,
+    WhatIfRequest,
+)
 from app.schemas.preferences import Preferences
 
 router = APIRouter(tags=["chat"])
@@ -119,6 +135,31 @@ SPECS = {
         ["part_id", "quantity", "due_date"],
     ),
     "list_machines": ("List every machine with its code, name, type and current status.", {}, []),
+    "list_materials": ("List every material with its code, name, unit, stock, held, available, minimum stock and warnings.", {}, []),
+    "list_orders": (
+        "List purchase orders (up to 50, newest first). Optionally filter by status or late_risk.",
+        {"status": {"type": "string"}, "late_risk": {"type": "boolean"}},
+        [],
+    ),
+    "list_approvals": (
+        "List order and replan approvals. Defaults to waiting approvals.",
+        {"status": {"type": "string", "enum": ["waiting", "decided", "cancelled", "all"]}},
+        [],
+    ),
+    "list_quotations": (
+        "List customer quotations (up to 50). Optionally filter by status.",
+        {"status": {"type": "string", "enum": ["open", "used", "expired"]}},
+        [],
+    ),
+    "list_purchase_requests": ("List material purchase requests (up to 50, newest first).", {}, []),
+    "list_customers": ("List customers (up to 100).", {}, []),
+    "list_parts": ("List parts (up to 100).", {}, []),
+    "list_attention": ("List current items that need a person's attention today across machines, orders, approvals, materials and energy.", {}, []),
+    "list_audit_history": (
+        "List recent factory audit history entries (up to 30). Optionally filter by entity or search query q.",
+        {"entity": {"type": "string"}, "q": {"type": "string"}},
+        [],
+    ),
     "prepare_line_simulation": (
         "Prepare a Line simulator scenario: copy a saved simulator line with changed job quantities/hours or "
         "machine cycle/setup times. Results are simulated only and never change the live schedule or machines. "
@@ -215,6 +256,14 @@ TOOL_CAPABILITY = {
     "get_schedule": ("schedule.view",),
     "run_what_if": ("schedule.view", "quotations.view"),
     "list_machines": ("floor.view",),
+    "list_materials": ("materials.view",),
+    "list_orders": ("orders.view",),
+    "list_approvals": ("approvals.view", "approvals.decide"),
+    "list_purchase_requests": ("materials.view",),
+    "list_customers": ("orders.view", "quotations.view"),
+    "list_parts": ("orders.view", "quotations.view"),
+    "list_attention": ("dashboards.view",),
+    "list_audit_history": ("history.view",),
     "get_machine_overview": ("floor.view",),
     "get_kpis": ("dashboards.view",),
     "get_huddles": ("agent_map.view",),
@@ -230,6 +279,8 @@ def tool_allowed(user, name, arguments=None) -> bool:
         if arguments is None:
             return any(has(user, *caps) for caps in RECORD_CAPABILITY.values())
         return kind in RECORD_CAPABILITY and has(user, *RECORD_CAPABILITY[kind])
+    if name == "list_quotations":
+        return has(user, "quotations.view") and has(user, "prices.view")
     return name in TOOL_CAPABILITY and has(user, *TOOL_CAPABILITY[name])
 
 
@@ -297,6 +348,52 @@ async def read_tool(name, arguments, order_id, user, app, request_id=None):
                 return await prepare_scenario(session, user, arguments)
             if name == "energy_summary":
                 return await energy_summary(session, user, int(arguments.get("days", 7)))
+            if name == "list_materials":
+                return await list_materials(session, user)
+            if name == "list_orders":
+                return await list_orders(
+                    status=arguments.get("status"),
+                    late_risk=arguments.get("late_risk"),
+                    page=1,
+                    page_size=50,
+                    session=session,
+                    user=user,
+                )
+            if name == "list_approvals":
+                return await list_approvals_inbox(
+                    status=arguments.get("status", "waiting"),
+                    session=session,
+                    user=user,
+                )
+            if name == "list_quotations":
+                rows = await list_quotations(status=arguments.get("status"), session=session, user=user)
+                return [QuotationOut.model_validate(row) for row in rows[:50]]
+            if name == "list_purchase_requests":
+                rows = await purchase_requests(session=session, user=user)
+                return [PurchaseRequestOut.model_validate(row) for row in rows[:50]]
+            if name == "list_customers":
+                rows = await list_customers(session=session, user=user)
+                return [CustomerOut.model_validate(row) for row in rows[:100]]
+            if name == "list_parts":
+                rows = await list_parts(session=session, user=user)
+                return [PartOut.model_validate(row) for row in rows[:100]]
+            if name == "list_attention":
+                return await list_attention_items(session=session, user=user)
+            if name == "list_audit_history":
+                page = await list_history(
+                    entity=arguments.get("entity"),
+                    start=None,
+                    end=None,
+                    q=arguments.get("q"),
+                    page=1,
+                    page_size=30,
+                    session=session,
+                    user=user,
+                )
+                return {
+                    "total": page["total"],
+                    "items": [AuditEntryOut.model_validate(row) for row in page["items"]],
+                }
             if name == "list_machines":
                 machines = await session.scalars(select(Machine).order_by(Machine.code))
                 return [

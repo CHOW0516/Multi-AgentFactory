@@ -62,7 +62,7 @@ afterEach(() => {
 });
 
 describe("chat", () => {
-  it("renders saved turns and groups repeated tools", async () => {
+  it("renders saved turns without displaying internal tool names", async () => {
     const author = logInAs("manager");
     const entry: ChatEntry = {
       id: "saved", kind: "turn", status: "complete", position: 1, reply_position: 2,
@@ -75,7 +75,7 @@ describe("chat", () => {
     renderPage(<ChatPanel threadId="saved-thread" />);
     expect(await screen.findByText("The machine is available.")).toBeInTheDocument();
     expect(screen.getByText("Machines?")).toBeInTheDocument();
-    expect(screen.getByText(/×2/)).toBeInTheDocument();
+    expect(screen.queryByText(/get_machine_overview|×2/)).toBeNull();
   });
 
   it("shows a Markdown table, list and bold text formatted", () => {

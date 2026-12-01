@@ -31,8 +31,6 @@ function PurchaseOrderUpdate({ entry, onNavigate }: { entry: ChatEntry; onNaviga
 function ConversationTurn({ entry, onNavigate }: { entry: ChatEntry; onNavigate?: () => void }) {
   const t = useText();
   const userId = useAuthStore((state) => state.user?.id);
-  const tools = new Map<string, number>();
-  for (const tool of entry.details?.tools ?? []) tools.set(tool, (tools.get(tool) ?? 0) + 1);
   const ownMessage = entry.author_id === userId;
   const proposal = entry.proposal;
   return <>
@@ -42,9 +40,6 @@ function ConversationTurn({ entry, onNavigate }: { entry: ChatEntry; onNavigate?
     </article>
     <article className={`chat-bubble chat-reply${entry.status === "failed" ? " chat-failed" : ""}`}>
       {entry.finished_at && <small><time dateTime={entry.finished_at}>{formatDateTime(entry.finished_at)}</time></small>}
-      {tools.size > 0 && <div className="chat-tools">{[...tools].map(([tool, count]) => <span key={tool} className="badge">
-        {t(tool)}{count > 1 ? ` ×${count}` : ""}
-      </span>)}</div>}
       {entry.answer && <ChatMarkdown text={entry.answer} />}
       {(entry.details?.links ?? []).filter((link) => link.to.startsWith("/line-simulator?")).map((link) => (
         <p key={link.to}><Link className="button button-small" to={link.to} onClick={onNavigate}>{t(link.label)}</Link>
