@@ -132,7 +132,7 @@ KIND_CAPABILITY = {
 
 def check_kind(user, kind) -> None:
     if kind == "send_email":
-        if not has(user, "email.send"):
+        if not (has(user, "email.send") and has(user, "email.view")):
             raise HTTPException(403, "Your department cannot send email")
         return
     if not has(user, "assistant.actions") or not has(user, KIND_CAPABILITY[kind]):
@@ -140,12 +140,12 @@ def check_kind(user, kind) -> None:
 
 
 def can_review(user, kind) -> bool:
-    """Who may see a proposal of this kind: whoever may decide it (email also needs email.view)."""
+    """Who may draft, see, or decide a proposal of this kind."""
     try:
         check_kind(user, kind)
     except HTTPException:
         return False
-    return kind != "send_email" or has(user, "email.view")
+    return True
 
 
 async def draft(session, user, kind, arguments, order_id, request_id, previous_id=None):

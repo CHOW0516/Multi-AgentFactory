@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import write_audit
 from app.core.db import get_session
-from app.core.permissions import require
+from app.core.permissions import has, require
 from app.models import SimLine, User
 
 router = APIRouter(tags=["line simulator"])
@@ -144,6 +144,8 @@ async def prepare_scenario(session: AsyncSession, user: User, arguments: dict) -
 
     Reuses the line simulator's own validation (SimLineIn) and engine (run in the page). The original
     line is never modified, and nothing outside the simulator sandbox is written."""
+    if not has(user, "simulator.use"):
+        return {"error": "Your department cannot use the line simulator."}
     wanted = str(arguments.get("line", "")).strip()
     lines = list((await session.scalars(select(SimLine).order_by(SimLine.name))).all())
     matches = [line for line in lines if str(line.id) == wanted or line.name.strip().lower() == wanted.lower()]

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, func, select
 
-from app.api.action_proposals import describe_proposal
+from app.api.action_proposals import can_review, describe_proposal
 from app.core.db import get_session
 from app.core.permissions import has, require
 from app.models import ActionProposal, ChatEntry, ChatReadState, ChatThread, Customer, Order, User
@@ -129,11 +129,7 @@ async def messages(
     rows = (await session.execute(query)).all()
     entries = []
     for entry, author, proposal in reversed(rows[:40]):
-        can_see = (
-            has(user, "email.send") and has(user, "email.view")
-            if proposal and proposal.kind == "send_email"
-            else has(user, "assistant.actions")
-        )
+        can_see = bool(proposal and can_review(user, proposal.kind))
         entries.append(EntryOut(
             id=entry.id, kind=entry.kind, position=entry.position, reply_position=entry.reply_position,
             status=entry.status, created_at=entry.created_at, finished_at=entry.finished_at,

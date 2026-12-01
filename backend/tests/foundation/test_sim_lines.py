@@ -89,7 +89,10 @@ async def test_assistant_prepares_a_scenario_copy_without_touching_live_data(cli
     assert "error" in invalid
     unknown = await read_tool("prepare_line_simulation", {"line": "Line A", "machines": [{"machine": "Nope", "cycle_seconds": 5}]}, None, planner, None)
     assert "error" in unknown
-    # Departments without simulator.use cannot use the tool.
+    # Departments without simulator.use cannot use the tool (even if called directly).
+    from app.api.sim_lines import prepare_scenario
     assert not tool_allowed(users["sales"], "prepare_line_simulation")
     denied = await read_tool("prepare_line_simulation", {"line": "Line A"}, None, users["sales"], None)
     assert denied == {"error": "Your department cannot see this information."}
+    direct_denied = await prepare_scenario(db_session, users["sales"], {"line": "Line A", "jobs": [{"job": "Job 1", "quantity": 250}]})
+    assert "error" in direct_denied

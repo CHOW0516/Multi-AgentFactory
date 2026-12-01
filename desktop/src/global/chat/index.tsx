@@ -317,6 +317,7 @@ function AssistantWorkspace() {
     const startY = event.clientY;
     const startBounds = bounds;
     const startDockWidth = dockWidth;
+    let latestRect: typeof startBounds | null = null;
 
     const onMove = (moveEvent: PointerEvent) => {
       const dx = moveEvent.clientX - startX;
@@ -342,18 +343,16 @@ function AssistantWorkspace() {
         y = startBounds.y + (startBounds.height - nextHeight);
         height = nextHeight;
       }
-      const clamped = clampBounds({ x, y, width, height });
-      setDragBounds(clamped);
+      latestRect = clampBounds({ x, y, width, height });
+      setDragBounds(latestRect);
     };
 
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
-      setDragBounds((latest) => {
-        if (latest) setBounds(latest);
-        return null;
-      });
+      setDragBounds(null);
+      if (latestRect) setBounds(latestRect);
     };
 
     window.addEventListener("pointermove", onMove);

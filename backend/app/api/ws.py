@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 import jwt
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from app.api.action_proposals import KIND_CAPABILITY
 from app.core.db import session_scope
 from app.core.permissions import DEFAULT_GRANTS, capabilities_for
 from app.core.security import decode_access_token
@@ -95,10 +96,11 @@ def project_event(routing_key, envelope, user_id, role, capabilities=None):
             return None
         data = {"thread_id": data["thread_id"]}
     elif routing_key == "event.chat.proposal_changed":
-        if data.get("kind") == "send_email":
+        kind = data.get("kind")
+        if kind == "send_email":
             if not (allows("email.send") and allows("email.view")):
                 return None
-        elif not allows("assistant.actions"):
+        elif not allows("assistant.actions") or (kind in KIND_CAPABILITY and not allows(KIND_CAPABILITY[kind])):
             return None
     elif routing_key == "event.notification":
         if str(user_id) not in {str(identifier) for identifier in data.get("user_ids", [])}:

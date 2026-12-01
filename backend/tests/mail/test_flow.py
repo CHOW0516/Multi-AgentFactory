@@ -156,6 +156,26 @@ async def test_sales_sees_send_email_proposal_in_chat_list_and_ws_only(
     manager_list = (await client.get('/api/action-proposals', headers=auth_headers('manager'))).json()
     assert all(item['kind'] != 'send_email' for item in manager_list)
 
+    # Revoking email.view from sales also blocks drafting a send_email proposal (not just deciding/listing).
+    view_grant = await db_session.scalar(select(DepartmentPermission).where(
+        DepartmentPermission.role == 'sales', DepartmentPermission.capability == 'email.view'))
+    await db_session.delete(view_grant)
+    await db_session.commit()
+    sales_no_view = await load_capabilities(db_session, users['sales'])
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as exc:
+        await action_proposals.draft(db_session, sales_no_view, 'send_email', {'outbound_id': str(row.id)}, mail_order.id, uuid.uuid4())
+    assert exc.value.status_code == 403
+
+    # Revoking a per-kind capability (materials.count) hides that proposal in chat threads and WS even with assistant.actions.
+    count_grant = await db_session.scalar(select(DepartmentPermission).where(
+        DepartmentPermission.role == 'manager', DepartmentPermission.capability == 'materials.count'))
+    await db_session.delete(count_grant)
+    await db_session.commit()
+    mgr_caps = (await load_capabilities(db_session, users['manager'])).capabilities
+    assert project_event('event.chat.proposal_changed', {'payload': {'proposal_id': str(stock.id), 'kind': 'stock_count'}},
+                         users['manager'].id, 'manager', capabilities=mgr_caps) is None
+
 
 async def test_extract_document_flags_conflicting_email_body_and_empty_rows_safe(db_session, gmail, mail_order, fake_ai):
     from app.agents.order import extraction

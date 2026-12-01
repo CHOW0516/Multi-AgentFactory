@@ -27,6 +27,7 @@ export async function connectGoogleMail(apiBase: string, sessionToken: string, o
       response.setHeader("Content-Type", "text/plain; charset=utf-8");
       response.setHeader("Cache-Control", "no-store");
       response.setHeader("Content-Security-Policy", "default-src 'none'");
+      response.setHeader("Connection", "close");
       if (request.method !== "GET" || request.headers.host !== `127.0.0.1:${port}` || url.pathname !== "/oauth/google/callback"
           || !expectedState || url.searchParams.get("state") !== expectedState || completing || (request.url?.length ?? 0) > 6000) {
         response.writeHead(400).end("Invalid connection response."); return;
