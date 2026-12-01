@@ -8,7 +8,7 @@ import { ProposalConflicts } from "../../pages/approvals/ProposalConflicts";
 import { proposalLabels, proposalStatuses } from "../../pages/approvals/proposal-types";
 import { useAuthStore } from "../../shell/auth-store";
 import { ChatMarkdown } from "./ChatMarkdown";
-import { messagesKey, threadsKey, useChatAccount, useChatMessages, type ChatEntry } from "./threads";
+import { messagesKey, postChatMessage, threadsKey, useChatAccount, useChatMessages, type ChatEntry } from "./threads";
 
 function PurchaseOrderUpdate({ entry, onNavigate }: { entry: ChatEntry; onNavigate?: () => void }) {
   const t = useText();
@@ -75,8 +75,7 @@ export function ChatPanel({ threadId, onNavigate }: { threadId: string; onNaviga
   const isSending = useIsMutating({ mutationKey: sendKey }) > 0;
   const send = useMutation({
     mutationKey: sendKey,
-    mutationFn: (body: { request_id: string; message: string }) =>
-      apiFetch("/chat", { method: "POST", body: { ...body, thread_id: threadId } }),
+    mutationFn: (body: { request_id: string; message: string }) => postChatMessage(threadId, body),
     onSuccess: (_result, body) => {
       if (attempt.current?.request_id === body.request_id) attempt.current = null;
       setInput((value) => value === body.message ? "" : value);
@@ -144,7 +143,7 @@ export function ChatPanel({ threadId, onNavigate }: { threadId: string; onNaviga
     <form className="chat-input" onSubmit={submit}>
       {send.isError && <p role="alert" className="error-text">{t("Could not send the message. Try again.")}</p>}
       <textarea ref={composer} aria-label={t("Message")} rows={2} value={input} maxLength={8000}
-        placeholder={t("Type a question…")} onChange={(event) => setInput(event.target.value)}
+        placeholder={t("Ask Ping anything…")} onChange={(event) => setInput(event.target.value)}
         onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.shiftKey && !composing.current && !event.nativeEvent.isComposing && event.keyCode !== 229) {

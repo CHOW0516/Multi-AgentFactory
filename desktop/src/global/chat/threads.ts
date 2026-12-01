@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { apiFetch, useLiveEvents } from "../../api/client";
 import type { ActionProposal } from "../../pages/approvals/proposal-types";
 import { useAuthStore } from "../../shell/auth-store";
@@ -49,9 +49,29 @@ export function useChatAccount() {
   return useAuthStore(chatAccount);
 }
 
+export function isCurrentChatAccount(account: string | null) {
+  return account !== null && account === chatAccount(useAuthStore.getState());
+}
+
 export const threadsKey = (account: string | null) => ["chat", account, "threads"] as const;
 export const messagesKey = (account: string | null, threadId?: string) =>
   threadId ? ["chat", account, "messages", threadId] as const : ["chat", account, "messages"] as const;
+
+export function postChatMessage(threadId: string, body: { request_id: string; message: string }) {
+  return apiFetch<{ id: string; request_id: string }>("/chat", { method: "POST", body: { ...body, thread_id: threadId } });
+}
+
+export function cacheFirstMessage(cache: QueryClient, account: string | null, threadId: string, id: string, content: string) {
+  const user = useAuthStore.getState().user;
+  cache.setQueryData<InfiniteData<MessagePage>>(messagesKey(account, threadId), (previous) => {
+    if (previous?.pages.some((page) => page.entries.length > 0)) return previous;
+    return { pageParams: [null], pages: [{ before: null, entries: [{
+      id, kind: "turn", status: "queued", position: 0, reply_position: null,
+      created_at: new Date().toISOString(), finished_at: null, author_id: user?.id ?? null,
+      author: user?.name ?? null, content, answer: null, order_id: null, details: null, proposal: null,
+    }] }] };
+  });
+}
 
 export function useThreads() {
   const account = useChatAccount();
@@ -62,10 +82,10 @@ export function useThreads() {
   });
 }
 
-export function useChatMessages(threadId: string) {
+export function useChatMessages(threadId: string | null) {
   const account = useChatAccount();
   return useInfiniteQuery({
-    queryKey: messagesKey(account, threadId), enabled: Boolean(account),
+    queryKey: messagesKey(account, threadId ?? undefined), enabled: Boolean(account && threadId),
     initialPageParam: null as number | null,
     queryFn: ({ pageParam }) => apiFetch<MessagePage>(
       `/chat/threads/${threadId}/messages${pageParam === null ? "" : `?before=${pageParam}`}`,
@@ -89,7 +109,7 @@ export function useChatLiveUpdates() {
   });
 }
 
-export function useCreateThread(onOpen: (thread: ChatThread, orderId?: string) => void) {
+export function useCreateThread(onOpen?: (thread: ChatThread, orderId?: string) => void) {
   const account = useChatAccount();
   const cache = useQueryClient();
   return useMutation({
@@ -99,7 +119,7 @@ export function useCreateThread(onOpen: (thread: ChatThread, orderId?: string) =
       cache.setQueryData<ChatThread[]>(threadsKey(account), (known = []) =>
         [thread, ...known.filter((item) => item.id !== thread.id)]);
       void cache.invalidateQueries({ queryKey: threadsKey(account) });
-      if (account && account === chatAccount(useAuthStore.getState())) onOpen(thread, orderId);
+      if (isCurrentChatAccount(account)) onOpen?.(thread, orderId);
     },
   });
 }
