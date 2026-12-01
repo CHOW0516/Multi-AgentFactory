@@ -27,6 +27,7 @@ export interface ChatEntry {
   answer: string | null;
   details: {
     tools?: string[];
+    links?: { label: string; to: string }[];
     po?: string;
     customer?: string;
     revision?: string | null;

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { PlanOptionOut } from "../../src/api/types";
 import { appSettings, machines } from "../../src/components/mock-data";
-import { PlanOptionCards } from "../../src/pages/approval-detail/PlanOptionCards";
+import { RecommendedPlanSummary } from "../../src/pages/approval-detail/ApprovalPackView";
 import { SettingsPage } from "../../src/pages/settings/SettingsPage";
 import { logInAs, renderPage } from "./helpers";
 
@@ -18,14 +18,14 @@ const option = (change: Partial<PlanOptionOut>): PlanOptionOut => ({
 describe("energy on plan options", () => {
   it("shows the cheaper energy option with its electricity cost", () => {
     logInAs("manager");
-    renderPage(<PlanOptionCards options={[option({})]} selectedId={null} onSelect={() => undefined} />);
+    renderPage(<RecommendedPlanSummary option={option({})} />);
     expect(screen.getByRole("heading", { name: "Cheaper energy" })).toBeInTheDocument();
     expect(screen.getByText("Electricity")).toBeInTheDocument();
     expect(screen.getByText(/40 kWh/)).toBeInTheDocument();
   });
   it("hides the electricity row when energy is not tracked", () => {
     logInAs("manager");
-    renderPage(<PlanOptionCards options={[option({ option_type: "delay", energy_kwh: null, energy_cost: null })]} selectedId={null} onSelect={() => undefined} />);
+    renderPage(<RecommendedPlanSummary option={option({ option_type: "delay", energy_kwh: null, energy_cost: null })} />);
     expect(screen.queryByText("Electricity")).not.toBeInTheDocument();
   });
 });

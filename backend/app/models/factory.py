@@ -4,18 +4,33 @@ import uuid
 from datetime import date, datetime, time
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, Time
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    Time,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import TableBase
+from app.models.base import Base, TableBase
 
 
 class Machine(TableBase):
     __tablename__ = "machines"
+    __table_args__ = (CheckConstraint("data_source IN ('simulator', 'plc', 'manual')", name="data_source"),)
 
     code: Mapped[str] = mapped_column(String(30), unique=True)
     name: Mapped[str] = mapped_column(String(120))
+    data_source: Mapped[str] = mapped_column(String(12), default="simulator", server_default="simulator")
     machine_type: Mapped[str] = mapped_column(String(40), index=True)
     status: Mapped[str] = mapped_column(
         String(20), default="idle"
@@ -27,6 +42,35 @@ class Machine(TableBase):
     # Power use in kW. Empty = no energy tracking for this machine.
     running_kw: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
     idle_kw: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
+
+
+class MachineTelemetryHealth(Base):
+    __tablename__ = "machine_telemetry_health"
+
+    machine_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("machines.id", ondelete="CASCADE"), primary_key=True)
+    source: Mapped[str] = mapped_column(String(12))
+    connected: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_ok_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    heartbeat_value: Mapped[int | None] = mapped_column(Integer)
+    heartbeat_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    consecutive_failures: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PlcJobCounter(Base):
+    __tablename__ = "plc_job_counters"
+    __table_args__ = (
+        CheckConstraint("last_raw BETWEEN 0 AND 4294967295", name="raw_range"),
+        CheckConstraint("accumulated >= 0 AND anomalies >= 0", name="nonnegative"),
+    )
+
+    slot_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("schedule_slots.id", ondelete="CASCADE"), primary_key=True)
+    machine_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("machines.id", ondelete="CASCADE"), index=True)
+    last_raw: Mapped[int] = mapped_column(BigInteger)
+    accumulated: Mapped[int] = mapped_column(Integer, default=0)
+    anomalies: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class FloorLayout(TableBase):

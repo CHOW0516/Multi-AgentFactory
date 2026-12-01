@@ -99,8 +99,9 @@ async def test_messages_api_and_live_copy_carry_the_summary(db_session, client, 
     assert response.status_code == 200, response.text
     assert response.json()["items"][0]["summary"] == "Planning SO-DESC-1"
 
+    # Agent activity follows agent_map.view; store has no agent map.
     response = await client.get("/api/agents/monitoring/messages", headers=auth_headers("store"))
-    assert response.json()["items"][0]["summary"] == "CNC-77 status changed"  # payload hidden from store
+    assert response.status_code == 403
 
     response = await client.get(f"/api/orders/{order.id}/timeline", headers=auth_headers("manager"))
     assert "Planning SO-DESC-1" in [entry["title"] for entry in response.json()]

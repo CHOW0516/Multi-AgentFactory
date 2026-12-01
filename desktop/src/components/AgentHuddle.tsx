@@ -6,7 +6,7 @@ import { AgentBadge } from "./AgentBadge";
 import { formatDateTime } from "./format";
 import { translate, useLocale, useText, type Language } from "../i18n/locale";
 
-export const HUDDLE_SPEAKERS = ["planning", "material", "quality", "order"] as const;
+export const HUDDLE_SPEAKERS = ["planning", "material", "order"] as const;
 
 /** The newest huddle about this order, or undefined. Roles that cannot read huddles just get none. */
 export function useOrderHuddle(orderId: string | undefined) {

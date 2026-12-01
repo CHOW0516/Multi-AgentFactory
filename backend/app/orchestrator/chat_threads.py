@@ -6,6 +6,7 @@ from hashlib import sha256
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 
+from app.core.permissions import has
 from app.models import CLOSED_ORDER_STATES, ChatEntry, ChatReadState, ChatThread, Customer, Order
 from app.orchestrator.outbox import emit
 
@@ -14,7 +15,7 @@ WAITING_FOR_PO_REVIEW = ("RECEIVED", "SENDER_REVIEW", "EXTRACTED", "NEEDS_FIELD_
 
 def thread_access(user):
     private = (ChatThread.owner_id == user.id) & (ChatThread.owner_role == user.role)
-    return or_(private, ChatThread.owner_id.is_(None)) if user.role == "manager" else private
+    return or_(private, ChatThread.owner_id.is_(None)) if has(user, "assistant.actions") and has(user, "orders.view") else private
 
 
 async def get_thread(session, user, thread_id, *, lock=False):

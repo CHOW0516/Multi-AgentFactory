@@ -90,10 +90,6 @@ services:
     <<: *backend
     command: ["python", "-m", "app.agents.planning"]
 
-  agent-quality:
-    <<: *backend
-    command: ["python", "-m", "app.agents.quality"]
-
   agent-monitoring:
     <<: *backend
     command: ["python", "-m", "app.agents.monitoring"]

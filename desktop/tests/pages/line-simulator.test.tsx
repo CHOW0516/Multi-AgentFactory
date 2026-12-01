@@ -203,3 +203,24 @@ describe("LineSimulatorPage", () => {
     expect(blocks()).toHaveLength(2);
   });
 });
+
+describe("assistant scenario handoff", () => {
+  it("opens a scenario from the assistant, runs it and says it is simulated", async () => {
+    const { apiFetch } = await import("../../src/api/client");
+    logInAs("planner");
+    const block = { machineType: "", cycleSeconds: 0, setupMinutes: 0, scrapPercent: 0, breakdownsPerDay: 0, repairMinutes: 0 };
+    const design = {
+      blocks: [
+        { ...block, id: "in", kind: "source", name: "Material in", x: 40, y: 200 },
+        { ...block, id: "m1", kind: "machine", name: "Lathe 1", machineType: "cnc_lathe", x: 240, y: 200, cycleSeconds: 60 },
+        { ...block, id: "out", kind: "sink", name: "Ship out", x: 440, y: 200 },
+      ],
+      links: [{ id: "l1", from: "in", to: "m1" }, { id: "l2", from: "m1", to: "out" }],
+      jobs: [{ id: "j1", name: "Job 1", quantity: 100, startHour: 0, dueHour: 24 }],
+    };
+    const saved = await apiFetch<{ id: string }>("/sim-lines", { method: "POST", body: { name: "Line A — scenario", design } });
+    renderPage(<LineSimulatorPage />, { path: `/line-simulator?line=${saved.id}&autorun=1`, route: "/line-simulator" });
+    expect(await screen.findByTestId("line-results")).toBeInTheDocument();
+    expect(screen.getByText(/Simulated results only/)).toBeInTheDocument();
+  });
+});

@@ -7,6 +7,7 @@ from sqlalchemy import or_, select
 from app.agents.planning.confidence import as_dict, confidence_for_option
 from app.core.audit import write_audit
 from app.core.db import get_session
+from app.core.permissions import has
 from app.core.security import current_user
 from app.models import (
     Approval,
@@ -35,7 +36,7 @@ router = APIRouter(tags=["approvals"])
 
 
 async def allowed(session, user, row, *, read=False):
-    if user.role == "manager" or (read and user.role == "admin"):
+    if has(user, "approvals.decide") or (read and has(user, "approvals.view")):
         return True
     primary = await session.get(User, row.approver_id) if row.approver_id else None
     return bool(row.escalated_at and primary and primary.backup_approver_id == user.id)
@@ -126,6 +127,8 @@ async def pack(approval_id: uuid.UUID, session=Depends(get_session), user=Depend
     row, order, name = await get_row(session, approval_id)
     if not await allowed(session, user, row, read=True):
         raise HTTPException(403, "This approval is restricted")
+    if not has(user, "prices.view"):
+        raise HTTPException(403, "Approval packs contain prices and costs")
     fields = list(
         await session.scalars(
             select(ExtractedField)
@@ -179,7 +182,7 @@ async def decide(
     order = await lock_order(session, initial.order_id)
     await session.refresh(initial)
     if not await allowed(session, user, initial):
-        raise HTTPException(403, "Only managers or the escalated backup can decide")
+        raise HTTPException(403, "Your department cannot decide approvals")
     run = await find_run(session, order.id)
     if initial.status != "waiting" or not run or run.attempts.get("approval_id") != str(initial.id):
         raise HTTPException(409, "Approval has already been resolved or superseded")

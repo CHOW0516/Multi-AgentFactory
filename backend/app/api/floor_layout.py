@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.audit import write_audit
 from app.core.db import get_session
-from app.core.security import current_user, require_roles
+from app.core.permissions import require
 from app.floor import CELL, read_layout, validate_layout
 from app.models import FloorLayout, FloorPlacement, Machine
 from app.schemas.floor import LayoutIn, LayoutOut
@@ -15,12 +15,12 @@ router = APIRouter(tags=["floor"])
 
 
 @router.get("/floor/layout", response_model=LayoutOut)
-async def get_layout(session=Depends(get_session), user=Depends(current_user)):
+async def get_layout(session=Depends(get_session), user=Depends(require("floor.view"))):
     return await read_layout(session)
 
 
 @router.put("/floor/layout", response_model=LayoutOut)
-async def save_layout(body: LayoutIn, session=Depends(get_session), user=Depends(require_roles("admin"))):
+async def save_layout(body: LayoutIn, session=Depends(get_session), user=Depends(require("layout.edit"))):
     # Also serializes the very first save, before a singleton row exists.
     await session.execute(text("SELECT pg_advisory_xact_lock(78301420)"))
     previous = await read_layout(session)

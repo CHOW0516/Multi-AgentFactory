@@ -1,5 +1,6 @@
-export type ProposalKind = "schedule" | "machine_status" | "breakdown" | "stock_count";
+export type ProposalKind = "schedule" | "machine_status" | "breakdown" | "stock_count" | "send_email";
 export type ProposalStatus = "pending" | "applied" | "rejected" | "stale" | "superseded";
+export type EmailDeliveryStatus = "draft" | "approved" | "sending" | "sent" | "failed" | "unknown";
 
 interface Booking { order: string; start: string; end: string; id: string }
 export interface ProposedSlot {
@@ -30,6 +31,14 @@ interface ChangeByKind {
   machine_status: { before: string; after: string; bookings: Booking[] };
   breakdown: { before: string; after: string; expected_hours: number | null; note: string | null; bookings: Booking[] };
   stock_count: { before: string; after: string; unit: string; adjustment: string; note: string | null };
+  send_email: {
+    outbound_id: string;
+    recipient: string;
+    subject: string;
+    body: string;
+    document_ids: string[];
+    delivery_policy: string;
+  };
 }
 
 interface ProposalBase {
@@ -39,7 +48,7 @@ interface ProposalBase {
   created_at: string;
   status: ProposalStatus;
   target_label: string;
-  result: { reason?: string } | null;
+  result: { reason?: string; outbound_id?: string; status?: EmailDeliveryStatus; error?: string | null } | null;
   conflicts?: { proposal_id: string; order: string; machine: string; start: string; end: string }[];
 }
 
@@ -52,8 +61,26 @@ export const proposalLabels: Record<ProposalKind, string> = {
   machine_status: "Machine status change",
   breakdown: "Breakdown report",
   stock_count: "Physical stock count",
+  send_email: "Send client email",
 };
 
 export const proposalStatuses: Record<ProposalStatus, string> = {
   pending: "Pending review", applied: "Applied", rejected: "Rejected", stale: "Stale", superseded: "Superseded",
 };
+
+const emailDeliveryLabels: Record<EmailDeliveryStatus, string> = {
+  draft: "Draft",
+  approved: "Approved",
+  sending: "Sending…",
+  sent: "Sent",
+  failed: "Delivery failed",
+  unknown: "Delivery unknown",
+};
+
+/** Never label an unconfirmed email delivery as Sent or Applied. */
+export function proposalStatusLabel(proposal: ActionProposal): string {
+  if (proposal.kind === "send_email" && proposal.status === "applied") {
+    return emailDeliveryLabels[proposal.result?.status ?? "unknown"];
+  }
+  return proposalStatuses[proposal.status];
+}

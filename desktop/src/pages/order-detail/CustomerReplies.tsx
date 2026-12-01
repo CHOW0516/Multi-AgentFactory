@@ -5,7 +5,7 @@ import { apiFetch } from "../../api/client";
 import type { CustomerReplyOut, OrderDetail } from "../../api/types";
 import { AgentBadge } from "../../components/AgentBadge";
 import { formatDateTime } from "../../components/format";
-import { useHasRole } from "../../components/roles";
+import { useCan } from "../../components/roles";
 import { useText } from "../../i18n/locale";
 
 export const VERDICT_TEXT: Record<CustomerReplyOut["verdict"], string> = {
@@ -35,7 +35,7 @@ export function useCustomerReplies(orderId: string, enabled: boolean) {
 export function CustomerReplies({ order, replies }: { order: OrderDetail; replies: CustomerReplyOut[] }) {
   const t = useText();
   const queryClient = useQueryClient();
-  const isSales = useHasRole("sales");
+  const isSales = useCan("orders.review");
   const handle = useMutation({
     mutationFn: ({ id, action }: { id: string; action: "accept" | "reject" | "ignore" }) =>
       apiFetch(`/customer-replies/${id}/handle`, { method: "POST", body: { action } }),

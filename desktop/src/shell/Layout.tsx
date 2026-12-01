@@ -1,10 +1,11 @@
 // App frame: sidebar (from discovered routes), top bar, and every src/global/*/index.tsx piece.
-import { useState, type ComponentType, type ReactNode } from "react";
+import { useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useThemeStore } from "../theme/theme-store";
 import { apiFetch, queryClient } from "../api/client";
 import { useText } from "../i18n/locale";
 import { preferenceKey, type Preferences } from "../i18n/preferences";
+import { useAssistantDock } from "../components/chat-store";
 import { nameLabel } from "../components/format";
 import { useAuthStore } from "./auth-store";
 import { Icon } from "./icons";
@@ -32,8 +33,12 @@ export function Layout({ routes, children }: { routes: PageRoute[]; children: Re
   const visibleRoutes = sidebarRoutes(routes, user?.role);
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(() => !(window.matchMedia?.("(max-width: 760px)")?.matches));
+  const dock = useAssistantDock();
   const initials = user?.name.split(/\s+/).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("");
   const sidebarLabel = t(sidebarOpen ? "Collapse sidebar" : "Expand sidebar");
+  const chatGlobals = globals.filter((item) => item.name === "chat");
+  const rightGlobals = globals.filter((item) => item.name !== "chat");
+  const shellStyle = dock.side ? ({ "--assistant-dock-width": `${dock.width}px` } as CSSProperties) : undefined;
 
   async function toggleTheme() {
     setSavingTheme(true);
@@ -48,29 +53,41 @@ export function Layout({ routes, children }: { routes: PageRoute[]; children: Re
   }
 
   return (
-    <div className="shell" data-sidebar-open={sidebarOpen || undefined} data-floor={(location.pathname === "/" || location.pathname === "/agent-map") || undefined}>
+    <div
+      className="shell"
+      style={shellStyle}
+      data-sidebar-open={sidebarOpen || undefined}
+      data-assistant-dock={dock.side ?? undefined}
+      data-floor={(location.pathname === "/" || location.pathname === "/agent-map") || undefined}
+    >
       <header className="shell-topbar">
-        <button className="icon-button shell-sidebar-toggle" type="button" onClick={() => setSidebarOpen(!sidebarOpen)}
-          aria-expanded={sidebarOpen} aria-controls="workspace-navigation"
-          aria-label={sidebarLabel} data-tooltip={sidebarLabel}>
-          <Icon name="sidebar" size={19} />
-        </button>
-        <div className="shell-brand"><span className="shell-brand-icon"><Icon name="factory" size={19} /></span>Factory Commit</div>
-        <div className="spacer" />
-        {globals.map(({ name, Component }) => <Component key={name} />)}
-        <button className="icon-button" type="button" onClick={() => void toggleTheme()} disabled={savingTheme}
-          aria-label={t(theme === "light" ? "Switch to dark theme" : "Switch to light theme")}>
-          <Icon name={theme === "light" ? "moon" : "sun"} />
-        </button>
-        <div className="shell-user"><span className="shell-avatar" aria-hidden="true">{initials}</span>
-          <span><strong>{user?.name}</strong><small>{user ? nameLabel(user.role) : ""}</small></span>
+        <div className="shell-topbar-left">
+          <button className="icon-button shell-sidebar-toggle" type="button" onClick={() => setSidebarOpen(!sidebarOpen)}
+            aria-expanded={sidebarOpen} aria-controls="workspace-navigation"
+            aria-label={sidebarLabel} data-tooltip={sidebarLabel}>
+            <Icon name="sidebar" size={19} />
+          </button>
+          <div className="shell-brand"><span className="shell-brand-icon"><Icon name="factory" size={19} /></span>Factory Commit</div>
         </div>
-        <button className="icon-button" type="button" onClick={() => {
-          const event = new CustomEvent("workspace-leave", { cancelable: true, detail: { proceed: logout } });
-          if (window.dispatchEvent(event)) logout();
-        }} aria-label={t("Log out")} data-tooltip={t("Log out")}>
-          <Icon name="logout" />
-        </button>
+        <div className="shell-topbar-center">
+          {chatGlobals.map(({ name, Component }) => <Component key={name} />)}
+        </div>
+        <div className="shell-topbar-right">
+          {rightGlobals.map(({ name, Component }) => <Component key={name} />)}
+          <button className="icon-button" type="button" onClick={() => void toggleTheme()} disabled={savingTheme}
+            aria-label={t(theme === "light" ? "Switch to dark theme" : "Switch to light theme")}>
+            <Icon name={theme === "light" ? "moon" : "sun"} />
+          </button>
+          <div className="shell-user"><span className="shell-avatar" aria-hidden="true">{initials}</span>
+            <span><strong>{user?.name}</strong><small>{user ? nameLabel(user.role) : ""}</small></span>
+          </div>
+          <button className="icon-button" type="button" onClick={() => {
+            const event = new CustomEvent("workspace-leave", { cancelable: true, detail: { proceed: logout } });
+            if (window.dispatchEvent(event)) logout();
+          }} aria-label={t("Log out")} data-tooltip={t("Log out")}>
+            <Icon name="logout" />
+          </button>
+        </div>
       </header>
       {sidebarOpen && <button type="button" aria-label={t("Dismiss navigation")} className="shell-scrim" onClick={() => setSidebarOpen(false)} />}
       <aside className="shell-sidebar" id="workspace-navigation" onKeyDown={(event) => {
@@ -92,6 +109,7 @@ export function Layout({ routes, children }: { routes: PageRoute[]; children: Re
           {visibleRoutes.length === 0 ? <p className="empty-state">{t("No pages yet")}</p> : null}
         </nav>
       </aside>
+      <div id="assistant-dock-slot" className="shell-assistant-dock" hidden={!dock.side} />
       <main className="shell-content">{children}</main>
     </div>
   );

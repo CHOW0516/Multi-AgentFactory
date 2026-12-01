@@ -1,5 +1,6 @@
 import { ApiError, registerMock } from "../../api/client";
 import { users } from "../../components/mock-data";
+import { useAuthStore } from "../../shell/auth-store";
 
 // Mock mode: any seeded email logs in with any non-empty password.
 registerMock("POST", "/auth/login", ({ body }) => {
@@ -8,4 +9,4 @@ registerMock("POST", "/auth/login", ({ body }) => {
   if (!user || !password) throw new ApiError(401, "Wrong email or password");
   return { access_token: `mock-token-${user.role}`, token_type: "bearer", user };
 });
-registerMock("GET", "/auth/me", () => users[1]);
+registerMock("GET", "/auth/me", () => useAuthStore.getState().user ?? users[1]);

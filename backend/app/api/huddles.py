@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 
 from app.core.db import get_session
-from app.core.security import require_roles
+from app.core.permissions import require
 from app.models import Huddle, Order
 from app.schemas.api import HuddleOut
 
@@ -18,7 +18,7 @@ async def list_huddles(
     order_id: uuid.UUID | None = None,
     limit: int = Query(20, ge=1, le=100),
     session=Depends(get_session),
-    user=Depends(require_roles("manager", "planner", "sales")),
+    user=Depends(require("orders.view")),
 ):
     """Newest first. With order_id, only the huddles about that order."""
     query = select(Huddle).order_by(Huddle.created_at.desc(), Huddle.id).limit(limit)

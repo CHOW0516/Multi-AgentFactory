@@ -1,21 +1,74 @@
 // Everything the manager needs for one decision, on one screen.
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import type { ApprovalPack, HuddleOut, MachineOut } from "../../api/types";
+import type { ApprovalPack, HuddleOut, MachineOut, PlanOptionOut } from "../../api/types";
+import { HuddleCard } from "../../components/AgentHuddle";
+import { ConfidenceText } from "../../components/DeliveryConfidence";
 import { formatDate, formatDateTime, formatNumber, nameLabel, timeSince } from "../../components/format";
 import { MiniGantt, type GanttBar } from "../../components/MiniGantt";
+import { Money } from "../../components/Money";
 import { PdfViewer } from "../../components/PdfViewer";
-import { FieldCheck } from "../order-detail/FieldCheck";
-import { HuddleCard } from "../../components/AgentHuddle";
-import { OPTION_TITLES, PlanOptionCards } from "./PlanOptionCards";
-import { RejectDialog } from "./RejectDialog";
 import { useText } from "../../i18n/locale";
+import { FieldCheck } from "../order-detail/FieldCheck";
+import { RejectDialog, type RejectReason } from "./RejectDialog";
+
+export const OPTION_TITLES: Record<PlanOptionOut["option_type"], string> = {
+  as_requested: "As requested",
+  delay: "Deliver later",
+  split: "Split delivery",
+  overtime: "Overtime",
+  move_other_order: "Move another order",
+  cheaper_energy: "Cheaper energy",
+};
 
 export interface DecisionHandlers {
-  onApprove: (optionId: string) => void;
-  onReject: (reason: "replan" | "counter_offer" | "decline", comment: string) => void;
+  onApprove: () => void;
+  onCounterOffer: () => void;
+  onReject: (reason: RejectReason, comment: string) => void;
   onAsk: () => void;
   busy?: boolean;
+}
+
+export function RecommendedPlanSummary({
+  option,
+  huddlePick,
+}: {
+  option: PlanOptionOut | undefined;
+  huddlePick?: { option_id: string; reason: string };
+}) {
+  const t = useText();
+  if (!option) return <p className="empty-state">{t("No recommended plan.")}</p>;
+  return (
+    <div className="option-card selected" style={{ cursor: "default" }} data-testid="recommended-plan-summary">
+      <div className="row" style={{ gap: 8 }}>
+        {option.is_recommended ? <span className="tag-recommended">{t("Recommended")}</span> : null}
+        {huddlePick?.option_id === option.id ? <span className="tag-huddle" data-testid="huddle-pick">{t("Huddle pick")}</span> : null}
+      </div>
+      {huddlePick?.option_id === option.id && huddlePick.reason ? <p className="huddle-reason">{huddlePick.reason}</p> : null}
+      <h3>{t(OPTION_TITLES[option.option_type] ?? nameLabel(option.option_type))}</h3>
+      <dl>
+        <dt>{t("Finish")}</dt><dd>{formatDate(option.finish_date)}</dd>
+        {option.confidence ? <><dt>{t("Confidence")}</dt><dd><ConfidenceText confidence={option.confidence} /></dd></> : null}
+        {option.split_quantity_first ? (
+          <><dt>{t("First part")}</dt><dd>{formatNumber(option.split_quantity_first)} {t("pcs by")} {formatDate(option.split_finish_date_first)}</dd></>
+        ) : null}
+        <dt>{t("Overtime")}</dt><dd>{Number(option.overtime_hours) > 0 ? `${formatNumber(option.overtime_hours, 1)} h` : t("None")}</dd>
+        <dt>{t("Extra cost")}</dt><dd>{Number(option.extra_cost) > 0 ? <Money value={option.extra_cost} /> : t("None")}</dd>
+        {option.energy_cost != null ? (
+          <><dt>{t("Electricity")}</dt><dd>{formatNumber(option.energy_kwh, 0)} {t("kWh,")} <Money value={option.energy_cost} /></dd></>
+        ) : null}
+        {option.margin !== null ? <><dt>{t("Margin")}</dt><dd>{formatNumber(Number(option.margin) * 100, 1)}%</dd></> : null}
+        <dt>{t("Other orders")}</dt>
+        <dd>{option.impacted_orders.length === 0 ? t("None move") : option.impacted_orders.map((impacted) => (
+          <div key={impacted.order_id}>
+            {impacted.order_number}: {formatDate(impacted.old_finish)} → {formatDate(impacted.new_finish)}
+            {impacted.still_meets_due_date ? "" : <span className="mismatch"> {t("(late)")}</span>}
+          </div>
+        ))}</dd>
+      </dl>
+      {option.explanation ? <p className="explanation">{option.explanation}</p> : null}
+    </div>
+  );
 }
 
 function packGantt(pack: ApprovalPack, machines: MachineOut[]) {
@@ -37,7 +90,6 @@ export function ApprovalPackView({ pack, machines, userName, handlers, huddle }:
 }) {
   const t = useText();
   const recommended = pack.plan_options.find((option) => option.is_recommended) ?? pack.plan_options[0];
-  const [selectedId, setSelectedId] = useState<string | null>(recommended?.id ?? null);
   const [rejectOpen, setRejectOpen] = useState(false);
   const waiting = pack.status === "waiting";
   const gantt = pack.gantt_slots.length > 0 ? packGantt(pack, machines) : null;
@@ -108,10 +160,9 @@ export function ApprovalPackView({ pack, machines, userName, handlers, huddle }:
         </section>
       </div>
 
-      <section className="card compact" aria-label={t("Plan options")}>
-        <h2 className="section-title">{t("Plan options")}</h2>
-        <PlanOptionCards options={pack.plan_options} selectedId={selectedId} onSelect={setSelectedId} disabled={!waiting}
-          huddlePick={huddle?.picks[pack.order_id]} />
+      <section className="card compact" aria-label={t("Recommended plan")}>
+        <h2 className="section-title">{t("Recommended plan")}</h2>
+        <RecommendedPlanSummary option={recommended} huddlePick={huddle?.picks[pack.order_id]} />
       </section>
 
       {huddle ? (
@@ -145,10 +196,11 @@ export function ApprovalPackView({ pack, machines, userName, handlers, huddle }:
         <div className="decision-bar">
           <Link to={`/orders/${pack.order_id}`} className="small">{t("Open order")}</Link>
           <span className="spacer" />
-          <button type="button" className="button" onClick={handlers.onAsk}>{t("Ask orchestrator")}</button>
+          <button type="button" className="button" onClick={handlers.onAsk}>{t("Ask a question")}</button>
           <button type="button" className="button" data-testid="reject-button" disabled={handlers.busy} onClick={() => setRejectOpen(true)}>{t("Reject")}</button>
-          <button type="button" className="button button-primary" data-testid="approve-button" disabled={handlers.busy || !selectedId}
-            onClick={() => selectedId && handlers.onApprove(selectedId)}>{t("Approve option")}</button>
+          <button type="button" className="button" data-testid="counter-offer-button" disabled={handlers.busy} onClick={handlers.onCounterOffer}>{t("Counter-offer")}</button>
+          <button type="button" className="button button-primary" data-testid="approve-button" disabled={handlers.busy || !recommended}
+            onClick={handlers.onApprove}>{t("Approve")}</button>
         </div>
       ) : null}
 

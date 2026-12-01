@@ -12,6 +12,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from app.agents.monitoring.energy import energy_alerts
 from app.core.config import settings
 from app.core.db import session_scope
+from app.core.permissions import users_with
 from app.models import (
     CLOSED_ORDER_STATES,
     AgentMessage,
@@ -24,7 +25,6 @@ from app.models import (
 )
 
 from .outbox import notify
-from .workflow import roles
 
 BRIEFING_HOUR = 8  # local time
 WAITING_CUSTOMER_DAYS = 2
@@ -254,7 +254,7 @@ async def send_morning_briefing(now=None):
         )
         notify(
             session,
-            await roles(session, "manager", "planner"),
+            await users_with(session, "dashboards.view", include_admins=False),
             "morning_briefing",
             "Morning briefing",
             briefing_text(items),

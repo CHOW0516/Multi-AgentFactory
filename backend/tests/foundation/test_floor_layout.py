@@ -25,7 +25,8 @@ def machine(body, **changes):
 
 async def test_layout_permissions_and_legacy_write_boundary(client, auth_headers):
     body = await draft(client, auth_headers)
-    for role in ("manager", "planner", "sales", "store", "qc"):
+    assert (await client.get("/api/floor/layout", headers=auth_headers("qc"))).status_code == 403  # retired
+    for role in ("manager", "planner", "sales", "store"):
         assert (await client.get("/api/floor/layout", headers=auth_headers(role))).status_code == 200
         assert (await client.put("/api/floor/layout", json=body, headers=auth_headers(role))).status_code == 403
     assert (await client.put("/api/floor/layout", json=body)).status_code == 401

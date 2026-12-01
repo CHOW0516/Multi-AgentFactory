@@ -2,7 +2,7 @@ import { lineSvg, onTop, type Plane, type Point3, type Projection } from "../iso
 import { buildWith, group, outlineRect, panelScrews, roomCamera, slots, track, type GeometryDetail } from "./geometry";
 
 export const mapCamera = roomCamera(960, 670, 105);
-export const stations = ["order", "material", "planning", "quality", "monitoring", "maintenance", "simulator"] as const;
+export const stations = ["order", "material", "planning", "plc", "monitoring", "maintenance", "simulator"] as const;
 export type Station = typeof stations[number];
 export type MapAgent = "orchestrator" | Station;
 
@@ -107,7 +107,8 @@ export function createMapArt(camera: Projection = mapCamera, detail: GeometryDet
     order: { label: "Order", position: [304, 49], body: orderArt, width: 116, depth: 59, height: 38 },
     material: { label: "Material", position: [55, 192], body: materialArt, width: 117, depth: 82, height: 16 },
     planning: { label: "Planning", position: [640, 53], body: planningArt, width: 119, depth: 65, height: 38 },
-    quality: { label: "Quality", position: [788, 230], body: qualityArt, width: 112, depth: 66, height: 38 },
+    // The retired quality desk's slot now holds the read-only PLC (Modbus TCP) adapter.
+    plc: { label: "PLC", position: [788, 230], body: qualityArt, width: 112, depth: 66, height: 38 },
     monitoring: { label: "Monitoring", position: [731, 521], body: monitoringArt, width: 125, depth: 61, height: 38 },
     maintenance: { label: "Maintenance", position: [363, 545], body: maintenanceArt, width: 116, depth: 62, height: 44 },
     simulator: { label: "Simulator", position: [66, 473], body: simulatorArt, width: 108, depth: 58, height: 38 },
@@ -125,7 +126,7 @@ export function createMapArt(camera: Projection = mapCamera, detail: GeometryDet
     order: [[434, 302], [434, 159], [360, 159], [360, 109]],
     material: [[408, 325], [284, 325], [284, 222], [220, 222], [174, 222]],
     planning: [[519, 302], [519, 159], [693, 159], [693, 117]],
-    quality: [[561, 323], [622, 323], [622, 259], [752, 259], [787, 259]],
+    plc: [[561, 323], [622, 323], [622, 259], [752, 259], [787, 259]],
     monitoring: [[558, 369], [627, 369], [627, 478], [752, 478], [752, 520]],
     maintenance: [[453, 378], [453, 478], [411, 478], [411, 544]],
     simulator: [[408, 364], [330, 364], [330, 478], [220, 478], [175, 478]],

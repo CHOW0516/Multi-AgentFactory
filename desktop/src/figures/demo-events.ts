@@ -2,9 +2,9 @@ import { useEffect } from "react";
 import { emitMockEvent, USE_MOCKS } from "../api/client";
 import type { AgentMessageEventData, AgentName, FloorMachine, MachineStatus, MaintenanceWindowOut, OrderSummary } from "../api/types";
 
-export const demoAgents = ["order", "material", "planning", "quality", "monitoring", "maintenance", "simulator"] as const;
+export const demoAgents = ["order", "material", "planning", "plc", "monitoring", "maintenance", "simulator"] as const;
 const actions: Record<typeof demoAgents[number], string> = {
-  order: "extract_document", material: "check_and_hold", planning: "plan_order", quality: "create_qc_plan",
+  order: "extract_document", material: "check_and_hold", planning: "plan_order", plc: "event.machine.raw",
   monitoring: "record_machine_status", maintenance: "check_machine", simulator: "release_order",
 };
 const clock = () => new Date().toISOString();

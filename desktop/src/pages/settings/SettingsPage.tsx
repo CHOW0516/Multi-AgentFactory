@@ -1,10 +1,11 @@
 import { Select } from "../../components/Select";
+import { useCan } from "../../components/roles";
 import { DatePicker } from "../../components/DatePicker";
 import { TimePicker } from "../../components/TimePicker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { apiFetch } from "../../api/client";
-import type { HolidayOut, MachineOut, Role, SettingsOut, ShiftOut, UserOut } from "../../api/types";
+import type { AssignableRole, HolidayOut, MachineOut, SettingsOut, ShiftOut, UserOut } from "../../api/types";
 import { ConfirmDialog } from "../../components/Dialog";
 import { DataTable, type Column } from "../../components/DataTable";
 import { formatDate, nameLabel } from "../../components/format";
@@ -16,9 +17,11 @@ import { Icon } from "../../shell/icons";
 import { useAuthStore } from "../../shell/auth-store";
 import { useText } from "../../i18n/locale";
 import { PreferencesTab, TeamApprovalsTab } from "./AccountSettings";
+import { PermissionsTab } from "./PermissionsTab";
+import { MailboxTab } from "./MailboxTab";
 
-type Tab = "preferences" | "approvals" | "factory" | "users" | "machines" | "calendar" | "thresholds" | "energy" | "demo";
-const ROLES: Role[] = ["manager", "sales", "planner", "store", "qc", "admin"];
+type Tab = "preferences" | "approvals" | "factory" | "users" | "permissions" | "machines" | "calendar" | "thresholds" | "energy" | "demo" | "mailbox";
+const ROLES: AssignableRole[] = ["manager", "sales", "planner", "store", "admin"];
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 function useSave(path: string, method: "POST" | "PATCH", invalidate: string) {
@@ -31,10 +34,12 @@ function useSave(path: string, method: "POST" | "PATCH", invalidate: string) {
 
 export function SettingsPage() {
   const role = useAuthStore((state) => state.user?.role);
+  const canDecide = useCan("approvals.decide");
   const [tab, setTab] = useState<Tab>(() => role === "admin" ? "users" : "preferences");
   const t = useText();
   const settingsQuery = useQuery({ queryKey: ["settings"], queryFn: () => apiFetch<SettingsOut>("/settings"), enabled: role === "admin" });
-  const factoryTabs: [Tab, string][] = [["users", "Users"], ["machines", "Machines"], ["calendar", "Shifts and holidays"], ["thresholds", "Business rules"], ["energy", "Energy"]];
+  const factoryTabs: [Tab, string][] = [["users", "Users"], ["permissions", "Permissions"], ["machines", "Machines"], ["calendar", "Shifts and holidays"], ["thresholds", "Business rules"], ["energy", "Energy"]];
+  factoryTabs.push(["mailbox", "Mailbox"]);
   if (settingsQuery.data?.app_mode === "demo") factoryTabs.push(["demo", "Demo"]);
   const factory = role === "admin" && factoryTabs.some(([key]) => key === tab);
 
@@ -43,16 +48,18 @@ export function SettingsPage() {
       <PageHeader title={t("Settings")} subtitle={t("People, machines, working time and the rules the agents follow.")} />
       <div className="tabs" role="tablist" aria-label={t("Settings sections")}>
         <button type="button" role="tab" className="tab" aria-selected={tab === "preferences"} onClick={() => setTab("preferences")}>{t("My preferences")}</button>
-        {role === "manager" && <button type="button" role="tab" className="tab" aria-selected={tab === "approvals"} onClick={() => setTab("approvals")}>{t("Team approvals")}</button>}
+        {canDecide && <button type="button" role="tab" className="tab" aria-selected={tab === "approvals"} onClick={() => setTab("approvals")}>{t("Team approvals")}</button>}
         {role === "admin" && <button type="button" role="tab" className="tab" aria-selected={factory} onClick={() => setTab("users")}>{t("Factory settings")}</button>}
       </div>
       {tab === "preferences" && <PreferencesTab />}
-      {role === "manager" && tab === "approvals" && <TeamApprovalsTab />}
+      {canDecide && tab === "approvals" && <TeamApprovalsTab />}
       {factory && <>
         <div className="tabs" role="tablist" aria-label={t("Factory settings")}>
           {factoryTabs.map(([key, label]) => <button key={key} type="button" role="tab" className="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{t(label)}</button>)}
         </div>
         {tab === "users" && <UsersTab />}
+        {tab === "permissions" && <PermissionsTab />}
+        {tab === "mailbox" && <MailboxTab />}
         {tab === "machines" && <MachinesTab />}
         {tab === "calendar" && <CalendarTab />}
         {tab === "thresholds" && <QueryState query={settingsQuery}>{(settings) => <ThresholdsTab settings={settings} />}</QueryState>}
@@ -74,7 +81,7 @@ function UsersTab() {
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["users"] }),
   });
   const createUser = useSave("/users", "POST", "users");
-  const [draft, setDraft] = useState({ name: "", email: "", role: "sales" as Role, password: "" });
+  const [draft, setDraft] = useState({ name: "", email: "", role: "sales" as AssignableRole, password: "" });
   const [problem, setProblem] = useState<string | null>(null);
 
   function submit(event: FormEvent) {
@@ -90,7 +97,8 @@ function UsersTab() {
     { key: "email", header: "Email", render: (user) => user.email },
     { key: "role", header: "Role", render: (user) => (
       <Select aria-label={t("Role of {user}", { user: user.name })} className="inline-input" value={user.role}
-        onChange={(event) => updateUser.mutate({ userId: user.id, change: { role: event.target.value as Role } })}>
+        onChange={(event) => updateUser.mutate({ userId: user.id, change: { role: event.target.value as AssignableRole } })}>
+        {user.role === "qc" && <option value="qc" disabled>{t("qc (retired)")}</option>}
         {ROLES.map((role) => <option key={role} value={role}>{role}</option>)}
       </Select>
     ) },
@@ -118,7 +126,7 @@ function UsersTab() {
           <div className="field"><label htmlFor="user-name">{t("Name")}</label><input id="user-name" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></div>
           <div className="field"><label htmlFor="user-email">{t("Email")}</label><input id="user-email" type="email" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} /></div>
           <div className="field"><label htmlFor="user-role">{t("Role")}</label>
-            <Select id="user-role" value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value as Role })}>{ROLES.map((role) => <option key={role}>{role}</option>)}</Select></div>
+            <Select id="user-role" value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value as AssignableRole })}>{ROLES.map((role) => <option key={role}>{role}</option>)}</Select></div>
         </div>
         <div className="field" style={{ maxWidth: 320 }}><label htmlFor="user-password">{t("First password")}</label>
           <input id="user-password" type="password" autoComplete="new-password" value={draft.password} onChange={(event) => setDraft({ ...draft, password: event.target.value })} /></div>

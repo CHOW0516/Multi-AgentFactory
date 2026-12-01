@@ -4,11 +4,22 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import TableBase
+from app.models.base import Base, TableBase
 
 
 class WorkflowRun(TableBase):
@@ -77,6 +88,29 @@ class Notification(TableBase):
     body: Mapped[str | None] = mapped_column(Text)
     link: Mapped[str | None] = mapped_column(String(300))
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # One card per (user, dedupe_key): repeated delivery of the same event is a no-op.
+    dedupe_key: Mapped[str | None] = mapped_column(String(200))
+    severity: Mapped[str] = mapped_column(String(10), default="info", server_default="info")
+    actionable: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+
+    __table_args__ = (
+        Index(
+            "uq_notifications_user_dedupe",
+            "user_id",
+            "dedupe_key",
+            unique=True,
+            postgresql_where=text("dedupe_key IS NOT NULL"),
+        ),
+    )
+
+
+class DepartmentPermission(Base):
+    """A department (user role) is granted a capability. See app.core.permissions."""
+
+    __tablename__ = "department_permissions"
+
+    role: Mapped[str] = mapped_column(String(20), primary_key=True)
+    capability: Mapped[str] = mapped_column(String(40), primary_key=True)
 
 
 class AppSetting(TableBase):

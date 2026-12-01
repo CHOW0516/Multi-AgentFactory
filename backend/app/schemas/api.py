@@ -14,7 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.schemas.floor import LayoutOut
 from app.schemas.preferences import ReplyLanguage
 
-Role = Literal["manager", "sales", "planner", "store", "qc", "admin"]
+Role = Literal["manager", "sales", "planner", "store", "qc", "admin"]  # qc: retired accounts only (0009)
+AssignableRole = Literal["manager", "sales", "planner", "store", "admin"]
 MachineStatus = Literal["running", "idle", "setup", "down", "maintenance"]
 
 
@@ -50,17 +51,21 @@ class UserOut(ApiModel):
     is_active: bool
 
 
+class MeOut(UserOut):
+    capabilities: list[str]
+
+
 class UserCreate(BaseModel):
     name: str
     email: str
-    role: Role
+    role: AssignableRole
     password: str
     backup_approver_id: uuid.UUID | None = None
 
 
 class UserUpdate(BaseModel):
     name: str | None = None
-    role: Role | None = None
+    role: AssignableRole | None = None
     password: str | None = None
     backup_approver_id: uuid.UUID | None = None
     is_active: bool | None = None
@@ -505,6 +510,7 @@ class ChatRequest(BaseModel):
 
 class AgentSummary(ApiModel):
     name: str
+    parent: str | None = None
     job_scope: str
     uses_llm: bool
     queue_depth: int
@@ -657,7 +663,17 @@ class MachineOverview(ApiModel):
     maintenance_history: list[MaintenanceWindowOut]
 
 
+class MachineTelemetry(ApiModel):
+    """Where a machine's data comes from and whether it is fresh. Separate from machine status:
+    a lost connection is "disconnected", never a breakdown."""
+
+    source: Literal["simulator", "plc", "manual"]
+    state: Literal["live", "stale", "disconnected", "none"]
+    last_ok_at: datetime | None
+
+
 class FloorMachine(ApiModel):
+    telemetry: MachineTelemetry | None = None
     id: uuid.UUID
     code: str
     name: str
@@ -686,6 +702,8 @@ class NotificationOut(ApiModel):
     link: str | None
     read_at: datetime | None
     created_at: datetime
+    severity: str = "info"
+    actionable: bool = False
     agent: str | None = None
     message_template: dict | None = None
     detail_template: dict | None = None

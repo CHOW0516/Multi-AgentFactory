@@ -12,7 +12,7 @@ from app.core.db import get_engine
 from app.models import AgentMessage, LlmCall
 
 
-@pytest.mark.parametrize("role", ["manager", "store"])
+@pytest.mark.parametrize("role", ["manager"])  # store has no agent_map.view (see below)
 async def test_agent_stats_metrics_and_query_budget(db_session, client, auth_headers, role):
     now = datetime.now(UTC)
 
@@ -91,6 +91,11 @@ async def test_agent_stats_metrics_and_query_budget(db_session, client, auth_hea
     assert rows["material"]["success_rate_today"] == rows["material"]["tokens_today"] == 0
     assert rows["material"]["last_seen"] is None
     print(f"agent list database statements: {len(statements)}")
-    assert len(statements) <= 5  # Authentication plus four aggregates, regardless of agent count.
+    assert len(statements) <= 6  # Authentication, permissions, four aggregates; independent of agent count.
     single = await client.get("/api/agents/planning", headers=headers)
     assert single.json() == planning
+
+
+async def test_agent_stats_need_agent_map_access(client, auth_headers):
+    assert (await client.get("/api/agents", headers=auth_headers("store"))).status_code == 403
+    assert (await client.get("/api/agents", headers=auth_headers("planner"))).status_code == 200

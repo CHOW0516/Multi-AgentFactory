@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.api import MachineStatus
 
-ActionKind = Literal["schedule", "machine_status", "breakdown", "stock_count"]
+ActionKind = Literal["schedule", "machine_status", "breakdown", "stock_count", "send_email"]
 
 
 class ActionInput(BaseModel):
@@ -44,7 +44,12 @@ class StockCountInput(ActionInput):
     note: str | None = Field(default=None, max_length=300)
 
 
+class SendEmailInput(ActionInput):
+    outbound_id: UUID
+
+
 ACTION_INPUTS = {
+    "send_email": SendEmailInput,
     "schedule": ScheduleInput,
     "machine_status": MachineChange,
     "breakdown": BreakdownInput,

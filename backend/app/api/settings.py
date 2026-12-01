@@ -5,7 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.audit import write_audit
 from app.core.config import EDITABLE_SETTING_KEYS, SETTING_LIMITS, settings
 from app.core.db import get_session
-from app.core.security import current_user, manager_only, require_roles
+from app.core.permissions import can, require, users_with
+from app.core.security import current_user
 from app.models import AppSetting, User
 from app.schemas.api import SettingsOut, SettingsPatch
 from app.schemas.preferences import ApprovalPolicyPatch, Preferences, PreferencesPatch
@@ -40,7 +41,7 @@ async def read_settings(
 async def update_settings(
     body: SettingsPatch,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(require_roles("admin")),
+    user: User = Depends(require("settings.manage")),
 ) -> SettingsOut:
     await save_settings(session, user, body.values)
     await session.commit()
@@ -88,9 +89,7 @@ async def update_preferences(
 
 async def approval_policy(session, user):
     values = await effective_settings(session)
-    backups = await session.scalars(
-        select(User).where(User.role == "manager", User.is_active, User.id != user.id).order_by(User.name)
-    )
+    backups = [row for row in await users_with(session, "approvals.decide") if row.id != user.id]
     return {
         "reminder_hours": values[APPROVAL_KEYS[0]],
         "escalation_hours": values[APPROVAL_KEYS[1]],
@@ -100,13 +99,13 @@ async def approval_policy(session, user):
 
 
 @router.get("/approval-policy")
-async def read_approval_policy(session=Depends(get_session), user: User = Depends(manager_only)):
+async def read_approval_policy(session=Depends(get_session), user: User = Depends(require("approvals.decide"))):
     return await approval_policy(session, user)
 
 
 @router.patch("/approval-policy")
 async def update_approval_policy(
-    body: ApprovalPolicyPatch, session=Depends(get_session), user: User = Depends(manager_only)
+    body: ApprovalPolicyPatch, session=Depends(get_session), user: User = Depends(require("approvals.decide"))
 ):
     if body.escalation_hours < body.reminder_hours:
         raise HTTPException(422, "Escalation must be at or after the reminder")
@@ -115,8 +114,8 @@ async def update_approval_policy(
     before = account.backup_approver_id
     if body.backup_approver_id and body.backup_approver_id != before:
         backup = await session.get(User, body.backup_approver_id)
-        if backup is None or backup.role != "manager" or not backup.is_active or backup.id == user.id:
-            raise HTTPException(422, "Choose another active manager as backup")
+        if backup is None or backup.id == user.id or not await can(session, backup, "approvals.decide"):
+            raise HTTPException(422, "Choose another active user who can decide approvals as backup")
     account.backup_approver_id = body.backup_approver_id
     if before != account.backup_approver_id:
         await write_audit(
@@ -130,7 +129,7 @@ async def update_approval_policy(
 
 @router.post("/demo/reset")
 async def reset_demo_data(
-    session: AsyncSession = Depends(get_session), user: User = Depends(require_roles())
+    session: AsyncSession = Depends(get_session), user: User = Depends(require("settings.manage"))
 ) -> dict[str, int]:
     """Wipes every table and loads the demo data again, like `python -m app.simulator reset`. Admin only, demo mode only.
     Everyone, including the caller, must log in again afterwards because the users are created again."""

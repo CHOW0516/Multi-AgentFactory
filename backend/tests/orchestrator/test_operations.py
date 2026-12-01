@@ -10,7 +10,6 @@ from sqlalchemy import func, select
 from app.agents.maintenance import scan
 from app.agents.monitoring import expected_end
 from app.agents.monitoring import handle as monitor
-from app.agents.quality import create_plan, verify
 from app.api.dashboard import kpi_tiles, local_date
 from app.api.ws import project_event
 from app.core.audit import write_audit
@@ -205,7 +204,8 @@ async def test_kpis_match_database_rows(db_session, users, client, auth_headers)
     ).status_code == 403
 
 
-async def test_qc_blocks_order_completion(db_session, fake_broker, client, auth_headers):
+async def test_order_completes_without_qc(db_session, fake_broker, client, auth_headers):
+    """QC is a physical department outside the app (migration 0009): finishing the quantity completes it."""
     order = await make_order(db_session, status="IN_PRODUCTION")
     machine = Machine(code="QC-1", machine_type="mill", name="Mill")
     db_session.add(machine)
@@ -226,26 +226,16 @@ async def test_qc_blocks_order_completion(db_session, fake_broker, client, auth_
             ),
         ]
     )
-    plan = await create_plan(db_session, order.id)
     await db_session.commit()
-    assert len(plan.checks) == 3 and plan.checks[0]["kind"] == "first_piece"
-    missing = await verify(db_session, order.id)
     await tick()
-    await answer(fake_broker, "verify_completion", {"complete": False, "missing": missing})
-    assert not tasks(fake_broker, "close_order")
-    for check in plan.checks:
-        response = await client.post(
-            "/api/qc/records",
-            headers=auth_headers("qc"),
-            json={"order_id": str(order.id), "check_name": check["name"], "result": "pass"},
-        )
-        assert response.status_code == 201, response.text
-    assert not await verify(db_session, order.id)
-    await tick(now + timedelta(minutes=2))
-    await answer(fake_broker, "verify_completion", {"complete": True, "missing": []})
+    assert not tasks(fake_broker, "verify_completion")
     await answer(fake_broker, "close_order", {})
     await db_session.refresh(order)
     assert order.status == "COMPLETED"
+    response = await client.post(
+        "/api/qc/records", headers=auth_headers("admin"), json={"order_id": str(order.id), "check_name": "x", "result": "pass"}
+    )
+    assert response.status_code in (404, 405)
 
 
 async def test_monitoring_and_maintenance(db_session, fake_broker, client, auth_headers):
@@ -332,7 +322,7 @@ async def test_history_and_order_replay(db_session, client, auth_headers, users)
     assert timeline.status_code == 200
     assert [entry["kind"] for entry in timeline.json()] == ["document", "human_action", "agent_message"]
     stats = await client.get("/api/agents", headers=manager)
-    assert stats.status_code == 200 and len(stats.json()) == 8
+    assert stats.status_code == 200 and len(stats.json()) == 8  # quality retired, plc adapter added
 
 
 @pytest.mark.parametrize("mode,available", [("demo", True), ("production", False)])

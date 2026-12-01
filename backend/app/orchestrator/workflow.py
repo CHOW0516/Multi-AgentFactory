@@ -10,6 +10,7 @@ from app.api.settings import effective_settings
 from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import session_scope
+from app.core.permissions import users_with
 from app.messaging import publish_task
 from app.models import (
     CLOSED_ORDER_STATES,
@@ -121,7 +122,9 @@ async def cancel_approval(session, order_id):
 
 async def create_approval(session, order, run, option_ids, approval_type="order", changes=None):
     await cancel_approval(session, order.id)
-    managers = await roles(session, "manager")
+    managers = await users_with(session, "approvals.decide", include_admins=False) or await users_with(
+        session, "approvals.decide"
+    )
     row = Approval(
         order_id=order.id,
         approval_type=approval_type,
@@ -157,7 +160,7 @@ async def fail(session, order, run, error):
     await transition(session, order, run, "FAILED")
     notify(
         session,
-        await roles(session, "admin", "manager"),
+        await users_with(session, "orders.manage"),
         "workflow_failed",
         f"Workflow failed for {order.order_number}",
         error,
@@ -173,7 +176,7 @@ async def cancel(session, order, run, reason):
     await transition(session, order, run, "CANCELLED")
     notify(
         session,
-        await roles(session, "sales", "manager", "planner"),
+        await users_with(session, "orders.view", include_admins=False),
         "order_cancelled",
         f"{order.order_number} was cancelled",
         reason,
@@ -235,7 +238,7 @@ async def apply_result(session, order, run, action, data):
             await transition(session, order, run, "NEEDS_FIELD_CHECK")
             notify(
                 session,
-                await roles(session, "sales"),
+                await users_with(session, "orders.review", include_admins=False),
                 "field_check",
                 f"Review fields for {order.order_number}",
                 link=f"/orders/{order.id}",
@@ -272,8 +275,6 @@ async def apply_result(session, order, run, action, data):
         order_task(run, "material", "create_purchase_requests")
     elif action == "create_purchase_requests":
         await transition(session, order, run, "CONFIRMED")
-        order_task(run, "quality", "create_qc_plan")
-    elif action == "create_qc_plan":
         order_task(run, "order", "draft_customer_reply", plan_option_id=selected)
     elif action == "draft_customer_reply":
         if meta.get("counter_offer"):
@@ -282,7 +283,7 @@ async def apply_result(session, order, run, action, data):
             await transition(session, order, run, "REPLY_DRAFTED")
         notify(
             session,
-            await roles(session, "sales"),
+            await users_with(session, "orders.review", include_admins=False),
             "reply_drafted",
             f"Reply ready for {order.order_number}",
             link=f"/orders/{order.id}",
@@ -300,20 +301,9 @@ async def apply_result(session, order, run, action, data):
             replacement = await lock_order(session, uuid.UUID(meta["replacement_order_id"]))
             if replacement:
                 await start(session, replacement, replacement.source_document_id)
-    elif action == "verify_completion":
-        if data["complete"]:
-            order_task(run, "order", "close_order")
-        else:
-            if meta.get("qc_missing") != data["missing"]:
-                update(run, qc_missing=data["missing"])
-                notify(
-                    session,
-                    await roles(session, "qc"),
-                    "qc_incomplete",
-                    f"QC checks pending for {order.order_number}",
-                    link=f"/orders/{order.id}",
-                )
-            update(run, qc_retry_after=datetime.now(UTC) + timedelta(minutes=1))
+    elif action in RETIRED_TASKS:
+        # A quality result that was already in flight when QC was retired continues the order.
+        RETIRED_TASKS[action](run)
     elif action == "close_order":
         order.completed_at = order.completed_at or datetime.now(UTC)
         await transition(session, order, run, "COMPLETED")
@@ -328,7 +318,20 @@ def retry(run):
     return True
 
 
+# Steps owned by the retired quality agent, and the step each one led to.
+RETIRED_TASKS = {
+    "create_qc_plan": lambda run: order_task(
+        run, "order", "draft_customer_reply", plan_option_id=run.attempts.get("selected_option")
+    ),
+    "verify_completion": lambda run: order_task(run, "order", "close_order"),
+}
+
+
 async def dispatch(session, order, run, now):
+    task = run.attempts.get("task")
+    if task and task["agent"] == "quality" and task["action"] in RETIRED_TASKS:
+        # Runs that were waiting on QC when it was retired continue as if the QC step finished.
+        RETIRED_TASKS[task["action"]](run)
     if run.next_timeout_at and run.next_timeout_at <= now:
         if not retry(run):
             await fail(session, order, run, f"{run.attempts['task']['action']} timed out")
@@ -398,7 +401,7 @@ async def handle_order_message(message):
                 update(run, last_delay_event=message.message_id)
                 notify(
                     session,
-                    await roles(session, "manager", "planner"),
+                    await users_with(session, "schedule.view", include_admins=False),
                     "behind_schedule",
                     f"{order.order_number} is behind schedule",
                     f"Estimated delay is {data.minutes_behind} minutes. "
@@ -452,7 +455,9 @@ async def reminders(session, approval, order, now):
     primary = await session.get(User, approval.approver_id) if approval.approver_id else None
     if not approval.reminded_at and elapsed >= timedelta(hours=thresholds["approval_reminder_hours"]):
         approval.reminded_at = now
-        recipients = [primary] if primary and primary.is_active else await roles(session, "manager")
+        recipients = (
+            [primary] if primary and primary.is_active else await users_with(session, "approvals.decide", include_admins=False)
+        )
         notify(
             session,
             recipients,
@@ -518,9 +523,9 @@ async def production_progress(session, order, run, now):
         finished &= reported is not None and int(reported) >= slot.quantity
     if started:
         await transition(session, order, run, "IN_PRODUCTION")
-    retry_after = run.attempts.get("qc_retry_after")
-    if finished and (not retry_after or datetime.fromisoformat(retry_after) <= now):
-        order_task(run, "quality", "verify_completion")
+    # QC is a physical department outside the app (migration 0009): reaching the quantity completes it.
+    if finished:
+        order_task(run, "order", "close_order")
 
 
 async def tick(now=None):

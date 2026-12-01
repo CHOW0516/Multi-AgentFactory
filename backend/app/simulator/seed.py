@@ -68,7 +68,6 @@ ROLE_USERS = [
     ("Mei Sales", "sales@factory.local", "sales"),
     ("Ravi Planner", "planner@factory.local", "planner"),
     ("Siti Store", "store@factory.local", "store"),
-    ("Kumar QC", "qc@factory.local", "qc"),
 ]
 
 CUSTOMERS = [
@@ -160,7 +159,9 @@ async def database_has_data(session: AsyncSession) -> bool:
 
 
 async def wipe_all_tables(session: AsyncSession) -> None:
-    table_names = ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
+    # Department permissions are the admin's configuration, not demo data: a demo reset keeps them.
+    kept = {"department_permissions"}
+    table_names = ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables if table.name not in kept)
     await session.execute(text(f"TRUNCATE {table_names} RESTART IDENTITY CASCADE"))
 
 
