@@ -217,10 +217,12 @@ class NotificationEvent(Contract):
     agent: str | None = None  # which agent raised it, for display
     message_template: dict | None = None
     detail_template: dict | None = None
+    severity: Literal["info", "warning", "critical"] = "info"
+    actionable: bool = False  # asks someone to act; makes the assistant control pulse
 
 
 class FactoryActionApplied(Contract):
-    kind: Literal["schedule", "machine_status", "breakdown", "stock_count"]
+    kind: Literal["schedule", "machine_status", "breakdown", "stock_count", "send_email"]
 
 
 EVENTS: dict[str, type[Contract] | None] = {

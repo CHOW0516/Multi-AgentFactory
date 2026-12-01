@@ -137,7 +137,7 @@ def test_live_events_follow_capabilities():
     )
 
 
-async def test_notify_once_deduplicates_repeated_delivery(db_session, users):
+async def test_notify_once_deduplicates_repeated_delivery(db_session, users, fake_broker):
     for _ in range(3):
         await notify_once(
             db_session, [users["sales"]], "po_received", "PO 123 received", dedupe_key="po:acme:123", actionable=True
@@ -149,6 +149,12 @@ async def test_notify_once_deduplicates_repeated_delivery(db_session, users):
         select(func.count()).select_from(AuditLog).where(AuditLog.entity == OUTBOX, AuditLog.action == "event.notification")
     )
     assert announced == 1
+    # The staged event passes the event.notification contract when published.
+    from app.orchestrator.outbox import drain_events
+
+    await drain_events()
+    published = fake_broker.published_to("event.notification")
+    assert len(published) == 1
 
 
 def test_runs_waiting_on_retired_qc_continue():
