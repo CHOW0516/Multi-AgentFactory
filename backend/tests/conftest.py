@@ -90,6 +90,15 @@ async def clean_tables() -> AsyncIterator[None]:
     table_names = ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
     async with get_session_factory()() as session:
         await session.execute(text(f"TRUNCATE {table_names} CASCADE"))
+        # Department permissions are reference data seeded by migration 0009; restore the defaults.
+        from app.core.permissions import DEFAULT_GRANTS
+        from app.models import DepartmentPermission
+
+        session.add_all(
+            DepartmentPermission(role=role, capability=capability)
+            for role, capabilities in DEFAULT_GRANTS.items()
+            for capability in capabilities
+        )
         await session.commit()
 
 
@@ -110,6 +119,10 @@ async def users(db_session: AsyncSession) -> dict[str, User]:
         db_session.add(user)
         created[role] = user
     await db_session.commit()
+    from app.core.permissions import load_capabilities
+
+    for user in created.values():  # as current_user does for a request
+        await load_capabilities(db_session, user)
     return created
 
 

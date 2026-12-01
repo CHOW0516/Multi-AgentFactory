@@ -13,7 +13,7 @@ from app.api.master_data import get_or_404
 from app.api.settings import effective_settings
 from app.core.audit import write_audit
 from app.core.db import get_session
-from app.core.security import current_user
+from app.core.permissions import has, require
 from app.models import Material, Order, PurchaseRequest, StockHold, StockMovement, User
 from app.schemas.api import (
     CycleCountIn,
@@ -26,12 +26,6 @@ from app.schemas.api import (
 
 router = APIRouter(tags=["materials"])
 QUANTITY_LIMIT = Decimal("100000000000")
-
-
-async def store_only(user: User = Depends(current_user)) -> User:
-    if user.role != "store":
-        raise HTTPException(403, "Only store users may update inventory")
-    return user
 
 
 async def material_rows(
@@ -49,7 +43,7 @@ async def material_rows(
             name=row.name,
             unit=row.unit,
             min_stock=row.min_stock,
-            unit_cost=None if user.role == "store" else row.unit_cost,
+            unit_cost=row.unit_cost if has(user, "prices.view") else None,
             stock=stock.get(row.id, ZERO),
             available=stock.get(row.id, ZERO) - held.get(row.id, ZERO),
             held=held.get(row.id, ZERO),
@@ -61,7 +55,7 @@ async def material_rows(
 
 
 @router.get("/materials", response_model=list[MaterialOut])
-async def list_materials(session: AsyncSession = Depends(get_session), user: User = Depends(current_user)):
+async def list_materials(session: AsyncSession = Depends(get_session), user: User = Depends(require("materials.view"))):
     return await material_rows(
         session, list(await session.scalars(select(Material).order_by(Material.code))), user
     )
@@ -71,7 +65,7 @@ async def list_materials(session: AsyncSession = Depends(get_session), user: Use
 async def get_material(
     material_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(current_user),
+    user: User = Depends(require("materials.view")),
 ):
     material = await get_or_404(session, Material, material_id)
     return (await material_rows(session, [material], user))[0]
@@ -82,7 +76,7 @@ async def movements(
     material_id: UUID | None = None,
     order_id: UUID | None = None,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(current_user),
+    user: User = Depends(require("materials.view")),
 ):
     query = select(StockMovement).order_by(StockMovement.created_at.desc(), StockMovement.id)
     if material_id is not None:
@@ -162,7 +156,7 @@ async def consume_holds(session: AsyncSession, order_id: UUID, material_id: UUID
 async def add_movement(
     body: StockMovementIn,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(store_only),
+    user: User = Depends(require("materials.manage")),
 ):
     validate_quantity(body.quantity)
     values = body.model_dump()
@@ -195,7 +189,7 @@ async def list_holds(
     material_id: UUID | None = None,
     order_id: UUID | None = None,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(current_user),
+    user: User = Depends(require("materials.view")),
 ):
     query = (
         select(StockHold)
@@ -214,7 +208,7 @@ async def purchase_requests(
     material_id: UUID | None = None,
     order_id: UUID | None = None,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(current_user),
+    user: User = Depends(require("materials.view")),
 ):
     query = select(PurchaseRequest).order_by(PurchaseRequest.created_at.desc(), PurchaseRequest.id)
     if material_id is not None:
@@ -228,7 +222,7 @@ async def purchase_requests(
 async def cycle_count(
     body: CycleCountIn,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(store_only),
+    user: User = Depends(require("materials.count")),
 ):
     movement = await record_cycle_count(session, user, body)
     await session.commit()

@@ -23,7 +23,6 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 
-from app.agents import quality
 from app.agents.material import service as material
 from app.agents.order.customer import draft_customer_reply
 from app.agents.order.extraction import FieldValue, PurchaseLine, PurchaseOrder, field_rows, reconcile
@@ -46,7 +45,6 @@ from app.models import (
     Part,
     PlanOption,
     PurchaseRequest,
-    QcRecord,
     Quotation,
     Routing,
     ScheduleSlot,
@@ -336,7 +334,6 @@ async def _approve_and_reply(ctx: Context, order: Order, run: WorkflowRun) -> No
     await planning.lock_plan(session, order.id, option.id)
     await material.create_purchase_requests(session, order.id)
     await workflow.transition(session, order, run, "CONFIRMED")
-    await quality.create_plan(session, order.id)
     await draft_customer_reply(session, order.id, option.id)
     await workflow.transition(session, order, run, "REPLY_DRAFTED")
     if order.quotation_id:
@@ -482,7 +479,6 @@ async def _running_order(
     for state in ("CONFIRMED", "REPLY_DRAFTED", "CUSTOMER_REPLIED", "IN_PRODUCTION"):
         await workflow.transition(session, order, run, state)
     order.promised_date = order.due_date
-    await quality.create_plan(session, order.id)
     await session.flush()
     return order
 
@@ -493,34 +489,6 @@ def _first_machine_code(ctx: Context, machine_type: str) -> str:
         for code, machine in sorted(ctx.machines.items())
         if machine.machine_type == machine_type and code != "MILL-02"
     )
-
-
-async def _qc_results(ctx: Context, order: Order, passed: int, failed: int = 0) -> None:
-    plan = await quality.get_plan(ctx.session, order.id)
-    inspector = ctx.users["qc"].id
-    for check in plan.checks[:passed]:
-        ctx.session.add(
-            QcRecord(
-                order_id=order.id,
-                qc_plan_id=plan.id,
-                check_name=check["name"],
-                result="pass",
-                measured_value="Within tolerance",
-                inspector_id=inspector,
-            )
-        )
-    for check in plan.checks[passed : passed + failed]:
-        ctx.session.add(
-            QcRecord(
-                order_id=order.id,
-                qc_plan_id=plan.id,
-                check_name=check["name"],
-                result="fail",
-                measured_value="Diameter +0.08 mm (limit +0.05)",
-                inspector_id=inspector,
-                note="Tool wear on lathe. 12 pieces scrapped, tool changed.",
-            )
-        )
 
 
 # ---------------------------------------------------------------- materials
@@ -645,7 +613,7 @@ async def _running(ctx: Context, picker: PartPicker) -> dict[str, str]:
         due_in_working_days=8,
     )
     created["running_lathe_1_busy"] = order.order_number
-    # 2. Lathe 2 busy for ~2.5 days, with a QC fail and scrap
+    # 2. Lathe 2 busy for ~2.5 days, with scrap
     order = await _running_order(
         ctx,
         await picker.take(session, "lathe", with_quote=False),
@@ -657,7 +625,6 @@ async def _running(ctx: Context, picker: PartPicker) -> dict[str, str]:
         created_days_ago=5,
         due_in_working_days=6,
     )
-    await _qc_results(ctx, order, passed=1, failed=1)
     part_line = await session.scalar(select(OrderLine).where(OrderLine.order_id == order.id))
     scrap_material = await _main_material(session, await session.get(Part, part_line.part_id))
     session.add(
@@ -668,10 +635,10 @@ async def _running(ctx: Context, picker: PartPicker) -> dict[str, str]:
             reference=order.order_number,
             reason="12 pieces out of tolerance (tool wear)",
             order_id=order.id,
-            user_id=ctx.users["qc"].id,
+            user_id=ctx.users["store"].id,
         )
     )
-    created["running_lathe_2_qc_fail"] = order.order_number
+    created["running_lathe_2_scrap"] = order.order_number
     # 3. Sheet metal: laser done, press brake running now
     order = await _running_order(
         ctx,
@@ -685,7 +652,7 @@ async def _running(ctx: Context, picker: PartPicker) -> dict[str, str]:
         due_in_working_days=4,
     )
     created["running_sheet_on_press_brake"] = order.order_number
-    # 4. Almost done: machining finished, on the QC station now, QC passing so far
+    # 4. Almost done: machining finished, on the QC station now
     part = await picker.take(session, "mill", with_quote=False)
     types = await _routing_types(session, part.id)
     order = await _running_order(
@@ -699,9 +666,7 @@ async def _running(ctx: Context, picker: PartPicker) -> dict[str, str]:
         created_days_ago=9,
         due_in_working_days=2,
     )
-    plan = await quality.get_plan(session, order.id)
-    await _qc_results(ctx, order, passed=max(1, len(plan.checks) - 1))
-    created["running_almost_done_qc_passing"] = order.order_number
+    created["running_almost_done"] = order.order_number
     # 5. The laser is also booked for a long job, so new sheet-metal orders must queue
     order = await _running_order(
         ctx,

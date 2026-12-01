@@ -5,7 +5,7 @@ The huddle only advises. Approvals are created as usual before it starts, the ma
 and any failure (an agent that does not answer, the AI, the daily cost limit) only means no pick.
 
 Steps, driven by `advance()` in the orchestrator's poll loop:
-  new        -> huddle_view tasks sent to material, quality and order (they show on the Agent Map)
+  new        -> huddle_view tasks sent to material and order (they show on the Agent Map)
   gathering  -> views come back through `record_view()`; wait for all, or for the timeout
   done       -> the orchestrator's AI picked options (`picks`), or
   no_pick    -> no AI pick; the facts and views are still saved and shown
@@ -23,21 +23,21 @@ from sqlalchemy import select
 from app.api.settings import effective_settings
 from app.core.config import settings
 from app.core.db import session_scope
+from app.core.permissions import users_with
 from app.llm.client import call_ai
 from app.messaging import publish_task
 from app.models import Huddle, Machine, Order, PlanOption
 from app.schemas.contracts import HuddleViewResult
 
 from .outbox import notify
-from .workflow import roles
 
 logger = logging.getLogger(__name__)
 
-SPEAKERS = ("material", "quality", "order")
+SPEAKERS = ("material", "order")  # quality retired with the QC department (migration 0009)
 
 SYSTEM = (
     "You are the orchestrator of a small factory's agents. One problem hits several orders that share "
-    "machines. The planning agent gives each order's options, labelled A, B, C. The material, quality "
+    "machines. The planning agent gives each order's options, labelled A, B, C. The material "
     "and order agents give their facts and views. Pick exactly one option per order, thinking about all "
     "orders together: protect the most important customers and the hardest due dates, avoid options "
     "the other agents warn about, and keep extra cost low. Give each pick a reason of one short "
@@ -137,7 +137,7 @@ async def maybe_start(session, job, options: dict[str, list]) -> Huddle | None:
 
 
 async def record_view(message) -> None:
-    """A huddle_view result from material, quality or order."""
+    """A huddle_view result from material or order."""
     if not message.correlation_id or message.from_agent not in SPEAKERS:
         return
     async with session_scope() as session:
@@ -288,7 +288,7 @@ async def decide(session, huddle: Huddle, now: datetime) -> None:
     huddle.finished_at = now
     notify(
         session,
-        await roles(session, "manager", "planner"),
+        await users_with(session, "agent_map.view", include_admins=False),
         "huddle_done",
         f"Agents met: {huddle.reason}",
         huddle.summary,

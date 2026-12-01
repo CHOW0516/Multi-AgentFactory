@@ -36,6 +36,7 @@ from app.models.system import (
     AgentMessage,
     AppSetting,
     AuditLog,
+    DepartmentPermission,
     Huddle,
     LlmCall,
     Notification,
@@ -44,6 +45,7 @@ from app.models.system import (
 )
 
 __all__ = [
+    "InboundMessage", "MailConnection", "MailOAuthState", "OutboundEmail",
     "Base",
     "TableBase",
     "BomLine",
@@ -89,7 +91,10 @@ __all__ = [
     "AuditLog",
     "Huddle",
     "LlmCall",
+    "DepartmentPermission",
     "Notification",
     "ProcessedMessage",
     "WorkflowRun",
 ]
+
+from app.models.mail import InboundMessage, MailConnection, MailOAuthState, OutboundEmail

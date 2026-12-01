@@ -8,9 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import get_session
+from app.core.permissions import CAPABILITIES
 from app.core.security import create_access_token, current_user, verify_password
 from app.models import User
-from app.schemas.api import HealthOut, LoginRequest, TokenResponse, UserOut
+from app.schemas.api import HealthOut, LoginRequest, MeOut, TokenResponse, UserOut
 
 router = APIRouter(tags=["auth"])
 
@@ -51,9 +52,10 @@ async def login(
     )
 
 
-@router.get("/auth/me", response_model=UserOut)
-async def me(user: User = Depends(current_user)) -> User:
-    return user
+@router.get("/auth/me", response_model=MeOut)
+async def me(user: User = Depends(current_user)) -> MeOut:
+    capabilities = sorted(CAPABILITIES) if user.role == "admin" else sorted(user.capabilities)
+    return MeOut(**UserOut.model_validate(user).model_dump(), capabilities=capabilities)
 
 
 @router.get("/health", response_model=HealthOut)

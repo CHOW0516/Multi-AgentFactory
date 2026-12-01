@@ -415,7 +415,7 @@ More operational metrics	更多运营指标	Metrik operasi tambahan
 Production & delivery	生产与交付	Pengeluaran dan penghantaran
 Delivery reliability, approval speed and machine capacity.	交付可靠性、审批速度及设备产能。	Kebolehpercayaan penghantaran, kelajuan kelulusan dan kapasiti mesin.
 Electricity in peak and off-peak hours, and power used while no job was running.	高峰和非高峰时段用电量，以及无作业时的耗电量。	Elektrik pada waktu puncak dan luar puncak serta kuasa digunakan ketika tiada kerja.
-Quality & workflow diagnostics	质量与工作流诊断	Diagnostik kualiti dan aliran kerja
+Workflow diagnostics	工作流诊断	Diagnostik aliran kerja
 Extraction accuracy, run time, AI cost and workflow failures	提取准确性、运行时间、AI 成本和工作流失败	Ketepatan pengekstrakan, masa operasi, kos AI dan kegagalan aliran kerja
 4 reports	4 份报告	4 laporan
 Needs attention	待处理	Perlu perhatian
@@ -969,3 +969,32 @@ Sample	抽检	Sampel
 Chat proposal pending for {target}	{target} 的聊天提案等待审批	Cadangan sembang untuk {target} menunggu kelulusan
 Chat proposal needs backup review for {target}	{target} 的聊天提案需要备用审批人审核	Cadangan sembang untuk {target} memerlukan semakan sandaran
 Existing backup	现有备用审批人	Pelulus sandaran sedia ada
+
+Assistant	助手	Pembantu
+Assistant, working	助手正在处理	Pembantu, sedang bekerja
+Assistant, error	助手出错	Pembantu, ralat
+Assistant, {count} new actionable items	助手，{count} 项新的待处理事项	Pembantu, {count} item baharu perlu tindakan
+Assistant, unread conversations {count}	助手，{count} 个未读对话	Pembantu, {count} perbualan belum dibaca
+Window options	窗口选项	Pilihan tetingkap
+Dock left	停靠左侧	Dok kiri
+Dock right	停靠右侧	Dok kanan
+Float	浮动	Terapung
+Size	大小	Saiz
+Compact	紧凑	Padat
+Standard	标准	Standard
+Wide	宽屏	Lebar
+Minimize	最小化	Minimumkan
+Minimize assistant	最小化助手	Minimumkan pembantu
+Close assistant	关闭助手	Tutup pembantu
+Activity	动态	Aktiviti
+Notifications and proposals	通知与提案	Pemberitahuan dan cadangan
+{count} items need attention	{count} 项需要关注	{count} item memerlukan perhatian
+Acknowledge	已知悉	Maklum
+Could not load notifications.	无法加载通知。	Tidak dapat memuatkan pemberitahuan.
+No recent notifications or proposals.	暂无最近通知或提案。	Tiada pemberitahuan atau cadangan terkini.
+Start a new chat to ask about orders, machines, stock, or schedule.	开始新对话以询问订单、设备、库存或排产。	Mulakan sembang baharu untuk bertanya tentang pesanan, mesin, stok atau jadual.
+Recommended plan	推荐方案	Pelan disyorkan
+No recommended plan.	暂无推荐方案。	Tiada pelan disyorkan.
+Ask a question	提问	Tanya soalan
+Approve	批准	Luluskan
+One decision per order: approve the recommended plan, counter-offer, or reject with a reason.	每个订单一项决策：批准推荐方案、提出反报价或附原因拒绝。	Satu keputusan bagi setiap pesanan: luluskan pelan disyorkan, buat tawaran balas, atau tolak dengan sebab.

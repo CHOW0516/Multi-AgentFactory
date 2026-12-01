@@ -8,7 +8,7 @@ import type { CustomerOut, OrderState, OrderSummary, Page } from "../../api/type
 import { DataTable, type Column } from "../../components/DataTable";
 import { formatDate, stateLabel } from "../../components/format";
 import { PageHeader } from "../../components/PageHeader";
-import { useHasRole } from "../../components/roles";
+import { useCan } from "../../components/roles";
 import { OrderStatusBadge, orderTone } from "../../components/StatusBadge";
 import { UploadPoDrawer } from "./UploadPoDrawer";
 import { useText } from "../../i18n/locale";
@@ -33,7 +33,7 @@ export function buildOrdersQuery(filters: OrderFilters): string {
 export function OrdersPage() {
   const t = useText();
   const navigate = useNavigate();
-  const canUpload = useHasRole("sales", "manager");
+  const canUpload = useCan("orders.review");
   const [uploadOpen, setUploadOpen] = useState(false);
   const [filters, setFilters] = useState<OrderFilters>({ status: "", customerId: "", dueBefore: "", lateRiskOnly: false, search: "" });
   const ordersPath = buildOrdersQuery(filters);

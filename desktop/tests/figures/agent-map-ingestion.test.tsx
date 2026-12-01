@@ -13,7 +13,7 @@ import {
 import { useAuthStore } from "../../src/shell/auth-store";
 
 const AGENT_NAMES: AgentName[] = [
-  "orchestrator", "order", "material", "planning", "quality", "monitoring", "maintenance",
+  "orchestrator", "order", "material", "planning", "plc", "monitoring", "maintenance",
 ];
 
 const agentSummaries: AgentSummary[] = AGENT_NAMES.map((name) => ({
@@ -271,7 +271,7 @@ describe("AgentMap batched ingestion", () => {
 
     for (let i = 0; i < 40; i++) {
       const data = makeEventData(`rm-${i}`, {
-        agent: i === 39 ? "quality" : "planning",
+        agent: i === 39 ? "plc" : "planning",
         type: "task",
       });
       act(() => { emitMockEvent({ type: "agent_message", at: data.sent_at, data }); });
@@ -283,7 +283,7 @@ describe("AgentMap batched ingestion", () => {
     const tokens = container.querySelectorAll('[data-testid="agent-token"]');
     expect(tokens).toHaveLength(1);
     expect(tokens[0]).toHaveAttribute("data-parcel", "rm-39");
-    expect(tokens[0]).toHaveAttribute("data-rail", "quality");
+    expect(tokens[0]).toHaveAttribute("data-rail", "plc");
   });
 
   it("defers React commits while hidden and flushes buffered counters when visible again", async () => {

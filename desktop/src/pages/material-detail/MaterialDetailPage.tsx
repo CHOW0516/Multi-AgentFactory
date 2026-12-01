@@ -8,7 +8,7 @@ import { formatDateTime, formatNumber, timeSince } from "../../components/format
 import { Money } from "../../components/Money";
 import { PageHeader } from "../../components/PageHeader";
 import { QueryState } from "../../components/QueryState";
-import { useCanSeePrices, useHasRole } from "../../components/roles";
+import { useCan, useCanSeePrices } from "../../components/roles";
 import { MovementForm } from "../materials/MovementForm";
 import { MOVEMENT_LABELS } from "../materials/movement-rules";
 import { useText } from "../../i18n/locale";
@@ -16,7 +16,7 @@ import { useText } from "../../i18n/locale";
 export function MaterialDetailPage() {
   const t = useText();
   const { materialId = "" } = useParams();
-  const canEdit = useHasRole("store");
+  const canEdit = useCan("materials.manage");
   const canSeePrices = useCanSeePrices();
   const materialQuery = useQuery({ queryKey: ["materials", materialId], queryFn: () => apiFetch<MaterialOut>(`/materials/${materialId}`) });
   const movementsQuery = useQuery({

@@ -8,7 +8,7 @@ const scopes: Partial<Record<AgentName, string>> = {
   order: "Reads purchase orders, validates the extracted fields, and drafts customer replies.",
   material: "Checks material availability, manages stock holds, and raises purchase requests.",
   planning: "Builds capacity-aware schedules and compares plan options.",
-  quality: "Prepares inspection plans and checks completion records.",
+  plc: "Reads machine signals from the PLC over Modbus TCP (read-only) and reports them to Monitoring.",
   monitoring: "Follows shop status and escalates production changes.",
   maintenance: "Records downtime and coordinates machine availability.",
   simulator: "Generates sample orders and shop events for the demonstration.",

@@ -7,7 +7,10 @@ export type DecimalString = string;
 export type IsoDate = string;
 export type IsoDateTime = string;
 
-export type Role = "manager" | "sales" | "planner" | "store" | "qc" | "admin";
+export type Role = "manager" | "sales" | "planner" | "store" | "qc" | "admin"; // qc: retired accounts only
+export type AssignableRole = Exclude<Role, "qc">;
+/** Department capability, e.g. "materials.view" (backend app/core/permissions.py). */
+export type Capability = string;
 export type MachineStatus = "running" | "idle" | "setup" | "down" | "maintenance";
 export type OrderState =
   | "RECEIVED" | "EXTRACTED" | "NEEDS_FIELD_CHECK" | "VERIFIED" | "MATERIAL_CHECKED" | "PLANNED"
@@ -15,15 +18,17 @@ export type OrderState =
   | "IN_PRODUCTION" | "COMPLETED" | "REJECTED" | "DECLINED" | "REPLAN_NEEDED" | "FAILED"
   | "WAITING_CUSTOMER" | "CANCELLED" | "SENDER_REVIEW";
 export type AgentName =
-  | "orchestrator" | "order" | "material" | "planning" | "quality" | "monitoring" | "maintenance" | "simulator" | "api";
+  | "orchestrator" | "order" | "material" | "planning" | "quality" | "plc" | "monitoring" | "maintenance" | "simulator" | "api";
 
 export interface Page<T> { items: T[]; total: number; page: number; page_size: number }
 
 // ---- auth / users / master data (P1) ----
+export interface MeOut extends UserOut { capabilities: Capability[] }
+export interface PermissionsOut { capabilities: { key: Capability; description: string; admin_only: boolean }[]; departments: AssignableRole[]; grants: Record<string, Capability[]> }
 export interface UserOut { id: Uuid; name: string; email: string; role: Role; backup_approver_id: Uuid | null; is_active: boolean }
 export interface TokenResponse { access_token: string; token_type: "bearer"; user: UserOut }
-export interface UserCreate { name: string; email: string; role: Role; password: string; backup_approver_id?: Uuid | null }
-export interface UserUpdate { name?: string; role?: Role; password?: string; backup_approver_id?: Uuid | null; is_active?: boolean }
+export interface UserCreate { name: string; email: string; role: AssignableRole; password: string; backup_approver_id?: Uuid | null }
+export interface UserUpdate { name?: string; role?: AssignableRole; password?: string; backup_approver_id?: Uuid | null; is_active?: boolean }
 export interface CustomerOut { id: Uuid; code: string; name: string; email: string | null; address: string | null }
 export interface PartOut { id: Uuid; part_number: string; revision: string; description: string | null; customer_id: Uuid | null; qc_sample_every: number; qc_notes: string | null }
 export interface BomLineOut { id: Uuid; material_id: Uuid; quantity_per_part: DecimalString; scrap_rate: DecimalString }
@@ -71,7 +76,7 @@ export interface QuotationComparison { field: string; po_value: string | null; q
 export interface ApprovalPack extends ApprovalSummary { document_url: string | null; fields: ExtractedFieldOut[]; quotation_comparison: QuotationComparison[]; material: MaterialStatusOut; plan_options: PlanOptionOut[]; gantt_slots: ScheduleSlotOut[]; customer_message: CustomerMessageOut | null; what_changed: string[] | null }
 export interface ApprovalDecisionIn { decision: "approve" | "reject" | "choose_option" | "question"; chosen_option_id?: Uuid | null; reject_reason?: "replan" | "counter_offer" | "decline" | null; comment?: string | null }
 export interface ChatRequest { message: string; order_id?: Uuid | null }
-export interface AgentSummary { name: AgentName; job_scope: string; uses_llm: boolean; queue_depth: number; in_progress: number; success_rate_today: number; average_latency_ms: number; tokens_today: number; cost_today_usd: number; dead_letter_count: number; last_seen: IsoDateTime | null }
+export interface AgentSummary { name: AgentName; parent?: AgentName | null; job_scope: string; uses_llm: boolean; queue_depth: number; in_progress: number; success_rate_today: number; average_latency_ms: number; tokens_today: number; cost_today_usd: number; dead_letter_count: number; last_seen: IsoDateTime | null }
 export interface LocalizedMessage { key: string; values: Record<string, string | number> }
 export interface AgentMessageOut { message_id: Uuid; correlation_id: Uuid | null; order_id: Uuid | null; message_type: "task" | "result" | "event"; from_agent: AgentName; to_agent: AgentName | null; action: string; status: "ok" | "partial" | "failed" | null; payload: Record<string, unknown>; notes: string | null; latency_ms: number | null; tokens_in: number; tokens_out: number; cost_usd: DecimalString; sent_at: IsoDateTime; summary?: string; message_template?: LocalizedMessage | null }
 export interface TimelineEntry { at: IsoDateTime; kind: "state_change" | "agent_message" | "human_action" | "document"; title: string; detail: Record<string, unknown> | null; actor: string | null }
@@ -87,7 +92,8 @@ export interface QcRecordOut { id: Uuid; order_id: Uuid; check_name: string; res
 export interface MachineEventOut { id: Uuid; event_type: string; value: string; happened_at: IsoDateTime }
 export interface JobRef { order_id: Uuid; order_number: string; start_at: IsoDateTime; end_at: IsoDateTime; quantity: DecimalString }
 export interface MachineOverview { machine: MachineOut; current_job: JobRef | null; next_jobs: JobRef[]; utilisation_today: number; recent_events: MachineEventOut[]; maintenance_history: MaintenanceWindowOut[] }
-export interface FloorMachine { id: Uuid; code: string; name: string; machine_type: string; status: MachineStatus; floor_x: number; floor_y: number; rotation?: number; current_order_number: string | null; part_count: number; utilisation_today: number }
+export interface MachineTelemetry { source: "simulator" | "plc" | "manual"; state: "live" | "stale" | "disconnected" | "none"; last_ok_at: IsoDateTime | null }
+export interface FloorMachine { telemetry?: MachineTelemetry | null; id: Uuid; code: string; name: string; machine_type: string; status: MachineStatus; floor_x: number; floor_y: number; rotation?: number; current_order_number: string | null; part_count: number; utilisation_today: number }
 export interface FloorOut { machines: FloorMachine[]; orders_in_production: number; pending_approvals: number; layout?: FloorLayout }
 export interface FloorCatalogItem { kind: string; label: string; category: "Machines" | "Structure" | "Furniture" | "Markings"; width: number; height: number; solid: boolean; resizable: boolean }
 export interface GridPlacement { id: Uuid; x: number; y: number; rotation: 0 | 90 | 180 | 270 }
@@ -96,7 +102,7 @@ export interface LayoutDecor extends GridPlacement { kind: string; name: string;
 export interface FloorDocument { origin_x: number; origin_y: number; columns: number; rows: number; machines: LayoutMachine[]; decor: LayoutDecor[] }
 export interface FloorLayout extends FloorDocument { revision: number; catalog: FloorCatalogItem[] }
 export interface NoticeTemplates { message_template?: LocalizedMessage | null; detail_template?: LocalizedMessage | null }
-export interface NotificationOut extends NoticeTemplates { id: Uuid; kind: string; title: string; body: string | null; link: string | null; read_at: IsoDateTime | null; created_at: IsoDateTime; agent?: AgentName | null }
+export interface NotificationOut extends NoticeTemplates { id: Uuid; kind: string; title: string; body: string | null; link: string | null; read_at: IsoDateTime | null; created_at: IsoDateTime; agent?: AgentName | null; severity?: "info" | "warning" | "critical"; actionable?: boolean }
 
 // ---- WebSocket (WS /ws) ----
 // Copy of every RabbitMQ envelope plus metrics (from event.agent_message).
@@ -115,6 +121,7 @@ export interface LiveEventDataMap {
   factory_action_applied: { kind: "schedule" | "machine_status" | "breakdown" | "stock_count" };
   chat_thread_changed: { thread_id: Uuid };
   chat_proposal_changed: { proposal_id: Uuid };
+  permissions_changed: { role: string };
   notification: NoticeTemplates & { user_ids: Uuid[]; kind: string; title: string; body: string | null; link: string | null; agent?: AgentName | null };
 }
 export type LiveEventType = keyof LiveEventDataMap;
@@ -143,3 +150,20 @@ export interface CustomerReplyOut {
   confidence: number | null; quote: string | null;
   status: "open" | "accepted" | "rejected" | "ignored"; handled_at: IsoDateTime | null;
 }
+
+// Shared Gmail integration. Google credentials are never part of the renderer contract.
+export interface GoogleMailStatus {
+  source: "imap" | "gmail";
+  configured: boolean;
+  account_email: string | null;
+  status: "disconnected" | "connected" | "syncing" | "expired" | "revoked" | "error";
+  connected: boolean;
+  scopes: string[];
+  last_sync_at: string | null;
+  last_error: string | null;
+}
+export interface GoogleMailDesktop {
+  connect(apiBase: string, sessionToken: string): Promise<void>;
+  cancel(): Promise<void>;
+}
+declare global { interface Window { factoryGoogleMail?: GoogleMailDesktop } }

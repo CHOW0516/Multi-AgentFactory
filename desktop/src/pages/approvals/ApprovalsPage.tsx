@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useCan } from "../../components/roles";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
@@ -7,7 +8,6 @@ import { itemsOf } from "../../components/api-helpers";
 import { DataTable, type Column } from "../../components/DataTable";
 import { formatDate, timeSince } from "../../components/format";
 import { PageHeader } from "../../components/PageHeader";
-import { useAuthStore } from "../../shell/auth-store";
 import { useText } from "../../i18n/locale";
 import { ChatProposals } from "./ChatProposals";
 
@@ -27,12 +27,13 @@ export function ApprovalsPage() {
   const navigate = useNavigate();
   const [status, setStatus] = useState<StatusFilter>("waiting");
   const [params, setParams] = useSearchParams();
-  const manager = useAuthStore((state) => state.user?.role === "manager");
+  const canSeeApprovals = useCan("approvals.view", "approvals.decide");
+  const canSeeProposals = useCan("assistant.actions", "email.send");
   const t = useText();
-  const showChat = manager && (params.get("view") === "chat" || params.has("proposal"));
+  const showChat = canSeeProposals && (!canSeeApprovals || params.get("view") === "chat" || params.has("proposal"));
   const approvalsQuery = useQuery({
     queryKey: ["approvals", status],
-    enabled: !showChat,
+    enabled: canSeeApprovals && !showChat,
     queryFn: () => apiFetch<ApprovalSummary[] | Page<ApprovalSummary>>(`/approvals?status=${status}`),
   });
   const rows = sortApprovals(itemsOf(approvalsQuery.data));
@@ -53,16 +54,16 @@ export function ApprovalsPage() {
 
   return (
     <div>
-      <PageHeader title={t("Approvals")} subtitle={t("One decision per order: approve a plan option, or reject with a reason.")} />
+      <PageHeader title={t("Approvals")} subtitle={t("One decision per order: approve the recommended plan, counter-offer, or reject with a reason.")} />
       <div className="tabs" role="tablist" aria-label={t("Approval status")}>
-        {(["waiting", "decided", "cancelled"] as StatusFilter[]).map((tab) => (
+        {canSeeApprovals && (["waiting", "decided", "cancelled"] as StatusFilter[]).map((tab) => (
           <button key={tab} type="button" role="tab" className="tab" aria-selected={!showChat && status === tab}
             onClick={() => { setStatus(tab); if (showChat) setParams({}); }}>
             {t(tab === "waiting" ? "Waiting" : tab === "decided" ? "Decided" : "Cancelled")}
             {tab === "waiting" && status === "waiting" && approvalsQuery.data ? ` (${rows.length})` : null}
           </button>
         ))}
-        {manager && <button type="button" role="tab" className="tab" aria-selected={showChat}
+        {canSeeProposals && <button type="button" role="tab" className="tab" aria-selected={showChat}
           onClick={() => setParams({ view: "chat" })}>{t("Chat proposals")}</button>}
       </div>
       {showChat ? <ChatProposals selected={params.get("proposal")} onSelect={(proposal) => setParams(proposal ? { proposal } : { view: "chat" })} /> :

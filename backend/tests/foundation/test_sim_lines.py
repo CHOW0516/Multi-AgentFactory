@@ -54,3 +54,45 @@ async def test_line_design_is_checked(client, auth_headers):
     assert (await client.post("/api/sim-lines", json={"name": "", "design": DESIGN}, headers=headers)).status_code == 422
     missing = "/api/sim-lines/00000000-0000-0000-0000-000000000000"
     assert (await client.put(missing, json={"name": "X", "design": DESIGN}, headers=headers)).status_code == 404
+
+
+async def test_assistant_prepares_a_scenario_copy_without_touching_live_data(client, auth_headers, users, db_session):
+    from sqlalchemy import func, select
+
+    from app.api.chat import read_tool, tool_allowed
+    from app.models import ScheduleSlot
+
+    original = (
+        await client.post("/api/sim-lines", json={"name": "Line A", "design": DESIGN}, headers=auth_headers("planner"))
+    ).json()
+    slots_before = await db_session.scalar(select(func.count()).select_from(ScheduleSlot))
+    planner = users["planner"]
+    result = await read_tool(
+        "prepare_line_simulation",
+        {"line": "line a", "jobs": [{"job": "Job 1", "quantity": 250}], "machines": [{"machine": "Lathe 1", "cycle_seconds": 60}]},
+        None,
+        planner,
+        None,
+    )
+    assert "error" not in result, result
+    assert result["open"] == f"/line-simulator?line={result['scenario_line_id']}&autorun=1"
+    assert "Simulated only" in result["note"]
+    scenario = (await client.get(f"/api/sim-lines/{result['scenario_line_id']}", headers=auth_headers("planner"))).json()
+    assert scenario["design"]["jobs"][0]["quantity"] == 250
+    assert scenario["design"]["blocks"][1]["cycleSeconds"] == 60
+    unchanged = (await client.get(f"/api/sim-lines/{original['id']}", headers=auth_headers("planner"))).json()
+    assert unchanged["design"] == DESIGN
+    assert await db_session.scalar(select(func.count()).select_from(ScheduleSlot)) == slots_before
+
+    # The simulator's own validation applies, and unknown names are refused.
+    invalid = await read_tool("prepare_line_simulation", {"line": "Line A", "jobs": [{"job": "Job 1", "quantity": 0}]}, None, planner, None)
+    assert "error" in invalid
+    unknown = await read_tool("prepare_line_simulation", {"line": "Line A", "machines": [{"machine": "Nope", "cycle_seconds": 5}]}, None, planner, None)
+    assert "error" in unknown
+    # Departments without simulator.use cannot use the tool (even if called directly).
+    from app.api.sim_lines import prepare_scenario
+    assert not tool_allowed(users["sales"], "prepare_line_simulation")
+    denied = await read_tool("prepare_line_simulation", {"line": "Line A"}, None, users["sales"], None)
+    assert denied == {"error": "Your department cannot see this information."}
+    direct_denied = await prepare_scenario(db_session, users["sales"], {"line": "Line A", "jobs": [{"job": "Job 1", "quantity": 250}]})
+    assert "error" in direct_denied

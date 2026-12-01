@@ -2,10 +2,11 @@ import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-quer
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../../api/client";
+import { useChatPanel } from "../../components/chat-store";
 import { formatDate, formatDateTime } from "../../components/format";
 import { useText } from "../../i18n/locale";
 import { ProposalConflicts } from "../../pages/approvals/ProposalConflicts";
-import { proposalLabels, proposalStatuses } from "../../pages/approvals/proposal-types";
+import { proposalLabels, proposalStatusLabel } from "../../pages/approvals/proposal-types";
 import { useAuthStore } from "../../shell/auth-store";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { messagesKey, threadsKey, useChatAccount, useChatMessages, type ChatEntry } from "./threads";
@@ -45,11 +46,15 @@ function ConversationTurn({ entry, onNavigate }: { entry: ChatEntry; onNavigate?
         {t(tool)}{count > 1 ? ` ×${count}` : ""}
       </span>)}</div>}
       {entry.answer && <ChatMarkdown text={entry.answer} />}
+      {(entry.details?.links ?? []).filter((link) => link.to.startsWith("/line-simulator?")).map((link) => (
+        <p key={link.to}><Link className="button button-small" to={link.to} onClick={onNavigate}>{t(link.label)}</Link>
+          <span className="small muted"> {t("Simulated only: not the live schedule.")}</span></p>
+      ))}
       {entry.status === "queued" && <span className="muted">{t("Thinking…")}</span>}
       {entry.status === "failed" && <span role="status">{t("The orchestrator could not answer. Try again.")}</span>}
       {proposal && <div className="card compact stack chat-proposal">
         <strong>{t(proposalLabels[proposal.kind])} · {proposal.target_label}</strong>
-        <span className="badge">{t(proposalStatuses[proposal.status])}</span>
+        <span className="badge">{t(proposalStatusLabel(proposal))}</span>
         <ProposalConflicts proposal={proposal} />
         <Link className="button" to={`/approvals?proposal=${proposal.id}`} onClick={onNavigate}>{t("Review proposal")}</Link>
       </div>}
@@ -86,6 +91,18 @@ export function ChatPanel({ threadId, onNavigate }: { threadId: string; onNaviga
     },
   });
   const newestPosition = Math.max(0, ...entries.map((entry) => entry.reply_position ?? entry.position));
+  const hasQueued = entries.some((entry) => entry.status === "queued");
+  const isWorking = isSending || hasQueued;
+  const hasError = send.isError || messages.isError;
+
+  useEffect(() => {
+    useChatPanel.getState().setWorking(isWorking);
+    useChatPanel.getState().setChatError(hasError);
+    return () => {
+      useChatPanel.getState().setWorking(false);
+      useChatPanel.getState().setChatError(false);
+    };
+  }, [hasError, isWorking]);
 
   useLayoutEffect(() => {
     const view = log.current;

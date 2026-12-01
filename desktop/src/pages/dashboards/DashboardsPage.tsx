@@ -7,8 +7,10 @@ import { DatePicker } from "../../components/DatePicker";
 import { KpiTile } from "../../components/KpiTile";
 import { PageHeader } from "../../components/PageHeader";
 import { QueryState } from "../../components/QueryState";
+import { useCanSeePrices } from "../../components/roles";
 import { ChartCard, type ChartDefinition } from "./ChartCard";
 import { NeedsAttention } from "./NeedsAttention";
+import { OperationalSnapshot } from "./OperationalSnapshot";
 import { Icon } from "../../shell/icons";
 import { useText } from "../../i18n/locale";
 
@@ -20,7 +22,7 @@ export const CHARTS: ChartDefinition[] = [
   { name: "extraction_accuracy", title: "PO fields not corrected by people", kind: "line", unit: "%" },
   { name: "planned_vs_actual", title: "Planned vs actual run time", kind: "bar", unit: "h" },
   { name: "llm_cost_daily", title: "AI cost per day", kind: "bar", unit: "USD" },
-  { name: "failed_workflows", title: "Failed workflows and dead letters", kind: "bar", unit: "" },
+  { name: "failed_workflows", title: "Failed workflows", kind: "bar", unit: "" },
 ];
 
 export const ENERGY_CHARTS: ChartDefinition[] = [
@@ -33,6 +35,7 @@ const PRIMARY_KPIS = ["on_time_rate", "pending_approvals", "utilisation_today", 
 
 export function DashboardsPage() {
   const t = useText();
+  const canSeePrices = useCanSeePrices();
   const [range, setRange] = useState({ from: addDays(todayIso(), -30), to: todayIso() });
   const [diagnostics, setDiagnostics] = useState(false);
   const rangeIsValid = Boolean(range.from && range.to && range.from <= range.to);
@@ -40,12 +43,16 @@ export function DashboardsPage() {
     queryKey: ["dashboard", "kpis", range.from, range.to],
     queryFn: () => apiFetch<KpiTileData[]>(`/dashboard/kpis?from=${range.from}&to=${range.to}`),
     enabled: rangeIsValid,
+    refetchInterval: 60_000,
   });
+  const energyCharts = canSeePrices ? ENERGY_CHARTS : ENERGY_CHARTS.filter((chart) => chart.name !== "energy_cost_daily");
+  const diagnosticCharts = canSeePrices ? CHARTS.slice(3) : CHARTS.slice(3).filter((chart) => chart.name !== "llm_cost_daily");
 
   return (
     <div className="stack dashboard-page">
       <PageHeader title={t("Dashboards")} subtitle={t("How orders, machines and agents are doing.")} />
       <NeedsAttention />
+      <OperationalSnapshot />
       <div className="filter-bar dashboard-range" role="group" aria-label={t("Date range")}>
         <div className="field"><label htmlFor="dashboard-from">{t("From")}</label>
           <DatePicker id="dashboard-from" value={range.from} max={range.to} required onChange={(from) => setRange({ ...range, from })} /></div>
@@ -86,16 +93,16 @@ export function DashboardsPage() {
           <section className="dashboard-section" aria-labelledby="energy-heading">
             <header className="dashboard-section-heading"><span className="section-symbol"><Icon name="dashboards" size={18} /></span>
               <div><h2 id="energy-heading">{t("Energy")}</h2><p>{t("Electricity in peak and off-peak hours, and power used while no job was running.")}</p></div></header>
-            <div className="grid-charts">{ENERGY_CHARTS.map((definition) => <ChartCard key={definition.name} definition={definition} range={range} />)}</div>
+            <div className="grid-charts">{energyCharts.map((definition) => <ChartCard key={definition.name} definition={definition} range={range} />)}</div>
           </section>
           <section className="dashboard-section dashboard-diagnostics" aria-labelledby="diagnostics-heading">
             <button type="button" className="dashboard-disclosure" aria-expanded={diagnostics} aria-controls="dashboard-diagnostics"
               onClick={() => setDiagnostics(!diagnostics)}>
               <span className="section-symbol"><Icon name="agents" size={18} /></span>
-              <span><strong id="diagnostics-heading">{t("Quality & workflow diagnostics")}</strong><small>{t("Extraction accuracy, run time, AI cost and workflow failures")}</small></span>
-              <span className="disclosure-count">{t("4 reports")}</span><Icon name={diagnostics ? "chevron-up" : "chevron-down"} size={17} />
+              <span><strong id="diagnostics-heading">{t("Workflow diagnostics")}</strong><small>{t("Extraction accuracy, run time, AI cost and workflow failures")}</small></span>
+              <span className="disclosure-count">{t("{count} reports", { count: diagnosticCharts.length })}</span><Icon name={diagnostics ? "chevron-up" : "chevron-down"} size={17} />
             </button>
-            {diagnostics && <div id="dashboard-diagnostics" className="grid-charts">{CHARTS.slice(3).map((definition) => <ChartCard key={definition.name} definition={definition} range={range} />)}</div>}
+            {diagnostics && <div id="dashboard-diagnostics" className="grid-charts">{diagnosticCharts.map((definition) => <ChartCard key={definition.name} definition={definition} range={range} />)}</div>}
           </section>
         </>
       )}

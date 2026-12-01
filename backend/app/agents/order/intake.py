@@ -15,6 +15,7 @@ from app.agents.order.events import flush_events, stage_event
 from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import session_scope
+from app.core.permissions import users_with
 from app.models import Customer, Order, SourceDocument, User
 from app.orchestrator.outbox import notify
 
@@ -138,7 +139,7 @@ async def store_documents(
             trusted = email is None or await known_sender(session, email.sender)
             if not orders:
                 year = datetime.now(UTC).astimezone(ZoneInfo(settings.app_timezone)).year
-                managers = list(await session.scalars(select(User).where(User.role == "manager", User.is_active)))
+                managers = await users_with(session, "approvals.decide", include_admins=False)
                 for attachment in attachments:
                     document_id, order_id = uuid4(), uuid4()
                     stored_path = f"{document_id.hex}{attachment.suffix}"
@@ -196,7 +197,7 @@ async def store_documents(
                 if not trusted:
                     notify(
                         session,
-                        list(await session.scalars(select(User).where(User.role == "sales", User.is_active))),
+                        await users_with(session, "orders.review", include_admins=False),
                         "sender_review",
                         f"PO email from an unknown sender: {email.sender[:120]}",
                         "Check it and release it for reading, or cancel it.",

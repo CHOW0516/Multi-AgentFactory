@@ -6,9 +6,9 @@ from sqlalchemy import or_, select
 
 from app.api.settings import effective_settings
 from app.core.db import session_scope
+from app.core.permissions import can, users_with
 from app.models import ActionProposal, User
 from app.orchestrator.outbox import notify
-from app.orchestrator.workflow import roles
 
 
 async def advance(now=None):
@@ -34,11 +34,19 @@ async def advance(now=None):
             primary = await session.get(User, row.requester_id)
             link = f"/approvals?proposal={row.id}"
             if row.reminded_at is None and row.created_at <= remind_by:
-                recipients = [primary] if primary and primary.is_active and primary.role == "manager" else await roles(session, "manager")
+                recipients = (
+                    [primary]
+                    if primary and await can(session, primary, "assistant.actions")
+                    else await users_with(session, "assistant.actions", include_admins=False)
+                )
                 notify(session, recipients, "approval_reminder", f"Chat proposal pending for {row.target_label}", link=link)
                 row.reminded_at = now
             if row.escalated_at is None and row.created_at <= escalate_by:
                 backup = await session.get(User, primary.backup_approver_id) if primary and primary.backup_approver_id else None
-                recipients = [backup] if backup and backup.is_active and backup.role == "manager" else await roles(session, "manager")
+                recipients = (
+                    [backup]
+                    if backup and await can(session, backup, "assistant.actions")
+                    else await users_with(session, "assistant.actions", include_admins=False)
+                )
                 notify(session, recipients, "approval_escalated", f"Chat proposal needs backup review for {row.target_label}", link=link)
                 row.escalated_at = now

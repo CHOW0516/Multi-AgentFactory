@@ -18,7 +18,7 @@ from app.api.master_data import get_or_404
 from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import get_session
-from app.core.security import current_user, require_roles
+from app.core.permissions import has, require, require_all
 from app.models import (
     CLOSED_ORDER_STATES,
     AuditLog,
@@ -47,18 +47,6 @@ from app.schemas.api import (
 
 router = APIRouter(tags=["orders"])
 CLOSED = ("COMPLETED", "REJECTED", "DECLINED", "FAILED", "CANCELLED")
-
-
-async def sales_only(user: User = Depends(current_user)) -> User:
-    if user.role != "sales":
-        raise HTTPException(403, "Only sales users may do this")
-    return user
-
-
-async def commercial_reader(user: User = Depends(current_user)) -> User:
-    if user.role == "store":
-        raise HTTPException(403, "This endpoint contains commercial information")
-    return user
 
 
 def risk_expression():
@@ -100,7 +88,7 @@ async def list_orders(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(current_user),
+    user: User = Depends(require("orders.view", "materials.view")),
 ):
     if due_from is not None and due_to is not None and due_from > due_to:
         raise HTTPException(422, "Due date range is reversed")
@@ -134,7 +122,7 @@ async def list_orders(
 
 
 @router.post("/orders/upload", response_model=OrderSummary, status_code=201)
-async def upload_order(file: UploadFile, user: User = Depends(sales_only)):
+async def upload_order(file: UploadFile, user: User = Depends(require("orders.review"))):
     try:
         data = await file.read(MAX_DOCUMENT_BYTES + 1)
         (order,) = await store_documents([Attachment(file.filename or "", data)], user=user)
@@ -149,7 +137,7 @@ async def upload_order(file: UploadFile, user: User = Depends(sales_only)):
 async def order_detail(
     order_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(current_user),
+    user: User = Depends(require("orders.view", "materials.view")),
 ):
     row = (
         await session.execute(
@@ -168,7 +156,7 @@ async def order_detail(
             .order_by(OrderLine.line_number, OrderLine.id)
         )
     )
-    can_see_prices = user.role != "store"
+    can_see_prices = has(user, "prices.view")
     return OrderDetail(
         **summary(order, name, late).model_dump(),
         po_revision=order.po_revision,
@@ -189,7 +177,7 @@ async def order_detail(
 async def download_document(
     order_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(commercial_reader),
+    user: User = Depends(require_all("orders.view", "prices.view")),
 ):
     order = await get_or_404(session, Order, order_id)
     document = (
@@ -222,7 +210,7 @@ async def field_rows(session: AsyncSession, order_id: UUID) -> list[ExtractedFie
 async def get_fields(
     order_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(commercial_reader),
+    user: User = Depends(require_all("orders.view", "prices.view")),
 ):
     await get_or_404(session, Order, order_id)
     return await field_rows(session, order_id)
@@ -255,7 +243,7 @@ async def patch_fields(
     order_id: UUID,
     corrections: list[FieldCorrection],
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(sales_only),
+    user: User = Depends(require("orders.review")),
 ):
     await review_order(session, order_id)
     if await review_audit(session, order_id):
@@ -287,7 +275,7 @@ async def patch_fields(
 async def confirm_fields(
     order_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(sales_only),
+    user: User = Depends(require("orders.review")),
 ):
     order = await session.get(Order, order_id, with_for_update={"key_share": True})
     if order is None:
@@ -338,7 +326,7 @@ async def confirm_fields(
 async def plan_options(
     order_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(commercial_reader),
+    user: User = Depends(require_all("orders.view", "prices.view")),
 ):
     await get_or_404(session, Order, order_id)
     return list(
@@ -357,7 +345,7 @@ async def plan_options(
 async def get_material_status(
     order_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(current_user),
+    user: User = Depends(require("orders.view")),
 ):
     await get_or_404(session, Order, order_id)
     try:
@@ -382,7 +370,7 @@ async def latest_message(session: AsyncSession, order_id: UUID) -> CustomerMessa
 async def get_customer_message(
     order_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(commercial_reader),
+    user: User = Depends(require_all("orders.view", "prices.view")),
 ):
     return await latest_message(session, order_id)
 
@@ -391,7 +379,7 @@ async def get_customer_message(
 async def mark_message_sent(
     order_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(sales_only),
+    user: User = Depends(require("orders.review")),
 ):
     order = await workflow.lock_order(session, order_id)
     if order is None:
@@ -443,7 +431,7 @@ async def cancel_order(
     order_id: UUID,
     body: CancelIn,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(require_roles("manager", "sales")),
+    user: User = Depends(require("orders.cancel", "orders.manage")),
 ):
     """Stop an order and free its stock holds, machine time and draft purchase requests."""
     reason = body.reason.strip()
@@ -452,8 +440,8 @@ async def cancel_order(
     order, run = await locked_run(session, order_id)
     if order.status in CLOSED_ORDER_STATES:
         raise HTTPException(409, f"The order is already {order.status}")
-    if order.status == "IN_PRODUCTION" and user.role != "manager" and user.role != "admin":
-        raise HTTPException(403, "Only a manager can cancel an order in production")
+    if order.status == "IN_PRODUCTION" and not has(user, "orders.manage"):
+        raise HTTPException(403, "Your department cannot cancel an order in production")
     await workflow.cancel(session, order, run, reason)
     await write_audit(session, user, "cancel_order", "orders", order.id, None, {"reason": reason})
     await session.commit()
@@ -464,7 +452,7 @@ async def cancel_order(
 async def retry_order(
     order_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(require_roles("manager")),
+    user: User = Depends(require("orders.manage")),
 ):
     """Run the failed step of a FAILED order again."""
     order, run = await locked_run(session, order_id)
@@ -482,7 +470,7 @@ async def customer_answer(
     order_id: UUID,
     body: CustomerAnswerIn,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(sales_only),
+    user: User = Depends(require("orders.review")),
 ):
     """Record the customer's answer to a counter-offer (a later delivery date)."""
     order, run = await locked_run(session, order_id)
@@ -507,7 +495,7 @@ async def customer_answer(
 async def release_intake(
     order_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(sales_only),
+    user: User = Depends(require("orders.review")),
 ):
     """Sales checked a PO email from an unknown sender: let the order agent read it."""
     order = await workflow.lock_order(session, order_id)

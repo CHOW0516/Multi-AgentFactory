@@ -1,10 +1,10 @@
 import { Select } from "../../components/Select";
+import { useCan } from "../../components/roles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { apiFetch } from "../../api/client";
 import type { FloorMachine, FloorOut, JobRef, MachineOverview, MachineStatus } from "../../api/types";
 import { formatDateTime, percent, QueryNotice } from "../../figures/figure-ui";
-import { useAuthStore } from "../../shell/auth-store";
 import { Inspector } from "../../components/Inspector";
 import { CompactList } from "../../components/CompactList";
 import { floorKey, overviewKey, statusNames, withMachineStatus } from "./model";
@@ -19,8 +19,7 @@ function Job({ job }: { job: JobRef }) {
 export function MachineDrawer({ machine, onClose, onLocate }: { machine: FloorMachine; onClose: () => void; onLocate: () => void }) {
   const t = useText();
   const client = useQueryClient();
-  const role = useAuthStore((state) => state.user?.role);
-  const canOperate = role === "manager" || role === "admin" || role === "planner";
+  const canOperate = useCan("machines.report");
   const path = `/machines/${encodeURIComponent(machine.id)}`;
   const details = useQuery({
     queryKey: overviewKey(machine.id), queryFn: ({ signal }) => apiFetch<MachineOverview>(`${path}/overview`, { signal }),
@@ -59,6 +58,14 @@ export function MachineDrawer({ machine, onClose, onLocate }: { machine: FloorMa
       <span className="floor-status" data-status={currentStatus}><i />{statusNames[currentStatus]}</span>
       <span>{machine.current_order_number ?? "No active order"}</span>
     </div>
+    {machine.telemetry?.source === "plc" && (machine.telemetry.state === "stale" || machine.telemetry.state === "disconnected") && (
+      <p className="p5-notice" role="status" data-testid="telemetry-notice">
+        {t(machine.telemetry.state === "stale"
+          ? "PLC data is stale: the status above may be out of date."
+          : "PLC connection lost: the status above is the last known value, not a breakdown.")}
+        {machine.telemetry.last_ok_at && <small> {t("Last reading {time}", { time: formatDateTime(machine.telemetry.last_ok_at) })}</small>}
+      </p>
+    )}
     <QueryNotice pending={details.isPending} error={details.isError} retry={() => void details.refetch()} />
     {current && <>
       <dl className="floor-inspector-metrics">

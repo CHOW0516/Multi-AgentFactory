@@ -15,6 +15,7 @@ AgentName = Literal[
     "monitoring",
     "maintenance",
     "simulator",
+    "plc",
     "api",
 ]
 MessageType = Literal["task", "result", "event"]

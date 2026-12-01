@@ -8,7 +8,9 @@ from datetime import UTC, datetime
 import jwt
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from app.api.action_proposals import KIND_CAPABILITY
 from app.core.db import session_scope
+from app.core.permissions import DEFAULT_GRANTS, capabilities_for
 from app.core.security import decode_access_token
 from app.messaging import InMemoryBroker, get_broker
 from app.models import User
@@ -36,6 +38,7 @@ EVENT_TYPES = {
         "factory_action.applied",
         "chat.thread_changed",
         "chat.proposal_changed",
+        "permissions.changed",
     )
 }
 PUBLIC_MESSAGE_FIELDS = {
@@ -58,7 +61,14 @@ PUBLIC_MESSAGE_FIELDS = {
 }
 
 
-def project_event(routing_key, envelope, user_id, role):
+def project_event(routing_key, envelope, user_id, role, capabilities=None):
+    """`capabilities` is the viewer's current grant set; None means the department defaults."""
+    if capabilities is None:
+        capabilities = frozenset(DEFAULT_GRANTS.get(role, ()))
+
+    def allows(*names):
+        return role == "admin" or bool(capabilities & set(names))
+
     if routing_key not in EVENT_TYPES:
         return None
     data = envelope if routing_key == "event.agent_message" else envelope.get("payload", {})
@@ -67,28 +77,43 @@ def project_event(routing_key, envelope, user_id, role):
         if str(user_id) not in {str(identifier) for identifier in notification.get("user_ids", [])}:
             return None
         data = {**data, "payload": {**notification, "user_ids": [str(user_id)]}}
+    if routing_key == "event.agent_message":
+        # Agent-message copies of UI events reach the right people through their own events.
+        action = data.get("action")
+        if action in ("event.chat.thread_changed", "event.chat.proposal_changed", "event.permissions.changed"):
+            return None
+        if action == "event.approval.created" and not allows("approvals.view", "approvals.decide"):
+            return None
+    elif routing_key in ("event.order.state_changed", "event.machine.status_changed", "event.factory_action.applied"):
+        if not allows("floor.view", "orders.view", "materials.view", "schedule.view"):
+            return None
     if routing_key == "event.chat.thread_changed":
         owner = data.get("owner_id")
         if owner is None:
-            if role != "manager":
+            if not allows("assistant.actions"):
                 return None
         elif str(owner) != str(user_id) or data.get("owner_role") != role:
             return None
         data = {"thread_id": data["thread_id"]}
     elif routing_key == "event.chat.proposal_changed":
-        if role != "manager":
+        kind = data.get("kind")
+        if kind == "send_email":
+            if not (allows("email.send") and allows("email.view")):
+                return None
+        elif not allows("assistant.actions") or (kind in KIND_CAPABILITY and not allows(KIND_CAPABILITY[kind])):
             return None
     elif routing_key == "event.notification":
         if str(user_id) not in {str(identifier) for identifier in data.get("user_ids", [])}:
             return None
         data = {**data, "user_ids": [str(user_id)]}
-    elif role == "store" and routing_key == "event.agent_message":
+    elif routing_key == "event.agent_message" and not (allows("agent_map.view") and allows("prices.view")):
+        # The floor animates from public fields; payloads, notes and costs need the agent map and prices.
         template = data.get("public_message_template")
         data = {key: value for key, value in data.items() if key in PUBLIC_MESSAGE_FIELDS}
         data |= {"payload": {}, "notes": None, "cost_usd": 0}
         if template:
             data["message_template"] = template
-    elif role == "store" and routing_key == "event.approval.created":
+    elif routing_key == "event.approval.created" and not allows("approvals.view", "approvals.decide"):
         return None
     if routing_key == "event.agent_message":
         data = {key: value for key, value in data.items() if key != "public_message_template"}
@@ -156,6 +181,16 @@ async def websocket(socket: WebSocket, token: str = ""):
             await socket.close(code=1008)
             return
         role = user.role
+        capabilities = await capabilities_for(session, user)
+
+    async def refresh():
+        """Re-read the account so permission or role changes apply to an open socket."""
+        async with session_scope() as session:
+            current = await session.get(User, user_id)
+            if not current or not current.is_active:
+                return None
+            return current.role, await capabilities_for(session, current)
+
     try:
         async with subscribe() as frames:
             await socket.accept()
@@ -180,13 +215,24 @@ async def websocket(socket: WebSocket, token: str = ""):
                     if frame in done:
                         key, body = frame.result()
                         try:
-                            event = project_event(key, json.loads(body), user_id, role)
+                            if key == "event.permissions.changed":
+                                state = await refresh()
+                                if state is None:
+                                    await socket.close(code=1008)
+                                    break
+                                role, capabilities = state
+                            event = project_event(key, json.loads(body), user_id, role, capabilities)
                         except (ValueError, AttributeError, TypeError):
                             event = None
                         if event:
                             await socket.send_json(event)
                         frame = asyncio.create_task(frames.get())
                     if loop.time() >= heartbeat_at:
+                        state = await refresh()
+                        if state is None:
+                            await socket.close(code=1008)
+                            break
+                        role, capabilities = state
                         await socket.send_json(
                             {"type": "heartbeat", "data": {}, "at": datetime.now(UTC).isoformat()}
                         )

@@ -1,6 +1,7 @@
 // Page auto-discovery. Each desktop/src/pages/<name>/route.tsx default-exports a PageRoute.
 import type { ReactNode } from "react";
-import type { Role } from "../api/types";
+import type { Capability, Role } from "../api/types";
+import { useAuthStore } from "./auth-store";
 
 export interface PageRoute {
   path: string;          // e.g. "/approvals" or "/orders/:orderId"
@@ -29,10 +30,37 @@ export function discoverRoutes(
   return routes.sort((first, second) => first.order - second.order);
 }
 
-export function canOpen(route: PageRoute, role: Role | undefined): boolean {
+// Department capability needed to open each page (backend app/core/permissions.py). Pages not listed
+// fall back to their `roles`. Kept here so page modules don't each restate the permission model.
+export const ROUTE_CAPABILITIES: Record<string, Capability[]> = {
+  "/": ["floor.view"],
+  "/approvals": ["approvals.view", "approvals.decide", "assistant.actions", "email.send"],  // email.send: review sends
+  "/approvals/:approvalId": ["approvals.view", "approvals.decide"],
+  "/orders": ["orders.view"],
+  "/orders/:orderId": ["orders.view"],
+  "/schedule": ["schedule.view"],
+  "/materials": ["materials.view"],
+  "/materials/:materialId": ["materials.view"],
+  "/quotations": ["quotations.view"],
+  "/dashboards": ["dashboards.view"],
+  "/line-simulator": ["simulator.use"],
+  "/agent-map": ["agent_map.view"],
+  "/history": ["history.view"],
+  "/agent-chat": ["assistant.use"],
+};
+
+/** `capabilities` null means not loaded yet: fall back to the page's roles until /auth/me answers. */
+export function canOpen(
+  route: PageRoute,
+  role: Role | undefined,
+  capabilities: Capability[] | null = useAuthStore.getState().capabilities,
+): boolean {
   if (route.public) return true;
   if (!role) return false;
-  return role === "admin" || route.roles.length === 0 || route.roles.includes(role);
+  if (role === "admin") return true;
+  const needed = ROUTE_CAPABILITIES[route.path];
+  if (needed && Array.isArray(capabilities)) return needed.some((name) => capabilities.includes(name));
+  return route.roles.length === 0 || route.roles.includes(role);
 }
 
 export function sidebarRoutes(routes: PageRoute[], role: Role | undefined): PageRoute[] {

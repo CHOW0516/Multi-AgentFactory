@@ -224,7 +224,7 @@ export function AgentMap() {
         <input type="search" value={search} placeholder={t("Find an agent")} onChange={(event) => setSearch(event.target.value)} /></label>
         <ul className="floor-roster-list">{(["orchestrator", ...names] as MapAgent[]).filter((name) => stationArt[name].label.toLowerCase().includes(search.toLowerCase())).map((name) => {
           const stats = summary.data?.find((entry) => entry.name === name);
-          return <li key={name}><button type="button" onClick={() => onStation(name)}><span><strong>{stationArt[name].label}</strong><small>{currentActivity(recent, name) ?? `${stats?.in_progress ?? 0} in progress · ${stats?.queue_depth ?? 0} queued`}</small></span><Icon name="chevron-right" size={14} /></button></li>;
+          return <li key={name}><button type="button" onClick={() => onStation(name)}><span><strong>{stationArt[name].label}</strong>{stats?.parent && <small>{t("Part of {group}", { group: stationArt[stats.parent as MapAgent]?.label ?? stats.parent })}</small>}<small>{currentActivity(recent, name) ?? `${stats?.in_progress ?? 0} in progress · ${stats?.queue_depth ?? 0} queued`}</small></span><Icon name="chevron-right" size={14} /></button></li>;
         })}</ul>
         {!["orchestrator", ...names].some((name) => stationArt[name as MapAgent].label.toLowerCase().includes(search.toLowerCase())) && <p className="floor-roster-empty">{t("No matching agents.")}</p>}
       </>}

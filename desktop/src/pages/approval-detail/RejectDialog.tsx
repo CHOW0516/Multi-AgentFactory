@@ -1,13 +1,11 @@
 import { useState } from "react";
-import type { ApprovalDecisionIn } from "../../api/types";
 import { Dialog } from "../../components/Dialog";
 import { useText } from "../../i18n/locale";
 
-type RejectReason = NonNullable<ApprovalDecisionIn["reject_reason"]>;
+export type RejectReason = "replan" | "decline";
 
 const REASONS: { value: RejectReason; label: string; help: string }[] = [
   { value: "replan", label: "Re-plan", help: "Planning tries again with your comment." },
-  { value: "counter_offer", label: "Counter-offer", help: "Sales gets a draft that proposes another date or terms." },
   { value: "decline", label: "Decline the order", help: "Sales gets a polite decline draft. Holds are released." },
 ];
 
@@ -40,7 +38,7 @@ export function RejectDialog({ open, onClose, onSubmit, busy }: {
           <label key={option.value}>
             <input type="radio" name="reject-reason" value={option.value} data-testid={`reject-reason-${option.value}`}
               checked={reason === option.value} onChange={() => { setReason(option.value); setShowError(false); }} />
-            <span><strong>{option.label}</strong> <span className="muted small">{option.help}</span></span>
+            <span><strong>{t(option.label)}</strong> <span className="muted small">{t(option.help)}</span></span>
           </label>
         ))}
       </fieldset>

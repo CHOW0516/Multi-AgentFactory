@@ -11,14 +11,14 @@ from sqlalchemy import String, cast, func, or_, select
 from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import get_session
-from app.core.security import current_user, require_roles
+from app.core.permissions import require
+from app.core.security import current_user
 from app.messaging.describe import alert_agent, notice_template
 from app.models import AuditLog, Notification, User
 from app.orchestrator.outbox import OUTBOX
 from app.schemas.api import AuditEntryOut, NotificationOut, Page
 
 router = APIRouter(tags=["history", "notifications"])
-audit_reader = require_roles("manager")
 
 
 def audit_query(actor=None, agent=None, user_id=None, entity=None, start=None, end=None, text=None):
@@ -80,7 +80,7 @@ async def history(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
     session=Depends(get_session),
-    user=Depends(audit_reader),
+    user=Depends(require("history.view")),
 ):
     query = audit_query(actor, agent, user_id, entity, start, end, q or text)
     total = await session.scalar(select(func.count()).select_from(query.order_by(None).subquery()))
@@ -106,7 +106,7 @@ async def export_csv(
     q: str | None = None,
     text: str | None = None,
     session=Depends(get_session),
-    user=Depends(audit_reader),
+    user=Depends(require("history.view")),
 ):
     output = io.StringIO()
     writer = csv.writer(output)

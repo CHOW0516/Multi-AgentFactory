@@ -42,7 +42,8 @@ export function ApprovalDetailPage() {
             userName={(userId) => usersQuery.data?.find((user) => user.id === userId)?.name}
             handlers={{
               busy: decide.isPending,
-              onApprove: (optionId) => decide.mutate({ decision: "approve", chosen_option_id: optionId }),
+              onApprove: () => decide.mutate({ decision: "approve" }),
+              onCounterOffer: () => decide.mutate({ decision: "reject", reject_reason: "counter_offer" }),
               onReject: (reason, comment) => decide.mutate({ decision: "reject", reject_reason: reason, comment: comment || null }),
               onAsk: () => openChat({ id: pack.order_id }),
             }} />

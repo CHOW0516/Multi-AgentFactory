@@ -9,13 +9,14 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import write_audit
 from app.core.db import get_session
-from app.core.security import current_user, hash_password, require_roles
+from app.core.permissions import can, require
+from app.core.security import current_user, hash_password
 from app.models import BomLine, Customer, Holiday, Machine, Part, Routing, Shift, Supplier, User
 from app.models.base import TableBase
 from app.schemas.api import (
@@ -43,7 +44,6 @@ from app.schemas.api import (
 )
 
 router = APIRouter(tags=["master data"])
-edit_master_data = require_roles("planner")  # admin is always allowed
 
 
 def snapshot(row: TableBase) -> dict[str, Any]:
@@ -107,7 +107,7 @@ async def list_users(session: AsyncSession = Depends(get_session), user: User = 
 
 @router.post("/users", response_model=UserOut, status_code=201)
 async def create_user(
-    body: UserCreate, session: AsyncSession = Depends(get_session), user: User = Depends(require_roles())
+    body: UserCreate, session: AsyncSession = Depends(get_session), user: User = Depends(require("settings.manage"))
 ):
     values = body.model_dump(exclude={"password"}) | {
         "email": body.email.strip().lower(),
@@ -121,7 +121,7 @@ async def update_user(
     user_id: uuid.UUID,
     body: UserUpdate,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(require_roles()),
+    user: User = Depends(require("settings.manage")),
 ):
     target = await get_or_404(session, User, user_id)
     values = changed_values(body)
@@ -129,6 +129,24 @@ async def update_user(
         values["password_hash"] = hash_password(values.pop("password"))
     if values.get("backup_approver_id") == user_id:
         raise HTTPException(422, "A user cannot be their own backup approver")
+    if values.get("backup_approver_id"):
+        backup = await session.get(User, values["backup_approver_id"])
+        if backup is None or not await can(session, backup, "approvals.decide"):
+            raise HTTPException(422, "The backup approver must be an active user who can decide approvals")
+    if target.id == user.id and ("role" in values or values.get("is_active") is False):
+        raise HTTPException(422, "You cannot change your own role or deactivate yourself")
+    if target.role == "qc" and values.get("is_active") and values.get("role", "qc") == "qc":
+        raise HTTPException(422, "The QC department was retired. Give this user another department first")
+    losing_admin = target.role == "admin" and (
+        values.get("role", "admin") != "admin" or values.get("is_active") is False
+    )
+    if losing_admin:
+        await session.execute(select(User.id).where(User.role == "admin").with_for_update())
+        admins = await session.scalar(
+            select(func.count()).select_from(User).where(User.role == "admin", User.is_active, User.id != target.id)
+        )
+        if not admins:
+            raise HTTPException(422, "Keep at least one active admin")
     return await update_row(session, user, target, values)
 
 
@@ -140,7 +158,7 @@ async def list_customers(session: AsyncSession = Depends(get_session), user: Use
 
 @router.post("/customers", response_model=CustomerOut, status_code=201)
 async def create_customer(
-    body: CustomerIn, session: AsyncSession = Depends(get_session), user: User = Depends(edit_master_data)
+    body: CustomerIn, session: AsyncSession = Depends(get_session), user: User = Depends(require("master_data.manage"))
 ):
     return await create_row(session, user, Customer, body.model_dump())
 
@@ -150,7 +168,7 @@ async def update_customer(
     customer_id: uuid.UUID,
     body: CustomerIn,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(edit_master_data),
+    user: User = Depends(require("master_data.manage")),
 ):
     return await update_row(
         session, user, await get_or_404(session, Customer, customer_id), changed_values(body)
@@ -172,7 +190,7 @@ async def list_parts(
 
 @router.post("/parts", response_model=PartOut, status_code=201)
 async def create_part(
-    body: PartIn, session: AsyncSession = Depends(get_session), user: User = Depends(edit_master_data)
+    body: PartIn, session: AsyncSession = Depends(get_session), user: User = Depends(require("master_data.manage"))
 ):
     return await create_row(session, user, Part, body.model_dump())
 
@@ -182,7 +200,7 @@ async def update_part(
     part_id: uuid.UUID,
     body: PartIn,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(edit_master_data),
+    user: User = Depends(require("master_data.manage")),
 ):
     return await update_row(session, user, await get_or_404(session, Part, part_id), changed_values(body))
 
@@ -200,7 +218,7 @@ async def replace_bom(
     part_id: uuid.UUID,
     body: list[BomLineIn],
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(edit_master_data),
+    user: User = Depends(require("master_data.manage")),
 ):
     """Replaces the whole BOM of a part."""
     await get_or_404(session, Part, part_id)
@@ -239,7 +257,7 @@ async def replace_routing(
     part_id: uuid.UUID,
     body: list[RoutingStepIn],
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(edit_master_data),
+    user: User = Depends(require("master_data.manage")),
 ):
     """Replaces the whole routing of a part."""
     await get_or_404(session, Part, part_id)
@@ -271,7 +289,7 @@ async def list_suppliers(session: AsyncSession = Depends(get_session), user: Use
 
 @router.post("/suppliers", response_model=SupplierOut, status_code=201)
 async def create_supplier(
-    body: SupplierIn, session: AsyncSession = Depends(get_session), user: User = Depends(edit_master_data)
+    body: SupplierIn, session: AsyncSession = Depends(get_session), user: User = Depends(require("master_data.manage"))
 ):
     return await create_row(session, user, Supplier, body.model_dump())
 
@@ -281,7 +299,7 @@ async def update_supplier(
     supplier_id: uuid.UUID,
     body: SupplierIn,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(edit_master_data),
+    user: User = Depends(require("master_data.manage")),
 ):
     return await update_row(
         session, user, await get_or_404(session, Supplier, supplier_id), changed_values(body)
@@ -296,7 +314,7 @@ async def list_machines(session: AsyncSession = Depends(get_session), user: User
 
 @router.post("/machines", response_model=MachineOut, status_code=201)
 async def create_machine(
-    body: MachineIn, session: AsyncSession = Depends(get_session), user: User = Depends(require_roles())
+    body: MachineIn, session: AsyncSession = Depends(get_session), user: User = Depends(require("settings.manage"))
 ):
     raise HTTPException(409, "Add and place machines in Edit Floor")
 
@@ -306,7 +324,7 @@ async def update_machine(
     machine_id: uuid.UUID,
     body: MachinePatch,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(require_roles()),
+    user: User = Depends(require("settings.manage")),
 ):
     raise HTTPException(409, "Edit machine properties and placement in Edit Floor")
 
@@ -316,7 +334,7 @@ async def update_machine_energy(
     machine_id: uuid.UUID,
     body: MachineEnergyPatch,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(require_roles()),
+    user: User = Depends(require("settings.manage")),
 ):
     """Running and idle power use in kW. Machine names and placement stay in Edit Floor."""
     machine = await session.get(Machine, machine_id)
@@ -368,7 +386,7 @@ async def list_shifts(session: AsyncSession = Depends(get_session), user: User =
 
 @router.post("/shifts", response_model=ShiftOut, status_code=201)
 async def create_shift(
-    body: ShiftIn, session: AsyncSession = Depends(get_session), user: User = Depends(edit_master_data)
+    body: ShiftIn, session: AsyncSession = Depends(get_session), user: User = Depends(require("master_data.manage"))
 ):
     return shift_out(await create_row(session, user, Shift, shift_values(body)))
 
@@ -378,7 +396,7 @@ async def update_shift(
     shift_id: uuid.UUID,
     body: ShiftIn,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(edit_master_data),
+    user: User = Depends(require("master_data.manage")),
 ):
     row = await get_or_404(session, Shift, shift_id)
     return shift_out(await update_row(session, user, row, shift_values(body)))
@@ -391,7 +409,7 @@ async def list_holidays(session: AsyncSession = Depends(get_session), user: User
 
 @router.post("/holidays", response_model=HolidayOut, status_code=201)
 async def create_holiday(
-    body: HolidayIn, session: AsyncSession = Depends(get_session), user: User = Depends(edit_master_data)
+    body: HolidayIn, session: AsyncSession = Depends(get_session), user: User = Depends(require("master_data.manage"))
 ):
     return await create_row(session, user, Holiday, body.model_dump())
 
@@ -401,7 +419,7 @@ async def update_holiday(
     holiday_id: uuid.UUID,
     body: HolidayIn,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(edit_master_data),
+    user: User = Depends(require("master_data.manage")),
 ):
     return await update_row(
         session, user, await get_or_404(session, Holiday, holiday_id), changed_values(body)
