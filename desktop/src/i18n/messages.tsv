@@ -130,7 +130,7 @@ Message	消息	Mesej
 Type a question…	输入问题…	Taip soalan…
 Stop	停止	Henti
 Send	发送	Hantar
-The orchestrator could not answer. Try again.	主智能体无法回答，请重试。	Ejen utama tidak dapat menjawab. Cuba lagi.
+Ping could not answer. Try again.	Ping 无法回答，请重试。	Ping tidak dapat menjawab. Cuba lagi.
 Order	订单	Pesanan
 Stock	库存	Stok
 Material	物料	Bahan
@@ -369,7 +369,7 @@ Customer message	客户消息	Mesej pelanggan
 Draft customer message	客户消息草稿	Draf mesej pelanggan
 Drafted after you decide.	在您作出决定后拟定。	Disediakan selepas anda membuat keputusan.
 Open order	打开订单	Buka pesanan
-Ask orchestrator	询问主智能体	Tanya ejen utama
+Ask Ping	询问 Ping	Tanya Ping
 Reject	拒绝	Tolak
 Approve option	批准方案	Luluskan pilihan
 No plan options.	暂无方案。	Tiada pilihan pelan.
@@ -970,11 +970,11 @@ Chat proposal pending for {target}	{target} 的聊天提案等待审批	Cadangan
 Chat proposal needs backup review for {target}	{target} 的聊天提案需要备用审批人审核	Cadangan sembang untuk {target} memerlukan semakan sandaran
 Existing backup	现有备用审批人	Pelulus sandaran sedia ada
 
-Assistant	助手	Pembantu
-Assistant, working	助手正在处理	Pembantu, sedang bekerja
-Assistant, error	助手出错	Pembantu, ralat
-Assistant, {count} new actionable items	助手，{count} 项新的待处理事项	Pembantu, {count} item baharu perlu tindakan
-Assistant, unread conversations {count}	助手，{count} 个未读对话	Pembantu, {count} perbualan belum dibaca
+Ping	Ping	Ping
+Ping, working	Ping 正在处理	Ping, sedang bekerja
+Ping, error	Ping 出错	Ping, ralat
+Ping, {count} new actionable items	Ping，{count} 项新的待处理事项	Ping, {count} item baharu perlu tindakan
+Ping, unread conversations {count}	Ping，{count} 个未读对话	Ping, {count} perbualan belum dibaca
 Window options	窗口选项	Pilihan tetingkap
 Dock left	停靠左侧	Dok kiri
 Dock right	停靠右侧	Dok kanan
@@ -984,8 +984,8 @@ Compact	紧凑	Padat
 Standard	标准	Standard
 Wide	宽屏	Lebar
 Minimize	最小化	Minimumkan
-Minimize assistant	最小化助手	Minimumkan pembantu
-Close assistant	关闭助手	Tutup pembantu
+Minimize Ping	最小化 Ping	Minimumkan Ping
+Close Ping	关闭 Ping	Tutup Ping
 Activity	动态	Aktiviti
 Notifications and proposals	通知与提案	Pemberitahuan dan cadangan
 {count} items need attention	{count} 项需要关注	{count} item memerlukan perhatian

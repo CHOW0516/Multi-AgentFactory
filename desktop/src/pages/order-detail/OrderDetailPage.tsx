@@ -69,7 +69,7 @@ export function OrderDetailPage() {
               actions={<>
                 <OrderStatusBadge state={order.status} testId="order-status" />
                 <OrderActions order={order} />
-                <button type="button" className="button" onClick={() => openChat({ id: order.id })}>{t("Ask orchestrator")}</button>
+                <button type="button" className="button" onClick={() => openChat({ id: order.id })}>{t("Ask Ping")}</button>
               </>} />
 
             {confirmFields.isError ? <p className="error-text" role="alert">{t("Could not save the field check:")} {String(confirmFields.error.message)}</p> : null}

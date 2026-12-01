@@ -51,7 +51,7 @@ function ConversationTurn({ entry, onNavigate }: { entry: ChatEntry; onNavigate?
           <span className="small muted"> {t("Simulated only: not the live schedule.")}</span></p>
       ))}
       {entry.status === "queued" && <span className="muted">{t("Thinking…")}</span>}
-      {entry.status === "failed" && <span role="status">{t("The orchestrator could not answer. Try again.")}</span>}
+      {entry.status === "failed" && <span role="status">{t("Ping could not answer. Try again.")}</span>}
       {proposal && <div className="card compact stack chat-proposal">
         <strong>{t(proposalLabels[proposal.kind])} · {proposal.target_label}</strong>
         <span className="badge">{t(proposalStatusLabel(proposal))}</span>

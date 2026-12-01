@@ -7,6 +7,7 @@ import {
 import type { Selection } from "./LineCanvas";
 import { makeJob, removeBlock, updateBlock } from "./model";
 import { useText } from "../../i18n/locale";
+import { Select } from "../../components/Select";
 
 /** Number input that lets the user type freely ("1.", "") and only reports valid numbers. */
 function NumberInput({ id, value, onChange, min = 0, max, step = "any", integer = false }: {
@@ -78,12 +79,12 @@ export function SettingsPanel({ design, selection, onChange, onSelect, problems 
       {block.kind === "machine" ? (
         <>
           <Field id="ls-type" label={t("Machine type")}>
-            <select id="ls-type" value={block.machineType} onChange={(event) => {
+            <Select id="ls-type" value={block.machineType} onChange={(event) => {
               const info = machineTypeInfo(event.target.value);
               change({ machineType: info.type, cycleSeconds: info.cycleSeconds, setupMinutes: info.setupMinutes });
             }}>
               {MACHINE_TYPES.map((info) => <option key={info.type} value={info.type}>{info.label}</option>)}
-            </select>
+            </Select>
           </Field>
           <div className="ls-field-grid">
             <Field id="ls-cycle" label={t("Cycle time per part (s)")}>

@@ -130,13 +130,21 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
     <Icon name="chevron-down" size={15} />
     {open && createPortal(<div ref={popup} id={menuId} role="listbox" className="select-menu"
       aria-label={props["aria-label"] ?? field.current?.labels?.[0]?.textContent ?? "Options"} style={position}>
-      {list.map((option, index) => <div key={`${option.value}-${index}`} id={`${menuId}-${index}`} role="option"
-        aria-selected={index === selected} aria-disabled={!enabled(index) || undefined} className="select-option"
-        data-index={index} data-active={index === active || undefined}
-        onPointerMove={() => { if (enabled(index)) setActive(index); }}
-        onPointerDown={(event) => event.preventDefault()} onClick={() => choose(index)}>
-        <span>{option.text}</span>{index === selected && <Icon name="approvals" size={15} />}
-      </div>)}
+      {list.map((option, index) => {
+        const group = option.parentElement instanceof HTMLOptGroupElement ? option.parentElement.label : null;
+        const prevGroup = index > 0 && list[index - 1].parentElement instanceof HTMLOptGroupElement
+          ? (list[index - 1].parentElement as HTMLOptGroupElement).label : null;
+        return <div key={`${option.value}-${index}`}>
+          {group && group !== prevGroup && <div className="select-group-label" role="presentation">{group}</div>}
+          <div id={`${menuId}-${index}`} role="option"
+            aria-selected={index === selected} aria-disabled={!enabled(index) || undefined} className="select-option"
+            data-index={index} data-active={index === active || undefined}
+            onPointerMove={() => { if (enabled(index)) setActive(index); }}
+            onPointerDown={(event) => event.preventDefault()} onClick={() => choose(index)}>
+            <span>{option.text}</span>{index === selected && <Icon name="approvals" size={15} />}
+          </div>
+        </div>;
+      })}
       {!list.length && <div className="select-empty">{translate("No options available.")}</div>}
     </div>, document.body)}
   </span>;

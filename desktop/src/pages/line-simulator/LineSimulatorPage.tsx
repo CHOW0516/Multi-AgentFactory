@@ -7,6 +7,7 @@ import { apiFetch } from "../../api/client";
 import type { MachineOut } from "../../api/types";
 import { Dialog } from "../../components/Dialog";
 import { PageHeader } from "../../components/PageHeader";
+import { Select } from "../../components/Select";
 import {
   MACHINE_TYPES, formatSimTime, queueAt, simulate, stateAt, unreachableBlocks, validateDesign,
   type DesignProblem, type LineDesign, type MachineState, type SimulationResult,
@@ -135,7 +136,7 @@ export function LineSimulatorPage() {
     if (!requested) return;
     autorunLine.current = search.get("autorun") === "1" ? requested : null;
     open.mutate(requested, {
-      onSuccess: () => setMessage(t("Scenario from the assistant. Simulated results only: the live schedule and machines are not changed.")),
+      onSuccess: () => setMessage(t("Scenario from Ping. Simulated results only: the live schedule and machines are not changed.")),
     });
     setSearch({}, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -264,11 +265,11 @@ export function LineSimulatorPage() {
       <PageHeader title={t("Line simulator")}
         subtitle={t("Build your own machine line and see how orders flow through it. This is a sandbox: it does not change real machines, orders or the schedule.")}
         actions={<>
-          <select aria-label={t("Open a saved line")} className="ls-select" value=""
+          <Select aria-label={t("Open a saved line")} className="ls-select" value=""
             onChange={(event) => { const id = event.target.value; if (id) guardUnsaved(() => open.mutate(id)); }}>
             <option value="">{lines.length ? t("Open saved line…") : t("No saved lines")}</option>
             {lines.map((line) => <option key={line.id} value={line.id}>{line.name}</option>)}
-          </select>
+          </Select>
           <button type="button" className="button" onClick={() => guardUnsaved(() => { loadDesign(newDesign(), "New line", null); setMessage(null); })}>{t("New")}</button>
           <button type="button" className="button" disabled={fromFactory.isPending}
             onClick={() => guardUnsaved(() => fromFactory.mutate())}>{t("Start from my factory")}</button>
@@ -296,9 +297,9 @@ export function LineSimulatorPage() {
             <button type="button" className="button" onClick={skipToEnd} disabled={clock >= result.endSeconds}>{t("Skip to end")}</button>
           </>
         ) : null}
-        <select aria-label={t("Speed")} className="ls-select" value={speed} onChange={(event) => setSpeed(Number(event.target.value))}>
+        <Select aria-label={t("Speed")} className="ls-select" value={speed} onChange={(event) => setSpeed(Number(event.target.value))}>
           {SPEEDS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
+        </Select>
         <span className="ls-clock mono" aria-live="off" data-testid="line-clock">{formatSimTime(clock)}</span>
       </div>
 

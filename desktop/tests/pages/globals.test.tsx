@@ -100,12 +100,12 @@ describe("chat", () => {
     logInAs("manager");
     registerMock("GET", "/notifications", () => []);
     renderPage(<ChatGlobal />);
-    const button = await screen.findByRole("button", { name: /Assistant/ });
+    const button = await screen.findByRole("button", { name: /^Ping(,|$)/ });
     expect(button).toHaveAttribute("aria-expanded", "false");
 
     await userEvent.click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");
-    const heading = await screen.findByRole("heading", { name: "Assistant" });
+    const heading = await screen.findByRole("heading", { name: "Ping" });
     expect(heading).toHaveFocus();
 
     const select = await screen.findByRole("combobox", { name: "Conversation" });
@@ -133,18 +133,18 @@ describe("chat", () => {
       { path: "/agent-chat", route: "/*" },
     );
     expect(await screen.findByRole("heading", { name: "Workspace home" })).toBeInTheDocument();
-    expect(await screen.findByRole("heading", { name: "Assistant" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Ping" })).toBeInTheDocument();
   });
 
   it("supports keyboard toggle (Ctrl+Shift+A), keyboard docking (Alt+Shift+Left/Right), and bottom sheet below 900px", async () => {
     logInAs("manager");
     registerMock("GET", "/notifications", () => []);
     renderPage(<ChatGlobal />);
-    const button = await screen.findByRole("button", { name: /Assistant/ });
+    const button = await screen.findByRole("button", { name: /^Ping(,|$)/ });
 
     // Toggle open via Ctrl+Shift+A
     fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true });
-    expect(await screen.findByRole("heading", { name: "Assistant" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Ping" })).toBeInTheDocument();
     expect(document.getElementById("assistant-window")).toHaveAttribute("data-mode", "floating");
 
     // Dock left via Alt+Shift+ArrowLeft
@@ -169,7 +169,7 @@ describe("chat", () => {
     const user = logInAs("manager");
     renderPage(<ChatGlobal />);
 
-    const button = await screen.findByRole("button", { name: /Assistant, \d+ new actionable items/ });
+    const button = await screen.findByRole("button", { name: /Ping, \d+ new actionable items/ });
     expect(button).toHaveAttribute("data-state", "attention");
     expect(button).toHaveAttribute("data-pulsing", "true");
 
@@ -196,7 +196,7 @@ describe("chat", () => {
     logInAs("manager");
     renderPage(<ChatGlobal />);
 
-    const button = await screen.findByRole("button", { name: /Assistant, \d+ new actionable items/ });
+    const button = await screen.findByRole("button", { name: /Ping, \d+ new actionable items/ });
     expect(button).toHaveAttribute("data-state", "attention");
     expect(button).toHaveAttribute("data-reduced-motion", "true");
     expect(button).not.toHaveAttribute("data-pulsing");

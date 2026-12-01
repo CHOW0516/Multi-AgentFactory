@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLiveEvents } from "../../api/client";
 import { itemsOf } from "../../components/api-helpers";
+import { Select } from "../../components/Select";
 import {
   ASSISTANT_MIN_HEIGHT,
   ASSISTANT_MIN_WIDTH,
@@ -390,14 +391,14 @@ function AssistantWorkspace() {
   const pulseKey = `${pulseNonce}-${arrivalPulse}`;
 
   const pillLabel = orbState === "working"
-    ? t("Assistant, working")
+    ? t("Ping, working")
     : orbState === "error"
-      ? t("Assistant, error")
+      ? t("Ping, error")
       : hasAttention
-        ? t("Assistant, {count} new actionable items", { count: Math.max(1, attentionCount) })
+        ? t("Ping, {count} new actionable items", { count: Math.max(1, attentionCount) })
         : unreadThreads > 0
-          ? t("Assistant, unread conversations {count}", { count: unreadThreads })
-          : t("Assistant");
+          ? t("Ping, unread conversations {count}", { count: unreadThreads })
+          : t("Ping");
 
   const activeBounds = dragBounds ?? bounds;
   const isDocked = !isBottomSheet && dock.side !== null && !dragBounds;
@@ -472,7 +473,7 @@ function AssistantWorkspace() {
             <span className="assistant-orb" data-state={orbState} aria-hidden="true">
               <span className="assistant-orb-core" />
             </span>
-            <h2 id="assistant-window-title" ref={titleRef} tabIndex={-1}>{t("Assistant")}</h2>
+            <h2 id="assistant-window-title" ref={titleRef} tabIndex={-1}>{t("Ping")}</h2>
           </div>
 
           <div className="assistant-header-actions">
@@ -527,7 +528,7 @@ function AssistantWorkspace() {
             <button
               type="button"
               className="icon-button assistant-icon-btn"
-              aria-label={t("Minimize assistant")}
+              aria-label={t("Minimize Ping")}
               data-tooltip={t("Minimize")}
               onClick={handleMinimize}
             >
@@ -536,7 +537,7 @@ function AssistantWorkspace() {
             <button
               type="button"
               className="icon-button assistant-icon-btn"
-              aria-label={t("Close assistant")}
+              aria-label={t("Close Ping")}
               data-tooltip={t("Close")}
               onClick={handleClose}
             >
@@ -566,7 +567,7 @@ function AssistantWorkspace() {
         ) : (
           <div className="assistant-chat-section">
             <div className="chat-widget-tools">
-              <select
+              <Select
                 aria-label={t("Conversation")}
                 value={selected?.id ?? ""}
                 onChange={(event) => selectThread(event.target.value)}
@@ -584,7 +585,7 @@ function AssistantWorkspace() {
                     </optgroup>
                   );
                 })}
-              </select>
+              </Select>
               <button type="button" className="button button-small" onClick={() => create(undefined)}>
                 {t("New chat")}
               </button>
@@ -632,7 +633,7 @@ function AssistantWorkspace() {
         aria-expanded={open}
         aria-controls={open ? "assistant-window" : undefined}
         aria-label={pillLabel}
-        data-tooltip={t("AI workspace (Ctrl+Shift+A)")}
+        data-tooltip={t("Ping (Ctrl+Shift+A)")}
         onClick={() => { if (open) handleMinimize(); else openChat(); }}
       >
         <span className="assistant-ai-badge" data-state={orbState} aria-hidden="true">
