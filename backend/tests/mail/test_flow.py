@@ -13,7 +13,7 @@ from app.agents.order import mail
 from app.api.chat import read_tool
 from app.core.config import settings
 from app.core.permissions import load_capabilities
-from app.mail import google, sync
+from app.mail import sync
 from app.mail.outbound import draft_email, wire_message
 from app.models import ActionProposal, SourceDocument
 from app.models.mail import InboundMessage, MailConnection, OutboundEmail
@@ -100,3 +100,98 @@ async def test_migration_roundtrip_preserves_existing_business_rows(db_session, 
         await db_session.commit()
         run_alembic('upgrade', 'head')
     assert await db_session.scalar(select(func.count()).select_from(MailConnection)) == 0
+
+
+async def test_sales_sees_send_email_proposal_in_chat_list_and_ws_only(
+    client, auth_headers, db_session, gmail, mail_order, fake_ai, users,
+):
+    from app.api import action_proposals
+    from app.api.ws import project_event
+    from app.models import DepartmentPermission, Material
+
+    db_session.add(Material(code='AL-GMAIL', name='Aluminium', unit='kg'))
+    await db_session.commit()
+    manager = await load_capabilities(db_session, users['manager'])
+    stock = await action_proposals.draft(
+        db_session, manager, 'stock_count', {'material_code': 'AL-GMAIL', 'quantity': 5}, None, uuid.uuid4()
+    )
+    await db_session.commit()
+
+    thread_resp = await client.post('/api/chat/threads', headers=auth_headers('sales'), json={'order_id': str(mail_order.id)})
+    assert thread_resp.status_code == 200
+    thread_id = thread_resp.json()['id']
+
+    fake_ai.add_response(tool_uses=[{'name': 'draft_client_email', 'input': {'order_id': str(mail_order.id)}}])
+    fake_ai.add_response(text='Draft ready.')
+    resp = await client.post('/api/chat', headers=auth_headers('sales') | {'accept': 'application/x-ndjson'},
+                             json={'message': 'Draft email', 'thread_id': thread_id, 'request_id': str(uuid.uuid4())})
+    assert resp.status_code == 200
+    row = await db_session.scalar(select(OutboundEmail))
+    assert row is not None
+
+    fake_ai.add_response(tool_uses=[{'name': 'propose_send_email', 'input': {'outbound_id': str(row.id)}}])
+    fake_ai.add_response(text='Proposal ready.')
+    resp = await client.post('/api/chat', headers=auth_headers('sales') | {'accept': 'application/x-ndjson'},
+                             json={'message': 'Propose sending', 'thread_id': thread_id, 'request_id': str(uuid.uuid4())})
+    assert resp.status_code == 200
+
+    messages = (await client.get(f'/api/chat/threads/{thread_id}/messages', headers=auth_headers('sales'))).json()['entries']
+    proposals = [entry['proposal'] for entry in messages if entry['proposal']]
+    assert len(proposals) == 1 and proposals[0]['kind'] == 'send_email'
+
+    sales_list = (await client.get('/api/action-proposals', headers=auth_headers('sales'))).json()
+    assert [item['kind'] for item in sales_list] == ['send_email']
+
+    # WS projects send_email events to sales, but drops non-email proposal events for sales.
+    assert project_event('event.chat.proposal_changed', {'payload': {'proposal_id': proposals[0]['id'], 'kind': 'send_email'}},
+                         users['sales'].id, 'sales') is not None
+    assert project_event('event.chat.proposal_changed', {'payload': {'proposal_id': str(stock.id), 'kind': 'stock_count'}},
+                         users['sales'].id, 'sales') is None
+
+    # Revoking email.send from manager hides send_email from manager's list as well as detail.
+    grant = await db_session.scalar(select(DepartmentPermission).where(
+        DepartmentPermission.role == 'manager', DepartmentPermission.capability == 'email.send'))
+    await db_session.delete(grant)
+    await db_session.commit()
+    manager_list = (await client.get('/api/action-proposals', headers=auth_headers('manager'))).json()
+    assert all(item['kind'] != 'send_email' for item in manager_list)
+
+
+async def test_extract_document_flags_conflicting_email_body_and_empty_rows_safe(db_session, gmail, mail_order, fake_ai):
+    from app.agents.order import extraction
+    from app.models import ExtractedField
+
+    extraction.check_email_conflicts([], None, 'body')  # Must not raise on empty rows.
+
+    source = await db_session.get(SourceDocument, mail_order.source_document_id)
+    source.email_body = 'Please update quantity to 250 units for this order.'
+    Path(settings.document_storage_path, source.file_path).write_bytes(pdf())
+    mail_order.status = 'RECEIVED'
+    await db_session.commit()
+
+    blank = {'value': None, 'confidence': 0.9, 'source_text': None}
+    base = {k: blank for k in ('customer_name', 'po_number', 'po_revision', 'due_date', 'delivery_address', 'notes')}
+    attach_po = base | {
+        'customer_name': {'value': 'Gmail buyer', 'confidence': 0.99, 'source_text': 'Gmail buyer'},
+        'po_number': {'value': 'PO-GMAIL', 'confidence': 0.99, 'source_text': 'PO-GMAIL'},
+        'due_date': {'value': '2026-12-31', 'confidence': 0.99, 'source_text': 'due 2026-12-31'},
+        'lines': [{'part_number': {'value': 'PART-1', 'confidence': 0.99, 'source_text': 'PART-1'},
+                   'revision': blank, 'unit_price': blank,
+                   'quantity': {'value': '100', 'confidence': 0.99, 'source_text': 'quantity 100'}}],
+    }
+    body_po = base | {
+        'lines': [{'part_number': blank, 'revision': blank, 'unit_price': blank,
+                   'quantity': {'value': '250', 'confidence': 0.99, 'source_text': 'quantity to 250'}}],
+    }
+    import json
+    fake_ai.add_response(text=json.dumps(attach_po))
+    fake_ai.add_response(text=json.dumps(body_po))
+
+    result = await extraction.extract_document(source.id)
+    assert 'lines[0].quantity' in result.fields_needing_check
+    qty_field = await db_session.scalar(select(ExtractedField).where(
+        ExtractedField.order_id == mail_order.id, ExtractedField.field_name == 'lines[0].quantity'))
+    assert qty_field.needs_check and 'disagree' in qty_field.check_reason
+    assert 'quantity 100' in qty_field.source_text and 'quantity to 250' in qty_field.source_text
+    await db_session.refresh(mail_order)
+    assert mail_order.status != 'CONFIRMED'

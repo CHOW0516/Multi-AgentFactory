@@ -218,6 +218,8 @@ def check_against_document(rows: list[ExtractedField], blocks: list[dict]) -> No
 
 
 def check_email_conflicts(rows, email_extraction, email_body, failed=False):
+    if not rows:
+        return
     if failed:
         for row in rows:
             row.needs_check, row.check_reason = True, "Could not compare email body with attachment"

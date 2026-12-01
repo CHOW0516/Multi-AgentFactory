@@ -239,7 +239,7 @@ async def draft(session, user, kind, arguments, order_id, request_id, previous_i
         session, user, "draft_action", "action_proposal", proposal.id,
         after={"kind": kind, "change": {"outbound_id": str(target)} if kind == "send_email" else change}
     )
-    emit(session, "event.chat.proposal_changed", {"proposal_id": proposal.id})
+    emit(session, "event.chat.proposal_changed", {"proposal_id": proposal.id, "kind": proposal.kind})
     return proposal
 
 
@@ -298,7 +298,7 @@ async def list_proposals(session=Depends(get_session), user: User = Depends(requ
         await session.scalars(
             select(ActionProposal)
             .where(True if has(user, "assistant.actions") else ActionProposal.kind == "send_email")
-            .where(True if has(user, "email.view") else ActionProposal.kind != "send_email")
+            .where(True if (has(user, "email.send") and has(user, "email.view")) else ActionProposal.kind != "send_email")
             .order_by(
                 (ActionProposal.status == "pending").desc(),
                 ActionProposal.created_at.desc(),
@@ -348,7 +348,7 @@ async def decide(
             proposal.decided_by, proposal.decided_at = user.id, datetime.now(UTC)
             await write_audit(session, user, "decide_action", "action_proposal", proposal.id,
                               after={"decision": body.decision, "kind": "send_email", "status": "stale"})
-            emit(session, "event.chat.proposal_changed", {"proposal_id": proposal.id})
+            emit(session, "event.chat.proposal_changed", {"proposal_id": proposal.id, "kind": "send_email"})
             await session.commit()
             raise HTTPException(409, reason) from None
     if body.decision == "reject":
@@ -377,6 +377,6 @@ async def decide(
         proposal.id,
         after={"decision": body.decision, "status": proposal.status, "result": proposal.result},
     )
-    emit(session, "event.chat.proposal_changed", {"proposal_id": proposal.id})
+    emit(session, "event.chat.proposal_changed", {"proposal_id": proposal.id, "kind": proposal.kind})
     await session.commit()
     return proposal

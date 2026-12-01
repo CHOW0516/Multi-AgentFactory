@@ -125,8 +125,9 @@ def open_mailbox():
 async def poll_once() -> None:
     if settings.mail_source != "imap":
         return
-    from app.models.mail import MailConnection
     from sqlalchemy import select
+
+    from app.models.mail import MailConnection
     async with session_scope() as session:
         if await session.scalar(select(MailConnection.id).where(MailConnection.encrypted_token.is_not(None))):
             logger.warning("IMAP is suspended while the organisation Gmail connection is active")

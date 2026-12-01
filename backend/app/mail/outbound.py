@@ -162,7 +162,7 @@ async def decide_email(session, proposal, user, decision):
     proposal.decided_by, proposal.decided_at = user.id, datetime.now(UTC)
     await write_audit(session, user, 'decide_action', 'action_proposal', proposal.id,
                       after={'decision': decision, 'kind': 'send_email', 'status': proposal.status})
-    emit(session, 'event.chat.proposal_changed', {'proposal_id': proposal.id})
+    emit(session, 'event.chat.proposal_changed', {'proposal_id': proposal.id, 'kind': 'send_email'})
     await session.commit()  # Sending intent is durable BEFORE any Google request.
     if decision == 'reject':
         return proposal
@@ -178,14 +178,15 @@ async def decide_email(session, proposal, user, decision):
     if error and error.state in ('expired', 'revoked'):
         await mailbox_problem(session, await session.get(MailConnection, connection.id, populate_existing=True), error)
     row = await session.get(OutboundEmail, row.id, with_for_update=True, populate_existing=True)
+    proposal = await session.get(ActionProposal, proposal.id, with_for_update=True, populate_existing=True)
     if error:
         row.status, row.last_error = ('unknown' if error.uncertain else 'failed'), str(error)
     else:
         row.status, row.gmail_message_id, row.gmail_thread_id = 'sent', result['id'], result.get('threadId')
         row.sent_at = datetime.now(UTC)
-    proposal.result = {'outbound_id': str(row.id), 'status': row.status}
+    proposal.result = {'outbound_id': str(row.id), 'status': row.status, **({'error': row.last_error} if row.last_error else {})}
     await write_audit(session, user, 'send_email_result', 'outbound_email', row.id, after={'status': row.status})
-    emit(session, 'event.chat.proposal_changed', {'proposal_id': proposal.id})
+    emit(session, 'event.chat.proposal_changed', {'proposal_id': proposal.id, 'kind': 'send_email'})
     await session.commit()
     return proposal
 
@@ -208,6 +209,6 @@ async def reconcile_unknown(client):
                 row.status, row.last_error = 'failed', 'No Sent match within reconciliation window; no resend attempted'
             for proposal in await session.scalars(select(ActionProposal).where(
                     ActionProposal.kind == 'send_email', ActionProposal.target_id == row.id, ActionProposal.status == 'applied')):
-                proposal.result = {'outbound_id': str(row.id), 'status': row.status}
-                emit(session, 'event.chat.proposal_changed', {'proposal_id': proposal.id})
+                proposal.result = {'outbound_id': str(row.id), 'status': row.status, **({'error': row.last_error} if row.last_error else {})}
+                emit(session, 'event.chat.proposal_changed', {'proposal_id': proposal.id, 'kind': 'send_email'})
             await write_audit(session, 'mail', 'reconcile_email', 'outbound_email', row.id, after={'status': row.status})

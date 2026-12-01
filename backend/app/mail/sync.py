@@ -9,8 +9,8 @@ from sqlalchemy import select, text
 from app.agents.order import replies
 from app.agents.order.intake import MAX_DOCUMENT_BYTES, Attachment, store_documents
 from app.agents.order.mail import message_parts, report_skipped
-from app.core.db import session_scope
 from app.core.config import settings
+from app.core.db import session_scope
 from app.core.permissions import users_with
 from app.models import CustomerReply, Order, SourceDocument
 from app.models.mail import InboundMessage, MailConnection

@@ -85,7 +85,10 @@ def project_event(routing_key, envelope, user_id, role, capabilities=None):
             return None
         data = {"thread_id": data["thread_id"]}
     elif routing_key == "event.chat.proposal_changed":
-        if not allows("assistant.actions"):
+        if data.get("kind") == "send_email":
+            if not (allows("email.send") and allows("email.view")):
+                return None
+        elif not allows("assistant.actions"):
             return None
     elif routing_key == "event.notification":
         if str(user_id) not in {str(identifier) for identifier in data.get("user_ids", [])}:
