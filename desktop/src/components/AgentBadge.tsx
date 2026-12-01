@@ -7,7 +7,8 @@ import { translate, useLocale, useText } from "../i18n/locale";
 
 export const AGENT_LABELS: Record<string, string> = {
   orchestrator: "Orchestrator", order: "Order agent", material: "Material agent", planning: "Planning agent",
-  quality: "Quality agent", monitoring: "Monitoring agent", maintenance: "Maintenance agent", simulator: "Simulator",
+  plc: "PLC adapter", monitoring: "Monitoring agent", maintenance: "Maintenance agent", simulator: "Simulator",
+  quality: "Quality agent (retired)",
 };
 
 export function isAgentName(name: string | null | undefined): name is AgentName {

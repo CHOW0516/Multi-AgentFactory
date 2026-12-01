@@ -14,7 +14,6 @@ const huddle: HuddleOut = {
   views: {
     planning: { facts: { o1: ["A: overtime, finishes 01 Dec", "B: delay, finishes 03 Dec"], o2: ["A: delay, finishes 04 Dec"] }, view: null, failed: false },
     material: { facts: { o1: ["all material is in stock or held"] }, view: "Steel for SO-2 arrives Friday.", failed: false },
-    quality: { facts: { o1: ["no quality problems recorded"] }, view: null, failed: false },
     order: { facts: {}, view: null, failed: true },
   },
   picks: { o1: { option_id: "p1", reason: "ACME is the biggest customer." } },
@@ -23,12 +22,11 @@ const huddle: HuddleOut = {
 describe("agent huddle", () => {
   it("lists what each agent said, in speaking order", () => {
     const lines = huddleLines(huddle);
-    expect(lines.map((line) => line.agent)).toEqual(["planning", "material", "quality", "order", "orchestrator"]);
+    expect(lines.map((line) => line.agent)).toEqual(["planning", "material", "order", "orchestrator"]);
     expect(lines[0].text).toContain("3 options for 2 orders");
     expect(lines[1].text).toBe("Steel for SO-2 arrives Friday.");
-    expect(lines[2].text).toBe("SO-1: no quality problems recorded");
-    expect(lines[3].text).toBe("I could not answer.");
-    expect(lines[4].text).toBe("Keep ACME on time. SO-1: ACME is the biggest customer.");
+    expect(lines[2].text).toBe("I could not answer.");
+    expect(lines[3].text).toBe("Keep ACME on time. SO-1: ACME is the biggest customer.");
   });
 
   it("shows the order's pick on the card and the option", () => {

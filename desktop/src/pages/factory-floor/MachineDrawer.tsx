@@ -58,6 +58,14 @@ export function MachineDrawer({ machine, onClose, onLocate }: { machine: FloorMa
       <span className="floor-status" data-status={currentStatus}><i />{statusNames[currentStatus]}</span>
       <span>{machine.current_order_number ?? "No active order"}</span>
     </div>
+    {machine.telemetry?.source === "plc" && (machine.telemetry.state === "stale" || machine.telemetry.state === "disconnected") && (
+      <p className="p5-notice" role="status" data-testid="telemetry-notice">
+        {t(machine.telemetry.state === "stale"
+          ? "PLC data is stale: the status above may be out of date."
+          : "PLC connection lost: the status above is the last known value, not a breakdown.")}
+        {machine.telemetry.last_ok_at && <small> {t("Last reading {time}", { time: formatDateTime(machine.telemetry.last_ok_at) })}</small>}
+      </p>
+    )}
     <QueryNotice pending={details.isPending} error={details.isError} retry={() => void details.refetch()} />
     {current && <>
       <dl className="floor-inspector-metrics">

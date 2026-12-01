@@ -21,6 +21,7 @@ AGENTS = {
     "order": ("Extracts purchase orders and drafts customer replies.", True),
     "material": ("Checks inventory, holds materials and prepares purchase requests.", False),
     "planning": ("Schedules orders and explains options and their impact.", True),
+    "plc": ("Reads machine signals from the PLC over Modbus TCP (read-only) and reports them.", False),
     "monitoring": ("Records machine data and detects delays.", False),
     "maintenance": ("Publishes machine unavailability from maintenance windows.", False),
 }
@@ -53,6 +54,22 @@ async def queue_counts():
             }
     except (httpx.HTTPError, ValueError):
         return {}
+
+
+# Logical hierarchy (docs/agent-hierarchy.md). Grouping only: every agent keeps its own process,
+# queue and message contract; the orchestrator still sends each task directly.
+PARENTS = {
+    "orchestrator": None,
+    "order": "orchestrator",
+    "material": "orchestrator",
+    "planning": "orchestrator",
+    # "simulator" here is the demo-data generator (demo mode only), not the Line simulator. The
+    # hierarchy's Simulator under Planning is the Line simulator scenario tool, which has no process.
+    "simulator": None,
+    "plc": "orchestrator",
+    "monitoring": "plc",
+    "maintenance": "plc",
+}
 
 
 def agent_catalog():
@@ -143,6 +160,7 @@ async def stats(session, names, queues, user):
         summaries.append(
             AgentSummary(
                 name=name,
+                parent=PARENTS.get(name),
                 job_scope=job_scope,
                 uses_llm=uses_llm,
                 queue_depth=depth,

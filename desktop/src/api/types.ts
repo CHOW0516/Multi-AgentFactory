@@ -18,7 +18,7 @@ export type OrderState =
   | "IN_PRODUCTION" | "COMPLETED" | "REJECTED" | "DECLINED" | "REPLAN_NEEDED" | "FAILED"
   | "WAITING_CUSTOMER" | "CANCELLED" | "SENDER_REVIEW";
 export type AgentName =
-  | "orchestrator" | "order" | "material" | "planning" | "quality" | "monitoring" | "maintenance" | "simulator" | "api";
+  | "orchestrator" | "order" | "material" | "planning" | "quality" | "plc" | "monitoring" | "maintenance" | "simulator" | "api";
 
 export interface Page<T> { items: T[]; total: number; page: number; page_size: number }
 
@@ -76,7 +76,7 @@ export interface QuotationComparison { field: string; po_value: string | null; q
 export interface ApprovalPack extends ApprovalSummary { document_url: string | null; fields: ExtractedFieldOut[]; quotation_comparison: QuotationComparison[]; material: MaterialStatusOut; plan_options: PlanOptionOut[]; gantt_slots: ScheduleSlotOut[]; customer_message: CustomerMessageOut | null; what_changed: string[] | null }
 export interface ApprovalDecisionIn { decision: "approve" | "reject" | "choose_option" | "question"; chosen_option_id?: Uuid | null; reject_reason?: "replan" | "counter_offer" | "decline" | null; comment?: string | null }
 export interface ChatRequest { message: string; order_id?: Uuid | null }
-export interface AgentSummary { name: AgentName; job_scope: string; uses_llm: boolean; queue_depth: number; in_progress: number; success_rate_today: number; average_latency_ms: number; tokens_today: number; cost_today_usd: number; dead_letter_count: number; last_seen: IsoDateTime | null }
+export interface AgentSummary { name: AgentName; parent?: AgentName | null; job_scope: string; uses_llm: boolean; queue_depth: number; in_progress: number; success_rate_today: number; average_latency_ms: number; tokens_today: number; cost_today_usd: number; dead_letter_count: number; last_seen: IsoDateTime | null }
 export interface LocalizedMessage { key: string; values: Record<string, string | number> }
 export interface AgentMessageOut { message_id: Uuid; correlation_id: Uuid | null; order_id: Uuid | null; message_type: "task" | "result" | "event"; from_agent: AgentName; to_agent: AgentName | null; action: string; status: "ok" | "partial" | "failed" | null; payload: Record<string, unknown>; notes: string | null; latency_ms: number | null; tokens_in: number; tokens_out: number; cost_usd: DecimalString; sent_at: IsoDateTime; summary?: string; message_template?: LocalizedMessage | null }
 export interface TimelineEntry { at: IsoDateTime; kind: "state_change" | "agent_message" | "human_action" | "document"; title: string; detail: Record<string, unknown> | null; actor: string | null }
@@ -92,7 +92,8 @@ export interface QcRecordOut { id: Uuid; order_id: Uuid; check_name: string; res
 export interface MachineEventOut { id: Uuid; event_type: string; value: string; happened_at: IsoDateTime }
 export interface JobRef { order_id: Uuid; order_number: string; start_at: IsoDateTime; end_at: IsoDateTime; quantity: DecimalString }
 export interface MachineOverview { machine: MachineOut; current_job: JobRef | null; next_jobs: JobRef[]; utilisation_today: number; recent_events: MachineEventOut[]; maintenance_history: MaintenanceWindowOut[] }
-export interface FloorMachine { id: Uuid; code: string; name: string; machine_type: string; status: MachineStatus; floor_x: number; floor_y: number; rotation?: number; current_order_number: string | null; part_count: number; utilisation_today: number }
+export interface MachineTelemetry { source: "simulator" | "plc" | "manual"; state: "live" | "stale" | "disconnected" | "none"; last_ok_at: IsoDateTime | null }
+export interface FloorMachine { telemetry?: MachineTelemetry | null; id: Uuid; code: string; name: string; machine_type: string; status: MachineStatus; floor_x: number; floor_y: number; rotation?: number; current_order_number: string | null; part_count: number; utilisation_today: number }
 export interface FloorOut { machines: FloorMachine[]; orders_in_production: number; pending_approvals: number; layout?: FloorLayout }
 export interface FloorCatalogItem { kind: string; label: string; category: "Machines" | "Structure" | "Furniture" | "Markings"; width: number; height: number; solid: boolean; resizable: boolean }
 export interface GridPlacement { id: Uuid; x: number; y: number; rotation: 0 | 90 | 180 | 270 }

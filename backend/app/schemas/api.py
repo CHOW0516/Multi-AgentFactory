@@ -510,6 +510,7 @@ class ChatRequest(BaseModel):
 
 class AgentSummary(ApiModel):
     name: str
+    parent: str | None = None
     job_scope: str
     uses_llm: bool
     queue_depth: int

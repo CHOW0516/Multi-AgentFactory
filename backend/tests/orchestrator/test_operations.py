@@ -322,7 +322,7 @@ async def test_history_and_order_replay(db_session, client, auth_headers, users)
     assert timeline.status_code == 200
     assert [entry["kind"] for entry in timeline.json()] == ["document", "human_action", "agent_message"]
     stats = await client.get("/api/agents", headers=manager)
-    assert stats.status_code == 200 and len(stats.json()) == 7  # quality agent retired
+    assert stats.status_code == 200 and len(stats.json()) == 8  # quality retired, plc adapter added
 
 
 @pytest.mark.parametrize("mode,available", [("demo", True), ("production", False)])

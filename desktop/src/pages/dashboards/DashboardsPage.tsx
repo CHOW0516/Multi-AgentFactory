@@ -92,7 +92,7 @@ export function DashboardsPage() {
             <button type="button" className="dashboard-disclosure" aria-expanded={diagnostics} aria-controls="dashboard-diagnostics"
               onClick={() => setDiagnostics(!diagnostics)}>
               <span className="section-symbol"><Icon name="agents" size={18} /></span>
-              <span><strong id="diagnostics-heading">{t("Quality & workflow diagnostics")}</strong><small>{t("Extraction accuracy, run time, AI cost and workflow failures")}</small></span>
+              <span><strong id="diagnostics-heading">{t("Workflow diagnostics")}</strong><small>{t("Extraction accuracy, run time, AI cost and workflow failures")}</small></span>
               <span className="disclosure-count">{t("4 reports")}</span><Icon name={diagnostics ? "chevron-up" : "chevron-down"} size={17} />
             </button>
             {diagnostics && <div id="dashboard-diagnostics" className="grid-charts">{CHARTS.slice(3).map((definition) => <ChartCard key={definition.name} definition={definition} range={range} />)}</div>}
