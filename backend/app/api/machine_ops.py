@@ -8,12 +8,15 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 
 from app.agents.monitoring import ManualSource, jobs_for, slot_for
+from app.agents.plc import telemetry
+from app.agents.plc.modbus import PlcSettings
 from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import get_session
 from app.core.security import current_user, require_roles
 from app.floor import read_layout_with_machines
 from app.models import Approval, Machine, MachineEvent, MaintenanceEvent, Order, ScheduleSlot
+from app.models.factory import MachineTelemetryHealth
 from app.orchestrator.read_models import schedule_rows
 from app.schemas.api import (
     BreakdownIn,
@@ -199,6 +202,8 @@ async def floor(session=Depends(get_session), user=Depends(current_user)):
         wanted = {slot.order_id for slot, _ in shown.values()}
         order_numbers = dict((await session.execute(select(Order.id, Order.order_number).where(Order.id.in_(wanted)))).all())
     busy = await utilisations(session, ids, local_start(now), now)
+    health = {row.machine_id: row for row in await session.scalars(select(MachineTelemetryHealth).where(MachineTelemetryHealth.machine_id.in_(ids)))}
+    stale_seconds = PlcSettings().heartbeat_seconds
     rows = []
     for machine in machines:
         placement = placed[machine.id]
@@ -217,6 +222,7 @@ async def floor(session=Depends(get_session), user=Depends(current_user)):
                 current_order_number=order_number,
                 part_count=int(count or 0),
                 utilisation_today=busy[machine.id],
+                telemetry=telemetry(health.get(machine.id), machine.data_source, now, stale_seconds),
             )
         )
     return FloorOut(
