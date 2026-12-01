@@ -24,7 +24,7 @@ from app.models import (
     ScheduleSlot,
 )
 
-from .outbox import notify
+from .outbox import notify, notify_once
 
 BRIEFING_HOUR = 8  # local time
 WAITING_CUSTOMER_DAYS = 2
@@ -260,3 +260,20 @@ async def send_morning_briefing(now=None):
             briefing_text(items),
             "/dashboards",
         )
+        from app.mail.digest import digest_notification_body, summarize_inbox
+
+        digest = await summarize_inbox(session, hours=24, now=now)
+        if digest["total_emails"] > 0:
+            email_users = await users_with(session, "email.view")
+            if email_users:
+                await notify_once(
+                    session,
+                    email_users,
+                    "email_digest",
+                    "Morning email summary",
+                    digest_notification_body(digest),
+                    "/agent-chat?action=summarize-emails",
+                    dedupe_key=f"email_digest:{day}",
+                    severity="warning" if digest["urgent"] else "info",
+                    actionable=bool(digest["urgent"]),
+                )

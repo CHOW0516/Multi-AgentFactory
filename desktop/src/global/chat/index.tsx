@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLiveEvents } from "../../api/client";
 import { itemsOf } from "../../components/api-helpers";
+import { useCan } from "../../components/roles";
 import { Select } from "../../components/Select";
 import {
   ASSISTANT_MIN_HEIGHT,
@@ -88,7 +89,9 @@ function AssistantWorkspace() {
     acknowledgedIds,
     liveAttentionPending,
     pulseNonce,
+    pendingPrompt,
     openChat,
+    requestPrompt,
     minimizeChat,
     closeChat,
     selectThread,
@@ -101,6 +104,7 @@ function AssistantWorkspace() {
     triggerAttentionPulse,
   } = useChatPanel();
 
+  const canViewEmail = useCan("email.view");
   const dock = useAssistantDock();
   const isBottomSheet = viewportWidth < DOCK_MIN_VIEWPORT;
 
@@ -182,6 +186,12 @@ function AssistantWorkspace() {
   useEffect(() => {
     if (open && !orderId && selected && threadId !== selected.id) selectThread(selected.id);
   }, [open, orderId, selected, selectThread, threadId]);
+
+  useEffect(() => {
+    if (open && pendingPrompt && !selected && !orderId && !threads.isPending && !creation.isPending) {
+      create(undefined);
+    }
+  }, [create, creation.isPending, open, orderId, pendingPrompt, selected, threads.isPending]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -586,6 +596,15 @@ function AssistantWorkspace() {
                   );
                 })}
               </Select>
+              {canViewEmail && (
+                <button
+                  type="button"
+                  className="button button-small"
+                  onClick={() => requestPrompt(t("Summarize my recent important emails"))}
+                >
+                  {t("Email summary")}
+                </button>
+              )}
               <button type="button" className="button button-small" onClick={() => create(undefined)}>
                 {t("New chat")}
               </button>

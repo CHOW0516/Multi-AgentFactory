@@ -54,6 +54,7 @@ beforeEach(() => {
     acknowledgedIds: [],
     liveAttentionPending: false,
     pulseNonce: 0,
+    pendingPrompt: null,
   });
 });
 
@@ -134,6 +135,14 @@ describe("chat", () => {
     );
     expect(await screen.findByRole("heading", { name: "Workspace home" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Ping" })).toBeInTheDocument();
+  });
+
+  it("offers an Email summary quick action for email.view users and sends the summary prompt", async () => {
+    logInAs("manager");
+    renderPage(<ChatGlobal />);
+    await userEvent.click(await screen.findByRole("button", { name: /^Ping(,|$)/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Email summary" }));
+    expect(await screen.findByText("Summarize my recent important emails")).toBeInTheDocument();
   });
 
   it("supports keyboard toggle (Ctrl+Shift+A), keyboard docking (Alt+Shift+Left/Right), and bottom sheet below 900px", async () => {

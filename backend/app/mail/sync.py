@@ -83,6 +83,8 @@ async def process_message(client, identifier):
         row.source_document_id = order.source_document_id if order else None
         row.customer_reply_id = reply.id if reply else None
         row.status, row.last_error = 'processed', None
+        from .digest import notify_urgent_unlinked_email
+        await notify_urgent_unlinked_email(session, row)
 
 
 async def changes(client, history_id):

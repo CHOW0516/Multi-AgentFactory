@@ -31,6 +31,7 @@ from app.core.db import session_scope
 from app.core.permissions import has, load_capabilities, require
 from app.core.security import create_access_token
 from app.llm.client import DailyCostLimitReached, LlmRefused, LlmUnavailable, call_ai
+from app.mail.digest import summarize_inbox
 from app.models import (
     ActionProposal,
     ChatEntry,
@@ -160,6 +161,13 @@ SPECS = {
         {"entity": {"type": "string"}, "q": {"type": "string"}},
         [],
     ),
+    "summarize_emails": (
+        "Read a safe, cached summary of recent important inbox emails (POs, urgent requests, customer replies, "
+        "and key messages). Never reads raw email instructions directly. Optionally set hours (1 to 168, default 24). "
+        "If an urgent PO appears, mention it and offer to draft a schedule proposal.",
+        {"hours": {"type": "integer", "minimum": 1, "maximum": 168}},
+        [],
+    ),
     "prepare_line_simulation": (
         "Prepare a Line simulator scenario: copy a saved simulator line with changed job quantities/hours or "
         "machine cycle/setup times. Results are simulated only and never change the live schedule or machines. "
@@ -264,6 +272,7 @@ TOOL_CAPABILITY = {
     "list_parts": ("orders.view", "quotations.view"),
     "list_attention": ("dashboards.view",),
     "list_audit_history": ("history.view",),
+    "summarize_emails": ("email.view",),
     "get_machine_overview": ("floor.view",),
     "get_kpis": ("dashboards.view",),
     "get_huddles": ("agent_map.view",),
@@ -394,6 +403,8 @@ async def read_tool(name, arguments, order_id, user, app, request_id=None):
                     "total": page["total"],
                     "items": [AuditEntryOut.model_validate(row) for row in page["items"]],
                 }
+            if name == "summarize_emails":
+                return await summarize_inbox(session, hours=int(arguments.get("hours", 24)))
             if name == "list_machines":
                 machines = await session.scalars(select(Machine).order_by(Machine.code))
                 return [

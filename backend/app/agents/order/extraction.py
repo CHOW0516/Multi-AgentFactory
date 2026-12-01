@@ -632,6 +632,8 @@ async def extract_document(document_id: UUID) -> ExtractDocumentResult:
             reconciled = await reconcile(session, order, rows)
             session.add_all(rows + reconciled.lines)
             await link_previous(session, order, rows, has_mismatches=bool(reconciled.mismatches))
+            from app.mail.digest import notify_urgent_order
+            await notify_urgent_order(session, order, subject=document.email_subject)
             result = ExtractDocumentResult(
                 order_id=order.id,
                 fields_needing_check=[row.field_name for row in rows if row.needs_check],

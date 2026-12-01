@@ -73,6 +73,7 @@ export function ChatPanel({ threadId, onNavigate }: { threadId: string; onNaviga
   const attempt = useRef<{ request_id: string; message: string } | null>(null);
   const sendKey = ["chat", account, "send", threadId];
   const isSending = useIsMutating({ mutationKey: sendKey }) > 0;
+  const pendingPrompt = useChatPanel((state) => state.pendingPrompt);
   const send = useMutation({
     mutationKey: sendKey,
     mutationFn: (body: { request_id: string; message: string }) => postChatMessage(threadId, body),
@@ -122,6 +123,13 @@ export function ChatPanel({ threadId, onNavigate }: { threadId: string; onNaviga
     document.addEventListener("visibilitychange", markVisible);
     return () => document.removeEventListener("visibilitychange", markVisible);
   }, [account, atEnd, cache, newestPosition, threadId]);
+
+  const { mutate: sendMessage } = send;
+  useEffect(() => {
+    if (!pendingPrompt || isSending) return;
+    const prompt = useChatPanel.getState().consumePrompt();
+    if (prompt) sendMessage({ message: prompt, request_id: crypto.randomUUID() });
+  }, [isSending, pendingPrompt, sendMessage]);
 
   function submit(event?: FormEvent) {
     event?.preventDefault();

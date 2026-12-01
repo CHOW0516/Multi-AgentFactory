@@ -120,7 +120,10 @@ interface ChatPanelState {
   acknowledgedIds: string[];
   liveAttentionPending: boolean;
   pulseNonce: number;
+  pendingPrompt: string | null;
   openChat(order?: { id: string }): void;
+  requestPrompt(prompt: string): void;
+  consumePrompt(): string | null;
   minimizeChat(): void;
   closeChat(): void;
   toggleChat(): void;
@@ -157,8 +160,17 @@ export const useChatPanel = create<ChatPanelState>((set, get) => {
     acknowledgedIds: [],
     liveAttentionPending: false,
     pulseNonce: 0,
+    pendingPrompt: null,
     openChat(order) {
       set(order ? { open: true, orderId: order.id } : { open: true });
+    },
+    requestPrompt(prompt) {
+      set({ open: true, pendingPrompt: prompt });
+    },
+    consumePrompt() {
+      const prompt = get().pendingPrompt;
+      if (prompt) set({ pendingPrompt: null });
+      return prompt;
     },
     minimizeChat() {
       set({ open: false });
