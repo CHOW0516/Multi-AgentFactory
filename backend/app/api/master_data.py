@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import write_audit
 from app.core.db import get_session
-from app.core.permissions import require
+from app.core.permissions import can, require
 from app.core.security import current_user, hash_password
 from app.models import BomLine, Customer, Holiday, Machine, Part, Routing, Shift, Supplier, User
 from app.models.base import TableBase
@@ -129,6 +129,10 @@ async def update_user(
         values["password_hash"] = hash_password(values.pop("password"))
     if values.get("backup_approver_id") == user_id:
         raise HTTPException(422, "A user cannot be their own backup approver")
+    if values.get("backup_approver_id"):
+        backup = await session.get(User, values["backup_approver_id"])
+        if backup is None or not await can(session, backup, "approvals.decide"):
+            raise HTTPException(422, "The backup approver must be an active user who can decide approvals")
     if target.id == user.id and ("role" in values or values.get("is_active") is False):
         raise HTTPException(422, "You cannot change your own role or deactivate yourself")
     if target.role == "qc" and values.get("is_active") and values.get("role", "qc") == "qc":

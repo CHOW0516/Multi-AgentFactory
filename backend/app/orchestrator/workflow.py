@@ -122,7 +122,9 @@ async def cancel_approval(session, order_id):
 
 async def create_approval(session, order, run, option_ids, approval_type="order", changes=None):
     await cancel_approval(session, order.id)
-    managers = await roles(session, "manager")
+    managers = await users_with(session, "approvals.decide", include_admins=False) or await users_with(
+        session, "approvals.decide"
+    )
     row = Approval(
         order_id=order.id,
         approval_type=approval_type,
@@ -299,6 +301,9 @@ async def apply_result(session, order, run, action, data):
             replacement = await lock_order(session, uuid.UUID(meta["replacement_order_id"]))
             if replacement:
                 await start(session, replacement, replacement.source_document_id)
+    elif action in RETIRED_TASKS:
+        # A quality result that was already in flight when QC was retired continues the order.
+        RETIRED_TASKS[action](run)
     elif action == "close_order":
         order.completed_at = order.completed_at or datetime.now(UTC)
         await transition(session, order, run, "COMPLETED")
@@ -450,7 +455,9 @@ async def reminders(session, approval, order, now):
     primary = await session.get(User, approval.approver_id) if approval.approver_id else None
     if not approval.reminded_at and elapsed >= timedelta(hours=thresholds["approval_reminder_hours"]):
         approval.reminded_at = now
-        recipients = [primary] if primary and primary.is_active else await roles(session, "manager")
+        recipients = (
+            [primary] if primary and primary.is_active else await users_with(session, "approvals.decide", include_admins=False)
+        )
         notify(
             session,
             recipients,

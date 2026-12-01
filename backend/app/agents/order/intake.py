@@ -139,7 +139,7 @@ async def store_documents(
             trusted = email is None or await known_sender(session, email.sender)
             if not orders:
                 year = datetime.now(UTC).astimezone(ZoneInfo(settings.app_timezone)).year
-                managers = list(await session.scalars(select(User).where(User.role == "manager", User.is_active)))
+                managers = await users_with(session, "approvals.decide", include_admins=False)
                 for attachment in attachments:
                     document_id, order_id = uuid4(), uuid4()
                     stored_path = f"{document_id.hex}{attachment.suffix}"

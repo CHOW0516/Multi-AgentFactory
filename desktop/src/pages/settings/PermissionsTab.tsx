@@ -22,7 +22,8 @@ export function PermissionsTab() {
   const data = permissionsQuery.data;
 
   function toggle(role: string, key: string, granted: boolean) {
-    if (!data) return;
+    // Not disabled while saving, so keyboard focus stays on the checkbox; one change at a time.
+    if (!data || save.isPending) return;
     const current = data.grants[role] ?? [];
     const capabilities = granted ? [...current, key] : current.filter((item) => item !== key);
     save.mutate({ role, capabilities });
@@ -41,7 +42,7 @@ export function PermissionsTab() {
         ? <span className="small muted">{t("Admin only")}</span>
         : (
           <input type="checkbox" aria-label={t("{department}: {permission}", { department: t(nameLabel(role)), permission: t(row.description) })}
-            checked={(data?.grants[role] ?? []).includes(row.key)} disabled={save.isPending}
+            checked={(data?.grants[role] ?? []).includes(row.key)} aria-busy={save.isPending}
             onChange={(event) => toggle(role, row.key, event.target.checked)} />
         ),
     })),

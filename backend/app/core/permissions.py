@@ -159,6 +159,18 @@ def require(*capabilities: str):
     return check
 
 
+def require_all(*capabilities: str):
+    """Dependency: the user must have EVERY capability (e.g. a section plus prices.view)."""
+    _known(capabilities)
+
+    async def check(user: User = Depends(current_user)) -> User:
+        if not all(has(user, capability) for capability in capabilities):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Your department cannot do this")
+        return user
+
+    return check
+
+
 async def users_with(session: AsyncSession, capability: str, *, include_admins: bool = True) -> list[User]:
     """Active users who have the capability. Notification fan-out passes include_admins=False so
     admins are not sent every department's work; admins can still see and act on all of it."""

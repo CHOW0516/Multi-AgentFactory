@@ -8,7 +8,6 @@ from sqlalchemy import select
 
 from app.agents.material.__main__ import handle as material_handle
 from app.agents.order.__main__ import handle as order_handle
-from app.agents.quality.__main__ import handle as quality_handle
 from app.core.config import settings
 from app.messaging import publish_result
 from app.models import Approval, AppSetting, Huddle, Machine, Notification, PlanOption
@@ -63,13 +62,12 @@ def pick_reply(orders, letters, summary="Protect the earliest due date."):
     return json.dumps({"picks": picks, "summary": summary})
 
 
-async def answer_views(broker, fake_ai, views=("Stock is fine.", "No quality issues.", "Customer is key.")):
-    """Run the three agents on their huddle_view tasks, each with a fake AI view."""
+async def answer_views(broker, fake_ai, views=("Stock is fine.", "Customer is key.")):
+    """Run the speaking agents on their huddle_view tasks, each with a fake AI view."""
     for view in views:
         fake_ai.add_response(text=view)
     for agent_handle, action_agent in (
         (material_handle, "material"),
-        (quality_handle, "quality"),
         (order_handle, "order"),
     ):
         (task,) = [task for task in tasks(broker, "huddle_view") if task.to_agent == action_agent]
@@ -93,7 +91,7 @@ async def test_huddle_picks_one_real_option_per_order(db_session, fake_broker, f
     }
 
     await huddles.advance()
-    assert {task.to_agent for task in tasks(fake_broker, "huddle_view")} == {"material", "quality", "order"}
+    assert {task.to_agent for task in tasks(fake_broker, "huddle_view")} == {"material", "order"}
     await answer_views(fake_broker, fake_ai)
     huddle = await latest_huddle(db_session)
     assert huddle.views["order"]["view"] == "Customer is key."
@@ -144,7 +142,7 @@ async def test_ai_failure_saves_facts_without_a_pick(db_session, fake_broker, fa
     huddle = await latest_huddle(db_session)
     assert huddle.status == "no_pick" and huddle.picks == {}
     assert "No option was picked" in huddle.summary
-    assert huddle.views["quality"]["facts"]
+    assert huddle.views["material"]["facts"]
     approvals = list(await db_session.scalars(select(Approval).where(Approval.approval_type == "replan")))
     assert len(approvals) == 2 and all(approval.decision is None for approval in approvals)
 

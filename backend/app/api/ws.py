@@ -76,6 +76,16 @@ def project_event(routing_key, envelope, user_id, role, capabilities=None):
         if str(user_id) not in {str(identifier) for identifier in notification.get("user_ids", [])}:
             return None
         data = {**data, "payload": {**notification, "user_ids": [str(user_id)]}}
+    if routing_key == "event.agent_message":
+        # Agent-message copies of UI events reach the right people through their own events.
+        action = data.get("action")
+        if action in ("event.chat.thread_changed", "event.chat.proposal_changed", "event.permissions.changed"):
+            return None
+        if action == "event.approval.created" and not allows("approvals.view", "approvals.decide"):
+            return None
+    elif routing_key in ("event.order.state_changed", "event.machine.status_changed", "event.factory_action.applied"):
+        if not allows("floor.view", "orders.view", "materials.view", "schedule.view"):
+            return None
     if routing_key == "event.chat.thread_changed":
         owner = data.get("owner_id")
         if owner is None:
@@ -91,7 +101,8 @@ def project_event(routing_key, envelope, user_id, role, capabilities=None):
         if str(user_id) not in {str(identifier) for identifier in data.get("user_ids", [])}:
             return None
         data = {**data, "user_ids": [str(user_id)]}
-    elif routing_key == "event.agent_message" and not allows("prices.view"):
+    elif routing_key == "event.agent_message" and not (allows("agent_map.view") and allows("prices.view")):
+        # The floor animates from public fields; payloads, notes and costs need the agent map and prices.
         template = data.get("public_message_template")
         data = {key: value for key, value in data.items() if key in PUBLIC_MESSAGE_FIELDS}
         data |= {"payload": {}, "notes": None, "cost_usd": 0}

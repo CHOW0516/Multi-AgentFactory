@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.audit import write_audit
 from app.core.config import EDITABLE_SETTING_KEYS, SETTING_LIMITS, settings
 from app.core.db import get_session
-from app.core.permissions import require
+from app.core.permissions import can, require, users_with
 from app.core.security import current_user
 from app.models import AppSetting, User
 from app.schemas.api import SettingsOut, SettingsPatch
@@ -89,9 +89,7 @@ async def update_preferences(
 
 async def approval_policy(session, user):
     values = await effective_settings(session)
-    backups = await session.scalars(
-        select(User).where(User.role == "manager", User.is_active, User.id != user.id).order_by(User.name)
-    )
+    backups = [row for row in await users_with(session, "approvals.decide") if row.id != user.id]
     return {
         "reminder_hours": values[APPROVAL_KEYS[0]],
         "escalation_hours": values[APPROVAL_KEYS[1]],
@@ -116,8 +114,8 @@ async def update_approval_policy(
     before = account.backup_approver_id
     if body.backup_approver_id and body.backup_approver_id != before:
         backup = await session.get(User, body.backup_approver_id)
-        if backup is None or backup.role != "manager" or not backup.is_active or backup.id == user.id:
-            raise HTTPException(422, "Choose another active manager as backup")
+        if backup is None or backup.id == user.id or not await can(session, backup, "approvals.decide"):
+            raise HTTPException(422, "Choose another active user who can decide approvals as backup")
     account.backup_approver_id = body.backup_approver_id
     if before != account.backup_approver_id:
         await write_audit(

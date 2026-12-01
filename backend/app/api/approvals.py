@@ -7,7 +7,7 @@ from sqlalchemy import or_, select
 from app.agents.planning.confidence import as_dict, confidence_for_option
 from app.core.audit import write_audit
 from app.core.db import get_session
-from app.core.permissions import has, require
+from app.core.permissions import has
 from app.core.security import current_user
 from app.models import (
     Approval,
@@ -73,7 +73,7 @@ async def get_row(session, approval_id):
 
 
 @router.get("/approvals", response_model=list[ApprovalSummary])
-async def inbox(status: str = "waiting", session=Depends(get_session), user=Depends(require("approvals.view", "approvals.decide"))):
+async def inbox(status: str = "waiting", session=Depends(get_session), user=Depends(current_user)):
     query = approval_query().order_by(Order.due_date.asc().nulls_last(), Approval.created_at)
     if status != "all":
         query = query.where(Approval.status == status)
@@ -123,10 +123,12 @@ async def compare_quote(session, order):
 
 
 @router.get("/approvals/{approval_id}", response_model=ApprovalPack)
-async def pack(approval_id: uuid.UUID, session=Depends(get_session), user=Depends(require("approvals.view", "approvals.decide"))):
+async def pack(approval_id: uuid.UUID, session=Depends(get_session), user=Depends(current_user)):
     row, order, name = await get_row(session, approval_id)
     if not await allowed(session, user, row, read=True):
         raise HTTPException(403, "This approval is restricted")
+    if not has(user, "prices.view"):
+        raise HTTPException(403, "Approval packs contain prices and costs")
     fields = list(
         await session.scalars(
             select(ExtractedField)

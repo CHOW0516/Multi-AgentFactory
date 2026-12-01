@@ -39,9 +39,20 @@ def emit(
     )
 
 
+# Kinds that ask someone to act; they make the assistant control pulse. The rest are informational.
+ACTIONABLE_KINDS = frozenset(
+    {
+        "approval_created", "approval_reminder", "approval_escalated", "field_check", "po_receipt",
+        "reply_drafted", "sender_review", "customer_reply", "workflow_failed", "machine_unavailable",
+        "behind_schedule", "email_skipped",
+    }
+)
+
+
 def notify(
-    session: AsyncSession, users: list, kind: str, title: str, body=None, link=None, *, severity="info", actionable=False
+    session: AsyncSession, users: list, kind: str, title: str, body=None, link=None, *, severity="info", actionable=None
 ) -> None:
+    actionable = kind in ACTIONABLE_KINDS if actionable is None else actionable
     user_ids = list(dict.fromkeys(user.id for user in users))
     for user_id in user_ids:
         session.add(

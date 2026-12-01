@@ -279,6 +279,7 @@ async def list_proposals(session=Depends(get_session), user: User = Depends(requ
     return list(
         await session.scalars(
             select(ActionProposal)
+            .where(ActionProposal.kind.in_([kind for kind, cap in KIND_CAPABILITY.items() if has(user, cap)]))
             .order_by(
                 (ActionProposal.status == "pending").desc(),
                 ActionProposal.created_at.desc(),
@@ -298,7 +299,9 @@ async def get_proposal(session, identifier, *, lock=False):
 
 @router.get("/action-proposals/{proposal_id}", response_model=ProposalOut)
 async def read_proposal(proposal_id: UUID, session=Depends(get_session), user: User = Depends(require("assistant.actions"))):
-    return await describe_proposal(session, await get_proposal(session, proposal_id))
+    proposal = await get_proposal(session, proposal_id)
+    check_kind(user, proposal.kind)
+    return await describe_proposal(session, proposal)
 
 
 @router.post("/action-proposals/{proposal_id}/decision", response_model=ProposalOut)

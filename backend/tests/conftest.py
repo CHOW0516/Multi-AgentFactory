@@ -119,6 +119,10 @@ async def users(db_session: AsyncSession) -> dict[str, User]:
         db_session.add(user)
         created[role] = user
     await db_session.commit()
+    from app.core.permissions import load_capabilities
+
+    for user in created.values():  # as current_user does for a request
+        await load_capabilities(db_session, user)
     return created
 
 

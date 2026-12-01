@@ -139,7 +139,7 @@ async def check_materials_machines_quality_and_quotes(db_session):
     assert mill.status == "down"
     kinds = set(await db_session.scalars(select(MaintenanceEvent.maintenance_type)))
     assert kinds == {"breakdown", "planned"}
-    assert await db_session.scalar(select(func.count()).where(QcRecord.result == "fail")) == 1
+    assert await db_session.scalar(select(func.count()).select_from(QcRecord)) == 0  # QC retired
     assert await db_session.scalar(select(func.count()).where(StockMovement.movement_type == "scrap")) == 1
     statuses = set(await db_session.scalars(select(Quotation.status)))
     assert {"open", "accepted", "expired"} <= statuses

@@ -126,7 +126,6 @@ async def test_happy_path_and_duplicate_result(db_session, fake_broker, client, 
     ):
         await answer(fake_broker, action, payload)
     assert await state(db_session, order) == "CONFIRMED"
-    await answer(fake_broker, "create_qc_plan", {"qc_plan_id": uuid.uuid4()})
     await answer(fake_broker, "draft_customer_reply", {"customer_message_id": uuid.uuid4()})
     assert await state(db_session, order) == "REPLY_DRAFTED"
     assert len(tasks(fake_broker, "check_and_hold")) == 1

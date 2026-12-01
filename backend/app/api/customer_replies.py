@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.orders import locked_run
 from app.core.audit import write_audit
 from app.core.db import get_session
-from app.core.permissions import require
+from app.core.permissions import require, require_all
 from app.models import CustomerReply, User
 from app.orchestrator import workflow
 from app.schemas.api import CustomerReplyHandleIn, CustomerReplyOut
@@ -28,7 +28,7 @@ DONE = {"accept": "accepted", "reject": "rejected", "ignore": "ignored"}
 async def list_replies(
     order_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(require("orders.view")),
+    user: User = Depends(require_all("orders.view", "prices.view")),
 ):
     """Newest first."""
     return list(

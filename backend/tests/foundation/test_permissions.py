@@ -48,9 +48,10 @@ async def test_admin_passes_every_formerly_exact_role_guard(client, auth_headers
 async def test_reads_follow_department_access(client, auth_headers):
     assert (await client.get("/api/materials", headers=auth_headers("sales"))).status_code == 403
     assert (await client.get("/api/materials", headers=auth_headers("store"))).status_code == 200
-    # Store keeps the orders list it uses to label material holds, but not order pages.
+    # Store keeps the order list and price-free order detail it reaches from material holds.
     assert (await client.get("/api/orders", headers=auth_headers("store"))).status_code == 200
-    assert (await client.get(f"/api/orders/{uuid.uuid4()}", headers=auth_headers("store"))).status_code == 403
+    assert (await client.get(f"/api/orders/{uuid.uuid4()}", headers=auth_headers("store"))).status_code == 404
+    assert (await client.get(f"/api/orders/{uuid.uuid4()}", headers=auth_headers("qc"))).status_code == 403
     assert (await client.get("/api/history", headers=auth_headers("planner"))).status_code == 403
     assert (await client.get("/api/history", headers=auth_headers("admin"))).status_code == 200
     # The retired QC department cannot use anything.
@@ -169,3 +170,34 @@ def test_runs_waiting_on_retired_qc_continue():
     verify = run_with("verify_completion")
     RETIRED_TASKS["verify_completion"](verify)
     assert verify.attempts["task"]["action"] == "close_order"
+
+
+async def test_demo_wipe_keeps_department_permissions(db_session):
+    from app.simulator.seed import wipe_all_tables
+
+    await wipe_all_tables(db_session)
+    await db_session.commit()
+    count = await db_session.scalar(select(func.count()).select_from(DepartmentPermission))
+    assert count == sum(len(caps) for caps in DEFAULT_GRANTS.values())
+
+
+async def test_commercial_endpoints_also_need_prices(client, auth_headers):
+    missing = uuid.uuid4()
+    granted = [*DEFAULT_GRANTS["store"], "orders.view"]  # orders without prices
+    await client.put("/api/admin/permissions/store", json={"capabilities": granted}, headers=auth_headers("admin"))
+    for path in (f"/api/orders/{missing}/fields", f"/api/orders/{missing}/document", f"/api/orders/{missing}/plan-options"):
+        assert (await client.get(path, headers=auth_headers("store"))).status_code == 403, path
+        assert (await client.get(path, headers=auth_headers("sales"))).status_code != 403, path
+
+
+def test_agent_message_copies_follow_capabilities():
+    viewer = uuid.uuid4()
+    copy = {"action": "event.approval.created", "payload": {"order_id": "x"}, "cost_usd": 0.5, "notes": "n"}
+    assert project_event("event.agent_message", copy, viewer, "sales") is None
+    chat_copy = {"action": "event.chat.thread_changed", "payload": {"owner_id": None}}
+    assert project_event("event.agent_message", chat_copy, viewer, "manager") is None
+    work = {"action": "check_and_hold", "payload": {"secret": 1}, "cost_usd": 0.5, "notes": "n", "message_id": "m"}
+    redacted = project_event("event.agent_message", work, viewer, "sales")["data"]  # no agent map
+    assert redacted["payload"] == {} and redacted["cost_usd"] == 0 and redacted["notes"] is None
+    full = project_event("event.agent_message", work, viewer, "manager")["data"]
+    assert full["payload"] == {"secret": 1}

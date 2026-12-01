@@ -15,7 +15,7 @@ from app.api.master_data import commit_or_conflict, create_row, flush_or_conflic
 from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import get_session
-from app.core.permissions import require
+from app.core.permissions import require, require_all
 from app.models import Customer, Part, Quotation, User
 from app.schemas.api import QuotationIn, QuotationOut, WhatIfRequest, WhatIfResult
 
@@ -29,7 +29,7 @@ async def list_quotations(
     customer_id: UUID | None = None,
     status: QuoteStatus | None = None,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(require("quotations.view")),
+    user: User = Depends(require_all("quotations.view", "prices.view")),
 ):
     query = select(Quotation).order_by(Quotation.created_at.desc(), Quotation.id)
     if customer_id is not None:
@@ -43,7 +43,7 @@ async def list_quotations(
 async def get_quotation(
     quotation_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(require("quotations.view")),
+    user: User = Depends(require_all("quotations.view", "prices.view")),
 ):
     return await get_or_404(session, Quotation, quotation_id)
 

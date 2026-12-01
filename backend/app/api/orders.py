@@ -18,7 +18,7 @@ from app.api.master_data import get_or_404
 from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import get_session
-from app.core.permissions import has, require
+from app.core.permissions import has, require, require_all
 from app.models import (
     CLOSED_ORDER_STATES,
     AuditLog,
@@ -137,7 +137,7 @@ async def upload_order(file: UploadFile, user: User = Depends(require("orders.re
 async def order_detail(
     order_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(require("orders.view")),
+    user: User = Depends(require("orders.view", "materials.view")),
 ):
     row = (
         await session.execute(
@@ -177,7 +177,7 @@ async def order_detail(
 async def download_document(
     order_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(require("orders.view")),
+    user: User = Depends(require_all("orders.view", "prices.view")),
 ):
     order = await get_or_404(session, Order, order_id)
     document = (
@@ -210,7 +210,7 @@ async def field_rows(session: AsyncSession, order_id: UUID) -> list[ExtractedFie
 async def get_fields(
     order_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(require("orders.view")),
+    user: User = Depends(require_all("orders.view", "prices.view")),
 ):
     await get_or_404(session, Order, order_id)
     return await field_rows(session, order_id)
@@ -326,7 +326,7 @@ async def confirm_fields(
 async def plan_options(
     order_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(require("orders.view")),
+    user: User = Depends(require_all("orders.view", "prices.view")),
 ):
     await get_or_404(session, Order, order_id)
     return list(
@@ -370,7 +370,7 @@ async def latest_message(session: AsyncSession, order_id: UUID) -> CustomerMessa
 async def get_customer_message(
     order_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(require("orders.view")),
+    user: User = Depends(require_all("orders.view", "prices.view")),
 ):
     return await latest_message(session, order_id)
 

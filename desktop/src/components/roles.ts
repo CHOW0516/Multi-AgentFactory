@@ -1,4 +1,5 @@
 // Role and department-permission helpers. Admin can do everything.
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { apiFetch, useLiveEvents } from "../api/client";
 import type { Capability, MeOut, Role } from "../api/types";
@@ -57,11 +58,20 @@ const REFRESH_MILLISECONDS = 60_000;
 export function useCapabilitiesSync(): void {
   const token = useAuthStore((state) => state.token);
   const setCapabilities = useAuthStore((state) => state.setCapabilities);
+  const queryClient = useQueryClient();
 
   async function refresh() {
     try {
       const me = await apiFetch<MeOut>("/auth/me");
-      if (useAuthStore.getState().token) setCapabilities(Array.isArray(me.capabilities) ? me.capabilities : null);
+      const state = useAuthStore.getState();
+      if (!state.token) return;
+      const next = Array.isArray(me.capabilities) ? me.capabilities : null;
+      const changed = JSON.stringify(next) !== JSON.stringify(state.capabilities) || me.role !== state.user?.role;
+      // A department change by an admin applies to this session too.
+      if (state.user && me.role && me.role !== state.user.role) useAuthStore.setState({ user: { ...state.user, role: me.role } });
+      setCapabilities(next);
+      // Pages that were refused (or are no longer allowed) reload with the new access.
+      if (changed && state.capabilities !== null) void queryClient.invalidateQueries();
     } catch {
       // apiFetch already logs out on 401; keep the last known grants on other errors.
     }

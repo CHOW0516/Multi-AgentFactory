@@ -87,6 +87,8 @@ async def list_threads(session=Depends(get_session), user=Depends(require("assis
 
 @router.post("/chat/threads", response_model=ThreadOut)
 async def create_thread(body: ThreadCreate, session=Depends(get_session), user=Depends(require("assistant.use"))):
+    if body.order_id and not has(user, "orders.view"):
+        raise HTTPException(403, "Your department cannot see orders")
     order = await session.get(Order, body.order_id) if body.order_id else None
     if body.order_id and not order:
         raise HTTPException(404, "Order not found")
