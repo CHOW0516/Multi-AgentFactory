@@ -1,5 +1,6 @@
 """Machine event ingestion and production progress calculations."""
 
+import logging
 import math
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -16,6 +17,7 @@ from app.schemas.contracts import MachineRaw
 
 STATUSES = {"running", "idle", "setup", "down", "maintenance"}
 DOWN_STATUSES = {"down", "maintenance"}
+logger = logging.getLogger(__name__)
 
 
 async def close_breakdowns(session, machine_id, recovered_at: datetime) -> None:
@@ -169,14 +171,17 @@ def expected_end(slot, count: int, at: datetime, delay_minutes: int) -> datetime
 async def handle(message):
     raw = MachineRaw.model_validate(message.payload)
     async with session_scope() as session:
-        await apply_reading(session, raw, message.message_id)
+        await apply_reading(session, raw, message.message_id, sender=message.from_agent)
 
 
-async def apply_reading(session, raw: MachineRaw, message_id):
+async def apply_reading(session, raw: MachineRaw, message_id, *, sender="api"):
     if raw.at.tzinfo is None:
         raise ValueError("Machine events require a timezone")
     machine = await session.scalar(select(Machine).where(Machine.id == raw.machine_id).with_for_update())
     if machine is None or await session.get(MachineEvent, message_id):
+        return
+    if sender != "api" and sender != machine.data_source:
+        logger.warning("Rejected machine reading: machine=%s source=%s sender=%s", machine.id, machine.data_source, sender)
         return
     slot = await slot_for(session, machine.id, raw.at)
     if raw.kind == "status":
