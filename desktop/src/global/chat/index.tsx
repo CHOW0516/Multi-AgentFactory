@@ -632,13 +632,16 @@ function AssistantWorkspace() {
         aria-expanded={open}
         aria-controls={open ? "assistant-window" : undefined}
         aria-label={pillLabel}
+        data-tooltip={t("AI workspace (Ctrl+Shift+A)")}
         onClick={() => { if (open) handleMinimize(); else openChat(); }}
       >
-        <span className="assistant-orb" data-state={orbState} aria-hidden="true">
+        <span className="assistant-ai-badge" data-state={orbState} aria-hidden="true">
           {isPulsing ? <span key={pulseKey} className="assistant-orb-pulse" /> : null}
-          <span className="assistant-orb-core" />
+          <Icon name="sparkles" size={14} />
         </span>
-        <span className="assistant-pill-label">{t("Assistant")}</span>
+        <span className="assistant-ai-bars" data-state={orbState} aria-hidden="true">
+          <i /><i /><i />
+        </span>
         {hasAttention ? (
           <span className="assistant-pill-dot" aria-hidden="true" />
         ) : unreadThreads > 0 ? (

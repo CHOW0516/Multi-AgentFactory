@@ -262,8 +262,34 @@ button.gantt-bar { cursor: pointer; }
 .chart-card > header .link-button { display: inline-flex; white-space: nowrap; padding: 3px 7px; border-radius: 5px; background: var(--color-surface-muted); font-size: 11px; }
 .dashboard-ops-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; }
 .ops-card { display: flex; flex-direction: column; gap: 10px; }
-.ops-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--color-border); }
+.ops-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--color-border); }
 .ops-card-head h3 { margin: 0; font-size: 13px; font-weight: 650; }
+.ops-card-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  font-size: 12px;
+  font-weight: 580;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.ops-card-action svg { flex: none; color: var(--color-text-muted); transition: transform 140ms ease, color 140ms ease; }
+.ops-card-action:hover,
+.ops-card-action:focus-visible {
+  background: var(--color-accent-soft);
+  border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-border));
+  color: var(--color-accent);
+}
+.ops-card-action:hover svg,
+.ops-card-action:focus-visible svg { color: var(--color-accent); transform: translateX(2px); }
+.ops-row-link { color: var(--color-text); text-decoration: none; border-radius: 4px; transition: color 140ms ease; }
+.ops-row-link:hover, .ops-row-link:focus-visible { color: var(--color-accent); }
 .ops-card-body { display: flex; flex-direction: column; gap: 8px; }
 .ops-status-pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .ops-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }

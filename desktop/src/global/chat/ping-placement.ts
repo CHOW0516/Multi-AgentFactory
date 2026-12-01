@@ -20,7 +20,7 @@ function insideViewport(value: number, available: number, size: number) {
 
 export function pingPosition(point: Point | null, viewport: Size): Point {
   return {
-    x: insideViewport(point?.x ?? viewport.width - pingWidth - 16, viewport.width, pingWidth),
+    x: insideViewport(point?.x ?? 16, viewport.width, pingWidth),
     y: insideViewport(point?.y ?? viewport.height - pingHeight - 16, viewport.height, pingHeight),
   };
 }

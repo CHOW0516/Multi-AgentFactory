@@ -25,6 +25,15 @@ const INTAKE_ATTENTION_STATES = new Set<OrderState>([
 ]);
 const MACHINE_STATUSES: MachineStatus[] = ["running", "idle", "setup", "down", "maintenance"];
 
+function CardAction({ to, label }: { to: string; label: string }) {
+  return (
+    <Link className="ops-card-action" to={to}>
+      <span>{label}</span>
+      <Icon name="chevron-right" size={13} />
+    </Link>
+  );
+}
+
 function MachineAvailabilityCard() {
   const t = useText();
   const query = useQuery({
@@ -37,7 +46,7 @@ function MachineAvailabilityCard() {
     <section className="card compact ops-card" aria-labelledby="ops-machines-heading" data-testid="ops-machines">
       <header className="ops-card-head">
         <h3 id="ops-machines-heading">{t("Machine availability & telemetry")}</h3>
-        <Link className="link-button small" to="/">{t("Open floor")}</Link>
+        <CardAction to="/" label={t("Open floor")} />
       </header>
       <QueryState query={query}>
         {(floor) => {
@@ -110,7 +119,7 @@ function DeliveryRiskCard({ ordersQuery }: { ordersQuery: ReturnType<typeof useO
     <section className="card compact ops-card" aria-labelledby="ops-delivery-heading" data-testid="ops-delivery-risk">
       <header className="ops-card-head">
         <h3 id="ops-delivery-heading">{t("Delivery risk watchlist")}</h3>
-        <Link className="link-button small" to="/orders">{t("All orders")}</Link>
+        <CardAction to="/orders" label={t("All orders")} />
       </header>
       <QueryState query={ordersQuery}>
         {(page) => {
@@ -133,7 +142,7 @@ function DeliveryRiskCard({ ordersQuery }: { ordersQuery: ReturnType<typeof useO
                       {overdue ? t("Overdue") : t("At risk")}
                     </span>
                     <span className="ops-row-main">
-                      <Link to={`/orders/${order.id}`}><strong>{order.order_number}</strong></Link>
+                      <Link className="ops-row-link" to={`/orders/${order.id}`}><strong>{order.order_number}</strong></Link>
                       <small>{order.customer_name ?? t("Customer")} · {t("Due")} {formatDate(target)}</small>
                     </span>
                     <OrderStatusBadge state={order.status} />
@@ -160,7 +169,7 @@ function ClientRequestsCard({ ordersQuery }: { ordersQuery: ReturnType<typeof us
     <section className="card compact ops-card" aria-labelledby="ops-intake-heading" data-testid="ops-client-requests">
       <header className="ops-card-head">
         <h3 id="ops-intake-heading">{t("Client requests & intake queue")}</h3>
-        <Link className="link-button small" to="/orders">{t("Review orders")}</Link>
+        <CardAction to="/orders" label={t("Review orders")} />
       </header>
       <QueryState query={ordersQuery}>
         {(page) => {
@@ -179,7 +188,7 @@ function ClientRequestsCard({ ordersQuery }: { ordersQuery: ReturnType<typeof us
                     {item.kind === "customer_replied" ? t("Reply") : t("Waiting")}
                   </span>
                   <span className="ops-row-main">
-                    <Link to={item.link}><strong>{t(item.title)}</strong></Link>
+                    <Link className="ops-row-link" to={item.link}><strong>{t(item.title)}</strong></Link>
                     {item.detail ? <small>{t(item.detail)}</small> : null}
                   </span>
                 </li>
@@ -188,7 +197,7 @@ function ClientRequestsCard({ ordersQuery }: { ordersQuery: ReturnType<typeof us
                 <li key={order.id}>
                   <OrderStatusBadge state={order.status} />
                   <span className="ops-row-main">
-                    <Link to={`/orders/${order.id}`}><strong>{order.order_number}</strong></Link>
+                    <Link className="ops-row-link" to={`/orders/${order.id}`}><strong>{order.order_number}</strong></Link>
                     <small>{order.customer_name ?? t("Customer")}{order.due_date ? ` · ${t("Due")} ${formatDate(order.due_date)}` : ""}</small>
                   </span>
                 </li>
@@ -224,7 +233,7 @@ function MaterialShortagesCard() {
     <section className="card compact ops-card" aria-labelledby="ops-materials-heading" data-testid="ops-materials">
       <header className="ops-card-head">
         <h3 id="ops-materials-heading">{t("Material shortages & purchase requests")}</h3>
-        <Link className="link-button small" to="/materials">{t("Open materials")}</Link>
+        <CardAction to="/materials" label={t("Open materials")} />
       </header>
       {isPending ? <LoadingSkeleton rows={4} /> : error ? (
         <ErrorState error={error} onRetry={() => { void materialsQuery.refetch(); void requestsQuery.refetch(); }} />
@@ -293,7 +302,7 @@ function PendingApprovalsCard({ canSeeApprovals, canSeeProposals }: { canSeeAppr
     <section className="card compact ops-card" aria-labelledby="ops-approvals-heading" data-testid="ops-approvals">
       <header className="ops-card-head">
         <h3 id="ops-approvals-heading">{t("Pending approvals & proposals")}</h3>
-        <Link className="link-button small" to="/approvals">{t("Open inbox")}</Link>
+        <CardAction to="/approvals" label={t("Open inbox")} />
       </header>
       {isPending ? <LoadingSkeleton rows={4} /> : error ? (
         <ErrorState error={error} onRetry={() => {
@@ -310,7 +319,7 @@ function PendingApprovalsCard({ canSeeApprovals, canSeeProposals }: { canSeeAppr
                 {item.approval_type === "replan" ? t("Re-plan") : t("Approval")}
               </span>
               <span className="ops-row-main">
-                <Link to={`/approvals/${item.id}`}><strong>{item.order_number}</strong></Link>
+                <Link className="ops-row-link" to={`/approvals/${item.id}`}><strong>{item.order_number}</strong></Link>
                 <small>
                   {item.customer_name ?? t("Customer")} · {t("Waiting")} {timeSince(item.waiting_since)}
                   {item.reminded ? ` · ${t("Overdue reminder")}` : ""}
@@ -324,7 +333,7 @@ function PendingApprovalsCard({ canSeeApprovals, canSeeProposals }: { canSeeAppr
                 {t(proposalLabels[proposal.kind])}
               </span>
               <span className="ops-row-main">
-                <Link to={`/approvals?proposal=${proposal.id}`}><strong>{proposal.target_label}</strong></Link>
+                <Link className="ops-row-link" to={`/approvals?proposal=${proposal.id}`}><strong>{proposal.target_label}</strong></Link>
                 <small>
                   {proposal.conflicts?.length ? t("{count} conflict(s)", { count: proposal.conflicts.length }) : t("Pending review")}
                 </small>
@@ -392,7 +401,7 @@ function ScheduleBottlenecksCard() {
     <section className="card compact ops-card" aria-labelledby="ops-bottlenecks-heading" data-testid="ops-bottlenecks">
       <header className="ops-card-head">
         <h3 id="ops-bottlenecks-heading">{t("Schedule bottlenecks (next 7 days)")}</h3>
-        <Link className="link-button small" to="/schedule">{t("Open schedule")}</Link>
+        <CardAction to="/schedule" label={t("Open schedule")} />
       </header>
       {isPending ? <LoadingSkeleton rows={4} /> : error ? (
         <ErrorState error={error} onRetry={() => { void scheduleQuery.refetch(); void machinesQuery.refetch(); }} />

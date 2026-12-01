@@ -33,6 +33,7 @@ const PATHS: Record<string, string> = {
   "chevron-right": "m9 6 6 6-6 6",
   "chevron-left": "m15 6-6 6 6 6",
   clock: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 4v4l3 2",
+  sparkles: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3zm6.5 11.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z",
 };
 
 export function Icon({ name, size = 18, title }: { name: string; size?: number; title?: string }) {
