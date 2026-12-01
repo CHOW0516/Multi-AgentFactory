@@ -1,0 +1,4 @@
+# Test-only proposed shared API integration; never used by the opt-in production overlay.
+services:
+  plc-adapter:
+    image: maf-backend:plc-candidate

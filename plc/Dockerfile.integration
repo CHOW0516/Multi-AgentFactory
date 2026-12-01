@@ -1,0 +1,4 @@
+# Validation ONLY. Shared files in the worktree stay untouched.
+FROM maf-backend:plc
+COPY plc/integration_candidate.py /tmp/integration_candidate.py
+RUN PLC_CANDIDATE_BUILD=1 python /tmp/integration_candidate.py /app

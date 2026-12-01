@@ -130,7 +130,7 @@ class MachineSimulation:
         interval = interval_seconds or settings.sim_machine_event_interval_seconds
         breakdown_chance = settings.sim_breakdown_chance_per_hour * interval / 3600
         async with session_scope() as session:
-            machines = (await session.scalars(select(Machine))).all()
+            machines = (await session.scalars(select(Machine).where(Machine.data_source == "simulator"))).all()
             active_slots = (
                 await session.scalars(
                     select(ScheduleSlot).where(
@@ -150,6 +150,9 @@ class MachineSimulation:
         working = settings.sim_energy and in_shift(now, ZoneInfo(settings.app_timezone), shifts, holidays)
         problem_chance = settings.sim_energy_problem_chance_per_hour * interval / 3600
 
+        simulator_ids = {machine.id for machine in machines}
+        # A source can change while a simulated job is in flight; discard its pending final count.
+        self.counted_slots = {key: value for key, value in self.counted_slots.items() if value[0] in simulator_ids}
         published = await self._publish_final_counts({slot.id for slot in active_slots}, now)
         for machine in machines:
             if machine.id in self.broken_until:

@@ -1,0 +1,67 @@
+# Disposable validation stack; no host ports and no shared resources.
+x-env: &env
+  DATABASE_URL: postgresql+asyncpg://factory:factory@postgres:5432/factory_plc
+  RABBITMQ_URL: amqp://factory:factory@rabbitmq:5672/
+  JWT_SECRET: ${PLC_TEST_JWT:?set test secret}
+  ADMIN_EMAIL: plc-test@example.invalid
+  ADMIN_INITIAL_PASSWORD: ${PLC_TEST_ADMIN_PASSWORD:?set test password}
+  APP_MODE: demo
+  AI_BASE_URL: http://127.0.0.1:1
+  AI_API_KEY: ""
+x-backend: &backend
+  image: maf-backend:plc-candidate
+  environment: *env
+  volumes:
+    - ./plc:/plc:ro
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: factory
+      POSTGRES_PASSWORD: factory
+      POSTGRES_DB: factory_plc
+    volumes: [plc-pg:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U factory -d factory_plc]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  rabbitmq:
+    image: rabbitmq:3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: factory
+      RABBITMQ_DEFAULT_PASS: factory
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, check_port_connectivity]
+      interval: 3s
+      timeout: 10s
+      retries: 30
+  api:
+    <<: *backend
+    command: [sh, -c, "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+    networks: [default, plc-private]
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 2s
+      timeout: 2s
+      retries: 60
+  agent-monitoring:
+    <<: *backend
+    command: [python, -m, app.agents.monitoring]
+    depends_on:
+      api: {condition: service_healthy}
+  agent-maintenance:
+    <<: *backend
+    command: [python, -m, app.agents.maintenance]
+    depends_on:
+      api: {condition: service_healthy}
+  plc-adapter:
+    <<: *backend
+    depends_on:
+      api: {condition: service_healthy}
+      agent-monitoring: {condition: service_started}
+volumes:
+  plc-pg:
