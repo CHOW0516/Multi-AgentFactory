@@ -1,40 +1,47 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
+import { registerMock } from "../../src/api/client";
 import { approvalPackFor, approvals, machines } from "../../src/components/mock-data";
+import { ApprovalDetailPage } from "../../src/pages/approval-detail/ApprovalDetailPage";
 import { ApprovalPackView } from "../../src/pages/approval-detail/ApprovalPackView";
 import { RejectDialog } from "../../src/pages/approval-detail/RejectDialog";
 import { sortApprovals } from "../../src/pages/approvals/ApprovalsPage";
-import { logInAs } from "./helpers";
+import { logInAs, renderPage } from "./helpers";
+
+vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-api")).mockedClient(importOriginal));
 
 function renderPack(approvalIndex = 0) {
   logInAs("manager");
-  const handlers = { onApprove: vi.fn(), onReject: vi.fn(), onAsk: vi.fn() };
+  const handlers = { onApprove: vi.fn(), onCounterOffer: vi.fn(), onReject: vi.fn(), onAsk: vi.fn() };
   const pack = approvalPackFor(approvals[approvalIndex]);
   render(<MemoryRouter><ApprovalPackView pack={pack} machines={machines} handlers={handlers} /></MemoryRouter>);
   return { handlers, pack };
 }
 
 describe("approval pack", () => {
-  it("renders every section of the pack", () => {
+  it("renders every section with the recommended plan summary and no option selection", () => {
     renderPack();
-    for (const section of ["Original purchase order", "Extracted fields", "Quotation comparison", "Material", "Plan options", "Schedule impact", "Customer message"]) {
+    for (const section of ["Original purchase order", "Extracted fields", "Quotation comparison", "Material", "Recommended plan", "Schedule impact", "Customer message"]) {
       expect(screen.getByRole("region", { name: section })).toBeInTheDocument();
     }
+    expect(screen.getByTestId("recommended-plan-summary")).toBeInTheDocument();
     expect(screen.getByText("Recommended")).toBeInTheDocument();
-    expect(screen.getAllByRole("radio")).toHaveLength(4);
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
     expect(screen.getByTestId("approve-button")).toBeEnabled();
+    expect(screen.getByTestId("counter-offer-button")).toBeEnabled();
+    expect(screen.getByTestId("reject-button")).toBeEnabled();
   });
 
-  it("approves the recommended option unless another is chosen", async () => {
-    const { handlers, pack } = renderPack();
-    const recommended = pack.plan_options.find((option) => option.is_recommended);
+  it("triggers approve, counter-offer, and ask a question actions", async () => {
+    const { handlers } = renderPack();
     await userEvent.click(screen.getByTestId("approve-button"));
-    expect(handlers.onApprove).toHaveBeenCalledWith(recommended?.id);
-    await userEvent.click(screen.getByRole("radio", { name: "Overtime" }));
-    await userEvent.click(screen.getByTestId("approve-button"));
-    expect(handlers.onApprove).toHaveBeenLastCalledWith(pack.plan_options.find((option) => option.option_type === "overtime")?.id);
+    expect(handlers.onApprove).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByTestId("counter-offer-button"));
+    expect(handlers.onCounterOffer).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("button", { name: "Ask a question" }));
+    expect(handlers.onAsk).toHaveBeenCalledTimes(1);
   });
 
   it("shows what changed on a re-plan", () => {
@@ -42,11 +49,33 @@ describe("approval pack", () => {
     renderPack(replanIndex);
     expect(within(screen.getByTestId("approval-what-changed")).getByText(/PRS-01 is down/)).toBeInTheDocument();
   });
+});
 
-  it("asks the orchestrator about this order", async () => {
-    const { handlers } = renderPack();
-    await userEvent.click(screen.getByRole("button", { name: "Ask orchestrator" }));
-    expect(handlers.onAsk).toHaveBeenCalled();
+describe("approval detail API payloads", () => {
+  it("sends approve without chosen_option_id", async () => {
+    logInAs("manager");
+    const approval = approvals[0];
+    const pack = approvalPackFor(approval);
+    const decide = vi.fn(() => ({ status: "decided" }));
+    registerMock("GET", `/approvals/${approval.id}`, () => pack);
+    registerMock("POST", `/approvals/${approval.id}/decision`, decide);
+    renderPage(<ApprovalDetailPage />, { path: `/approvals/${approval.id}`, route: "/approvals/:approvalId" });
+    await userEvent.click(await screen.findByTestId("approve-button"));
+    await waitFor(() => expect(decide).toHaveBeenCalled());
+    expect(decide).toHaveBeenCalledWith(expect.objectContaining({ body: { decision: "approve" } }));
+  });
+
+  it("sends counter-offer as reject_reason counter_offer without chosen_option_id", async () => {
+    logInAs("manager");
+    const approval = approvals[0];
+    const pack = approvalPackFor(approval);
+    const decide = vi.fn(() => ({ status: "decided" }));
+    registerMock("GET", `/approvals/${approval.id}`, () => pack);
+    registerMock("POST", `/approvals/${approval.id}/decision`, decide);
+    renderPage(<ApprovalDetailPage />, { path: `/approvals/${approval.id}`, route: "/approvals/:approvalId" });
+    await userEvent.click(await screen.findByTestId("counter-offer-button"));
+    await waitFor(() => expect(decide).toHaveBeenCalled());
+    expect(decide).toHaveBeenCalledWith(expect.objectContaining({ body: { decision: "reject", reject_reason: "counter_offer" } }));
   });
 });
 
@@ -58,10 +87,10 @@ describe("reject dialog", () => {
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByRole("alert")).toHaveTextContent("Choose a reason");
 
-    await userEvent.click(screen.getByTestId("reject-reason-counter_offer"));
-    fireEvent.change(screen.getByTestId("reject-comment"), { target: { value: "  Offer 2 weeks later  " } });
+    await userEvent.click(screen.getByTestId("reject-reason-replan"));
+    fireEvent.change(screen.getByTestId("reject-comment"), { target: { value: "  Try another machine  " } });
     await userEvent.click(screen.getByTestId("reject-submit"));
-    expect(onSubmit).toHaveBeenCalledWith("counter_offer", "Offer 2 weeks later");
+    expect(onSubmit).toHaveBeenCalledWith("replan", "Try another machine");
   });
 });
 

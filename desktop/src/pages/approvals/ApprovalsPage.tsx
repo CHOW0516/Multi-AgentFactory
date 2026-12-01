@@ -53,7 +53,7 @@ export function ApprovalsPage() {
 
   return (
     <div>
-      <PageHeader title={t("Approvals")} subtitle={t("One decision per order: approve a plan option, or reject with a reason.")} />
+      <PageHeader title={t("Approvals")} subtitle={t("One decision per order: approve the recommended plan, counter-offer, or reject with a reason.")} />
       <div className="tabs" role="tablist" aria-label={t("Approval status")}>
         {(["waiting", "decided", "cancelled"] as StatusFilter[]).map((tab) => (
           <button key={tab} type="button" role="tab" className="tab" aria-selected={!showChat && status === tab}
