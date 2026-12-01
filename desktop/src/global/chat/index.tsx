@@ -24,6 +24,7 @@ import {
   useAssistantNotifications,
 } from "./AssistantFeed";
 import { ChatPanel } from "./ChatPanel";
+import { QuickChat } from "./QuickChat";
 import { useChatAccount, useChatLiveUpdates, useCreateThread, useThreads } from "./threads";
 import "./chat.css";
 
@@ -103,16 +104,17 @@ function AssistantWorkspace() {
   const isBottomSheet = viewportWidth < DOCK_MIN_VIEWPORT;
 
   const launcherRef = useRef<HTMLButtonElement>(null);
+  const pingLauncherRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const wasOpenRef = useRef(false);
+  const suppressLauncherFocusRef = useRef(false);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [dragBounds, setDragBounds] = useState<AssistantBounds | null>(null);
   const [snapCandidate, setSnapCandidate] = useState<"dock-left" | "dock-right" | null>(null);
   const [dragging, setDragging] = useState(false);
-
   const threads = useThreads();
   const inbox = threads.data ?? [];
   const selected = inbox.find((thread) => thread.id === threadId) ?? inbox.find((thread) => thread.unread) ?? inbox[0];
@@ -163,7 +165,11 @@ function AssistantWorkspace() {
     if (open) {
       titleRef.current?.focus();
     } else if (wasOpenRef.current) {
-      launcherRef.current?.focus();
+      if (suppressLauncherFocusRef.current) {
+        suppressLauncherFocusRef.current = false;
+      } else {
+        launcherRef.current?.focus();
+      }
     }
     wasOpenRef.current = open;
   }, [open]);
@@ -225,6 +231,13 @@ function AssistantWorkspace() {
   function handleClose() {
     setMenuOpen(false);
     closeChat();
+  }
+
+  function handlePingOpen() {
+    if (open) {
+      suppressLauncherFocusRef.current = true;
+      handleMinimize();
+    }
   }
 
   function handleNavigate() {
@@ -646,6 +659,8 @@ function AssistantWorkspace() {
         />,
         document.body,
       ) : null}
+
+      {createPortal(<QuickChat launcher={pingLauncherRef} onOpen={handlePingOpen} />, document.body)}
     </>
   );
 }
