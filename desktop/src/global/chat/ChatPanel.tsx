@@ -2,6 +2,7 @@ import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-quer
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../../api/client";
+import { useChatPanel } from "../../components/chat-store";
 import { formatDate, formatDateTime } from "../../components/format";
 import { useText } from "../../i18n/locale";
 import { ProposalConflicts } from "../../pages/approvals/ProposalConflicts";
@@ -86,6 +87,18 @@ export function ChatPanel({ threadId, onNavigate }: { threadId: string; onNaviga
     },
   });
   const newestPosition = Math.max(0, ...entries.map((entry) => entry.reply_position ?? entry.position));
+  const hasQueued = entries.some((entry) => entry.status === "queued");
+  const isWorking = isSending || hasQueued;
+  const hasError = send.isError || messages.isError;
+
+  useEffect(() => {
+    useChatPanel.getState().setWorking(isWorking);
+    useChatPanel.getState().setChatError(hasError);
+    return () => {
+      useChatPanel.getState().setWorking(false);
+      useChatPanel.getState().setChatError(false);
+    };
+  }, [hasError, isWorking]);
 
   useLayoutEffect(() => {
     const view = log.current;
