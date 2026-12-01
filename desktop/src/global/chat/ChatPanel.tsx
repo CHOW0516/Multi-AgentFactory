@@ -5,7 +5,7 @@ import { apiFetch } from "../../api/client";
 import { formatDate, formatDateTime } from "../../components/format";
 import { useText } from "../../i18n/locale";
 import { ProposalConflicts } from "../../pages/approvals/ProposalConflicts";
-import { proposalLabels, proposalStatuses } from "../../pages/approvals/proposal-types";
+import { proposalLabels, proposalStatusLabel } from "../../pages/approvals/proposal-types";
 import { useAuthStore } from "../../shell/auth-store";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { messagesKey, threadsKey, useChatAccount, useChatMessages, type ChatEntry } from "./threads";
@@ -49,7 +49,7 @@ function ConversationTurn({ entry, onNavigate }: { entry: ChatEntry; onNavigate?
       {entry.status === "failed" && <span role="status">{t("The orchestrator could not answer. Try again.")}</span>}
       {proposal && <div className="card compact stack chat-proposal">
         <strong>{t(proposalLabels[proposal.kind])} · {proposal.target_label}</strong>
-        <span className="badge">{t(proposalStatuses[proposal.status])}</span>
+        <span className="badge">{t(proposalStatusLabel(proposal))}</span>
         <ProposalConflicts proposal={proposal} />
         <Link className="button" to={`/approvals?proposal=${proposal.id}`} onClick={onNavigate}>{t("Review proposal")}</Link>
       </div>}

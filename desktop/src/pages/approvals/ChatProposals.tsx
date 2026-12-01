@@ -5,7 +5,7 @@ import { ConfirmDialog } from "../../components/Dialog";
 import { formatDate, formatDateTime, formatMoney, formatNumber, stateLabel } from "../../components/format";
 import { QueryState } from "../../components/QueryState";
 import { formatLocale, useText } from "../../i18n/locale";
-import { proposalLabels, proposalStatuses, type ActionProposal, type ProposedSlot } from "./proposal-types";
+import { proposalLabels, proposalStatusLabel, type ActionProposal, type ProposedSlot } from "./proposal-types";
 import { ProposalConflicts } from "./ProposalConflicts";
 import { messagesKey, useChatAccount } from "../../global/chat/threads";
 
@@ -61,6 +61,21 @@ function ProposalChanges({ proposal }: { proposal: ActionProposal }) {
       {change.note && <p>{change.note}</p>}
     </div>;
   }
+  if (proposal.kind === "send_email") {
+    const { change } = proposal;
+    return <div className="stack">
+      <dl className="row">
+        <div><dt>{t("To")}</dt><dd>{change.recipient}</dd></div>
+        <div><dt>{t("Subject")}</dt><dd>{change.subject}</dd></div>
+        <div><dt>{t("Attachments")}</dt><dd>{change.document_ids.length ? t("{count} linked order document(s)", { count: change.document_ids.length }) : t("None")}</dd></div>
+      </dl>
+      <div>
+        <h3 className="section-title">{t("Message (plain text)")}</h3>
+        <pre style={{ whiteSpace: "pre-wrap", fontFamily: "inherit", margin: 0 }}>{change.body}</pre>
+      </div>
+      <p className="small muted">{t(change.delivery_policy)}</p>
+    </div>;
+  }
   return <div className="stack">
     <dl className="row">
       <div><dt>{t("Current value")}</dt><dd>{stateLabel(proposal.change.before)}</dd></div>
@@ -97,12 +112,25 @@ function ProposalDetail({ proposal, onBack }: { proposal: ActionProposal; onBack
       setConfirm(false);
     },
   });
+  const isEmail = proposal.kind === "send_email";
+  const emailOutcome = isEmail && proposal.status === "applied" ? (proposal.result?.status ?? "unknown") : null;
   return <section className="card compact stack">
     <div className="row">
       <h2 className="section-title">{t(proposalLabels[proposal.kind])} · {proposal.target_label}</h2>
-      <span className="badge">{t(proposalStatuses[proposal.status])}</span>
+      <span className="badge">{t(proposalStatusLabel(proposal))}</span>
       <button className="button link-button" type="button" onClick={onBack}>{t("Chat proposals")}</button>
     </div>
+    {emailOutcome === "unknown" && <div className="banner" role="status">
+      {t("Delivery unknown. Do not assume this email was sent — the system checks Gmail Sent automatically and will never resend on its own.")}
+      {proposal.result?.error && <p>{proposal.result.error}</p>}
+    </div>}
+    {emailOutcome === "failed" && <div className="banner" role="alert">
+      {t("Email was not sent.")}
+      {proposal.result?.error && <p>{proposal.result.error}</p>}
+    </div>}
+    {emailOutcome === "sending" && <div className="banner" role="status">
+      {t("Sending through the shared Gmail mailbox…")}
+    </div>}
     {proposal.status === "stale" && <div className="banner" role="status">
       {t("The factory changed. Ask chat for a fresh proposal.")}{proposal.result?.reason && <p>{t(proposal.result.reason)}</p>}
     </div>}
@@ -111,10 +139,19 @@ function ProposalDetail({ proposal, onBack }: { proposal: ActionProposal; onBack
     <ProposalConflicts proposal={proposal} />
     {proposal.status === "pending" && <div className="row">
       <button type="button" className="button" disabled={decide.isPending} onClick={() => decide.mutate("reject")}>{t("Reject proposal")}</button>
-      <button type="button" className="button button-primary" disabled={decide.isPending} onClick={() => setConfirm(true)}>{t("Approve and apply")}</button>
+      <button type="button" className="button button-primary" disabled={decide.isPending} onClick={() => setConfirm(true)}>
+        {t(isEmail ? "Approve and send" : "Approve and apply")}
+      </button>
     </div>}
-    <ConfirmDialog open={confirm} title={t("Apply this proposal?")} confirmLabel={t("Approve and apply")}
-      message={<p>{t(proposalLabels[proposal.kind])} · {proposal.target_label}</p>}
+    <ConfirmDialog open={confirm} title={t(isEmail ? "Send this email?" : "Apply this proposal?")}
+      confirmLabel={t(isEmail ? "Approve and send" : "Approve and apply")}
+      message={isEmail
+        ? <div className="stack">
+          <p>{t("To")}: {proposal.change.recipient}</p>
+          <p>{t("Subject")}: {proposal.change.subject}</p>
+          <p className="small muted">{t(proposal.change.delivery_policy)}</p>
+        </div>
+        : <p>{t(proposalLabels[proposal.kind])} · {proposal.target_label}</p>}
       onClose={() => setConfirm(false)} onConfirm={() => { setConfirm(false); decide.mutate("approve"); }} />
   </section>;
 }
@@ -132,7 +169,7 @@ export function ChatProposals({ selected, onSelect }: { selected: string | null;
   return <QueryState query={list}>{(proposals) => proposals.length ?
     <ul className="stack">{proposals.map((item) => <li className="card row compact" key={item.id}>
       <strong>{t(proposalLabels[item.kind])} · {item.target_label}</strong>
-      <span className="badge">{t(proposalStatuses[item.status])}</span>
+      <span className="badge">{t(proposalStatusLabel(item))}</span>
       <time dateTime={item.created_at}>{formatDateTime(item.created_at)}</time>
       <button type="button" className="button" onClick={() => onSelect(item.id)}>{t("Review proposal")}</button>
     </li>)}</ul> : <p className="empty-state">{t("No chat proposals yet.")}</p>
