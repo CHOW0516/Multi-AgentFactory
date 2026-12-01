@@ -46,6 +46,10 @@ function ConversationTurn({ entry, onNavigate }: { entry: ChatEntry; onNavigate?
         {t(tool)}{count > 1 ? ` ×${count}` : ""}
       </span>)}</div>}
       {entry.answer && <ChatMarkdown text={entry.answer} />}
+      {(entry.details?.links ?? []).filter((link) => link.to.startsWith("/line-simulator?")).map((link) => (
+        <p key={link.to}><Link className="button button-small" to={link.to} onClick={onNavigate}>{t(link.label)}</Link>
+          <span className="small muted"> {t("Simulated only: not the live schedule.")}</span></p>
+      ))}
       {entry.status === "queued" && <span className="muted">{t("Thinking…")}</span>}
       {entry.status === "failed" && <span role="status">{t("The orchestrator could not answer. Try again.")}</span>}
       {proposal && <div className="card compact stack chat-proposal">

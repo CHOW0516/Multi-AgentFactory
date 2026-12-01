@@ -18,6 +18,7 @@ from app.api.action_proposals import KIND_CAPABILITY, describe_proposal, draft
 from app.api.agents import timeline
 from app.api.dashboard import kpi_tiles
 from app.api.machine_ops import overview
+from app.api.sim_lines import prepare_scenario
 from app.core.config import settings
 from app.core.db import session_scope
 from app.core.permissions import has, load_capabilities, require
@@ -112,6 +113,23 @@ SPECS = {
         ["part_id", "quantity", "due_date"],
     ),
     "list_machines": ("List every machine with its code, name, type and current status.", {}, []),
+    "prepare_line_simulation": (
+        "Prepare a Line simulator scenario: copy a saved simulator line with changed job quantities/hours or "
+        "machine cycle/setup times. Results are simulated only and never change the live schedule or machines. "
+        "Give the user the returned link to review and run it, and list the changes.",
+        {
+            "line": {"type": "string", "description": "Saved line name or id"},
+            "scenario_name": {"type": "string"},
+            "jobs": {"type": "array", "items": {"type": "object", "properties": {
+                "job": {"type": "string"}, "quantity": {"type": "integer", "minimum": 1},
+                "start_hour": {"type": "number", "minimum": 0}, "due_hour": {"type": "number", "minimum": 0}},
+                "required": ["job"]}},
+            "machines": {"type": "array", "items": {"type": "object", "properties": {
+                "machine": {"type": "string"}, "cycle_seconds": {"type": "number", "minimum": 0},
+                "setup_minutes": {"type": "number", "minimum": 0}}, "required": ["machine"]}},
+        },
+        ["line"],
+    ),
     "get_machine_overview": (
         "Read one machine's status, jobs and recent events. Give its code (for example QC-02) or its ID.",
         {"machine_code": {"type": "string"}, "machine_id": UUID},
@@ -193,7 +211,8 @@ TOOL_CAPABILITY = {
     "get_machine_overview": ("floor.view",),
     "get_kpis": ("dashboards.view",),
     "get_huddles": ("agent_map.view",),
-    "energy_summary": ("floor.view",),  # costs inside stay behind prices.view
+    "energy_summary": ("floor.view",),
+    "prepare_line_simulation": ("simulator.use",),  # costs inside stay behind prices.view
 }
 RECORD_CAPABILITY = {"order": ("orders.view",), "material": ("materials.view",), "machine": ("floor.view",)}
 
@@ -257,6 +276,8 @@ async def read_tool(name, arguments, order_id, user, app):
                 return [{"id": identifier, "code": identifier_code, "label": name} for identifier, identifier_code, name in rows]
             if name == "get_kpis":
                 return await kpi_tiles(session, user)
+            if name == "prepare_line_simulation":
+                return await prepare_scenario(session, user, arguments)
             if name == "energy_summary":
                 return await energy_summary(session, user, int(arguments.get("days", 7)))
             if name == "list_machines":
@@ -498,6 +519,9 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal):
                     if block.name in SPECS:
                         yield "tool", block.name
                     data = await read_tool(block.name, block.input, body.order_id, user, app)
+                    if block.name == "prepare_line_simulation" and isinstance(data, dict) and "open" in data:
+                        # A server-built in-app link, never one the model wrote.
+                        yield "link", {"label": "Open scenario in Line simulator", "to": data["open"]}
                 results.append(
                     dict(
                         type="tool_result",
@@ -611,20 +635,22 @@ async def generate_reply(session, app, entry, thread):
     if saved and has(user, "assistant.actions"):
         entry.proposal_id = saved.id
     actions = bool(entry.details.get("actions") and has(user, "assistant.actions") and settings.can_use_chat_actions)
-    tools = []
+    tools, links = [], []
     try:
         async for kind, data in respond(
             body, user, app, history, actions, await describe_proposal(session, saved) if entry.proposal_id else None,
         ):
             if kind == "tool":
                 tools.append(data)
+            elif kind == "link":
+                links.append(data)
             elif kind == "proposal":
                 entry.proposal_id = uuid.UUID(data["id"])
             elif kind == "text":
                 entry.answer = data
     except Exception:
         logger.exception("Could not generate reply for chat entry %s", entry.id)
-    entry.details = {"tools": tools}
+    entry.details = {"tools": tools, "links": links}
     if entry.proposal_id is None and actions:
         proposal = await session.scalar(proposal_query)
         entry.proposal_id = proposal.id if proposal else None

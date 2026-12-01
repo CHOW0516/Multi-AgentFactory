@@ -18,6 +18,7 @@ import {
 } from "./model";
 import { JobsPanel, ResultsPanel, SettingsPanel } from "./Panels";
 import { useText } from "../../i18n/locale";
+import { useSearchParams } from "react-router-dom";
 
 const PALETTE: PaletteItem[] = ["source", ...MACHINE_TYPES.map((info) => info.type), "sink"];
 const SPEEDS = [
@@ -125,6 +126,27 @@ export function LineSimulatorPage() {
     mutationFn: (id: string) => apiFetch<SimLineOut>(`/sim-lines/${id}`),
     onSuccess: (line) => { loadDesign(line.design, line.name, line.id); setMessage(null); },
   });
+
+  // Opened from the assistant: /line-simulator?line=<scenario id>&autorun=1 loads the scenario and runs it.
+  const [search, setSearch] = useSearchParams();
+  const autorunLine = useRef<string | null>(null);
+  useEffect(() => {
+    const requested = search.get("line");
+    if (!requested) return;
+    autorunLine.current = search.get("autorun") === "1" ? requested : null;
+    open.mutate(requested, {
+      onSuccess: () => setMessage(t("Scenario from the assistant. Simulated results only: the live schedule and machines are not changed.")),
+    });
+    setSearch({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
+  useEffect(() => {
+    if (autorunLine.current && lineId === autorunLine.current) {
+      autorunLine.current = null;
+      run();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lineId, design]);
 
   const fromFactory = useMutation({
     mutationFn: () => apiFetch<MachineOut[]>("/machines"),
