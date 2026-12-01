@@ -1,13 +1,11 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
 import { useChatPanel } from "../../components/chat-store";
 import { useText } from "../../i18n/locale";
-import { useAuthStore } from "../../shell/auth-store";
 import { Icon } from "../../shell/icons";
 import { ChatPanel } from "./ChatPanel";
-import { createThread, threadsKey, threadUrl, useChatAccount, useChatLiveUpdates, useThreads } from "./threads";
+import { threadUrl, useChatAccount, useChatLiveUpdates, useCreateThread, useThreads } from "./threads";
 import "./chat.css";
 
 export default function ChatGlobal() {
@@ -18,8 +16,6 @@ export default function ChatGlobal() {
 
 function ConversationLauncher() {
   const t = useText();
-  const account = useChatAccount();
-  const cache = useQueryClient();
   const location = useLocation();
   const { open, orderId, threadId, openChat, closeChat, selectThread } = useChatPanel();
   const launcher = useRef<HTMLButtonElement>(null);
@@ -31,18 +27,9 @@ function ConversationLauncher() {
   const fullPage = location.pathname === "/agent-chat";
   const showWindow = open && !fullPage;
 
-  const creation = useMutation({
-    mutationFn: (id: string | undefined) => createThread(id),
-    onSuccess: (thread, id) => {
-      cache.setQueryData(threadsKey(account), (known: typeof inbox | undefined) =>
-        [thread, ...(known ?? []).filter((item) => item.id !== thread.id)]);
-      void cache.invalidateQueries({ queryKey: threadsKey(account) });
-      const state = useChatPanel.getState();
-      const user = useAuthStore.getState().user;
-      if (user && account === `${user.id}:${user.role}` && state.open && state.orderId === (id ?? null)) {
-        selectThread(thread.id);
-      }
-    },
+  const creation = useCreateThread((thread, id) => {
+    const state = useChatPanel.getState();
+    if (state.open && state.orderId === (id ?? null)) selectThread(thread.id);
   });
   const create = creation.mutate;
 

@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, useLiveEvents } from "../../api/client";
 import type { ActionProposal } from "../../pages/approvals/proposal-types";
 import { useAuthStore } from "../../shell/auth-store";
@@ -36,13 +36,17 @@ export interface ChatEntry {
   proposal: ActionProposal | null;
 }
 
-export interface MessagePage {
+interface MessagePage {
   entries: ChatEntry[];
   before: number | null;
 }
 
+function chatAccount({ user }: ReturnType<typeof useAuthStore.getState>) {
+  return user ? `${user.id}:${user.role}` : null;
+}
+
 export function useChatAccount() {
-  return useAuthStore((state) => state.user ? `${state.user.id}:${state.user.role}` : null);
+  return useAuthStore(chatAccount);
 }
 
 export const threadsKey = (account: string | null) => ["chat", account, "threads"] as const;
@@ -85,8 +89,19 @@ export function useChatLiveUpdates() {
   });
 }
 
-export function createThread(orderId?: string) {
-  return apiFetch<ChatThread>("/chat/threads", { method: "POST", body: { order_id: orderId } });
+export function useCreateThread(onOpen: (thread: ChatThread, orderId?: string) => void) {
+  const account = useChatAccount();
+  const cache = useQueryClient();
+  return useMutation({
+    mutationFn: (orderId: string | undefined) =>
+      apiFetch<ChatThread>("/chat/threads", { method: "POST", body: { order_id: orderId } }),
+    onSuccess: (thread, orderId) => {
+      cache.setQueryData<ChatThread[]>(threadsKey(account), (known = []) =>
+        [thread, ...known.filter((item) => item.id !== thread.id)]);
+      void cache.invalidateQueries({ queryKey: threadsKey(account) });
+      if (account && account === chatAccount(useAuthStore.getState())) onOpen(thread, orderId);
+    },
+  });
 }
 
 export const threadUrl = (id: string) => `/agent-chat?thread=${encodeURIComponent(id)}`;

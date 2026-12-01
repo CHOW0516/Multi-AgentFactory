@@ -69,7 +69,7 @@ export function parseBlocks(text: string): Block[] {
 }
 
 /** **bold**, *italic* and `code`. Anything else stays plain text. */
-export function renderInline(text: string): ReactNode[] {
+function renderInline(text: string): ReactNode[] {
   const parts: ReactNode[] = [];
   const pattern = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*)/g;
   let last = 0;
