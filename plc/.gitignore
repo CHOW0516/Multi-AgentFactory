@@ -1,0 +1,6 @@
+vendor/
+.env*
+generated/
+program.zip
+*.log
+evidence/

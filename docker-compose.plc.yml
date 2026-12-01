@@ -1,0 +1,45 @@
+# Opt-in overlay. Always specify a non-shared project: docker compose -p maf-plc ...
+services:
+  openplc:
+    profiles: [plc]
+    build: ./plc
+    image: maf-openplc:plc
+    volumes:
+      - plc-runtime:/var/run/runtime
+    networks: [plc-private]
+    restart: unless-stopped
+
+  plc-adapter:
+    profiles: [plc]
+    build: ./backend
+    image: maf-backend:plc
+    command: [python, -m, app.agents.plc]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PLC_HOST: openplc
+      PLC_PORT: "502"
+      PLC_UNIT_ID: "1"
+      PLC_MAPPING_FILE: /plc/machines.json
+      PLC_POLL_SECONDS: "1"
+      PLC_TIMEOUT_SECONDS: "2"
+      PLC_HEARTBEAT_SECONDS: "5"
+      PLC_REFRESH_SECONDS: "60"
+      PLC_RECONNECT_SECONDS: "2"
+      PLC_MAX_COUNT_STEP: "100"
+    volumes:
+      - ./plc/machines.json:/plc/machines.json:ro
+    networks: [default, plc-private]
+    depends_on:
+      openplc: {condition: service_started}
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    restart: unless-stopped
+
+networks:
+  plc-private:
+    internal: true
+
+volumes:
+  plc-runtime:
