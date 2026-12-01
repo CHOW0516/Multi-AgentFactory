@@ -5,7 +5,7 @@ import { useState } from "react";
 import { apiFetch } from "../../api/client";
 import type { OrderDetail } from "../../api/types";
 import { Dialog } from "../../components/Dialog";
-import { useHasRole } from "../../components/roles";
+import { useCan } from "../../components/roles";
 import { useText } from "../../i18n/locale";
 
 const CLOSED = ["COMPLETED", "REJECTED", "DECLINED", "CANCELLED"];
@@ -13,8 +13,9 @@ const CLOSED = ["COMPLETED", "REJECTED", "DECLINED", "CANCELLED"];
 export function OrderActions({ order }: { order: OrderDetail }) {
   const t = useText();
   const queryClient = useQueryClient();
-  const isSales = useHasRole("sales");
-  const isManager = useHasRole("manager");
+  const isSales = useCan("orders.review");
+  const canRetry = useCan("orders.manage");
+  const canCancelAny = useCan("orders.cancel");
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reason, setReason] = useState("");
 
@@ -27,7 +28,7 @@ export function OrderActions({ order }: { order: OrderDetail }) {
     },
   });
 
-  const canCancel = (isManager || (isSales && order.status !== "IN_PRODUCTION")) && !CLOSED.includes(order.status);
+  const canCancel = (canRetry || (canCancelAny && order.status !== "IN_PRODUCTION")) && !CLOSED.includes(order.status);
   return (
     <>
       {order.status === "SENDER_REVIEW" && isSales ? (
@@ -48,7 +49,7 @@ export function OrderActions({ order }: { order: OrderDetail }) {
           </button>
         </>
       ) : null}
-      {order.status === "FAILED" && isManager ? (
+      {order.status === "FAILED" && canRetry ? (
         <button type="button" className="button" data-testid="retry-order"
           disabled={action.isPending} onClick={() => action.mutate({ path: "retry" })}>
           {t("Retry failed step")}

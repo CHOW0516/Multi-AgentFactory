@@ -11,7 +11,7 @@ import { Money } from "../../components/Money";
 import { PageHeader } from "../../components/PageHeader";
 import { PdfViewer } from "../../components/PdfViewer";
 import { QueryState } from "../../components/QueryState";
-import { useCanSeePrices, useHasRole } from "../../components/roles";
+import { useCan, useCanSeePrices } from "../../components/roles";
 import { OrderStatusBadge } from "../../components/StatusBadge";
 import { FieldCheck } from "./FieldCheck";
 import { OrderActions } from "./OrderActions";
@@ -25,10 +25,10 @@ export function OrderDetailPage() {
   const { orderId = "" } = useParams();
   const queryClient = useQueryClient();
   const openChat = useChatPanel((state) => state.openChat);
-  const canCheckFields = useHasRole("sales", "manager");
-  const canMarkSent = useHasRole("sales");
+  const canCheckFields = useCan("orders.review");
+  const canMarkSent = useCan("orders.review");
   const canSeePrices = useCanSeePrices();
-  const huddle = useOrderHuddle(useHasRole("manager", "planner", "sales") ? orderId : undefined);
+  const huddle = useOrderHuddle(useCan("orders.view") ? orderId : undefined);
 
   const orderQuery = useQuery({ queryKey: ["orders", orderId], queryFn: () => apiFetch<OrderDetail>(`/orders/${orderId}`) });
   const fieldsQuery = useQuery({ queryKey: ["orders", orderId, "fields"], queryFn: () => apiFetch<ExtractedFieldOut[]>(`/orders/${orderId}/fields`) });

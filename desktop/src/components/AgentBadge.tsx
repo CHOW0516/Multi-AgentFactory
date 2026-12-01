@@ -2,7 +2,7 @@
 import { Link } from "react-router-dom";
 import type { AgentName, LocalizedMessage } from "../api/types";
 import { Icon } from "../shell/icons";
-import { useHasRole } from "./roles";
+import { useCan } from "./roles";
 import { translate, useLocale, useText } from "../i18n/locale";
 
 export const AGENT_LABELS: Record<string, string> = {
@@ -17,7 +17,7 @@ export function isAgentName(name: string | null | undefined): name is AgentName 
 /** `link` false renders plain text, for places that are already inside a button. */
 export function AgentBadge({ agent, link = true }: { agent: string | null | undefined; link?: boolean }) {
   const t = useText();
-  const canOpenMap = useHasRole("manager", "planner");
+  const canOpenMap = useCan("agent_map.view");
   if (!isAgentName(agent)) return null;
   const content = <><Icon name="agents" size={12} />{t(AGENT_LABELS[agent])}</>;
   if (!link || !canOpenMap) return <span className="badge agent-badge" data-testid="agent-badge">{content}</span>;

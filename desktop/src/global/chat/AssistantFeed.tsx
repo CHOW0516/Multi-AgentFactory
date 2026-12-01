@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCan } from "../../components/roles";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../../api/client";
@@ -44,8 +45,7 @@ export function AssistantFeed({
 }) {
   const t = useText();
   const queryClient = useQueryClient();
-  // capability: approvals.view
-  const canViewProposals = useAuthStore((state) => state.user?.role === "manager");
+  const canViewProposals = useCan("assistant.actions");
   const [expanded, setExpanded] = useState(true);
 
   const proposalsQuery = useQuery({

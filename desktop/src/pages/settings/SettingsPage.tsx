@@ -1,4 +1,5 @@
 import { Select } from "../../components/Select";
+import { useCan } from "../../components/roles";
 import { DatePicker } from "../../components/DatePicker";
 import { TimePicker } from "../../components/TimePicker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -32,6 +33,7 @@ function useSave(path: string, method: "POST" | "PATCH", invalidate: string) {
 
 export function SettingsPage() {
   const role = useAuthStore((state) => state.user?.role);
+  const canDecide = useCan("approvals.decide");
   const [tab, setTab] = useState<Tab>(() => role === "admin" ? "users" : "preferences");
   const t = useText();
   const settingsQuery = useQuery({ queryKey: ["settings"], queryFn: () => apiFetch<SettingsOut>("/settings"), enabled: role === "admin" });
@@ -44,11 +46,11 @@ export function SettingsPage() {
       <PageHeader title={t("Settings")} subtitle={t("People, machines, working time and the rules the agents follow.")} />
       <div className="tabs" role="tablist" aria-label={t("Settings sections")}>
         <button type="button" role="tab" className="tab" aria-selected={tab === "preferences"} onClick={() => setTab("preferences")}>{t("My preferences")}</button>
-        {role === "manager" && <button type="button" role="tab" className="tab" aria-selected={tab === "approvals"} onClick={() => setTab("approvals")}>{t("Team approvals")}</button>}
+        {canDecide && <button type="button" role="tab" className="tab" aria-selected={tab === "approvals"} onClick={() => setTab("approvals")}>{t("Team approvals")}</button>}
         {role === "admin" && <button type="button" role="tab" className="tab" aria-selected={factory} onClick={() => setTab("users")}>{t("Factory settings")}</button>}
       </div>
       {tab === "preferences" && <PreferencesTab />}
-      {role === "manager" && tab === "approvals" && <TeamApprovalsTab />}
+      {canDecide && tab === "approvals" && <TeamApprovalsTab />}
       {factory && <>
         <div className="tabs" role="tablist" aria-label={t("Factory settings")}>
           {factoryTabs.map(([key, label]) => <button key={key} type="button" role="tab" className="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{t(label)}</button>)}

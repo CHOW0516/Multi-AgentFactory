@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useCan } from "../../components/roles";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
@@ -7,7 +8,6 @@ import { itemsOf } from "../../components/api-helpers";
 import { DataTable, type Column } from "../../components/DataTable";
 import { formatDate, timeSince } from "../../components/format";
 import { PageHeader } from "../../components/PageHeader";
-import { useAuthStore } from "../../shell/auth-store";
 import { useText } from "../../i18n/locale";
 import { ChatProposals } from "./ChatProposals";
 
@@ -27,7 +27,7 @@ export function ApprovalsPage() {
   const navigate = useNavigate();
   const [status, setStatus] = useState<StatusFilter>("waiting");
   const [params, setParams] = useSearchParams();
-  const manager = useAuthStore((state) => state.user?.role === "manager");
+  const manager = useCan("assistant.actions");
   const t = useText();
   const showChat = manager && (params.get("view") === "chat" || params.has("proposal"));
   const approvalsQuery = useQuery({

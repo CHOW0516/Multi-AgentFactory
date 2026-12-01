@@ -10,7 +10,7 @@ import { Drawer } from "../../components/Dialog";
 import { formatDate, formatDateTime, formatNumber, timeSince } from "../../components/format";
 import { Money } from "../../components/Money";
 import { PageHeader } from "../../components/PageHeader";
-import { useCanSeePrices, useHasRole } from "../../components/roles";
+import { useCan, useCanSeePrices } from "../../components/roles";
 import { MovementForm } from "./MovementForm";
 import { useText } from "../../i18n/locale";
 
@@ -23,7 +23,8 @@ export function MaterialsPage() {
   const [tab, setTab] = useState<Tab>("stock");
   const [movementOpen, setMovementOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const canEdit = useHasRole("store");
+  const canEdit = useCan("materials.manage");
+  const canCount = useCan("materials.count");
   const canSeePrices = useCanSeePrices();
   const materialsQuery = useQuery({ queryKey: ["materials"], queryFn: () => apiFetch<MaterialOut[] | Page<MaterialOut>>("/materials") });
   const materials = itemsOf(materialsQuery.data);
@@ -49,7 +50,7 @@ export function MaterialsPage() {
       <PageHeader title={t("Materials")} subtitle={t("Stock, holds for orders, shortages and counts.")}
         actions={canEdit ? <button type="button" className="button button-primary" onClick={() => setMovementOpen(true)}>{t("Record movement")}</button> : null} />
       <div className="tabs" role="tablist" aria-label={t("Material views")}>
-        {(Object.keys(TAB_LABELS) as Tab[]).filter((key) => key !== "count" || canEdit).map((key) => (
+        {(Object.keys(TAB_LABELS) as Tab[]).filter((key) => key !== "count" || canCount).map((key) => (
           <button key={key} type="button" role="tab" className="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{TAB_LABELS[key]}</button>
         ))}
       </div>
@@ -70,7 +71,7 @@ export function MaterialsPage() {
       ) : null}
       {tab === "holds" ? <HoldsTab codeOf={codeOf} /> : null}
       {tab === "shortages" ? <ShortagesTab materials={materials} codeOf={codeOf} /> : null}
-      {tab === "count" && canEdit ? <CycleCountTab materials={materials} /> : null}
+      {tab === "count" && canCount ? <CycleCountTab materials={materials} /> : null}
       <Drawer open={movementOpen} title={t("Record a stock movement")} onClose={() => setMovementOpen(false)}>
         <MovementForm materials={materials} />
       </Drawer>
