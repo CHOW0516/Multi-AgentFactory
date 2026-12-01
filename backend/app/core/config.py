@@ -2,8 +2,9 @@
 
 import logging
 from functools import lru_cache
+from typing import Literal
 
-from pydantic import model_validator
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
@@ -55,7 +56,12 @@ class Settings(BaseSettings):
     llm_daily_cost_limit_usd: float = 20.0
     llm_extraction_daily_cost_limit_usd: float = 10.0  # separate cap for PO reading
 
-    # Email
+    # Email: one ingress, selected explicitly; OAuth secrets stay on the backend.
+    mail_source: Literal["imap", "gmail"] = "imap"
+    mail_token_key: SecretStr = SecretStr("")
+    google_client_id: str = ""
+    google_client_secret: SecretStr = SecretStr("")
+
     imap_host: str = "greenmail"
     imap_port: int = 3143
     imap_user: str = "orders@factory.local"
