@@ -122,6 +122,7 @@ async def stock_baseline(session, material):
 
 # Deciding a proposal applies the change, so it needs the capability for that change as well.
 KIND_CAPABILITY = {
+    "send_email": "email.send",
     "schedule": "schedule.apply",
     "machine_status": "machines.report",
     "breakdown": "machines.report",
@@ -130,8 +131,21 @@ KIND_CAPABILITY = {
 
 
 def check_kind(user, kind) -> None:
+    if kind == "send_email":
+        if not has(user, "email.send"):
+            raise HTTPException(403, "Your department cannot send email")
+        return
     if not has(user, "assistant.actions") or not has(user, KIND_CAPABILITY[kind]):
         raise HTTPException(403, "Your department cannot make this change")
+
+
+def can_review(user, kind) -> bool:
+    """Who may see a proposal of this kind: whoever may decide it (email also needs email.view)."""
+    try:
+        check_kind(user, kind)
+    except HTTPException:
+        return False
+    return kind != "send_email" or has(user, "email.view")
 
 
 async def draft(session, user, kind, arguments, order_id, request_id, previous_id=None):
@@ -162,7 +176,19 @@ async def draft(session, user, kind, arguments, order_id, request_id, previous_i
             raise ValueError("The previous proposal is unavailable. Ask for a fresh proposal.")
         arguments = previous.change["request"] | arguments
     request = ACTION_INPUTS[kind].model_validate(arguments)
-    if kind == "schedule":
+    if kind == "send_email":
+        from app.mail.outbound import validate_email
+        from app.models.mail import OutboundEmail
+        email = await session.get(OutboundEmail, request.outbound_id)
+        if not email or email.status != "draft" or email.created_by != user.id:
+            raise ValueError("Choose your own unsent email draft")
+        await validate_email(session, email)
+        target, label = email.id, (await session.get(Order, email.order_id)).order_number
+        baseline = {"status": "draft"}
+        change = {"outbound_id": str(email.id), "recipient": email.recipient, "subject": email.subject,
+                  "body": email.body, "document_ids": email.document_ids,
+                  "delivery_policy": "At-most-once automatically. Unknown delivery is reconciled, never automatically resent."}
+    elif kind == "schedule":
         order = (
             await by_code(session, Order, Order.order_number, request.order_number)
             if request.order_number
@@ -219,9 +245,10 @@ async def draft(session, user, kind, arguments, order_id, request_id, previous_i
     session.add(proposal)
     await session.flush()
     await write_audit(
-        session, user, "draft_action", "action_proposal", proposal.id, after={"kind": kind, "change": change}
+        session, user, "draft_action", "action_proposal", proposal.id,
+        after={"kind": kind, "change": {"outbound_id": str(target)} if kind == "send_email" else change}
     )
-    emit(session, "event.chat.proposal_changed", {"proposal_id": proposal.id})
+    emit(session, "event.chat.proposal_changed", {"proposal_id": proposal.id, "kind": proposal.kind})
     return proposal
 
 
@@ -275,11 +302,11 @@ async def apply_proposal(session, proposal, user):
 
 
 @router.get("/action-proposals", response_model=list[ProposalOut])
-async def list_proposals(session=Depends(get_session), user: User = Depends(require("assistant.actions"))):
+async def list_proposals(session=Depends(get_session), user: User = Depends(require("assistant.actions", "email.send"))):
     return list(
         await session.scalars(
             select(ActionProposal)
-            .where(ActionProposal.kind.in_([kind for kind, cap in KIND_CAPABILITY.items() if has(user, cap)]))
+            .where(ActionProposal.kind.in_([kind for kind in KIND_CAPABILITY if can_review(user, kind)]))
             .order_by(
                 (ActionProposal.status == "pending").desc(),
                 ActionProposal.created_at.desc(),
@@ -298,9 +325,11 @@ async def get_proposal(session, identifier, *, lock=False):
 
 
 @router.get("/action-proposals/{proposal_id}", response_model=ProposalOut)
-async def read_proposal(proposal_id: UUID, session=Depends(get_session), user: User = Depends(require("assistant.actions"))):
+async def read_proposal(proposal_id: UUID, session=Depends(get_session), user: User = Depends(require("assistant.actions", "email.send"))):
     proposal = await get_proposal(session, proposal_id)
     check_kind(user, proposal.kind)
+    if proposal.kind == "send_email" and not has(user, "email.view"):
+        raise HTTPException(403, "Your department cannot read email")
     return await describe_proposal(session, proposal)
 
 
@@ -309,12 +338,27 @@ async def decide(
     proposal_id: UUID,
     body: ProposalDecision,
     session=Depends(get_session),
-    user: User = Depends(require("assistant.actions")),
+    user: User = Depends(require("assistant.actions", "email.send")),
 ):
     proposal = await get_proposal(session, proposal_id, lock=True)
+    check_kind(user, proposal.kind)
+    if proposal.kind == "send_email" and not has(user, "email.view"):
+        raise HTTPException(403, "Your department cannot review email content")
     if proposal.status != "pending":
         return proposal
-    check_kind(user, proposal.kind)
+    if proposal.kind == "send_email":
+        from app.mail.outbound import decide_email
+        try:
+            return await decide_email(session, proposal, user, body.decision)
+        except (ValueError, OSError) as error:
+            reason = str(error) if isinstance(error, ValueError) else "Email attachment is unavailable"
+            proposal.status, proposal.result = "stale", {"reason": reason}
+            proposal.decided_by, proposal.decided_at = user.id, datetime.now(UTC)
+            await write_audit(session, user, "decide_action", "action_proposal", proposal.id,
+                              after={"decision": body.decision, "kind": "send_email", "status": "stale"})
+            emit(session, "event.chat.proposal_changed", {"proposal_id": proposal.id, "kind": "send_email"})
+            await session.commit()
+            raise HTTPException(409, reason) from None
     if body.decision == "reject":
         proposal.status = "rejected"
     else:
@@ -341,6 +385,6 @@ async def decide(
         proposal.id,
         after={"decision": body.decision, "status": proposal.status, "result": proposal.result},
     )
-    emit(session, "event.chat.proposal_changed", {"proposal_id": proposal.id})
+    emit(session, "event.chat.proposal_changed", {"proposal_id": proposal.id, "kind": proposal.kind})
     await session.commit()
     return proposal

@@ -45,6 +45,7 @@ from app.models.system import (
 )
 
 __all__ = [
+    "InboundMessage", "MailConnection", "MailOAuthState", "OutboundEmail",
     "Base",
     "TableBase",
     "BomLine",
@@ -95,3 +96,5 @@ __all__ = [
     "ProcessedMessage",
     "WorkflowRun",
 ]
+
+from app.models.mail import InboundMessage, MailConnection, MailOAuthState, OutboundEmail

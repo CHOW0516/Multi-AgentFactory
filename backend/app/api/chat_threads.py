@@ -129,12 +129,17 @@ async def messages(
     rows = (await session.execute(query)).all()
     entries = []
     for entry, author, proposal in reversed(rows[:40]):
+        can_see = (
+            has(user, "email.send") and has(user, "email.view")
+            if proposal and proposal.kind == "send_email"
+            else has(user, "assistant.actions")
+        )
         entries.append(EntryOut(
             id=entry.id, kind=entry.kind, position=entry.position, reply_position=entry.reply_position,
             status=entry.status, created_at=entry.created_at, finished_at=entry.finished_at,
             author_id=entry.author_id, author=author,
             order_id=entry.order_id, content=entry.content, answer=entry.answer, details=entry.details,
-            proposal=await describe_proposal(session, proposal) if proposal and has(user, "assistant.actions") else None,
+            proposal=await describe_proposal(session, proposal) if proposal and can_see else None,
         ))
     return MessagePage(entries=entries, before=entries[0].position if len(rows) > 40 else None)
 

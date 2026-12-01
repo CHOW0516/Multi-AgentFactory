@@ -3,6 +3,7 @@ import { app, BrowserWindow, dialog, ipcMain, net, Notification, protocol, safeS
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { cancelGoogleMail, connectGoogleMail } from "./google-mail.cjs";
 
 const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL;
 const RENDERER_DIR = path.join(__dirname, "..", "dist");
@@ -57,6 +58,13 @@ async function readSecureStore(): Promise<Record<string, string>> {
 }
 
 function registerIpc(): void {
+  ipcMain.handle("desktop:googleMailConnect", (event, apiBase: string, token: string) => {
+    if (event.senderFrame !== event.sender.mainFrame || typeof apiBase !== "string" || typeof token !== "string") {
+      throw new Error("Invalid mailbox connection request.");
+    }
+    return connectGoogleMail(apiBase, token, (url) => shell.openExternal(url));
+  });
+  ipcMain.handle("desktop:googleMailCancel", () => cancelGoogleMail());
   ipcMain.handle("desktop:notify", (_event, title: string, body: string) => {
     if (Notification.isSupported()) new Notification({ title, body }).show();
   });
@@ -109,5 +117,6 @@ app.whenReady().then(() => {
 });
 
 app.on("window-all-closed", () => {
+  cancelGoogleMail();
   if (process.platform !== "darwin") app.quit();
 });

@@ -34,7 +34,7 @@ export function discoverRoutes(
 // fall back to their `roles`. Kept here so page modules don't each restate the permission model.
 export const ROUTE_CAPABILITIES: Record<string, Capability[]> = {
   "/": ["floor.view"],
-  "/approvals": ["approvals.view", "approvals.decide"],
+  "/approvals": ["approvals.view", "approvals.decide", "assistant.actions", "email.send"],  // email.send: review sends
   "/approvals/:approvalId": ["approvals.view", "approvals.decide"],
   "/orders": ["orders.view"],
   "/orders/:orderId": ["orders.view"],
