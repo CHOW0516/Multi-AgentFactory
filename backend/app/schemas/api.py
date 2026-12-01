@@ -662,7 +662,17 @@ class MachineOverview(ApiModel):
     maintenance_history: list[MaintenanceWindowOut]
 
 
+class MachineTelemetry(ApiModel):
+    """Where a machine's data comes from and whether it is fresh. Separate from machine status:
+    a lost connection is "disconnected", never a breakdown."""
+
+    source: Literal["simulator", "plc", "manual"]
+    state: Literal["live", "stale", "disconnected", "none"]
+    last_ok_at: datetime | None
+
+
 class FloorMachine(ApiModel):
+    telemetry: MachineTelemetry | None = None
     id: uuid.UUID
     code: str
     name: str

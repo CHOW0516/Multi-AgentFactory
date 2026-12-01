@@ -1,5 +1,4 @@
 import asyncio
-import inspect
 import logging
 from datetime import UTC, datetime
 
@@ -8,7 +7,7 @@ from pymodbus.exceptions import ModbusException
 
 from app.core.logging import setup_logging
 from app.messaging import get_broker
-from app.orchestrator.outbox import drain_events, emit
+from app.orchestrator.outbox import drain_events
 from app.schemas.envelope import Envelope
 
 from . import Adapter
@@ -19,8 +18,6 @@ logger = logging.getLogger(__name__)
 
 async def main():
     setup_logging()
-    if "message_id" not in inspect.signature(emit).parameters:
-        raise RuntimeError("PLC requires the shared outbox message_id integration; see plc/SIGNALS.md")
     Envelope(type="event", from_agent="plc", action="event.machine.raw")
     config = PlcSettings()
     mappings = load_mapping(config.mapping_file)

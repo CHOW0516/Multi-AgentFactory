@@ -1,6 +1,5 @@
 """PLC poll persistence, using monitoring job selection and the shared transactional outbox."""
 
-import inspect
 import logging
 from datetime import UTC, datetime
 from uuid import NAMESPACE_URL, uuid5
@@ -9,9 +8,10 @@ from sqlalchemy import select
 
 from app.agents.monitoring import slot_for
 from app.core.db import session_scope
-from app.models import Machine, User
+from app.core.permissions import users_with
+from app.models import Machine
 from app.models.factory import MachineTelemetryHealth, PlcJobCounter
-from app.orchestrator.outbox import emit, notify
+from app.orchestrator.outbox import emit, notify_once
 from app.schemas.contracts import MachineRaw
 
 from .modbus import PlcSettings, Reading
@@ -36,22 +36,17 @@ def telemetry(health, source, now, stale_seconds=5):
 
 
 async def alert(session, machine, state, since, body, *, severity="warning"):
-    try:
-        from app.core.permissions import users_with
-    except ModuleNotFoundError as error:
-        if error.name != "app.core.permissions":
-            raise
-        # capability: floor.view (existing floor endpoint permits every active user).
-        users = list(await session.scalars(select(User).where(User.is_active.is_(True))))
-    else:
-        users = await users_with(session, "floor.view")
-    options = dict(dedupe_key=f"plc:{machine.id}:{state}:{since.isoformat()}", severity=severity, actionable=state != "live")
-    # shortcut: pre-0009 notify has no dedupe columns; the locked health transition still commits once.
-    if "dedupe_key" not in inspect.signature(notify).parameters:
-        options = {}
-    notify(
-        session, users, "plc_telemetry", f"{machine.code}: telemetry {state}", body, "/floor",
-        **options,
+    # One card per machine, state and start time: repeated polls of the same condition add nothing.
+    await notify_once(
+        session,
+        await users_with(session, "floor.view", include_admins=False),
+        "plc_telemetry",
+        f"{machine.code}: telemetry {state}",
+        body,
+        "/",
+        dedupe_key=f"plc:{machine.id}:{state}:{since.isoformat()}",
+        severity=severity,
+        actionable=state != "live",
     )
 
 
