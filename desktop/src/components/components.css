@@ -260,6 +260,21 @@ button.gantt-bar { cursor: pointer; }
 .chart-card > header { padding-bottom: 10px; border-bottom: 1px solid var(--color-border); }
 .chart-card h2 { font-size: 13px; font-weight: 650; }
 .chart-card > header .link-button { display: inline-flex; white-space: nowrap; padding: 3px 7px; border-radius: 5px; background: var(--color-surface-muted); font-size: 11px; }
+.dashboard-ops-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; }
+.ops-card { display: flex; flex-direction: column; gap: 10px; }
+.ops-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--color-border); }
+.ops-card-head h3 { margin: 0; font-size: 13px; font-weight: 650; }
+.ops-card-body { display: flex; flex-direction: column; gap: 8px; }
+.ops-status-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.ops-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ops-list > li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.ops-row-main { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.ops-row-main small { color: var(--color-text-muted); font-size: 11.5px; }
+.ops-bars > li { flex-direction: column; align-items: stretch; gap: 4px; }
+.ops-bar-head { display: flex; justify-content: space-between; gap: 8px; }
+.ops-bar-track { height: 6px; border-radius: 999px; background: var(--color-surface-muted); overflow: hidden; }
+.ops-bar-fill { height: 100%; border-radius: 999px; background: var(--color-accent); }
+.ops-stale-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; padding: 9px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-small); background: var(--color-surface-muted); font-size: 12.5px; }
 
 @media (max-width: 760px) {
   .page-header { flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
