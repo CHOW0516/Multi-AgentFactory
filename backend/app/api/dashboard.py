@@ -10,7 +10,7 @@ from app.agents.monitoring.energy import daily_energy
 from app.api.machine_ops import local_start, utilisation
 from app.core.config import settings
 from app.core.db import get_session
-from app.core.security import current_user
+from app.core.permissions import has, require
 from app.models import (
     AgentMessage,
     Approval,
@@ -167,7 +167,7 @@ async def kpi_tiles(session, user, first=None, last=None, now=None):
         ("failed_workflows", "Failed workflows", runs, None),
         *await latest_stats(session, now),
     ]
-    if user.role != "store":
+    if has(user, "prices.view"):
         total, orders = (
             await session.execute(
                 select(func.sum(LlmCall.cost_usd), func.count(func.distinct(LlmCall.order_id))).where(
@@ -189,7 +189,7 @@ async def kpis(
     first: date | None = Query(None, alias="from"),
     last: date | None = Query(None, alias="to"),
     session=Depends(get_session),
-    user=Depends(current_user),
+    user=Depends(require("dashboards.view")),
 ):
     return await kpi_tiles(session, user, first, last)
 
@@ -260,7 +260,7 @@ async def chart(
     first: date | None = Query(None, alias="from"),
     last: date | None = Query(None, alias="to"),
     session=Depends(get_session),
-    user=Depends(current_user),
+    user=Depends(require("dashboards.view")),
 ):
     now = datetime.now(UTC)
     start, end = window(first, last, now)
@@ -299,7 +299,7 @@ async def chart(
         ).all()
         points = group_points([(at, 1) for (at,) in rows], total=True)
     elif name in ("llm_cost_daily", "llm_cost_per_order"):
-        if user.role == "store":
+        if not has(user, "prices.view"):
             raise HTTPException(403, "Cost data is restricted")
         ranges = (LlmCall.created_at >= start, LlmCall.created_at < end)
         if name == "llm_cost_daily":
@@ -317,7 +317,7 @@ async def chart(
             ).all()
             points = [(number, float(cost)) for number, cost in rows]
     elif name in ("energy_daily", "energy_cost_daily"):
-        if name == "energy_cost_daily" and user.role == "store":
+        if name == "energy_cost_daily" and not has(user, "prices.view"):
             raise HTTPException(403, "Cost data is restricted")
         days = sorted((await daily_energy(session, start, min(end, now))).items())
         if name == "energy_cost_daily":

@@ -1,6 +1,7 @@
 // Routes come from src/pages/*/route.tsx (auto-discovered). Do not register pages here.
 import { Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { useCapabilitiesSync } from "./components/roles";
 import { useAuthStore } from "./shell/auth-store";
 import { Layout } from "./shell/Layout";
 import { LoginFallback } from "./shell/LoginFallback";
@@ -11,6 +12,7 @@ import { useText } from "./i18n/locale";
 
 export function App({ routes = discoverRoutes() }: { routes?: PageRoute[] }) {
   const { token, user, ready, restore } = useAuthStore();
+  useCapabilitiesSync();
   const location = useLocation();
   const t = useText();
   useAccountPreferences();

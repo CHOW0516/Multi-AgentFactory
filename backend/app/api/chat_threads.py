@@ -9,7 +9,7 @@ from sqlalchemy import and_, func, select
 
 from app.api.action_proposals import describe_proposal
 from app.core.db import get_session
-from app.core.security import current_user
+from app.core.permissions import has, require
 from app.models import ActionProposal, ChatEntry, ChatReadState, ChatThread, Customer, Order, User
 from app.orchestrator.chat_threads import (
     WAITING_FOR_PO_REVIEW,
@@ -74,7 +74,7 @@ def show_thread(thread, customer, read_position):
 
 
 @router.get("/chat/threads", response_model=list[ThreadOut])
-async def list_threads(session=Depends(get_session), user=Depends(current_user)):
+async def list_threads(session=Depends(get_session), user=Depends(require("assistant.use"))):
     rows = await session.execute(
         select(ChatThread, Customer.name, func.coalesce(ChatReadState.position, 0))
         .outerjoin(Customer, ChatThread.customer_id == Customer.id)
@@ -86,12 +86,12 @@ async def list_threads(session=Depends(get_session), user=Depends(current_user))
 
 
 @router.post("/chat/threads", response_model=ThreadOut)
-async def create_thread(body: ThreadCreate, session=Depends(get_session), user=Depends(current_user)):
+async def create_thread(body: ThreadCreate, session=Depends(get_session), user=Depends(require("assistant.use"))):
     order = await session.get(Order, body.order_id) if body.order_id else None
     if body.order_id and not order:
         raise HTTPException(404, "Order not found")
     thread = None
-    if order is not None and user.role == "manager" and po_identity(order):
+    if order is not None and has(user, "assistant.actions") and po_identity(order):
         await lock_po_identity(session, order)
         thread = await po_thread(session, order)
         # Orders identified before rollout get their conversation the first time it is opened.
@@ -110,7 +110,7 @@ async def create_thread(body: ThreadCreate, session=Depends(get_session), user=D
 @router.get("/chat/threads/{thread_id}/messages", response_model=MessagePage)
 async def messages(
     thread_id: UUID, before: int | None = Query(default=None, ge=1),
-    session=Depends(get_session), user=Depends(current_user),
+    session=Depends(get_session), user=Depends(require("assistant.use")),
 ):
     if await get_thread(session, user, thread_id) is None:
         raise HTTPException(404, "Conversation not found")
@@ -132,13 +132,13 @@ async def messages(
             status=entry.status, created_at=entry.created_at, finished_at=entry.finished_at,
             author_id=entry.author_id, author=author,
             order_id=entry.order_id, content=entry.content, answer=entry.answer, details=entry.details,
-            proposal=await describe_proposal(session, proposal) if proposal and user.role == "manager" else None,
+            proposal=await describe_proposal(session, proposal) if proposal and has(user, "assistant.actions") else None,
         ))
     return MessagePage(entries=entries, before=entries[0].position if len(rows) > 40 else None)
 
 
 @router.patch("/chat/threads/{thread_id}/read", status_code=204)
-async def read(thread_id: UUID, body: ThreadRead, session=Depends(get_session), user=Depends(current_user)):
+async def read(thread_id: UUID, body: ThreadRead, session=Depends(get_session), user=Depends(require("assistant.use"))):
     thread = await get_thread(session, user, thread_id)
     if thread is None:
         raise HTTPException(404, "Conversation not found")

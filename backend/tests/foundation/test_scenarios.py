@@ -48,9 +48,9 @@ async def order(db_session, created, key) -> Order:
 async def check_every_scenario_reaches_its_state(db_session, scenarios):
     expected = {
         "running_lathe_1_busy": "IN_PRODUCTION",
-        "running_lathe_2_qc_fail": "IN_PRODUCTION",
+        "running_lathe_2_scrap": "IN_PRODUCTION",
         "running_sheet_on_press_brake": "IN_PRODUCTION",
-        "running_almost_done_qc_passing": "IN_PRODUCTION",
+        "running_almost_done": "IN_PRODUCTION",
         "running_laser_long_job": "IN_PRODUCTION",
         "waiting_approval_easy": "WAITING_APPROVAL",
         "waiting_approval_tight_date_9h_old": "WAITING_APPROVAL",

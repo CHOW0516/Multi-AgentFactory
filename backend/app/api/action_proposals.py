@@ -15,7 +15,7 @@ from app.api.materials import lock_material, record_cycle_count
 from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import get_session
-from app.core.security import manager_only
+from app.core.permissions import has, require
 from app.models import (
     ActionProposal,
     Machine,
@@ -120,9 +120,22 @@ async def stock_baseline(session, material):
     }
 
 
+# Deciding a proposal applies the change, so it needs the capability for that change as well.
+KIND_CAPABILITY = {
+    "schedule": "schedule.apply",
+    "machine_status": "machines.report",
+    "breakdown": "machines.report",
+    "stock_count": "materials.count",
+}
+
+
+def check_kind(user, kind) -> None:
+    if not has(user, "assistant.actions") or not has(user, KIND_CAPABILITY[kind]):
+        raise HTTPException(403, "Your department cannot make this change")
+
+
 async def draft(session, user, kind, arguments, order_id, request_id, previous_id=None):
-    if user.role != "manager":
-        raise HTTPException(403, "Only managers can draft a change")
+    check_kind(user, kind)
     if not settings.can_use_chat_actions:
         raise HTTPException(403, "Chat proposals are disabled in this environment")
     # The request lock deduplicates retries across workers without holding the account row.
@@ -262,7 +275,7 @@ async def apply_proposal(session, proposal, user):
 
 
 @router.get("/action-proposals", response_model=list[ProposalOut])
-async def list_proposals(session=Depends(get_session), user: User = Depends(manager_only)):
+async def list_proposals(session=Depends(get_session), user: User = Depends(require("assistant.actions"))):
     return list(
         await session.scalars(
             select(ActionProposal)
@@ -284,7 +297,7 @@ async def get_proposal(session, identifier, *, lock=False):
 
 
 @router.get("/action-proposals/{proposal_id}", response_model=ProposalOut)
-async def read_proposal(proposal_id: UUID, session=Depends(get_session), user: User = Depends(manager_only)):
+async def read_proposal(proposal_id: UUID, session=Depends(get_session), user: User = Depends(require("assistant.actions"))):
     return await describe_proposal(session, await get_proposal(session, proposal_id))
 
 
@@ -293,11 +306,12 @@ async def decide(
     proposal_id: UUID,
     body: ProposalDecision,
     session=Depends(get_session),
-    user: User = Depends(manager_only),
+    user: User = Depends(require("assistant.actions")),
 ):
     proposal = await get_proposal(session, proposal_id, lock=True)
     if proposal.status != "pending":
         return proposal
+    check_kind(user, proposal.kind)
     if body.decision == "reject":
         proposal.status = "rejected"
     else:

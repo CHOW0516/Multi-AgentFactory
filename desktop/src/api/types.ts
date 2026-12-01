@@ -7,7 +7,10 @@ export type DecimalString = string;
 export type IsoDate = string;
 export type IsoDateTime = string;
 
-export type Role = "manager" | "sales" | "planner" | "store" | "qc" | "admin";
+export type Role = "manager" | "sales" | "planner" | "store" | "qc" | "admin"; // qc: retired accounts only
+export type AssignableRole = Exclude<Role, "qc">;
+/** Department capability, e.g. "materials.view" (backend app/core/permissions.py). */
+export type Capability = string;
 export type MachineStatus = "running" | "idle" | "setup" | "down" | "maintenance";
 export type OrderState =
   | "RECEIVED" | "EXTRACTED" | "NEEDS_FIELD_CHECK" | "VERIFIED" | "MATERIAL_CHECKED" | "PLANNED"
@@ -20,10 +23,12 @@ export type AgentName =
 export interface Page<T> { items: T[]; total: number; page: number; page_size: number }
 
 // ---- auth / users / master data (P1) ----
+export interface MeOut extends UserOut { capabilities: Capability[] }
+export interface PermissionsOut { capabilities: { key: Capability; description: string; admin_only: boolean }[]; departments: AssignableRole[]; grants: Record<string, Capability[]> }
 export interface UserOut { id: Uuid; name: string; email: string; role: Role; backup_approver_id: Uuid | null; is_active: boolean }
 export interface TokenResponse { access_token: string; token_type: "bearer"; user: UserOut }
-export interface UserCreate { name: string; email: string; role: Role; password: string; backup_approver_id?: Uuid | null }
-export interface UserUpdate { name?: string; role?: Role; password?: string; backup_approver_id?: Uuid | null; is_active?: boolean }
+export interface UserCreate { name: string; email: string; role: AssignableRole; password: string; backup_approver_id?: Uuid | null }
+export interface UserUpdate { name?: string; role?: AssignableRole; password?: string; backup_approver_id?: Uuid | null; is_active?: boolean }
 export interface CustomerOut { id: Uuid; code: string; name: string; email: string | null; address: string | null }
 export interface PartOut { id: Uuid; part_number: string; revision: string; description: string | null; customer_id: Uuid | null; qc_sample_every: number; qc_notes: string | null }
 export interface BomLineOut { id: Uuid; material_id: Uuid; quantity_per_part: DecimalString; scrap_rate: DecimalString }
@@ -96,7 +101,7 @@ export interface LayoutDecor extends GridPlacement { kind: string; name: string;
 export interface FloorDocument { origin_x: number; origin_y: number; columns: number; rows: number; machines: LayoutMachine[]; decor: LayoutDecor[] }
 export interface FloorLayout extends FloorDocument { revision: number; catalog: FloorCatalogItem[] }
 export interface NoticeTemplates { message_template?: LocalizedMessage | null; detail_template?: LocalizedMessage | null }
-export interface NotificationOut extends NoticeTemplates { id: Uuid; kind: string; title: string; body: string | null; link: string | null; read_at: IsoDateTime | null; created_at: IsoDateTime; agent?: AgentName | null }
+export interface NotificationOut extends NoticeTemplates { id: Uuid; kind: string; title: string; body: string | null; link: string | null; read_at: IsoDateTime | null; created_at: IsoDateTime; agent?: AgentName | null; severity?: "info" | "warning" | "critical"; actionable?: boolean }
 
 // ---- WebSocket (WS /ws) ----
 // Copy of every RabbitMQ envelope plus metrics (from event.agent_message).
@@ -115,6 +120,7 @@ export interface LiveEventDataMap {
   factory_action_applied: { kind: "schedule" | "machine_status" | "breakdown" | "stock_count" };
   chat_thread_changed: { thread_id: Uuid };
   chat_proposal_changed: { proposal_id: Uuid };
+  permissions_changed: { role: string };
   notification: NoticeTemplates & { user_ids: Uuid[]; kind: string; title: string; body: string | null; link: string | null; agent?: AgentName | null };
 }
 export type LiveEventType = keyof LiveEventDataMap;

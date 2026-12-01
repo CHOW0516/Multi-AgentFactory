@@ -58,21 +58,6 @@ async def current_user(
     user = await session.get(User, user_id)
     if user is None or not user.is_active:
         raise unauthorized
-    return user
+    from app.core.permissions import load_capabilities  # permissions imports this module
 
-
-async def manager_only(user: User = Depends(current_user)) -> User:
-    if user.role != "manager":
-        raise HTTPException(403, "Only managers can do this")
-    return user
-
-
-def require_roles(*allowed_roles: str):
-    """Dependency factory. Admin is always allowed."""
-
-    async def check_role(user: User = Depends(current_user)) -> User:
-        if user.role != "admin" and user.role not in allowed_roles:
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "Your role cannot do this")
-        return user
-
-    return check_role
+    return await load_capabilities(session, user)

@@ -1,6 +1,6 @@
 // Logged-in user and token. The token is kept in the OS-encrypted secure store.
 import { create } from "zustand";
-import type { Role, UserOut } from "../api/types";
+import type { Capability, Role, UserOut } from "../api/types";
 import { desktop } from "./desktop-bridge";
 
 const TOKEN_KEY = "auth-token";
@@ -10,6 +10,9 @@ interface AuthState {
   token: string | null;
   user: UserOut | null;
   ready: boolean; // true once the saved session has been loaded
+  /** Department capabilities from /auth/me; null until loaded. Never persisted: always re-read. */
+  capabilities: Capability[] | null;
+  setCapabilities(capabilities: Capability[] | null): void;
   login(token: string, user: UserOut): Promise<void>;
   logout(): void;
   restore(): Promise<void>;
@@ -20,13 +23,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   token: null,
   user: null,
   ready: false,
+  capabilities: null,
+  setCapabilities(capabilities) {
+    set({ capabilities });
+  },
   async login(token, user) {
-    set({ token, user, ready: true });
+    set({ token, user, ready: true, capabilities: null });
     await desktop.secureStore.set(TOKEN_KEY, token);
     await desktop.secureStore.set(USER_KEY, JSON.stringify(user));
   },
   logout() {
-    set({ token: null, user: null, ready: true });
+    set({ token: null, user: null, ready: true, capabilities: null });
     void desktop.secureStore.set(TOKEN_KEY, null);
     void desktop.secureStore.set(USER_KEY, null);
   },

@@ -11,9 +11,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.orders import commercial_reader, locked_run, sales_only
+from app.api.orders import locked_run
 from app.core.audit import write_audit
 from app.core.db import get_session
+from app.core.permissions import require
 from app.models import CustomerReply, User
 from app.orchestrator import workflow
 from app.schemas.api import CustomerReplyHandleIn, CustomerReplyOut
@@ -27,7 +28,7 @@ DONE = {"accept": "accepted", "reject": "rejected", "ignore": "ignored"}
 async def list_replies(
     order_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(commercial_reader),
+    user: User = Depends(require("orders.view")),
 ):
     """Newest first."""
     return list(
@@ -44,7 +45,7 @@ async def handle_reply(
     reply_id: UUID,
     body: CustomerReplyHandleIn,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(sales_only),
+    user: User = Depends(require("orders.review")),
 ):
     reply = await session.get(CustomerReply, reply_id)
     if reply is None:

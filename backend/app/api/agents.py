@@ -10,7 +10,7 @@ from sqlalchemy.orm import aliased
 from app.api.machine_ops import local_start
 from app.core.config import settings
 from app.core.db import get_session
-from app.core.security import current_user
+from app.core.permissions import has, require
 from app.messaging.describe import describe_message, lookup_names, message_template
 from app.models import AgentMessage, AuditLog, LlmCall, Order, SourceDocument, User
 from app.schemas.api import AgentMessageOut, AgentSummary, Page, TimelineEntry
@@ -21,7 +21,6 @@ AGENTS = {
     "order": ("Extracts purchase orders and drafts customer replies.", True),
     "material": ("Checks inventory, holds materials and prepares purchase requests.", False),
     "planning": ("Schedules orders and explains options and their impact.", True),
-    "quality": ("Plans inspections and verifies QC before orders close.", False),
     "monitoring": ("Records machine data and detects delays.", False),
     "maintenance": ("Publishes machine unavailability from maintenance windows.", False),
 }
@@ -151,7 +150,7 @@ async def stats(session, names, queues, user):
                 success_rate_today=100 * ok / done if done else 0,
                 average_latency_ms=float(latency or 0),
                 tokens_today=tokens,
-                cost_today_usd=0 if user.role == "store" else float(cost),
+                cost_today_usd=float(cost) if has(user, "prices.view") else 0,
                 dead_letter_count=sum(queues.get(f"{queue}.dlq", (0, 0))),
                 last_seen=last_seen.get(name),
             )
@@ -160,13 +159,13 @@ async def stats(session, names, queues, user):
 
 
 @router.get("/agents", response_model=list[AgentSummary])
-async def agents(session=Depends(get_session), user=Depends(current_user)):
+async def agents(session=Depends(get_session), user=Depends(require("agent_map.view"))):
     queues = await queue_counts()
     return await stats(session, list(agent_catalog()), queues, user)
 
 
 @router.get("/agents/{name}", response_model=AgentSummary)
-async def agent(name: str, session=Depends(get_session), user=Depends(current_user)):
+async def agent(name: str, session=Depends(get_session), user=Depends(require("agent_map.view"))):
     scope(name)
     return (await stats(session, [name], await queue_counts(), user))[0]
 
@@ -174,7 +173,7 @@ async def agent(name: str, session=Depends(get_session), user=Depends(current_us
 def show_message(row, user, names=({}, {})):
     """`names` is (order numbers, machine codes) from describe.lookup_names, for the summary sentence."""
     message = AgentMessageOut.model_validate(row)
-    redacted = user.role == "store"
+    redacted = not has(user, "prices.view")
     template = message_template(row, *names, redact=redacted)
     if redacted:
         summary = template["key"].format(**template["values"])
@@ -207,7 +206,7 @@ async def agent_messages(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
     session=Depends(get_session),
-    user=Depends(current_user),
+    user=Depends(require("agent_map.view")),
 ):
     scope(name)
     return await message_page(session, user, [messages_for(name)], page, page_size)
@@ -219,7 +218,7 @@ async def order_messages(
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
     session=Depends(get_session),
-    user=Depends(current_user),
+    user=Depends(require("orders.view")),
 ):
     if await session.get(Order, order_id) is None:
         raise HTTPException(404, "Order not found")
@@ -229,7 +228,7 @@ async def order_messages(
 
 
 @router.get("/orders/{order_id}/timeline", response_model=list[TimelineEntry])
-async def timeline(order_id: uuid.UUID, session=Depends(get_session), user=Depends(current_user)):
+async def timeline(order_id: uuid.UUID, session=Depends(get_session), user=Depends(require("orders.view"))):
     order = await session.get(Order, order_id)
     if order is None:
         raise HTTPException(404, "Order not found")
@@ -237,7 +236,7 @@ async def timeline(order_id: uuid.UUID, session=Depends(get_session), user=Depen
     document = (
         await session.get(SourceDocument, order.source_document_id) if order.source_document_id else None
     )
-    if document and user.role != "store":
+    if document and has(user, "prices.view"):
         entries.append(
             TimelineEntry(
                 at=document.created_at,
@@ -255,7 +254,7 @@ async def timeline(order_id: uuid.UUID, session=Depends(get_session), user=Depen
     for entry, name in audits:
         if entry.action == "state_changed" or entry.user_id:
             detail = {"before": entry.before, "after": entry.after}
-            if user.role == "store" and entry.action != "state_changed":
+            if not has(user, "prices.view") and entry.action != "state_changed":
                 detail = None
             entries.append(
                 TimelineEntry(

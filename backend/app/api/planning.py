@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agents.planning.service import what_if
 from app.core.config import settings
 from app.core.db import get_session
-from app.core.security import current_user
+from app.core.permissions import require
 from app.models import MaintenanceEvent, Order, ScheduleSlot, User
 from app.schemas.api import MaintenanceWindowOut, ScheduleOut, ScheduleSlotOut, WhatIfRequest, WhatIfResult
 
@@ -38,7 +38,7 @@ async def get_schedule(
     to_value: Annotated[str, Query(alias="to")],
     machine_id: UUID | None = None,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(current_user),
+    user: User = Depends(require("schedule.view")),
 ):
     start, end = parse_boundary(from_value), parse_boundary(to_value)
     if end <= start:
@@ -84,7 +84,7 @@ async def get_schedule(
 async def plan_what_if(
     body: WhatIfRequest,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(current_user),
+    user: User = Depends(require("schedule.view", "quotations.view")),
 ):
     try:
         return await what_if(session, body)

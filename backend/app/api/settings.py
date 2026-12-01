@@ -5,7 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.audit import write_audit
 from app.core.config import EDITABLE_SETTING_KEYS, SETTING_LIMITS, settings
 from app.core.db import get_session
-from app.core.security import current_user, manager_only, require_roles
+from app.core.permissions import require
+from app.core.security import current_user
 from app.models import AppSetting, User
 from app.schemas.api import SettingsOut, SettingsPatch
 from app.schemas.preferences import ApprovalPolicyPatch, Preferences, PreferencesPatch
@@ -40,7 +41,7 @@ async def read_settings(
 async def update_settings(
     body: SettingsPatch,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(require_roles("admin")),
+    user: User = Depends(require("settings.manage")),
 ) -> SettingsOut:
     await save_settings(session, user, body.values)
     await session.commit()
@@ -100,13 +101,13 @@ async def approval_policy(session, user):
 
 
 @router.get("/approval-policy")
-async def read_approval_policy(session=Depends(get_session), user: User = Depends(manager_only)):
+async def read_approval_policy(session=Depends(get_session), user: User = Depends(require("approvals.decide"))):
     return await approval_policy(session, user)
 
 
 @router.patch("/approval-policy")
 async def update_approval_policy(
-    body: ApprovalPolicyPatch, session=Depends(get_session), user: User = Depends(manager_only)
+    body: ApprovalPolicyPatch, session=Depends(get_session), user: User = Depends(require("approvals.decide"))
 ):
     if body.escalation_hours < body.reminder_hours:
         raise HTTPException(422, "Escalation must be at or after the reminder")
@@ -130,7 +131,7 @@ async def update_approval_policy(
 
 @router.post("/demo/reset")
 async def reset_demo_data(
-    session: AsyncSession = Depends(get_session), user: User = Depends(require_roles())
+    session: AsyncSession = Depends(get_session), user: User = Depends(require("settings.manage"))
 ) -> dict[str, int]:
     """Wipes every table and loads the demo data again, like `python -m app.simulator reset`. Admin only, demo mode only.
     Everyone, including the caller, must log in again afterwards because the users are created again."""

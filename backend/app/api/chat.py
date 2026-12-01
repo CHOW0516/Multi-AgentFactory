@@ -20,7 +20,8 @@ from app.api.dashboard import kpi_tiles
 from app.api.machine_ops import overview
 from app.core.config import settings
 from app.core.db import session_scope
-from app.core.security import create_access_token, current_user
+from app.core.permissions import has, load_capabilities, require
+from app.core.security import create_access_token
 from app.llm.client import DailyCostLimitReached, LlmRefused, LlmUnavailable, call_ai
 from app.models import (
     ActionProposal,
@@ -180,9 +181,37 @@ async def read_schedule_proposals(arguments, order_id):
         ]
 
 
+# Every read tool needs the same department capability as the page/API that shows that data.
+# Enforced here, on the server, whatever the model asks for.
+TOOL_CAPABILITY = {
+    "get_order": ("orders.view",),
+    "get_order_timeline": ("orders.view",),
+    "get_material_status": ("orders.view", "materials.view"),
+    "get_schedule": ("schedule.view",),
+    "run_what_if": ("schedule.view", "quotations.view"),
+    "list_machines": ("floor.view",),
+    "get_machine_overview": ("floor.view",),
+    "get_kpis": ("dashboards.view",),
+    "get_huddles": ("agent_map.view",),
+    "energy_summary": ("dashboards.view",),
+}
+RECORD_CAPABILITY = {"order": ("orders.view",), "material": ("materials.view",), "machine": ("floor.view",)}
+
+
+def tool_allowed(user, name, arguments=None) -> bool:
+    if name == "find_factory_records":
+        kind = (arguments or {}).get("kind")
+        if arguments is None:
+            return any(has(user, *caps) for caps in RECORD_CAPABILITY.values())
+        return kind in RECORD_CAPABILITY and has(user, *RECORD_CAPABILITY[kind])
+    return name in TOOL_CAPABILITY and has(user, *TOOL_CAPABILITY[name])
+
+
 async def read_tool(name, arguments, order_id, user, app):
     if name not in SPECS:
         return {"error": "Tool refused. Chat only reads factory data and cannot approve or change anything."}
+    if not tool_allowed(user, name, arguments if isinstance(arguments, dict) else {}):
+        return {"error": "Your department cannot see this information."}
     if set(arguments).difference(SPECS[name][1]):
         return {"error": "Unexpected tool input"}
     try:
@@ -201,7 +230,7 @@ async def read_tool(name, arguments, order_id, user, app):
                 )
             if response.status_code != 200:
                 return {"error": "The read-only planning estimate is unavailable"}
-            if user.role == "store":
+            if not has(user, "prices.view"):
                 return {
                     key: response.json().get(key)
                     for key in ("can_meet_due_date", "earliest_finish_date", "material_ready_date")
@@ -272,8 +301,6 @@ async def read_tool(name, arguments, order_id, user, app):
             if "order_id" in arguments:
                 order_id = uuid.UUID(arguments["order_id"])
             if name == "get_huddles":
-                if user.role not in ("manager", "planner", "admin"):
-                    return {"error": "Huddle details are restricted."}
                 query = select(Huddle).order_by(Huddle.created_at.desc(), Huddle.id).limit(3)
                 if order_id:
                     query = query.where(Huddle.order_ids.contains([str(order_id)]))
@@ -323,7 +350,7 @@ async def energy_summary(session, user, days: int) -> dict:
         now.astimezone(tariff.zone).date() - timedelta(days=days - 1), time.min, tariff.zone
     )
     totals = await daily_energy(session, start.astimezone(UTC), now)
-    hide_cost = user.role == "store"
+    hide_cost = not has(user, "prices.view")
     rows = [
         {
             "day": day,
@@ -363,7 +390,9 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal):
     preferences = Preferences.model_validate(user.preferences or {})
     language = body.reply_language or preferences.chat_language
     errors = CHAT_ERRORS[preferences.language if language == "auto" else language]
-    tools = [*TOOLS, PROPOSALS_TOOL] if user.role == "manager" else TOOLS
+    tools = [tool for tool in TOOLS if tool_allowed(user, tool["name"])]
+    if has(user, "assistant.actions"):
+        tools.append(PROPOSALS_TOOL)
     if actions_enabled:
         tools = [*tools, *ACTION_TOOLS]
     system = (
@@ -398,14 +427,14 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal):
                     system += " Previous proposal inputs for a follow-up revision: " + json.dumps(
                         {"kind": previous.kind, "request": previous.change["request"]}, ensure_ascii=False
                     )
-    elif user.role == "manager":
+    elif has(user, "assistant.actions"):
         system += " Chat proposals are disabled in this environment. Explain this if asked to propose a change."
-    if user.role == "manager":
+    if has(user, "assistant.actions"):
         system += (
             " The schedule contains confirmed bookings. Use get_schedule_proposals for related pending "
             "and applied proposals. Tell the manager about overlapping pending slots reported by a draft tool."
         )
-    if user.role == "store":
+    if not has(user, "prices.view"):
         system += " Do not provide or infer prices, cost or margin for this role."
     answer = errors[0]
     drafted = saved_proposal is not None
@@ -459,7 +488,7 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal):
                         else:
                             drafted = True
                             yield "proposal", data
-                elif block.name == PROPOSALS_TOOL["name"] and user.role == "manager":
+                elif block.name == PROPOSALS_TOOL["name"] and has(user, "assistant.actions"):
                     yield "tool", block.name
                     data = await read_schedule_proposals(block.input, body.order_id)
                 else:
@@ -540,8 +569,14 @@ async def previous_turns(session, entry):
 
 async def generate_reply(session, app, entry, thread):
     user = await session.get(User, entry.author_id)
-    role = "manager" if thread.owner_id is None else thread.owner_role
-    if not user or not user.is_active or user.role != role:
+    if user is not None:
+        await load_capabilities(session, user)
+    # Shared PO conversations need assistant.actions; private ones belong to their owner's department.
+    if thread.owner_id is None:
+        permitted = has(user, "assistant.actions")
+    else:
+        permitted = user is not None and user.role == thread.owner_role
+    if not user or not user.is_active or not permitted:
         entry.details = {"error": "access"}
         return
     entry.order_id = await active_po_order(session, thread) if thread.owner_id is None else entry.order_id
@@ -570,9 +605,9 @@ async def generate_reply(session, app, entry, thread):
         ActionProposal.requester_id == user.id, ActionProposal.request_id == entry.request_id,
     )
     saved = await session.scalar(proposal_query)
-    if saved and user.role == "manager":
+    if saved and has(user, "assistant.actions"):
         entry.proposal_id = saved.id
-    actions = bool(entry.details.get("actions") and user.role == "manager" and settings.can_use_chat_actions)
+    actions = bool(entry.details.get("actions") and has(user, "assistant.actions") and settings.can_use_chat_actions)
     tools = []
     try:
         async for kind, data in respond(
@@ -657,7 +692,7 @@ async def replay_turn(app, identifier, thread_id, structured):
 
 
 @router.post("/chat")
-async def chat(request: Request, body: ChatRequest, user=Depends(current_user)):
+async def chat(request: Request, body: ChatRequest, user=Depends(require("assistant.use"))):
     if not body.message.strip() or len(body.message) > 8000:
         raise HTTPException(422, "Enter a message of 1 to 8,000 characters")
     structured = "application/x-ndjson" in request.headers.get("accept", "")

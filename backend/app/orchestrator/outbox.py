@@ -1,9 +1,11 @@
 """Stage live events with the business transaction using the shared audit table."""
 
+import uuid
 from datetime import UTC, datetime
 
 from fastapi.encoders import jsonable_encoder
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import session_scope
@@ -14,9 +16,20 @@ from app.models import AuditLog, Notification
 OUTBOX = "p3_event_outbox"
 
 
-def emit(session: AsyncSession, routing_key: str, payload: dict, actor: str = "orchestrator") -> None:
+def emit(
+    session: AsyncSession,
+    routing_key: str,
+    payload: dict,
+    actor: str = "orchestrator",
+    *,
+    message_id: uuid.UUID | None = None,
+) -> None:
+    """Stage an event in the outbox. Its row id becomes the published message_id, so a crash between
+    publishing and deleting the row republishes the same id (consumers skip it). Pass `message_id` for
+    an id derived from the business fact, e.g. a uuid5 of a counter reading."""
     session.add(
         AuditLog(
+            id=message_id or uuid.uuid4(),
             agent=actor,
             entity=OUTBOX,
             action=routing_key,
@@ -26,15 +39,59 @@ def emit(session: AsyncSession, routing_key: str, payload: dict, actor: str = "o
     )
 
 
-def notify(session: AsyncSession, users: list, kind: str, title: str, body=None, link=None) -> None:
+def notify(
+    session: AsyncSession, users: list, kind: str, title: str, body=None, link=None, *, severity="info", actionable=False
+) -> None:
     user_ids = list(dict.fromkeys(user.id for user in users))
     for user_id in user_ids:
-        session.add(Notification(user_id=user_id, kind=kind, title=title, body=body, link=link))
+        session.add(
+            Notification(
+                user_id=user_id, kind=kind, title=title, body=body, link=link, severity=severity, actionable=actionable
+            )
+        )
+    _announce(session, user_ids, kind, title, body, link, severity, actionable)
+
+
+async def notify_once(
+    session: AsyncSession,
+    users: list,
+    kind: str,
+    title: str,
+    body=None,
+    link=None,
+    *,
+    dedupe_key: str,
+    severity="info",
+    actionable=False,
+) -> list:
+    """Like notify, but one card per (user, dedupe_key): repeated or retried delivery of the same event
+    adds nothing and announces nothing. Returns the user ids that got a new notification."""
+    user_ids = list(dict.fromkeys(user.id for user in users))
+    if not user_ids:
+        return []
+    rows = [
+        dict(user_id=user_id, kind=kind, title=title, body=body, link=link, dedupe_key=dedupe_key,
+             severity=severity, actionable=actionable)
+        for user_id in user_ids
+    ]
+    statement = (
+        insert(Notification)
+        .values(rows)
+        .on_conflict_do_nothing(index_elements=["user_id", "dedupe_key"], index_where=text("dedupe_key IS NOT NULL"))
+        .returning(Notification.user_id)
+    )
+    created = list((await session.scalars(statement)).all())
+    _announce(session, created, kind, title, body, link, severity, actionable)
+    return created
+
+
+def _announce(session, user_ids, kind, title, body, link, severity, actionable) -> None:
     if user_ids:
         emit(
             session,
             "event.notification",
             dict(user_ids=user_ids, kind=kind, title=title, body=body, link=link, agent=alert_agent(kind),
+                 severity=severity, actionable=actionable,
                  message_template=notice_template(title), detail_template=notice_template(body, detail=True)),
         )
 
@@ -51,5 +108,5 @@ async def drain_events(limit: int = 100) -> None:
             )
             if event is None:
                 return
-            await publish_event(event.action, event.after, from_agent=event.agent)
+            await publish_event(event.action, event.after, from_agent=event.agent, message_id=event.id)
             await session.delete(event)

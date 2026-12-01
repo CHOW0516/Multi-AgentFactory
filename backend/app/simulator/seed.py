@@ -68,7 +68,6 @@ ROLE_USERS = [
     ("Mei Sales", "sales@factory.local", "sales"),
     ("Ravi Planner", "planner@factory.local", "planner"),
     ("Siti Store", "store@factory.local", "store"),
-    ("Kumar QC", "qc@factory.local", "qc"),
 ]
 
 CUSTOMERS = [

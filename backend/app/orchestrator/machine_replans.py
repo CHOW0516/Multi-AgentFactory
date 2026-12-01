@@ -7,13 +7,14 @@ from sqlalchemy import or_, select
 
 from app.core.config import settings
 from app.core.db import session_scope
+from app.core.permissions import users_with
 from app.messaging import publish_task
 from app.models import AgentMessage, AuditLog, Machine, MaintenanceEvent, WorkflowRun
 from app.schemas.contracts import MachineUnavailable, ReplanForMachineResult
 
 from . import huddles
 from .outbox import notify
-from .workflow import create_approval, find_run, lock_order, roles, transition
+from .workflow import create_approval, find_run, lock_order, transition
 
 ENTITY = "p3_machine_replan"
 
@@ -41,7 +42,7 @@ async def enqueue(message):
             )
             notify(
                 session,
-                await roles(session, "manager", "planner"),
+                await users_with(session, "schedule.view", include_admins=False),
                 "machine_unavailable",
                 f"{machine.code} is unavailable",
                 data.reason,
@@ -139,7 +140,7 @@ async def advance(now=None):
                 job.action = "failed"
                 notify(
                     session,
-                    await roles(session, "admin", "manager"),
+                    await users_with(session, "orders.manage"),
                     "workflow_failed",
                     "Machine replan failed",
                     job.after["reason"],
@@ -191,7 +192,7 @@ async def finish(message):
         if job.after.get("late_order_id") and not options:
             notify(
                 session,
-                await roles(session, "manager", "planner"),
+                await users_with(session, "schedule.view", include_admins=False),
                 "late_job_absorbed",
                 "Late job: due dates still hold",
                 job.after["reason"] + " Every affected order can still meet its due date.",

@@ -15,11 +15,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import write_audit
 from app.core.db import get_session
-from app.core.security import require_roles
+from app.core.permissions import require
 from app.models import SimLine, User
 
 router = APIRouter(tags=["line simulator"])
-line_users = require_roles("manager", "planner")  # admin is always allowed
 
 
 class SimBlock(BaseModel):
@@ -86,17 +85,17 @@ async def get_line(session: AsyncSession, line_id: uuid.UUID) -> SimLine:
 
 
 @router.get("/sim-lines", response_model=list[SimLineSummary])
-async def list_lines(session: AsyncSession = Depends(get_session), user: User = Depends(line_users)):
+async def list_lines(session: AsyncSession = Depends(get_session), user: User = Depends(require("simulator.use"))):
     return (await session.scalars(select(SimLine).order_by(SimLine.name))).all()
 
 
 @router.get("/sim-lines/{line_id}", response_model=SimLineOut)
-async def read_line(line_id: uuid.UUID, session: AsyncSession = Depends(get_session), user: User = Depends(line_users)):
+async def read_line(line_id: uuid.UUID, session: AsyncSession = Depends(get_session), user: User = Depends(require("simulator.use"))):
     return await get_line(session, line_id)
 
 
 @router.post("/sim-lines", response_model=SimLineOut, status_code=201)
-async def create_line(body: SimLineIn, session: AsyncSession = Depends(get_session), user: User = Depends(line_users)):
+async def create_line(body: SimLineIn, session: AsyncSession = Depends(get_session), user: User = Depends(require("simulator.use"))):
     line = SimLine(name=body.name.strip(), design=design_json(body), created_by=user.id)
     session.add(line)
     await session.flush()
@@ -108,7 +107,7 @@ async def create_line(body: SimLineIn, session: AsyncSession = Depends(get_sessi
 
 @router.put("/sim-lines/{line_id}", response_model=SimLineOut)
 async def update_line(
-    line_id: uuid.UUID, body: SimLineIn, session: AsyncSession = Depends(get_session), user: User = Depends(line_users)
+    line_id: uuid.UUID, body: SimLineIn, session: AsyncSession = Depends(get_session), user: User = Depends(require("simulator.use"))
 ):
     line = await get_line(session, line_id)
     line.name = body.name.strip()
@@ -120,7 +119,7 @@ async def update_line(
 
 
 @router.delete("/sim-lines/{line_id}", status_code=204)
-async def delete_line(line_id: uuid.UUID, session: AsyncSession = Depends(get_session), user: User = Depends(line_users)):
+async def delete_line(line_id: uuid.UUID, session: AsyncSession = Depends(get_session), user: User = Depends(require("simulator.use"))):
     line = await get_line(session, line_id)
     await write_audit(session, user, "delete", "sim_line", line.id, before={"name": line.name})
     await session.delete(line)

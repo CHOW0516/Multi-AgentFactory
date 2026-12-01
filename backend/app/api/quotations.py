@@ -12,17 +12,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.planning.service import what_if
 from app.api.master_data import commit_or_conflict, create_row, flush_or_conflict, get_or_404
-from app.api.orders import sales_only
 from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import get_session
-from app.core.security import require_roles
+from app.core.permissions import require
 from app.models import Customer, Part, Quotation, User
 from app.schemas.api import QuotationIn, QuotationOut, WhatIfRequest, WhatIfResult
 
 router = APIRouter(tags=["quotations"])
 # Managers and admins can view quotations and run the read-only date check; only sales can create or edit.
-quotation_reader = require_roles("sales", "manager", "admin")
 QuoteStatus = Literal["open", "accepted", "expired", "cancelled"]
 
 
@@ -31,7 +29,7 @@ async def list_quotations(
     customer_id: UUID | None = None,
     status: QuoteStatus | None = None,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(quotation_reader),
+    user: User = Depends(require("quotations.view")),
 ):
     query = select(Quotation).order_by(Quotation.created_at.desc(), Quotation.id)
     if customer_id is not None:
@@ -45,7 +43,7 @@ async def list_quotations(
 async def get_quotation(
     quotation_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(quotation_reader),
+    user: User = Depends(require("quotations.view")),
 ):
     return await get_or_404(session, Quotation, quotation_id)
 
@@ -69,7 +67,7 @@ async def validate_quote(session: AsyncSession, body: QuotationIn) -> None:
 async def create_quotation(
     body: QuotationIn,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(sales_only),
+    user: User = Depends(require("quotations.manage")),
 ):
     await validate_quote(session, body)
     year = datetime.now(ZoneInfo(settings.app_timezone)).year
@@ -91,7 +89,7 @@ async def edit_quotation(
     quotation_id: UUID,
     patch: dict,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(sales_only),
+    user: User = Depends(require("quotations.manage")),
 ):
     row = await session.get(Quotation, quotation_id, with_for_update={"key_share": True})
     if row is None:
@@ -121,7 +119,7 @@ async def edit_quotation(
 async def check_date(
     quotation_id: UUID,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(quotation_reader),
+    user: User = Depends(require("quotations.view")),
 ):
     quote = await get_or_404(session, Quotation, quotation_id)
     if quote.quoted_due_date is None:

@@ -8,8 +8,6 @@ import logging
 from email import policy
 from email.parser import BytesParser
 
-from sqlalchemy import select
-
 from app.agents.order import replies
 from app.agents.order.events import flush_events
 from app.agents.order.intake import (
@@ -23,7 +21,7 @@ from app.agents.order.intake import (
 )
 from app.core.config import settings
 from app.core.db import session_scope
-from app.models import User
+from app.core.permissions import users_with
 from app.orchestrator.outbox import notify
 
 logger = logging.getLogger(__name__)
@@ -93,7 +91,7 @@ def message_parts(raw: bytes) -> tuple[EmailMetadata, list[Attachment], list[str
 async def report_skipped(metadata: EmailMetadata, skipped: list[str]) -> None:
     """A PO in a format we cannot read must not disappear silently: tell sales."""
     async with session_scope() as session:
-        sales = list(await session.scalars(select(User).where(User.role == "sales", User.is_active)))
+        sales = await users_with(session, "orders.review", include_admins=False)
         notify(
             session,
             sales,

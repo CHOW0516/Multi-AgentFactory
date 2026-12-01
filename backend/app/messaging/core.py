@@ -113,8 +113,10 @@ async def _record_and_publish(
 ) -> None:
     usage = usage or UsageTotals()
     async with session_scope() as session:
-        session.add(
-            AgentMessage(
+        # A republish with the same message_id (outbox retry after a broker ack) logs it once.
+        await session.execute(
+            insert(AgentMessage)
+            .values(
                 message_id=envelope.message_id,
                 correlation_id=envelope.correlation_id,
                 order_id=envelope.order_id,
@@ -133,6 +135,7 @@ async def _record_and_publish(
                 cost_usd=usage.cost_usd,
                 sent_at=envelope.sent_at,
             )
+            .on_conflict_do_nothing(index_elements=["message_id"])
         )
         orders, machines = await lookup_names(session, [envelope])
         summary = describe_message(envelope, orders, machines)
@@ -207,14 +210,21 @@ async def publish_result(
 
 
 async def publish_event(
-    routing_key: str, data: dict | Any, from_agent: str = "api", order_id: uuid.UUID | None = None
+    routing_key: str,
+    data: dict | Any,
+    from_agent: str = "api",
+    order_id: uuid.UUID | None = None,
+    message_id: uuid.UUID | None = None,
 ) -> Envelope:
+    """`message_id` lets a caller give a stable id, so a retried publish is deduplicated by consumers."""
     clean_data = validate_event_data(routing_key, _json_ready(data))
     if order_id is None and isinstance(clean_data.get("order_id"), str):
         order_id = uuid.UUID(clean_data["order_id"])
     envelope = Envelope(
         type="event", from_agent=from_agent, action=routing_key, payload=clean_data, order_id=order_id
     )
+    if message_id is not None:
+        envelope.message_id = message_id
     await _record_and_publish(routing_key, envelope)
     return envelope
 
