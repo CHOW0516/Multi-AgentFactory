@@ -767,3 +767,76 @@ class CustomerReplyOut(ApiModel):
 
 class CustomerReplyHandleIn(BaseModel):
     action: Literal["accept", "reject", "ignore"]
+
+# Order progress is a read projection of the existing workflow and resource records.
+StageKey = Literal["po_review", "materials", "schedule", "simulation", "production"]
+StageState = Literal["pending", "active", "done", "waiting", "blocked", "failed", "not_required"]
+BlockerCode = Literal[
+    "sender_review", "fields_need_review", "material_shortage", "material_arrival_unknown", "hold_expired",
+    "reservation_incomplete", "stock_restored_plan_outdated", "no_plan_options", "plan_review_waiting",
+    "replanning", "customer_answer_waiting", "customer_reply_needs_review", "reply_draft_unsent",
+    "background_processing", "worker_timeout", "workflow_failed", "workflow_inconsistent",
+]
+ActionCode = Literal[
+    "release_intake", "review_fields", "open_plan_review", "approve_plan", "replan", "counter_offer",
+    "decline", "ask_question", "customer_accepted", "customer_rejected", "handle_customer_reply",
+    "mark_reply_sent", "retry", "cancel", "open_simulator",
+]
+
+
+class StageOut(ApiModel):
+    key: StageKey
+    agent: Literal["order", "material", "planning", "simulator", "plc"]
+    state: StageState
+    summary: str
+    visits: int
+    updated_at: datetime | None
+
+
+class TaskOut(ApiModel):
+    agent: str
+    action: str
+    label: str
+    attempt: int
+    max_attempts: int
+    deadline: datetime | None
+    overdue: bool
+
+
+class BlockerOut(ApiModel):
+    code: BlockerCode
+    stage: StageKey
+    message: str
+    owner: Literal["person", "system"]
+    evidence: dict[str, Any]
+
+
+class ActionOut(ApiModel):
+    code: ActionCode
+    stage: StageKey
+    label: str
+    method: Literal["GET", "POST", "PATCH"]
+    path: str
+    link: str | None
+    body: dict[str, Any] | None
+    needs_reason: bool
+    approval_id: uuid.UUID | None
+
+
+class OrderProgress(ApiModel):
+    current_stage: StageKey | None
+    outcome: Literal["completed", "cancelled", "rejected", "declined", "failed"] | None
+    stages: list[StageOut]
+    task: TaskOut | None
+    blockers: list[BlockerOut]
+    actions: list[ActionOut]
+    history_available: bool
+    consistent: bool
+    data_as_of: datetime
+
+
+class StageSummary(ApiModel):
+    current_stage: StageKey | None
+    state: StageState
+    label: str
+    blocker: str | None
