@@ -1,0 +1,530 @@
+import "./order-progress.css";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { apiFetch } from "../../api/client";
+import type {
+  ActionOut, BlockerOut, OrderDetail, OrderProgress as OrderProgressModel, StageAgent, StageKey, StageOut, StageState,
+  TimelineEntry,
+} from "../../api/types";
+import { AgentBadge } from "../../components/AgentBadge";
+import { useChatPanel } from "../../components/chat-store";
+import { Dialog } from "../../components/Dialog";
+import { formatDateTime } from "../../components/format";
+import { useText } from "../../i18n/locale";
+import { Icon } from "../../shell/icons";
+import { Timeline } from "./Timeline";
+
+export const STAGE_KEYS: StageKey[] = ["po_review", "materials", "schedule", "simulation", "production"];
+
+export const STAGE_LABELS: Record<StageKey, string> = {
+  po_review: "PO review",
+  materials: "Materials",
+  schedule: "Schedule",
+  simulation: "Simulation",
+  production: "Production",
+};
+
+export const STAGE_AGENT_NAMES: Record<StageAgent, string> = {
+  order: "Order",
+  material: "Material",
+  planning: "Planning",
+  simulator: "Simulator",
+  plc: "PLC",
+};
+
+export const STAGE_STATE_LABELS: Record<StageState, string> = {
+  pending: "Pending",
+  active: "In progress",
+  done: "Done",
+  waiting: "Needs a person",
+  blocked: "Blocked",
+  failed: "Failed",
+  not_required: "Optional · not run",
+};
+
+export const STAGE_STATE_ICONS: Record<StageState, string> = {
+  pending: "stage-pending",
+  active: "stage-active",
+  done: "stage-done",
+  waiting: "stage-waiting",
+  blocked: "stage-blocked",
+  failed: "stage-failed",
+  not_required: "stage-not-required",
+};
+
+const OUTCOME_LABELS: Record<NonNullable<OrderProgressModel["outcome"]>, string> = {
+  completed: "Completed",
+  cancelled: "Cancelled",
+  rejected: "Rejected",
+  declined: "Declined",
+  failed: "Failed",
+};
+
+function isStageKey(value: string | null): value is StageKey {
+  return value !== null && (STAGE_KEYS as string[]).includes(value);
+}
+
+export function defaultSelectedStage(progress: OrderProgressModel): StageKey {
+  if (progress.current_stage) return progress.current_stage;
+  const attention = progress.stages.find((stage) =>
+    stage.state === "waiting" || stage.state === "failed" || stage.state === "blocked",
+  );
+  if (attention) return attention.key;
+  const lastDone = [...progress.stages].reverse().find((stage) => stage.state === "done");
+  return lastDone?.key ?? progress.stages[0]?.key ?? "po_review";
+}
+
+function defaultStageExplanation(stage: StageOut, historyAvailable: boolean, t: (k: string) => string): string {
+  if (stage.summary) return stage.summary;
+  if (stage.state === "not_required") return t("Optional · not run");
+  if (stage.state === "pending") return historyAvailable ? t("Not started yet.") : t("No recorded history for this stage.");
+  if (stage.state === "done") return t("Completed.");
+  if (stage.state === "active") return t("In progress.");
+  if (stage.state === "waiting") return t("Waiting for a person.");
+  if (stage.state === "blocked") return t("Blocked.");
+  return t("Failed.");
+}
+
+function formatEvidence(evidence: Record<string, unknown>): string[] {
+  return Object.entries(evidence)
+    .filter(([key, value]) => value !== null && value !== undefined && value !== "" && !key.endsWith("_id"))
+    .map(([key, value]) => `${key.replaceAll("_", " ")}: ${String(value)}`);
+}
+
+function actionPayload(action: ActionOut, reason?: string): Record<string, unknown> | undefined {
+  const base = action.body ? { ...action.body } : {};
+  if (reason !== undefined) {
+    if (action.path.endsWith("/cancel")) base.reason = reason;
+    else base.comment = reason;
+  }
+  return Object.keys(base).length > 0 ? base : undefined;
+}
+
+function useNarrowViewport(): boolean {
+  const [narrow, setNarrow] = useState(
+    () => typeof window !== "undefined" && Boolean(window.matchMedia?.("(max-width: 760px)")?.matches),
+  );
+  useEffect(() => {
+    const query = window.matchMedia?.("(max-width: 760px)");
+    if (!query) return;
+    const sync = () => setNarrow(query.matches);
+    sync();
+    query.addEventListener?.("change", sync);
+    return () => query.removeEventListener?.("change", sync);
+  }, []);
+  return narrow;
+}
+
+export function OrderProgress({
+  order,
+  progress,
+  timeline,
+  onOpenPlanReview,
+  onReviewFields,
+  scheduleExtra,
+}: {
+  order: OrderDetail;
+  progress: OrderProgressModel;
+  timeline: TimelineEntry[];
+  onOpenPlanReview?: (approvalId: string) => void;
+  onReviewFields?: () => void;
+  scheduleExtra?: ReactNode;
+}) {
+  const t = useText();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const openChat = useChatPanel((state) => state.openChat);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const isNarrow = useNarrowViewport();
+
+  const urlStage = searchParams.get("stage");
+  const initialStage = isStageKey(urlStage) ? urlStage : defaultSelectedStage(progress);
+  const [selected, setSelected] = useState<StageKey>(initialStage);
+  const [showAllHistory, setShowAllHistory] = useState(false);
+  const [reasonAction, setReasonAction] = useState<ActionOut | null>(null);
+  const [reasonText, setReasonText] = useState("");
+  const tabRefs = useRef<Partial<Record<StageKey, HTMLButtonElement | null>>>({});
+
+  // Sync if URL ?stage= changes externally (e.g. redirect or notification click)
+  useEffect(() => {
+    if (isStageKey(urlStage) && urlStage !== selected) {
+      setSelected(urlStage);
+    }
+  }, [urlStage, selected]);
+
+  // Track real per-stage state transitions for subtle motion (never on mount or unchanged poll)
+  const prevStatesRef = useRef<Partial<Record<StageKey, StageState>> | null>(null);
+  const [changedStages, setChangedStages] = useState<StageKey[]>([]);
+  useEffect(() => {
+    const currentMap: Partial<Record<StageKey, StageState>> = {};
+    for (const stage of progress.stages) currentMap[stage.key] = stage.state;
+    if (prevStatesRef.current) {
+      const changed = progress.stages
+        .filter((stage) => prevStatesRef.current?.[stage.key] && prevStatesRef.current[stage.key] !== stage.state)
+        .map((stage) => stage.key);
+      if (changed.length > 0) {
+        setChangedStages(changed);
+        const timer = window.setTimeout(() => setChangedStages([]), 750);
+        prevStatesRef.current = currentMap;
+        return () => window.clearTimeout(timer);
+      }
+    }
+    prevStatesRef.current = currentMap;
+  }, [progress.stages]);
+
+  // Polite live announcement ONLY when current_stage, its state, or outcome changes (never on mount or unchanged poll)
+  const currentStageObj = progress.stages.find((stage) => stage.key === progress.current_stage) ?? null;
+  const statusSignature = `${progress.current_stage ?? "none"}:${currentStageObj?.state ?? "none"}:${progress.outcome ?? "none"}`;
+  const prevSignatureRef = useRef<string | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  useEffect(() => {
+    if (prevSignatureRef.current !== null && prevSignatureRef.current !== statusSignature) {
+      if (progress.outcome) {
+        setAnnouncement(t("Order status updated: {outcome}.", { outcome: t(OUTCOME_LABELS[progress.outcome]) }));
+      } else if (currentStageObj) {
+        setAnnouncement(t("Order stage updated: {stage} is now {state}.", {
+          stage: t(STAGE_LABELS[currentStageObj.key]),
+          state: t(STAGE_STATE_LABELS[currentStageObj.state]),
+        }));
+      }
+    }
+    prevSignatureRef.current = statusSignature;
+  }, [currentStageObj, progress.outcome, statusSignature, t]);
+
+  const runAction = useMutation({
+    mutationFn: ({ action, reason }: { action: ActionOut; reason?: string }) =>
+      apiFetch(action.path, { method: action.method, body: actionPayload(action, reason) }),
+    onSuccess: () => {
+      setReasonAction(null);
+      setReasonText("");
+      void queryClient.invalidateQueries({ queryKey: ["orders", order.id] });
+      void queryClient.invalidateQueries({ queryKey: ["orders"] });
+      void queryClient.invalidateQueries({ queryKey: ["approvals"] });
+      void queryClient.invalidateQueries({ queryKey: ["attention"] });
+    },
+  });
+
+  function selectStage(key: StageKey) {
+    setSelected(key);
+    const next = new URLSearchParams(searchParams);
+    next.set("stage", key);
+    setSearchParams(next, { replace: true });
+  }
+
+  function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const stages = progress.stages;
+    if (!stages.length) return;
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      nextIndex = (index + 1) % stages.length;
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      nextIndex = (index - 1 + stages.length) % stages.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = stages.length - 1;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const targetKey = stages[nextIndex].key;
+    selectStage(targetKey);
+    tabRefs.current[targetKey]?.focus();
+  }
+
+  function triggerAction(action: ActionOut) {
+    if (action.code === "open_plan_review" && action.approval_id && onOpenPlanReview) {
+      if (selected !== "schedule") selectStage("schedule");
+      onOpenPlanReview(action.approval_id);
+      return;
+    }
+    if (action.code === "review_fields" && onReviewFields) {
+      onReviewFields();
+      return;
+    }
+    if (action.code === "ask_question") {
+      openChat({ id: order.id });
+      return;
+    }
+    if (action.method === "GET" && action.link) {
+      navigate(action.link);
+      return;
+    }
+    if (action.needs_reason) {
+      runAction.reset();
+      setReasonText("");
+      setReasonAction(action);
+      return;
+    }
+    runAction.mutate({ action });
+  }
+
+  const inspected = progress.stages.find((stage) => stage.key === selected) ?? progress.stages[0];
+  const stageBlockers: BlockerOut[] = progress.blockers.filter((blocker) => blocker.stage === inspected.key);
+  const otherBlockers: BlockerOut[] = progress.blockers.filter((blocker) => blocker.stage !== inspected.key);
+  const stageActions: ActionOut[] = progress.actions.filter((action) => action.stage === inspected.key);
+  const otherActionStages = [...new Set(
+    progress.actions.filter((action) => action.stage !== inspected.key).map((action) => action.stage),
+  )];
+  const showTask = Boolean(progress.task && (inspected.key === progress.current_stage || progress.task.agent === inspected.agent));
+  const stageTimelineCount = timeline.filter((entry) => entry.stage === inspected.key).length;
+  const needsPerson = inspected.state === "waiting" || stageBlockers.some((blocker) => blocker.owner === "person");
+
+  return (
+    <section className="card compact order-progress" aria-label={t("Order progress")} data-testid="order-progress">
+      <div className="sr-only" aria-live="polite" aria-atomic="true" data-testid="order-progress-live">
+        {announcement}
+      </div>
+
+      <div className="order-progress-head">
+        <div className="order-progress-title-row">
+          <h2 className="section-title">{t("Order progress")}</h2>
+          {progress.outcome ? (
+            <span
+              className={`badge ${progress.outcome === "completed" ? "badge-done" : "badge-problem"}`}
+              data-testid="order-progress-outcome"
+            >
+              {t(OUTCOME_LABELS[progress.outcome])}
+            </span>
+          ) : null}
+        </div>
+        <span className="order-progress-freshness" data-testid="order-progress-freshness">
+          {t("Data as of")} {formatDateTime(progress.data_as_of)}
+        </span>
+      </div>
+
+      {!progress.consistent ? (
+        <div className="banner banner-warning" role="status" data-testid="order-progress-inconsistent">
+          {t("Order status and workflow records do not match. Refresh or check with an administrator before acting.")}
+        </div>
+      ) : null}
+
+      <div
+        className="stage-strip"
+        role="tablist"
+        aria-label={t("Order stages")}
+        aria-orientation={isNarrow ? "vertical" : "horizontal"}
+      >
+        {progress.stages.map((stage, index) => {
+          const isSelected = stage.key === inspected.key;
+          const isCurrent = progress.current_stage === stage.key;
+          const stateChanged = changedStages.includes(stage.key);
+          return (
+            <button
+              key={stage.key}
+              ref={(node) => { tabRefs.current[stage.key] = node; }}
+              type="button"
+              role="tab"
+              id={`stage-tab-${stage.key}`}
+              className="stage-tab"
+              aria-selected={isSelected}
+              aria-controls={`stage-panel-${stage.key}`}
+              aria-current={isCurrent ? "step" : undefined}
+              tabIndex={isSelected ? 0 : -1}
+              data-stage-key={stage.key}
+              data-stage-state={stage.state}
+              data-state-changed={stateChanged ? "true" : undefined}
+              data-testid={`stage-tab-${stage.key}`}
+              onClick={() => selectStage(stage.key)}
+              onKeyDown={(event) => onTabKeyDown(event, index)}
+            >
+              <span className="stage-tab-top">
+                <span className="stage-tab-name">{t(STAGE_LABELS[stage.key])}</span>
+                {isCurrent ? <span className="stage-current-tag">{t("Current")}</span> : null}
+              </span>
+              <span className="stage-tab-agent">{t(STAGE_AGENT_NAMES[stage.agent])}</span>
+              <span className="stage-state-pill">
+                <Icon name={STAGE_STATE_ICONS[stage.state]} size={14} />
+                <span>{t(STAGE_STATE_LABELS[stage.state])}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        role="tabpanel"
+        id={`stage-panel-${inspected.key}`}
+        aria-labelledby={`stage-tab-${inspected.key}`}
+        className="stage-panel"
+        data-stage-state={inspected.state}
+        data-testid="stage-panel"
+      >
+        <div className="stage-panel-head">
+          <div>
+            <h3>{t(STAGE_LABELS[inspected.key])}</h3>
+            <div className="stage-panel-meta">
+              <span className="stage-state-pill" data-stage-state={inspected.state}>
+                <Icon name={STAGE_STATE_ICONS[inspected.state]} size={14} />
+                <span>{t(STAGE_STATE_LABELS[inspected.state])}</span>
+              </span>
+              <span>
+                {t("Responsible")}: <AgentBadge agent={inspected.agent} />
+                {needsPerson ? <> · <strong>{t("Needs a person")}</strong></> : null}
+              </span>
+              {inspected.updated_at ? (
+                <span>{t("Updated")} {formatDateTime(inspected.updated_at)}</span>
+              ) : null}
+              {inspected.visits > 1 ? (
+                <span>{t("Visited {count} times", { count: inspected.visits })}</span>
+              ) : null}
+            </div>
+          </div>
+        </div>
+
+        <p className="stage-panel-summary">{defaultStageExplanation(inspected, progress.history_available, t)}</p>
+
+        {showTask && progress.task ? (
+          <div className="stage-task-box" data-overdue={progress.task.overdue || undefined} data-testid="stage-task">
+            <div className="row">
+              <strong>{progress.task.label}</strong>
+              <span className="badge badge-action">{t("Background step")}</span>
+              {progress.task.overdue ? <span className="badge badge-problem">{t("Overdue")}</span> : null}
+            </div>
+            <div className="small muted">
+              <AgentBadge agent={progress.task.agent} />
+              {" · "}
+              {t("Attempt {attempt} of {max}", { attempt: progress.task.attempt, max: progress.task.max_attempts })}
+              {progress.task.deadline ? ` · ${t("Deadline")} ${formatDateTime(progress.task.deadline)}` : ""}
+              {" · "}
+              {t("No decision needed")}
+            </div>
+          </div>
+        ) : null}
+
+        {stageBlockers.length > 0 ? (
+          <ul className="stage-blockers" aria-label={t("Blockers")}>
+            {stageBlockers.map((blocker) => {
+              const evidence = formatEvidence(blocker.evidence);
+              return (
+                <li key={`${blocker.code}-${blocker.stage}`} className="stage-blocker" data-owner={blocker.owner} data-testid={`blocker-${blocker.code}`}>
+                  <div className="stage-blocker-head">
+                    <strong>{blocker.message}</strong>
+                    <span className={`badge ${blocker.owner === "person" ? "badge-action" : "badge-problem"}`}>
+                      {t(blocker.owner === "person" ? "Owner: Person" : "Owner: System")}
+                    </span>
+                  </div>
+                  {evidence.length > 0 ? <span className="small muted">{evidence.join(" · ")}</span> : null}
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
+
+        {otherBlockers.length > 0 ? (
+          <div className="stage-other-notice">
+            <span>{t("Also noted on another stage:")}</span>
+            {otherBlockers.map((blocker) => (
+              <button
+                key={`${blocker.code}-${blocker.stage}`}
+                type="button"
+                className="link-button small"
+                onClick={() => selectStage(blocker.stage)}
+              >
+                {t(STAGE_LABELS[blocker.stage])}: {blocker.message}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {stageActions.length > 0 ? (
+          <div className="stage-actions" data-testid="stage-actions">
+            {stageActions.map((action) => {
+              const primary = action.code === "approve_plan" || action.code === "open_plan_review"
+                || action.code === "release_intake" || action.code === "review_fields"
+                || action.code === "mark_reply_sent" || action.code === "customer_accepted";
+              const danger = action.code === "cancel" || action.code === "decline";
+              return (
+                <button
+                  key={`${action.code}-${action.path}`}
+                  type="button"
+                  className={`button${primary ? " button-primary" : danger ? " button-danger" : ""}`}
+                  data-testid={`progress-action-${action.code}`}
+                  disabled={runAction.isPending}
+                  onClick={() => triggerAction(action)}
+                >
+                  {t(action.label)}
+                </button>
+              );
+            })}
+          </div>
+        ) : otherActionStages.length > 0 ? (
+          <div className="stage-other-notice">
+            <span>{t("Actions available in:")}</span>
+            {otherActionStages.map((stageKey) => (
+              <button key={stageKey} type="button" className="link-button small" onClick={() => selectStage(stageKey)}>
+                {t(STAGE_LABELS[stageKey])}
+              </button>
+            ))}
+          </div>
+        ) : null}
+
+        {runAction.isError ? (
+          <p className="error-text" role="alert">{String(runAction.error.message)}</p>
+        ) : null}
+
+        {inspected.key === "schedule" && scheduleExtra ? scheduleExtra : null}
+
+        <div className="stage-history-head">
+          <h4>{showAllHistory ? t("All activity") : t("{stage} history", { stage: t(STAGE_LABELS[inspected.key]) })}</h4>
+          <div className="stage-history-toggle" role="group" aria-label={t("History filter")}>
+            <button
+              type="button"
+              aria-pressed={!showAllHistory}
+              onClick={() => setShowAllHistory(false)}
+            >
+              {t(STAGE_LABELS[inspected.key])} ({stageTimelineCount})
+            </button>
+            <button
+              type="button"
+              aria-pressed={showAllHistory}
+              onClick={() => setShowAllHistory(true)}
+            >
+              {t("All activity")} ({timeline.length})
+            </button>
+          </div>
+        </div>
+        <Timeline
+          entries={timeline}
+          stageFilter={showAllHistory ? null : inspected.key}
+          historyAvailable={progress.history_available}
+        />
+      </div>
+
+      <Dialog
+        open={Boolean(reasonAction)}
+        title={reasonAction ? t(reasonAction.label) : ""}
+        onClose={() => setReasonAction(null)}
+        testId="progress-reason-dialog"
+        footer={
+          <>
+            <button type="button" className="button" onClick={() => setReasonAction(null)}>{t("Cancel")}</button>
+            <button
+              type="button"
+              className={`button ${reasonAction?.code === "cancel" || reasonAction?.code === "decline" ? "button-danger" : "button-primary"}`}
+              data-testid="progress-reason-submit"
+              disabled={runAction.isPending || !reasonText.trim()}
+              onClick={() => reasonAction && runAction.mutate({ action: reasonAction, reason: reasonText.trim() })}
+            >
+              {runAction.isPending ? t("Sending…") : reasonAction ? t(reasonAction.label) : t("Confirm")}
+            </button>
+          </>
+        }
+      >
+        {reasonAction?.code === "cancel" ? (
+          <p className="small muted">{t("Stock holds, machine time and draft purchase requests for this order are released.")}</p>
+        ) : null}
+        <label className="small field">
+          <span>{t("Reason")}</span>
+          <textarea
+            value={reasonText}
+            maxLength={500}
+            data-testid="progress-reason-input"
+            onChange={(event) => setReasonText(event.target.value)}
+          />
+        </label>
+        {runAction.isError ? <p className="error-text" role="alert">{String(runAction.error.message)}</p> : null}
+      </Dialog>
+    </section>
+  );
+}

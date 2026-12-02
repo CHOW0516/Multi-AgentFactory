@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
 import { Link, useParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type {
@@ -15,6 +16,7 @@ import { useCan, useCanSeePrices } from "../../components/roles";
 import { OrderStatusBadge } from "../../components/StatusBadge";
 import { FieldCheck } from "./FieldCheck";
 import { OrderActions } from "./OrderActions";
+import { OrderProgress } from "./OrderProgress";
 import { CustomerReplies, useCustomerReplies } from "./CustomerReplies";
 import { HuddleCard, useOrderHuddle } from "../../components/AgentHuddle";
 import { Timeline } from "./Timeline";
@@ -29,12 +31,13 @@ export function OrderDetailPage() {
   const canMarkSent = useCan("orders.review");
   const canSeePrices = useCanSeePrices();
   const huddle = useOrderHuddle(useCan("orders.view") ? orderId : undefined);
+  const fieldsSectionRef = useRef<HTMLElement>(null);
 
   const orderQuery = useQuery({ queryKey: ["orders", orderId], queryFn: () => apiFetch<OrderDetail>(`/orders/${orderId}`) });
-  const fieldsQuery = useQuery({ queryKey: ["orders", orderId, "fields"], queryFn: () => apiFetch<ExtractedFieldOut[]>(`/orders/${orderId}/fields`) });
+  const fieldsQuery = useQuery({ queryKey: ["orders", orderId, "fields"], enabled: canSeePrices, queryFn: () => apiFetch<ExtractedFieldOut[]>(`/orders/${orderId}/fields`) });
   const timelineQuery = useQuery({ queryKey: ["orders", orderId, "timeline"], queryFn: () => apiFetch<TimelineEntry[]>(`/orders/${orderId}/timeline`) });
-  const planQuery = useQuery({ queryKey: ["orders", orderId, "plan-options"], queryFn: () => fetchOrNull<PlanOptionOut[]>(`/orders/${orderId}/plan-options`) });
-  const messageQuery = useQuery({ queryKey: ["orders", orderId, "customer-message"], queryFn: () => fetchOrNull<CustomerMessageOut>(`/orders/${orderId}/customer-message`) });
+  const planQuery = useQuery({ queryKey: ["orders", orderId, "plan-options"], enabled: canSeePrices, queryFn: () => fetchOrNull<PlanOptionOut[]>(`/orders/${orderId}/plan-options`) });
+  const messageQuery = useQuery({ queryKey: ["orders", orderId, "customer-message"], enabled: canSeePrices, queryFn: () => fetchOrNull<CustomerMessageOut>(`/orders/${orderId}/customer-message`) });
   const repliesQuery = useCustomerReplies(orderId, canSeePrices);
   const usersQuery = useQuery({ queryKey: ["users"], queryFn: () => apiFetch<UserOut[]>("/users"), enabled: canCheckFields, retry: false });
 
@@ -68,9 +71,18 @@ export function OrderDetailPage() {
               subtitle={<>{order.customer_name} {t("· PO")} {order.po_number ?? "—"} {t("· due")} {formatDate(order.due_date)}{order.promised_date ? ` · promised ${formatDate(order.promised_date)}` : ""}</>}
               actions={<>
                 <OrderStatusBadge state={order.status} testId="order-status" />
-                <OrderActions order={order} />
+                {!order.progress ? <OrderActions order={order} /> : null}
                 <button type="button" className="button" onClick={() => openChat({ id: order.id })}>{t("Ask Ping")}</button>
               </>} />
+
+            {order.progress ? (
+              <OrderProgress
+                order={order}
+                progress={order.progress}
+                timeline={timelineQuery.data ?? []}
+                onReviewFields={() => fieldsSectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" })}
+              />
+            ) : null}
 
             {confirmFields.isError ? <p className="error-text" role="alert">{t("Could not save the field check:")} {String(confirmFields.error.message)}</p> : null}
 
@@ -79,7 +91,7 @@ export function OrderDetailPage() {
                 <h2 className="section-title">{t("Purchase order")}</h2>
                 <PdfViewer path={order.source_document_id ? `/orders/${order.id}/document` : null} title={`PO ${order.po_number ?? ""}`} />
               </section>
-              <section className="card compact" aria-label={needsFieldCheck ? t("Field check") : t("Extracted fields")}>
+              <section ref={fieldsSectionRef} className="card compact" aria-label={needsFieldCheck ? t("Field check") : t("Extracted fields")}>
                 <h2 className="section-title">{needsFieldCheck ? t("Field check") : t("Extracted fields")}</h2>
                 <QueryState query={fieldsQuery}>
                   {(fields) => (
@@ -150,10 +162,12 @@ export function OrderDetailPage() {
               </section>
             ) : null}
 
-            <section className="card compact" aria-label={t("Timeline")}>
-              <h2 className="section-title">{t("Timeline")}</h2>
-              <QueryState query={timelineQuery}>{(entries) => <Timeline entries={entries} />}</QueryState>
-            </section>
+            {!order.progress ? (
+              <section className="card compact" aria-label={t("Timeline")}>
+                <h2 className="section-title">{t("Timeline")}</h2>
+                <QueryState query={timelineQuery}>{(entries) => <Timeline entries={entries} />}</QueryState>
+              </section>
+            ) : null}
           </div>
         );
       }}

@@ -3,11 +3,12 @@
 // so approving or entering stock really changes what the next request returns.
 import type {
   ApprovalPack, ApprovalSummary, AuditEntryOut, CustomerMessageOut, CustomerOut, ExtractedFieldOut, HolidayOut,
-  MachineOut, MaterialOut, MaterialStatusOut, NotificationOut, OrderDetail, OrderState, PartOut, PlanOptionOut,
-  PurchaseRequestOut, QcPlanOut, QcRecordOut, QuotationOut, ScheduleSlotOut, SettingsOut, ShiftOut, StockHoldOut,
+  MachineOut, MaterialOut, MaterialStatusOut, NotificationOut, OrderDetail, OrderProgress, OrderState, PartOut, PlanOptionOut,
+  PurchaseRequestOut, QcPlanOut, QcRecordOut, QuotationOut, ScheduleSlotOut, SettingsOut, ShiftOut, StageKey, StageSummary, StockHoldOut,
   StockMovementOut, TimelineEntry, UserOut, MaintenanceWindowOut,
 } from "../api/types";
 import { demoMachines } from "../figures/demo-events";
+import { PROGRESS_FIXTURES, type ProgressFixture, type ProgressFixtureName } from "../pages/order-detail/fixtures";
 
 const DAY = 86_400_000;
 const startOfToday = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z").getTime();
@@ -223,20 +224,225 @@ export function approvalPackFor(approval: ApprovalSummary): ApprovalPack {
   };
 }
 
+const FIXTURE_BY_STATUS: Partial<Record<OrderState, ProgressFixtureName>> = {
+  WAITING_APPROVAL: "plan_review_waiting",
+  REPLAN_NEEDED: "stock_restored_no_options",
+  RECHECKING: "rechecking_background",
+  FAILED: "worker_timeout",
+  IN_PRODUCTION: "in_production",
+  COMPLETED: "completed",
+  CANCELLED: "cancelled_no_history",
+};
+
+function bindFixture(fixture: ProgressFixture, orderId: string, approvalId: string | null): { progress: OrderProgress; stage: StageSummary } {
+  const replaceIds = (value: string) => {
+    let next = value.replaceAll(fixture.order_id, orderId);
+    if (approvalId) next = next.replaceAll("22222222-2222-2222-2222-222222222222", approvalId);
+    return next;
+  };
+  const progress: OrderProgress = {
+    ...fixture.progress,
+    stages: fixture.progress.stages.map((stage) => ({ ...stage })),
+    task: fixture.progress.task ? { ...fixture.progress.task } : null,
+    blockers: fixture.progress.blockers.map((blocker) => ({
+      ...blocker,
+      evidence: Object.fromEntries(Object.entries(blocker.evidence).map(([k, v]) => [k, typeof v === "string" ? replaceIds(v) : v])),
+    })),
+    actions: fixture.progress.actions.map((action) => ({
+      ...action,
+      path: replaceIds(action.path),
+      link: action.link ? replaceIds(action.link) : null,
+      approval_id: action.approval_id ? replaceIds(action.approval_id) : null,
+      body: action.body ? { ...action.body } : null,
+    })),
+  };
+  return { progress, stage: { ...fixture.stage } };
+}
+
+export function mockProgressForOrder(order: OrderDetail): { progress: OrderProgress; stage: StageSummary } {
+  const approval = approvals.find((entry) => entry.order_id === order.id && entry.status === "waiting")
+    ?? approvals.find((entry) => entry.order_id === order.id);
+  const direct = FIXTURE_BY_STATUS[order.status];
+  if (direct) return bindFixture(PROGRESS_FIXTURES[direct], order.id, approval?.id ?? null);
+  if (order.status === "NEEDS_FIELD_CHECK") {
+    return {
+      progress: {
+        current_stage: "po_review", outcome: null, history_available: true, consistent: true,
+        data_as_of: PROGRESS_FIXTURES.plan_review_waiting.progress.data_as_of, task: null,
+        stages: [
+          { key: "po_review", agent: "order", state: "waiting", summary: "2 fields need a check", visits: 1, updated_at: order.created_at },
+          { key: "materials", agent: "material", state: "pending", summary: "", visits: 0, updated_at: null },
+          { key: "schedule", agent: "planning", state: "pending", summary: "", visits: 0, updated_at: null },
+          { key: "simulation", agent: "simulator", state: "not_required", summary: "Optional · not run", visits: 0, updated_at: null },
+          { key: "production", agent: "plc", state: "pending", summary: "", visits: 0, updated_at: null },
+        ],
+        blockers: [{ code: "fields_need_review", stage: "po_review", message: "2 extracted fields need a check.", owner: "person", evidence: { flagged: 2 } }],
+        actions: [
+          { code: "review_fields", stage: "po_review", label: "Review fields", method: "GET", path: `/orders/${order.id}/fields`, link: null, body: null, needs_reason: false, approval_id: null },
+          { code: "cancel", stage: "po_review", label: "Cancel order", method: "POST", path: `/orders/${order.id}/cancel`, link: null, body: null, needs_reason: true, approval_id: null },
+        ],
+      },
+      stage: { current_stage: "po_review", state: "waiting", label: "PO review", blocker: "2 extracted fields need a check." },
+    };
+  }
+  if (order.status === "WAITING_CUSTOMER") {
+    return {
+      progress: {
+        current_stage: "schedule", outcome: null, history_available: true, consistent: true,
+        data_as_of: PROGRESS_FIXTURES.plan_review_waiting.progress.data_as_of, task: null,
+        stages: [
+          { key: "po_review", agent: "order", state: "done", summary: "Fields confirmed", visits: 1, updated_at: order.created_at },
+          { key: "materials", agent: "material", state: "done", summary: "Material held", visits: 1, updated_at: order.created_at },
+          { key: "schedule", agent: "planning", state: "waiting", summary: "Counter-offer sent to customer", visits: 1, updated_at: order.created_at },
+          { key: "simulation", agent: "simulator", state: "not_required", summary: "Optional · not run", visits: 0, updated_at: null },
+          { key: "production", agent: "plc", state: "pending", summary: "", visits: 0, updated_at: null },
+        ],
+        blockers: [{ code: "customer_answer_waiting", stage: "schedule", message: "Waiting for customer answer on the counter-offer.", owner: "person", evidence: {} }],
+        actions: [
+          { code: "customer_accepted", stage: "schedule", label: "Customer accepted", method: "POST", path: `/orders/${order.id}/customer-answer`, link: null, body: { accepted: true }, needs_reason: false, approval_id: null },
+          { code: "customer_rejected", stage: "schedule", label: "Customer rejected", method: "POST", path: `/orders/${order.id}/customer-answer`, link: null, body: { accepted: false }, needs_reason: false, approval_id: null },
+        ],
+      },
+      stage: { current_stage: "schedule", state: "waiting", label: "Schedule", blocker: "Waiting for customer answer on the counter-offer." },
+    };
+  }
+  if (order.status === "DECLINED" || order.status === "REJECTED") {
+    const base = bindFixture(PROGRESS_FIXTURES.cancelled_no_history, order.id, approval?.id ?? null);
+    base.progress.outcome = order.status === "DECLINED" ? "declined" : "rejected";
+    base.progress.history_available = true;
+    return base;
+  }
+  if (order.status === "RECEIVED" || order.status === "EXTRACTED" || order.status === "SENDER_REVIEW") {
+    return {
+      progress: {
+        current_stage: "po_review", outcome: null, history_available: true, consistent: true,
+        data_as_of: PROGRESS_FIXTURES.plan_review_waiting.progress.data_as_of, task: null,
+        stages: [
+          { key: "po_review", agent: "order", state: order.status === "SENDER_REVIEW" ? "waiting" : "active", summary: "", visits: 1, updated_at: order.created_at },
+          { key: "materials", agent: "material", state: "pending", summary: "", visits: 0, updated_at: null },
+          { key: "schedule", agent: "planning", state: "pending", summary: "", visits: 0, updated_at: null },
+          { key: "simulation", agent: "simulator", state: "not_required", summary: "Optional · not run", visits: 0, updated_at: null },
+          { key: "production", agent: "plc", state: "pending", summary: "", visits: 0, updated_at: null },
+        ],
+        blockers: [],
+        actions: order.status === "SENDER_REVIEW"
+          ? [{ code: "release_intake", stage: "po_review", label: "Sender checked, read this PO", method: "POST", path: `/orders/${order.id}/release-intake`, link: null, body: null, needs_reason: false, approval_id: null }]
+          : [],
+      },
+      stage: { current_stage: "po_review", state: order.status === "SENDER_REVIEW" ? "waiting" : "active", label: "PO review", blocker: null },
+    };
+  }
+  if (order.status === "VERIFIED" || order.status === "MATERIAL_CHECKED") {
+    return {
+      progress: {
+        current_stage: order.status === "VERIFIED" ? "materials" : "schedule", outcome: null, history_available: true, consistent: true,
+        data_as_of: PROGRESS_FIXTURES.plan_review_waiting.progress.data_as_of, task: null,
+        stages: [
+          { key: "po_review", agent: "order", state: "done", summary: "Fields confirmed", visits: 1, updated_at: order.created_at },
+          { key: "materials", agent: "material", state: order.status === "VERIFIED" ? "active" : "done", summary: "", visits: 1, updated_at: order.created_at },
+          { key: "schedule", agent: "planning", state: order.status === "MATERIAL_CHECKED" ? "active" : "pending", summary: "", visits: order.status === "MATERIAL_CHECKED" ? 1 : 0, updated_at: order.status === "MATERIAL_CHECKED" ? order.created_at : null },
+          { key: "simulation", agent: "simulator", state: "not_required", summary: "Optional · not run", visits: 0, updated_at: null },
+          { key: "production", agent: "plc", state: "pending", summary: "", visits: 0, updated_at: null },
+        ],
+        blockers: [],
+        actions: [],
+      },
+      stage: { current_stage: order.status === "VERIFIED" ? "materials" : "schedule", state: "active", label: "", blocker: null },
+    };
+  }
+  return bindFixture(PROGRESS_FIXTURES.in_production, order.id, approval?.id ?? null);
+}
+
+export function withMockProgress(order: OrderDetail): OrderDetail {
+  const { progress, stage } = mockProgressForOrder(order);
+  return { ...order, progress, stage };
+}
+
+export function mockFixtureOrder(name: ProgressFixtureName): OrderDetail {
+  const fixture = PROGRESS_FIXTURES[name];
+  const base = orders[0];
+  const statusByFixture: Record<ProgressFixtureName, OrderState> = {
+    plan_review_waiting: "WAITING_APPROVAL",
+    stock_restored_no_options: "REPLAN_NEEDED",
+    rechecking_background: "RECHECKING",
+    worker_timeout: "FAILED",
+    in_production: "IN_PRODUCTION",
+    completed: "COMPLETED",
+    cancelled_no_history: "CANCELLED",
+  };
+  const orderId = `fixture-${name}`;
+  const approvalId = approvals[0]?.id ?? "22222222-2222-2222-2222-222222222222";
+  const bound = bindFixture(fixture, orderId, approvalId);
+  return {
+    ...base,
+    id: orderId,
+    order_number: `SO-FIX-${name.slice(0, 6).toUpperCase()}`,
+    status: statusByFixture[name],
+    progress: bound.progress,
+    stage: bound.stage,
+  };
+}
+
+function mockStageForState(state: OrderState): StageKey {
+  if (["RECEIVED", "EXTRACTED", "NEEDS_FIELD_CHECK", "SENDER_REVIEW"].includes(state)) return "po_review";
+  if (["VERIFIED", "MATERIAL_CHECKED"].includes(state)) return "materials";
+  if (["IN_PRODUCTION", "COMPLETED"].includes(state)) return "production";
+  return "schedule";
+}
+
 export function timelineFor(order: OrderDetail): TimelineEntry[] {
+  if (order.status === "CANCELLED") return [];
   const reached = Math.max(ALL_STATES.indexOf(order.status), 0);
   const steps = ALL_STATES.slice(0, Math.min(reached + 1, 11));
   const entries: TimelineEntry[] = [
-    { at: order.created_at, kind: "document", title: `PO email received from ${order.customer_name}`, detail: null, actor: "order agent" },
+    { at: order.created_at, kind: "document", title: `PO email received from ${order.customer_name}`, detail: null, actor: "order", stage: "po_review" },
   ];
   steps.forEach((state, index) => {
     if (["REJECTED", "DECLINED", "FAILED", "REPLAN_NEEDED"].includes(state) && state !== order.status) return;
-    entries.push({ at: new Date(new Date(order.created_at).getTime() + (index + 1) * 900_000).toISOString(), kind: "state_change",
-      title: `State: ${state}`, detail: null, actor: "orchestrator" });
-    if (state === "EXTRACTED") entries.push({ at: new Date(new Date(order.created_at).getTime() + (index + 1) * 900_000 + 60_000).toISOString(),
-      kind: "agent_message", title: "Order agent extracted 8 fields (2 flagged)", detail: { tokens_in: 5120, tokens_out: 640 }, actor: "order agent" });
+    const stage = mockStageForState(state);
+    entries.push({
+      at: new Date(new Date(order.created_at).getTime() + (index + 1) * 900_000).toISOString(),
+      kind: "state_change",
+      title: `State: ${state}`,
+      detail: null,
+      actor: "orchestrator",
+      stage,
+    });
+    if (state === "EXTRACTED") entries.push({
+      at: new Date(new Date(order.created_at).getTime() + (index + 1) * 900_000 + 60_000).toISOString(),
+      kind: "agent_message",
+      title: "Order agent extracted 8 fields (2 flagged)",
+      detail: { tokens_in: 5120, tokens_out: 640 },
+      actor: "order",
+      stage: "po_review",
+    });
+    if (state === "MATERIAL_CHECKED") entries.push({
+      at: new Date(new Date(order.created_at).getTime() + (index + 1) * 900_000 + 60_000).toISOString(),
+      kind: "agent_message",
+      title: "Material agent held required stock",
+      detail: null,
+      actor: "material",
+      stage: "materials",
+    });
+    if (state === "PLANNED") entries.push({
+      at: new Date(new Date(order.created_at).getTime() + (index + 1) * 900_000 + 60_000).toISOString(),
+      kind: "agent_message",
+      title: "Planning agent generated plan options",
+      detail: null,
+      actor: "planning",
+      stage: "schedule",
+    });
   });
-  if (order.status !== steps.at(-1)) entries.push({ at: new Date().toISOString(), kind: "state_change", title: `State: ${order.status}`, detail: null, actor: "orchestrator" });
+  if (order.status !== steps.at(-1)) {
+    entries.push({
+      at: new Date().toISOString(),
+      kind: "state_change",
+      title: `State: ${order.status}`,
+      detail: null,
+      actor: "orchestrator",
+      stage: mockStageForState(order.status),
+    });
+  }
   return entries;
 }
 

@@ -34,6 +34,13 @@ const PATHS: Record<string, string> = {
   "chevron-left": "m15 6-6 6 6 6",
   clock: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 4v4l3 2",
   sparkles: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3zm6.5 11.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z",
+  "stage-pending": "M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z",
+  "stage-active": "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z",
+  "stage-done": "M9 12l2 2 4-4M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z",
+  "stage-waiting": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 5v4l3 2",
+  "stage-blocked": "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM6.3 6.3l11.4 11.4",
+  "stage-failed": "M8 3h8l5 5v8l-5 5H8l-5-5V8l5-5Zm1 6 6 6m0-6-6 6",
+  "stage-not-required": "M5 12h11m-3-3 3 3-3 3M19 7v10",
 };
 
 export function Icon({ name, size = 18, title }: { name: string; size?: number; title?: string }) {

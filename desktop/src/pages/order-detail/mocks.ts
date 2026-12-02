@@ -1,17 +1,50 @@
 import { ApiError, registerMock } from "../../api/client";
 import type { CustomerReplyOut, FieldCorrection } from "../../api/types";
 import {
-  customerMessages, fieldsByOrder, findOrder, planOptionsFor, timelineFor, users,
+  customerMessages, fieldsByOrder, findOrder, materialStatusFor, mockFixtureOrder, orders, planOptionsFor,
+  timelineFor, users, withMockProgress,
 } from "../../components/mock-data";
+import { PROGRESS_FIXTURES, type ProgressFixtureName } from "./fixtures";
 
 function orderOr404(orderId: string) {
+  if (orderId.startsWith("fixture-")) {
+    const key = orderId.slice("fixture-".length) as ProgressFixtureName;
+    if (key in PROGRESS_FIXTURES) return mockFixtureOrder(key);
+  }
   const order = findOrder(orderId);
   if (!order) throw new ApiError(404, "Order not found");
   return order;
 }
 
-registerMock("GET", "/orders/:orderId", ({ params }) => orderOr404(params.orderId));
-registerMock("GET", "/orders/:orderId/fields", ({ params }) => fieldsByOrder[orderOr404(params.orderId).id] ?? []);
+registerMock("GET", "/orders/:orderId", ({ params }) => {
+  const order = orderOr404(params.orderId);
+  return order.progress ? order : withMockProgress(order);
+});
+registerMock("GET", "/orders/:orderId/fields", ({ params }) => {
+  const order = orderOr404(params.orderId);
+  return fieldsByOrder[order.id] ?? fieldsByOrder[orders[0].id] ?? [];
+});
+registerMock("GET", "/orders/:orderId/material-status", ({ params }) => materialStatusFor(orderOr404(params.orderId).id));
+registerMock("POST", "/orders/:orderId/retry", ({ params }) => {
+  const order = orderOr404(params.orderId);
+  order.status = "RECHECKING";
+  return withMockProgress(order);
+});
+registerMock("POST", "/orders/:orderId/cancel", ({ params }) => {
+  const order = orderOr404(params.orderId);
+  order.status = "CANCELLED";
+  return withMockProgress(order);
+});
+registerMock("POST", "/orders/:orderId/release-intake", ({ params }) => {
+  const order = orderOr404(params.orderId);
+  order.status = "RECEIVED";
+  return withMockProgress(order);
+});
+registerMock("POST", "/orders/:orderId/customer-answer", ({ params, body }) => {
+  const order = orderOr404(params.orderId);
+  order.status = (body as { accepted?: boolean })?.accepted ? "RECHECKING" : "CANCELLED";
+  return withMockProgress(order);
+});
 registerMock("PATCH", "/orders/:orderId/fields", ({ params, body }) => {
   const fields = fieldsByOrder[params.orderId] ?? [];
   for (const correction of body as FieldCorrection[]) {
