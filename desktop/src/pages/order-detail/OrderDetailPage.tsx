@@ -95,6 +95,7 @@ export function OrderDetailPage() {
 
             {order.progress ? (
               <OrderProgress
+                key={order.id}
                 order={order}
                 progress={order.progress}
                 timeline={timelineQuery.data ?? []}
