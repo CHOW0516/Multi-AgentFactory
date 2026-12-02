@@ -32,21 +32,23 @@ export function buildOrdersQuery(filters: OrderFilters): string {
   return `/orders?${query.toString()}`;
 }
 
-function CompactStageCell({ order }: { order: OrderSummary }) {
+export function CompactStageCell({ order }: { order: OrderSummary }) {
   const t = useText();
   const stage = order.stage;
   if (!stage) return <span className="muted">—</span>;
-  const stageTitle = stage.label
-    || (stage.current_stage ? t(STAGE_LABELS[stage.current_stage]) : t(STAGE_STATE_LABELS[stage.state]));
   const stateText = t(STAGE_STATE_LABELS[stage.state]);
-  const showStateText = stage.current_stage !== null && stageTitle !== stateText;
+  const primary = stage.current_stage
+    ? t(STAGE_LABELS[stage.current_stage])
+    : (stage.label ? t(stage.label) : stateText);
+  const secondaryLabel = stage.current_stage !== null && stage.label ? stage.label : null;
   return (
     <div className="orders-stage-cell" data-stage-state={stage.state} data-testid={`order-stage-${order.id}`}>
       <span className="stage-state-pill">
         <Icon name={STAGE_STATE_ICONS[stage.state]} size={14} />
-        <strong>{stageTitle}</strong>
-        {showStateText ? <span className="muted">· {stateText}</span> : null}
+        <strong>{primary}</strong>
+        {stage.current_stage !== null ? <>{" "}<span className="muted">· {stateText}</span></> : null}
       </span>
+      {secondaryLabel ? <small className="orders-stage-label">{secondaryLabel}</small> : null}
       {stage.blocker ? <small className="orders-stage-blocker">{stage.blocker}</small> : null}
     </div>
   );
