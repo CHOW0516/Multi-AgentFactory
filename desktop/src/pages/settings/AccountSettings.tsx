@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../api/client";
 import { QueryState } from "../../components/QueryState";
 import { Select } from "../../components/Select";
@@ -16,15 +16,38 @@ export function PreferencesTab() {
 
 function PreferencesForm({ preferences }: { preferences: Preferences }) {
   const [values, setValues] = useState(preferences);
+  const prevPrefs = useRef(preferences);
   const userId = useAuthStore((state) => state.user?.id);
   const cache = useQueryClient();
   const t = useText();
-  useEffect(() => { setValues(preferences); }, [preferences]);
+  useEffect(() => {
+    const changed: Partial<Preferences> = {};
+    for (const key of Object.keys(preferences) as (keyof Preferences)[]) {
+      if (preferences[key] !== prevPrefs.current[key]) Object.assign(changed, { [key]: preferences[key] });
+    }
+    prevPrefs.current = preferences;
+    if (Object.keys(changed).length) setValues((current) => ({ ...current, ...changed }));
+  }, [preferences]);
   const save = useMutation({
-    mutationFn: () => apiFetch<Preferences>("/me/preferences", { method: "PATCH", body: values }),
+    mutationFn: (patch: Partial<Preferences>) => apiFetch<Preferences>("/me/preferences", { method: "PATCH", body: patch }),
+    onMutate: (patch) => {
+      const previous = cache.getQueryData<Preferences>(preferenceKey(userId));
+      if (previous && "show_ping_mascot" in patch && patch.show_ping_mascot !== undefined) {
+        cache.setQueryData(preferenceKey(userId), { ...previous, show_ping_mascot: patch.show_ping_mascot });
+      }
+      return { previous };
+    },
     onSuccess: (saved) => cache.setQueryData(preferenceKey(userId), saved),
+    onError: (_error, patch, context) => {
+      if (context?.previous) {
+        cache.setQueryData(preferenceKey(userId), context.previous);
+        if ("show_ping_mascot" in patch) {
+          setValues((current) => ({ ...current, show_ping_mascot: context.previous!.show_ping_mascot }));
+        }
+      }
+    },
   });
-  return <form className="card compact stack" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
+  return <form className="card compact stack" onSubmit={(event) => { event.preventDefault(); save.mutate(values); }}>
     <h2 className="section-title">{t("My preferences")}</h2>
     <div className="grid-2">
       <LanguagePicker value={values.language} onChange={(language) => setValues({ ...values, language })} />
@@ -43,7 +66,12 @@ function PreferencesForm({ preferences }: { preferences: Preferences }) {
         <label className="row"><input type="checkbox" checked={values.popups}
           onChange={(event) => setValues({ ...values, popups: event.target.checked })} />{t("Show notification popups")}</label>
         <label className="row"><input type="checkbox" checked={values.show_ping_mascot ?? true} data-testid="pref-show-ping-mascot"
-          onChange={(event) => setValues({ ...values, show_ping_mascot: event.target.checked })} />{t("Show Ping mascot")}</label>
+          disabled={save.isPending}
+          onChange={(event) => {
+            const next = event.target.checked;
+            setValues((current) => ({ ...current, show_ping_mascot: next }));
+            save.mutate({ show_ping_mascot: next });
+          }} />{t("Show Ping mascot")}</label>
         <small className="muted">{t("Ping stays available in the top bar (Ctrl+Shift+A).")}</small>
       </div>
     </div>
