@@ -1,0 +1,35 @@
+# Use with docker-compose.yml to read an existing OpenPLC demo runtime.
+x-plc-demo-endpoint: &plc-demo-endpoint
+  PLC_HOST: "${PLC_DEMO_HOST:-host.docker.internal}"
+  PLC_PORT: "${PLC_DEMO_PORT:-1502}"
+  PLC_UNIT_ID: "1"
+services:
+  plc-demo-setup:
+    profiles: [plc-demo]
+    build: ./backend
+    image: maf-backend:plc-demo
+    entrypoint: [python, -m, app.agents.plc.demo_setup]
+    env_file: .env
+    environment: *plc-demo-endpoint
+    volumes:
+      - ./plc/demo-floor/local:/plc-config
+    depends_on:
+      api: {condition: service_healthy}
+
+  plc-adapter:
+    profiles: [plc-demo]
+    build: ./backend
+    image: maf-backend:plc-demo
+    command: [python, -m, app.agents.plc]
+    env_file: .env
+    environment:
+      <<: *plc-demo-endpoint
+      PLC_MAPPING_FILE: /plc-config/machines.json
+    volumes:
+      - ./plc/demo-floor/local:/plc-config:ro
+    depends_on:
+      api: {condition: service_healthy}
+      agent-monitoring: {condition: service_started}
+      agent-maintenance: {condition: service_started}
+      rabbitmq: {condition: service_healthy}
+    restart: unless-stopped

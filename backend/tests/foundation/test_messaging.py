@@ -13,7 +13,8 @@ from app.messaging import (
     publish_task,
 )
 from app.messaging.broker import Delivery, InMemoryBroker, topic_matches
-from app.models import AgentMessage
+from app.models import ActionProposal, AgentMessage
+from app.orchestrator.outbox import drain_events, emit
 from app.schemas.envelope import Envelope
 
 
@@ -65,6 +66,35 @@ async def test_event_validation_and_alias(fake_broker):
     )
     body = json.loads(fake_broker.published_to("event.machine.unavailable")[0].body)
     assert body["payload"]["from"].startswith("2026-12-01")
+
+
+async def test_private_outbox_events_do_not_block_machine_telemetry(db_session, fake_broker, users):
+    proposal = ActionProposal(
+        requester_id=users["manager"].id, request_id=uuid.uuid4(), kind="send_email",
+        target_id=uuid.uuid4(), target_label="Test email", change={}, baseline={},
+    )
+    db_session.add(proposal)
+    await db_session.flush()
+    emit(db_session, "event.chat.thread_changed", {
+        "thread_id": uuid.uuid4(), "owner_id": users["manager"].id, "owner_role": "manager",
+    })
+    emit(db_session, "event.chat.proposal_changed", {"proposal_id": proposal.id})
+    emit(db_session, "event.permissions.changed", {"role": "sales"})
+    emit(db_session, "event.machine.raw", {
+        "machine_id": uuid.uuid4(), "kind": "status", "value": "idle", "at": "2026-12-02T00:00:00Z",
+    })
+    await db_session.commit()
+
+    await drain_events()
+
+    assert [item.routing_key for item in fake_broker.published] == [
+        "event.chat.thread_changed", "event.chat.proposal_changed", "event.permissions.changed",
+        "event.machine.raw", AGENT_MESSAGE_EVENT,
+    ]
+    proposal_refresh = json.loads(fake_broker.published[1].body)
+    assert proposal_refresh["payload"] == {"proposal_id": str(proposal.id), "kind": "send_email"}
+    actions = list(await db_session.scalars(select(AgentMessage.action)))
+    assert actions == ["event.machine.raw"]
 
 
 def task_delivery(action="check_and_hold", agent="material") -> tuple[Envelope, Delivery]:

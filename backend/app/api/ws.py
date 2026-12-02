@@ -14,6 +14,7 @@ from app.core.permissions import DEFAULT_GRANTS, capabilities_for
 from app.core.security import decode_access_token
 from app.messaging import InMemoryBroker, get_broker
 from app.models import User
+from app.schemas.contracts import UI_ONLY_EVENTS
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +81,7 @@ def project_event(routing_key, envelope, user_id, role, capabilities=None):
     if routing_key == "event.agent_message":
         # Agent-message copies of UI events reach the right people through their own events.
         action = data.get("action")
-        if action in ("event.chat.thread_changed", "event.chat.proposal_changed", "event.permissions.changed"):
+        if action in UI_ONLY_EVENTS:
             return None
         if action == "event.approval.created" and not allows("approvals.view", "approvals.decide"):
             return None
@@ -90,13 +91,15 @@ def project_event(routing_key, envelope, user_id, role, capabilities=None):
     if routing_key == "event.chat.thread_changed":
         owner = data.get("owner_id")
         if owner is None:
-            if not allows("assistant.actions"):
+            if not (allows("assistant.actions") and allows("orders.view")):
                 return None
         elif str(owner) != str(user_id) or data.get("owner_role") != role:
             return None
         data = {"thread_id": data["thread_id"]}
     elif routing_key == "event.chat.proposal_changed":
         kind = data.get("kind")
+        if kind is None:
+            return None
         if kind == "send_email":
             if not (allows("email.send") and allows("email.view")):
                 return None

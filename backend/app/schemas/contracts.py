@@ -11,6 +11,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.actions import ActionKind
+
 
 class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -222,8 +224,25 @@ class NotificationEvent(Contract):
 
 
 class FactoryActionApplied(Contract):
-    kind: Literal["schedule", "machine_status", "breakdown", "stock_count", "send_email"]
+    kind: ActionKind
 
+
+class ChatThreadChanged(Contract):
+    thread_id: uuid.UUID
+    owner_id: uuid.UUID | None
+    owner_role: str | None
+
+
+class ChatProposalChanged(Contract):
+    proposal_id: uuid.UUID
+    kind: ActionKind | None = None  # Older outbox rows may refer to a proposal that was deleted.
+
+
+class PermissionsChanged(Contract):
+    role: str
+
+
+UI_ONLY_EVENTS = frozenset({"event.chat.thread_changed", "event.chat.proposal_changed", "event.permissions.changed"})
 
 EVENTS: dict[str, type[Contract] | None] = {
     "event.order.received": OrderReceived,
@@ -237,5 +256,8 @@ EVENTS: dict[str, type[Contract] | None] = {
     "event.approval.created": ApprovalCreated,
     "event.notification": NotificationEvent,
     "event.factory_action.applied": FactoryActionApplied,
+    "event.chat.thread_changed": ChatThreadChanged,
+    "event.chat.proposal_changed": ChatProposalChanged,
+    "event.permissions.changed": PermissionsChanged,
     "event.agent_message": None,  # the full envelope plus metrics; built by app.messaging
 }

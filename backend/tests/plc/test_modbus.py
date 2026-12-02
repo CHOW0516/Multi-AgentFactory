@@ -1,6 +1,7 @@
 import json
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from pymodbus.client import AsyncModbusTcpClient
@@ -59,12 +60,15 @@ def test_unsigned_high_word_first():
 def test_mapping_rejects_addresses_duplicates_and_unknown_channel(tmp_path):
     path = tmp_path / 'mapping.json'
     row = {'machine_id': '6cefeea1-4513-5b96-8751-504c070c4960', 'channel': 0}
-    for rows in [[{**row, 'address': 6}], [row, row], [{**row, 'channel': 2}], []]:
+    second = {'machine_id': str(uuid4()), 'channel': 0}
+    for rows in [[{**row, 'address': 6}], [row, row], [row, second], [{**row, 'channel': 8}], []]:
         path.write_text(json.dumps(rows))
         with pytest.raises(ValueError):
             load_mapping(path)
     path.write_text(json.dumps([row]))
     assert load_mapping(path)[0].channel == 0
+    path.write_text(json.dumps([{'machine_id': str(uuid4()), 'channel': channel} for channel in range(8)]))
+    assert [row.channel for row in load_mapping(path)] == list(range(8))
 
 
 def test_config_bounds():
@@ -78,8 +82,8 @@ async def test_wire_reads_only_wrong_unit_and_connection_loss():
         client = AsyncModbusTcpClient('127.0.0.1', port=port, timeout=0.15, retries=0, reconnect_delay=0)
         try:
             await client.connect()
-            for channel in (0, 1):
-                assert (await ModbusReader(client, 1).read(channel)).counter == (100 if channel == 0 else 200)
+            for channel in range(8):
+                assert (await ModbusReader(client, 1).read(channel)).counter == 100 * (channel + 1)
             with pytest.raises(ModbusException):
                 await ModbusReader(client, 2).read(0)
             with pytest.raises(ReadError):
@@ -90,7 +94,7 @@ async def test_wire_reads_only_wrong_unit_and_connection_loss():
             await client.connect()
             assert (await ModbusReader(client, 1).read(0)).counter == 100
             assert fake.codes and set(fake.codes) == {3}
-            assert all(address in (0, 8) and width == 8 for _, address, width, _ in fake.requests)
+            assert all(address in range(0, 64, 8) and width == 8 for _, address, width, _ in fake.requests)
         finally:
             client.close()
 

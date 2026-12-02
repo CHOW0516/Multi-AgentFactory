@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import session_scope
 from app.messaging import publish_event
 from app.messaging.describe import alert_agent, notice_template
-from app.models import AuditLog, Notification
+from app.models import ActionProposal, AuditLog, Notification
 
 OUTBOX = "p3_event_outbox"
 
@@ -119,5 +119,10 @@ async def drain_events(limit: int = 100) -> None:
             )
             if event is None:
                 return
-            await publish_event(event.action, event.after, from_agent=event.agent, message_id=event.id)
+            payload = event.after
+            if event.action == "event.chat.proposal_changed" and "kind" not in payload:
+                # Older rows lack the kind used to enforce proposal visibility.
+                proposal = await session.get(ActionProposal, uuid.UUID(payload["proposal_id"]))
+                payload = payload | {"kind": proposal.kind if proposal else None}
+            await publish_event(event.action, payload, from_agent=event.agent, message_id=event.id)
             await session.delete(event)

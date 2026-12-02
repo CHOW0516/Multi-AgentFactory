@@ -8,7 +8,7 @@ class RecordingServer:
     def __init__(self):
         self.codes = []
         self.requests = []
-        self.blocks = [[1, 0, 1, 19782, 0, 100, 0, 0], [1, 0, 1, 19782, 0, 200, 0, 1]]
+        self.blocks = [[1, 0, 1, 19782, 0, 100 * (channel + 1), 0, channel] for channel in range(8)]
         self.script = []
         self.writers = set()
 
@@ -24,7 +24,7 @@ class RecordingServer:
                 self.requests.append((code, address, count, unit))
                 if unit != 1:
                     response = bytes([code | 128, 11])
-                elif code != 3 or address not in (0, 8) or count != 8:
+                elif code != 3 or address not in range(0, 64, 8) or count != 8:
                     response = bytes([code | 128, 2])
                 else:
                     block = self.script.pop(0) if self.script else self.blocks[address // 8]
