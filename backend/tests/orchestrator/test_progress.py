@@ -424,3 +424,15 @@ def test_openapi_requires_non_null_stage_summary():
     schema = app.openapi()["components"]["schemas"]["OrderSummary"]
     assert "stage" in schema["required"]
     assert schema["properties"]["stage"] == {"$ref": "#/components/schemas/StageSummary"}
+
+
+def test_list_summary_shows_current_stage_blocker_once():
+    def load(name):
+        return OrderProgress.model_validate(json.loads((FIXTURES / f"{name}.json").read_text())["progress"])
+
+    restored = summarize(load("stock_restored_no_options"))
+    assert restored.blocker == "This approval has no plan options, so it cannot be approved."  # schedule's own
+    waiting = load("plan_review_waiting")
+    waiting.stages[2].summary = waiting.blockers[0].message  # label equal to the only blocker
+    assert summarize(waiting).blocker is None
+    assert summarize(load("completed")).label == "Completed"

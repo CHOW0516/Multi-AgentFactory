@@ -470,13 +470,22 @@ def project(fact, now=None):
     )
 
 
+OUTCOME_LABELS = {
+    "completed": "Completed", "cancelled": "Cancelled", "rejected": "Rejected", "declined": "Declined", "failed": "Failed",
+}
+
+
 def summarize(progress):
     stage = next((item for item in progress.stages if item.key == progress.current_stage), None)
+    label = stage.summary if stage else OUTCOME_LABELS.get(progress.outcome, "History unavailable")
+    # The list shows one blocker: the current stage's own, and never a repeat of the label.
+    blockers = [item for item in progress.blockers if item.stage == progress.current_stage] or progress.blockers
+    blocker = next((item.message for item in blockers if item.message != label), None)
     return StageSummary(
         current_stage=progress.current_stage,
         state=stage.state if stage else "done" if progress.outcome else "pending",
-        label=stage.summary if stage else progress.outcome or "History unavailable",
-        blocker=progress.blockers[0].message if progress.blockers else None,
+        label=label,
+        blocker=blocker,
     )
 
 
