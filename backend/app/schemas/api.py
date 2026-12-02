@@ -245,9 +245,11 @@ class OrderSummary(ApiModel):
     promised_date: date | None
     late_risk: bool
     created_at: datetime
+    stage: "StageSummary | None" = None
 
 
 class OrderDetail(OrderSummary):
+    progress: "OrderProgress"
     po_revision: str | None
     delivery_address: str | None
     notes: str | None
@@ -544,6 +546,7 @@ class AgentMessageOut(ApiModel):
 
 
 class TimelineEntry(ApiModel):
+    stage: "StageKey | None" = None
     at: datetime
     kind: Literal["state_change", "agent_message", "human_action", "document"]
     title: str
@@ -840,3 +843,8 @@ class StageSummary(ApiModel):
     state: StageState
     label: str
     blocker: str | None
+
+
+OrderSummary.model_rebuild()
+OrderDetail.model_rebuild()
+TimelineEntry.model_rebuild()

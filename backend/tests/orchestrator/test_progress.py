@@ -77,3 +77,19 @@ async def test_actions_use_current_grants(db_session, users, role, decide, cance
     if role == 'planner':
         output = (await order_progress(db_session, [order], users[role]))[order.id]
         assert 'approve_plan' in {action.code for action in output.actions}
+
+async def test_order_api_progress_list_stage_and_timeline(client, auth_headers, db_session):
+    from app.models import AuditLog
+    order = await make_order(db_session, status='NEEDS_FIELD_CHECK')
+    db_session.add(AuditLog(agent='orchestrator', action='state_changed', entity='order', entity_id=str(order.id),
+                           before={'state':'RECEIVED'}, after={'state':'NEEDS_FIELD_CHECK'}))
+    await db_session.commit()
+    detail = await client.get(f'/api/orders/{order.id}', headers=auth_headers('sales'))
+    assert detail.status_code == 200, detail.text
+    assert detail.json()['progress']['current_stage']=='po_review'
+    assert 'review_fields' in {action['code'] for action in detail.json()['progress']['actions']}
+    page = await client.get('/api/orders', headers=auth_headers('sales'))
+    assert page.status_code==200, page.text
+    assert page.json()['items'][0]['stage']['state']=='waiting'
+    entries = await client.get(f'/api/orders/{order.id}/timeline', headers=auth_headers('sales'))
+    assert entries.status_code==200 and entries.json()[0]['stage']=='po_review'
