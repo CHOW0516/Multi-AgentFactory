@@ -1,0 +1,10 @@
+{
+  "network_configuration": {"host": "127.0.0.1", "port": 1502},
+  "buffer_mapping": {
+    "holding_registers": {"qw_count": 64, "mw_count": 0, "md_count": 0, "ml_count": 0},
+    "coils": {"qx_bits": 0, "mx_bits": 0},
+    "discrete_inputs": {"ix_bits": 0},
+    "input_registers": {"iw_count": 0}
+  },
+  "word_order": "high_word_first"
+}

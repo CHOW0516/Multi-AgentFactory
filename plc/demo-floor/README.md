@@ -1,0 +1,146 @@
+# Connect OpenPLC to Factory Commit
+
+This guide connects an existing **OpenPLC Runtime v4.4.0 on Windows** to the Factory Commit demo. The independent **Eight Machine Demo** program feeds run state, faults, heartbeats, and simulated part counts to all eight seeded machines. Use a simulator instance and keep its Modbus listener local.
+
+The Editor manages the runtime over HTTPS on port `8443`. The app reads Modbus TCP on port `1502` using unit ID `1` and function code `03` (read holding registers). The Docker adapter reaches the Windows host at `host.docker.internal:1502`.
+
+## 1. Check the prerequisites
+
+- Install and start OpenPLC Runtime v4.4.0 and OpenPLC Editor v4. Have an existing runtime account with permission to upload a program.
+- Start Docker Desktop. To build the program and run the app locally, install Git, Node.js 22 or later with npm, and Python 3.12.
+- Work from the root of this repository. For a fresh checkout, create `.env` from `.env.example`, fill in the local database, RabbitMQ, and login settings, and set `APP_MODE=demo`. Keep the database and RabbitMQ credentials consistent with their URLs. Reuse the existing `.env` for an app that is already configured.
+- Save a copy of the current editable OpenPLC project, the previous deployable program, and the runtime plugin settings before uploading the demo. Keep the original project in a separate folder. The demo upload replaces the running program and applies its own Modbus plugin configuration.
+
+## 2. Build the OpenPLC demo
+
+Install the pinned STruC++ compiler once from the repository root in PowerShell. If `plc/vendor/strucpp` already exists, start with the checkout command.
+
+```powershell
+New-Item -ItemType Directory -Force plc/vendor | Out-Null
+git clone https://github.com/Autonomy-Logic/STruCpp.git plc/vendor/strucpp
+git -C plc/vendor/strucpp checkout 8221b679f78dc1f625203ecbbbeaa54a02c32a47
+Push-Location plc/vendor/strucpp
+npm.cmd ci --ignore-scripts --no-audit --no-fund
+npm.cmd run build:tsc-only
+Pop-Location
+```
+
+Build and package the eight-machine program.
+
+```powershell
+node plc/build.mjs --demo-floor
+python plc/package.py --demo-floor
+```
+
+| File | Use |
+| --- | --- |
+| [`plc/demo-floor/machines.st`](machines.st) | Editable IEC Structured Text source for the eight-machine simulation |
+| `plc/demo-floor/generated/editor-project.zip` | Editable OpenPLC Editor project for the setup below |
+| `plc/demo-floor/program.zip` | Program bundle for the authenticated Runtime v4 upload API |
+
+The ZIP files are generated locally. The build commands recreate them from the checked-in source.
+
+## 3. Upload and start the demo in OpenPLC Editor
+
+1. Extract `editor-project.zip` into its own folder. In OpenPLC Editor, choose **Open → Local project** and select the folder that contains `project.json`.
+2. Under **Device → Configuration**, select **OpenPLC Runtime v4** and enter `127.0.0.1` as the IP address. Click **Connect** and sign in to the runtime. A new Editor project can ask you to sign in again.
+3. In **Build options**, choose **Build and upload**. Wait for compilation and upload to finish. If the PLC shows **Stopped**, start it using the runtime controls.
+4. Back in PowerShell, check that the running program opened its native Windows Modbus listener.
+
+   ```powershell
+   Test-NetConnection 127.0.0.1 -Port 1502
+   ```
+
+   Expect `TcpTestSucceeded : True`. The Editor connects through port `8443` and can show as connected even when the program is stopped and Modbus port `1502` is closed.
+
+## 4. Connect the app and switch the demo machines
+
+Start or update the local API, Monitoring Agent, and Maintenance Agent from this checkout. The API applies database migrations on startup.
+
+```powershell
+docker compose up -d --build --wait api agent-monitoring agent-maintenance
+Invoke-RestMethod http://127.0.0.1:8000/api/health
+```
+
+On a fresh demo database, seed the demo data once. If the existing app already has the eight machines listed below, skip the seed command.
+
+```powershell
+docker compose --profile tools run --rm seed
+```
+
+From the same PowerShell session, run each command below in order and stop if any command fails.
+
+```powershell
+$plcCompose = @('-f', 'docker-compose.yml', '-f', 'docker-compose.plc-demo.yml', '--profile', 'plc-demo')
+docker compose @plcCompose build plc-demo-setup
+docker compose @plcCompose run --rm plc-demo-setup prepare /plc-config
+docker compose @plcCompose run --rm plc-demo-setup probe /plc-config
+docker compose @plcCompose run --rm plc-demo-setup enable /plc-config
+docker compose @plcCompose up -d plc-adapter
+```
+
+- `prepare` matches the eight machine codes to IDs in your database. It saves the generated mapping in `plc/demo-floor/local/machines.json` and captures the previous telemetry sources in `plc/demo-floor/local/sources.json`. Keep these local files for rollback.
+- `probe` reads all eight register blocks from the Docker network and verifies that their heartbeats advance. Expect `PLC demo probe completed for 8 machines.`
+- `enable` probes again and switches the eight mapped machine records to PLC telemetry. The adapter then reads from the configured runtime. If the runtime or mapping check fails, the command leaves the machine sources as they were.
+
+## 5. Verify the Factory Floor
+
+Use the app in API mode. To start the web version, run these commands in a separate PowerShell window from the repository root.
+
+```powershell
+Set-Location desktop
+npm.cmd ci --include=dev
+$env:VITE_USE_MOCKS = 'false'
+$env:VITE_API_BASE_URL = 'http://127.0.0.1:8000'
+$env:VITE_WS_URL = 'ws://127.0.0.1:8000/ws'
+npm.cmd run dev:web
+```
+
+1. Open the URL printed by Vite, sign in with your factory app account, and open **Factory Floor**.
+2. Select a machine and watch its status and **Recent events**. The machines have different idle and run cycles. If you inspect the authenticated `/api/floor` response in your browser’s Network panel, all eight should report `telemetry.source: plc` and `telemetry.state: live`.
+3. Select **LASER-01** and check **Maintenance history**. The demo raises a short fault on this machine approximately once per minute and then recovers.
+4. To verify **Parts recorded**, use a machine with an active scheduled job. The adapter establishes a baseline for that job before adding new simulated parts.
+
+On a disposable demo, you can stop the OpenPLC program while leaving the adapter running. The app should report a disconnected or stale PLC feed and keep displaying the last known machine status. Start the same program again and verify that the feeds recover.
+
+## Machine and register map
+
+| Channel | Machine | Modbus start address (zero-based) |
+| ---: | --- | ---: |
+| 0 | LATHE-01 | 0 |
+| 1 | LATHE-02 | 8 |
+| 2 | MILL-01 | 16 |
+| 3 | MILL-02 | 24 |
+| 4 | LASER-01 | 32 |
+| 5 | BRAKE-01 | 40 |
+| 6 | QC-01 | 48 |
+| 7 | PACK-01 | 56 |
+
+The program uses `%QW0` through `%QW63`. Each block begins with the run flag, fault flag, heartbeat, and signature (`19782`). The part count high and low words come next, followed by a reserved zero and the channel ID. The adapter verifies the signature and channel ID before accepting readings.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| OpenPLC Editor connects but port `1502` fails | Confirm the runtime has started **Eight Machine Demo** and the Modbus server uses `127.0.0.1:1502`. The older one-machine project has a different register map. |
+| Windows reaches port `1502` but the Compose probe fails | The container needs `host.docker.internal` to reach the Windows host. Its own `127.0.0.1` points back to the container. Verify Docker Desktop’s host access from the same network. |
+| Probe reports a register layout or heartbeat mismatch | Rebuild and upload the demo, then check that the active program exposes 64 holding words with unit ID `1` and that its program is running. |
+| `prepare` reports missing machines | Verify the app is using the intended demo database and seed a fresh demo database if needed. Keep an existing database intact while checking its configuration. |
+| The probe passes but statuses or maintenance stay unchanged | Verify `enable` succeeded and check `docker compose @plcCompose logs --tail 100 plc-adapter agent-monitoring agent-maintenance`. Confirm the frontend uses API mode. |
+| Vite is unavailable | Run `npm.cmd ci --include=dev` successfully inside `desktop` before starting the frontend. |
+
+For an OpenPLC container that publishes `127.0.0.1:1502:502`, build with `node plc/build.mjs --demo-floor --listen-host 0.0.0.0 --listen-port 502`, package again, and deploy the rebuilt artifact. The app still connects to the host port `1502`. If your published port differs, set `PLC_DEMO_PORT` before running the Compose commands. To target a different Compose-reachable host, set `PLC_DEMO_HOST` to that address.
+
+If Docker Desktop cannot reach the Windows loopback listener, you can run the Python adapter directly on Windows. Use Python 3.12 with `backend/requirements.txt` installed, run from the repository root with `backend` on `PYTHONPATH`, and set `DATABASE_URL` and `RABBITMQ_URL` to your stack’s Windows-reachable endpoints. Set `PLC_HOST=127.0.0.1`, `PLC_PORT=1502`, and `PLC_MAPPING_FILE` to the absolute path of the generated `machines.json`. Use this same environment for the setup CLI’s `probe` and `enable` commands, then run `python -m app.agents.plc`. Run one adapter for the mapped machines.
+
+## Roll back
+
+With the same Compose overlay and database used for setup, stop the adapter and restore the previous machine sources.
+
+```powershell
+$plcCompose = @('-f', 'docker-compose.yml', '-f', 'docker-compose.plc-demo.yml', '--profile', 'plc-demo')
+docker compose @plcCompose stop plc-adapter
+docker compose @plcCompose run --rm plc-demo-setup restore /plc-config
+```
+
+Open your saved original project in the Editor, connect to the runtime, and upload or reload the original program and plugin settings. Start it and verify its original signals before resuming your previous simulation. The app rollback restores each saved telemetry-source setting and retains the events, maintenance records, and counts already recorded during the demo.

@@ -3,12 +3,14 @@
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pymodbus.exceptions import ModbusException
+
+CHANNEL_COUNT = 8
+REGISTERS_PER_CHANNEL = 8
 
 
 class PlcSettings(BaseSettings):
@@ -35,13 +37,13 @@ class PlcSettings(BaseSettings):
 class MachineMapping(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     machine_id: UUID
-    channel: Literal[0, 1]
+    channel: int = Field(ge=0, lt=CHANNEL_COUNT)
 
 
 def load_mapping(path: Path) -> list[MachineMapping]:
     items = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(items, list) or not 1 <= len(items) <= 2:
-        raise ValueError("PLC mapping must contain one or two machines")
+    if not isinstance(items, list) or not 1 <= len(items) <= CHANNEL_COUNT:
+        raise ValueError(f"PLC mapping must contain one to {CHANNEL_COUNT} machines")
     rows = [MachineMapping.model_validate_json(json.dumps(item)) for item in items]
     if len({row.machine_id for row in rows}) != len(rows) or len({row.channel for row in rows}) != len(rows):
         raise ValueError("PLC machines and channels must be unique")
@@ -69,7 +71,11 @@ class Reading:
 
 
 def decode(registers, channel: int) -> Reading:
-    if not isinstance(registers, (list, tuple)) or len(registers) != 8 or any(type(value) is not int or not 0 <= value <= 65535 for value in registers):
+    if (
+        not isinstance(registers, (list, tuple))
+        or len(registers) != REGISTERS_PER_CHANNEL
+        or any(type(value) is not int or not 0 <= value <= 65535 for value in registers)
+    ):
         raise ValueError("Invalid PLC register block")
     run, fault, heartbeat, signature, high, low, reserved, identity = registers
     if run not in (0, 1) or fault not in (0, 1) or signature != 19782 or reserved != 0 or identity != channel:
@@ -86,10 +92,12 @@ class ModbusReader:
         self.client, self.unit_id = client, unit_id
 
     async def block(self, channel):
-        if channel not in (0, 1):
+        if type(channel) is not int or not 0 <= channel < CHANNEL_COUNT:
             raise ReadError("Unknown PLC channel")
         # The only I/O operation in the adapter: FC3, fixed address and fixed width.
-        response = await self.client.read_holding_registers(channel * 8, count=8, device_id=self.unit_id)
+        response = await self.client.read_holding_registers(
+            channel * REGISTERS_PER_CHANNEL, count=REGISTERS_PER_CHANNEL, device_id=self.unit_id
+        )
         if response.isError():
             raise ModbusException("PLC read returned a Modbus exception")
         registers = response.registers

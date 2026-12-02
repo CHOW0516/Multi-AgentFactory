@@ -45,6 +45,7 @@ Each person only changes files they own (`ownership.json`). Check with `scripts/
 ## Operations
 
 - Day-to-day running, backups, restore and the paper fallback: [docs/RUNBOOK.md](docs/RUNBOOK.md).
+- Connect an OpenPLC simulator to the eight demo machines. [OpenPLC setup and rollback guide](plc/demo-floor/README.md)
 - Demo POs: `docker compose up -d simulator` (one every `SIM_PO_INTERVAL_SECONDS`), or one now with
   `docker compose run --rm simulator python -m app.simulator send-po`.
 - End-to-end tests (after the merge, with the stack running and the desktop built with

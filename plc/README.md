@@ -1,5 +1,7 @@
 # Read-only OpenPLC fixture
 
+For the eight-machine program and the adapter configuration for your own OpenPLC Runtime v4.4.0, see the [OpenPLC demo floor guide](demo-floor/README.md).
+
 Run from `D:\Projects\maf-wt\plc-modbus` on `feat/plc-modbus`. Nothing here targets the shared `factory-commit` project. The overlay is opt-in (`--profile plc`) and publishes no PLC ports. Use the disposable base below; the normal main compose file publishes operational ports and is not the test base.
 
 Read [SIGNALS.md](SIGNALS.md) for the exact runtime, signals and rollback constraints. **Shared interface requests must be integrated before the normal adapter image can run.** The validation candidate applies those requests inside a separate image, without changing shared worktree files. It is not a production image.

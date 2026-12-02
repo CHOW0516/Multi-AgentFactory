@@ -11,6 +11,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.actions import ActionKind
+
 
 class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -222,7 +224,7 @@ class NotificationEvent(Contract):
 
 
 class FactoryActionApplied(Contract):
-    kind: Literal["schedule", "machine_status", "breakdown", "stock_count", "send_email"]
+    kind: ActionKind
 
 
 class ChatThreadChanged(Contract):
@@ -233,13 +235,14 @@ class ChatThreadChanged(Contract):
 
 class ChatProposalChanged(Contract):
     proposal_id: uuid.UUID
-    kind: str | None = None
+    kind: ActionKind | None = None  # Older outbox rows may refer to a proposal that was deleted.
 
 
 class PermissionsChanged(Contract):
     role: str
 
 
+UI_ONLY_EVENTS = frozenset({"event.chat.thread_changed", "event.chat.proposal_changed", "event.permissions.changed"})
 EVENTS: dict[str, type[Contract] | None] = {
     "event.order.received": OrderReceived,
     "event.order.fields_corrected": OrderRef,

@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import session_scope
 from app.messaging import ContractError, publish_event
 from app.messaging.describe import alert_agent, notice_template
-from app.models import AuditLog, Notification
+from app.models import ActionProposal, AuditLog, Notification
 
 OUTBOX = "p3_event_outbox"
 REJECTED = "p3_event_outbox_rejected"
@@ -122,8 +122,18 @@ async def drain_events(limit: int = 100) -> None:
             )
             if event is None:
                 return
+            payload = event.after
+            if (
+                event.action == "event.chat.proposal_changed"
+                and isinstance(payload, dict)
+                and "kind" not in payload
+                and "proposal_id" in payload
+            ):
+                # Older rows lack the kind used to enforce proposal visibility.
+                proposal = await session.get(ActionProposal, uuid.UUID(payload["proposal_id"]))
+                payload = payload | {"kind": proposal.kind if proposal else None}
             try:
-                await publish_event(event.action, event.after, from_agent=event.agent, message_id=event.id)
+                await publish_event(event.action, payload, from_agent=event.agent, message_id=event.id)
             except ContractError:
                 # An event that can never pass its contract must not block every later event (the outbox
                 # is ordered). Keep it, set aside, for the audit trail and investigation.

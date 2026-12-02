@@ -1,6 +1,6 @@
 """Publish tasks, results and events; run consumers with validation, idempotency, retry and dead-letter.
 
-Every task, result and event (except event.agent_message itself) is:
+Tasks, results and agent events are:
   1. validated against app.schemas.contracts,
   2. written to the agent_messages table,
   3. published to RabbitMQ,
@@ -25,7 +25,7 @@ from app.llm.usage import UsageTotals, current_usage
 from app.messaging.broker import Delivery, InMemoryBroker, RabbitBroker
 from app.messaging.describe import describe_message, lookup_names, message_template
 from app.models import AgentMessage, ProcessedMessage
-from app.schemas.contracts import ACTIONS, EVENTS
+from app.schemas.contracts import ACTIONS, EVENTS, UI_ONLY_EVENTS
 from app.schemas.envelope import Envelope
 
 logger = logging.getLogger(__name__)
@@ -225,7 +225,11 @@ async def publish_event(
     )
     if message_id is not None:
         envelope.message_id = message_id
-    await _record_and_publish(routing_key, envelope)
+    if routing_key in UI_ONLY_EVENTS:
+        # Private UI refreshes have their own audience checks in the WebSocket.
+        await get_broker().publish(routing_key, envelope.model_dump_json().encode())
+    else:
+        await _record_and_publish(routing_key, envelope)
     return envelope
 
 
