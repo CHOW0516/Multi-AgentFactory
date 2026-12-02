@@ -269,7 +269,11 @@ async def apply_result(session, order, run, action, data):
         invalid = meta.get("recheck_invalid", False) or not data["valid"]
         if action == "recheck_holds":
             update(run, recheck_changes=changes, recheck_invalid=invalid)
-            order_task(run, "planning", "recheck_plan", plan_option_id=selected)
+            if selected:
+                order_task(run, "planning", "recheck_plan", plan_option_id=selected)
+            else:
+                update(run, changes=changes + ['The selected plan was lost; prepare a new plan.'])
+                await release(session, order, run, 'replan')
         elif invalid:
             update(run, changes=changes or ["The material hold or schedule is no longer valid."])
             await release(session, order, run, "replan")
@@ -534,6 +538,56 @@ async def production_progress(session, order, run, now):
         order_task(run, "order", "close_order")
 
 
+RECHECK_STEPS = {
+    'recheck_holds': ('material', 'recheck_holds'),
+    'recheck_plan': ('planning', 'recheck_plan'),
+    'confirm_holds': ('material', 'confirm_holds'),
+    'lock_plan': ('planning', 'lock_plan'),
+    'create_purchase_requests': ('material', 'create_purchase_requests'),
+}
+RECHECK_NEXT = dict(zip(RECHECK_STEPS, [*list(RECHECK_STEPS)[1:], 'draft_customer_reply'], strict=True))
+
+
+async def lost_recheck_step(session, order, run):
+    """Resume an unacknowledged step, or its next step when the journal proves success."""
+    saved = (run.attempts or {}).get('failed_task') or {}
+    action = saved.get('action')
+    if action not in RECHECK_STEPS:
+        task = await session.scalar(select(AgentMessage).where(AgentMessage.order_id == order.id,
+            AgentMessage.message_type == 'task', AgentMessage.action.in_(RECHECK_STEPS))
+            .order_by(AgentMessage.sent_at.desc(), AgentMessage.id.desc()).limit(1))
+        action = task.action if task else 'recheck_holds'
+        if task:
+            result = await session.scalar(select(AgentMessage).where(AgentMessage.in_reply_to == task.message_id,
+                AgentMessage.correlation_id == task.correlation_id, AgentMessage.from_agent == task.to_agent,
+                AgentMessage.action == task.action, AgentMessage.message_type == 'result',
+                AgentMessage.status.in_(('ok', 'partial'))).order_by(AgentMessage.sent_at.desc()).limit(1))
+            if result:
+                action = RECHECK_NEXT[action] if result.payload.get('valid', True) else 'recheck_holds'
+    selected = (run.attempts or {}).get('selected_option')
+    if action in ('recheck_plan', 'lock_plan') and not selected:
+        action = 'recheck_holds'
+    agent = 'order' if action == 'draft_customer_reply' else RECHECK_STEPS[action][0]
+    payload = {'order_id': order.id}
+    if action in ('recheck_plan', 'lock_plan', 'draft_customer_reply'):
+        payload['plan_option_id'] = selected
+    if action == 'draft_customer_reply':
+        # The confirmation transaction was lost too; replay the idempotent procurement continuation.
+        agent, action = 'material', 'create_purchase_requests'
+        payload = {'order_id': order.id}
+    return agent, action, payload
+
+
+async def recover_orphan(session, order, run, now):
+    if (order.status != 'RECHECKING' or run.state != 'RECHECKING' or (run.attempts or {}).get('task')
+            or run.pending_message_id or run.next_timeout_at
+            or now - run.updated_at < timedelta(seconds=task_timeout('recheck_holds'))):
+        return
+    agent, action, payload = await lost_recheck_step(session, order, run)
+    schedule(run, agent, action, **payload)
+    await fail(session, order, run, 'Rechecking lost its pending task. Retry the recorded step to continue.')
+
+
 async def tick(now=None):
     now = now or datetime.now(UTC)
     async with session_scope() as session:
@@ -542,7 +596,7 @@ async def tick(now=None):
                 select(WorkflowRun.order_id).where(
                     WorkflowRun.attempts["task"].as_string().is_not(None)
                     | WorkflowRun.state.in_(
-                        ("WAITING_APPROVAL", "REPLY_DRAFTED", "CUSTOMER_REPLIED", "IN_PRODUCTION")
+                        ("WAITING_APPROVAL", "REPLY_DRAFTED", "CUSTOMER_REPLIED", "IN_PRODUCTION", "RECHECKING")
                     )
                 )
             )
@@ -557,6 +611,8 @@ async def tick(now=None):
                 continue
             if (run.attempts or {}).get("task"):
                 await dispatch(session, order, run, now)
+            elif run.state == "RECHECKING":
+                await recover_orphan(session, order, run, now)
             elif run.state == "WAITING_APPROVAL":
                 identifier = (run.attempts or {}).get("approval_id")
                 approval = await session.get(Approval, uuid.UUID(identifier)) if identifier else None

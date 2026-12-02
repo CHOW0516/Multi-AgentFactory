@@ -238,7 +238,7 @@ def project(fact, now=None):
         if fact.message and fact.message.status == 'draft':
             block('reply_draft_unsent', 'schedule', 'The customer reply is drafted and not marked sent.', state='waiting')
     consistent = not (run and run.state != order.status) and not (
-        order.status == 'RECHECKING' and not task and (not run or not run.pending_message_id or not run.next_timeout_at))
+        order.status == 'RECHECKING' and not task)
     if not consistent:
         block('workflow_inconsistent', current or 'schedule', 'Workflow records need recovery.', 'system')
     if outcome == 'failed':
