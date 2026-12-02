@@ -12,6 +12,7 @@ class Preferences(BaseModel):
     chat_language: ReplyLanguage = "auto"
     theme: Literal["light", "dark"] = "light"
     popups: bool = True
+    show_ping_mascot: bool = True
 
 
 class PreferencesPatch(BaseModel):
@@ -21,6 +22,7 @@ class PreferencesPatch(BaseModel):
     chat_language: ReplyLanguage | None = None
     theme: Literal["light", "dark"] | None = None
     popups: bool | None = None
+    show_ping_mascot: bool | None = None
 
 
 class ApprovalPolicyPatch(BaseModel):

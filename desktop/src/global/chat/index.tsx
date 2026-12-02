@@ -17,6 +17,7 @@ import {
   type AssistantPreset,
 } from "../../components/chat-store";
 import { useText } from "../../i18n/locale";
+import { usePreferences } from "../../i18n/preferences";
 import { useAuthStore } from "../../shell/auth-store";
 import { Icon } from "../../shell/icons";
 import { isForUser } from "../notifications";
@@ -74,6 +75,7 @@ function AssistantWorkspace() {
   const t = useText();
   const queryClient = useQueryClient();
   const userId = useAuthStore((state) => state.user?.id);
+  const showMascot = usePreferences().data?.show_ping_mascot ?? true;
   const reducedMotion = usePrefersReducedMotion();
 
   const {
@@ -683,7 +685,7 @@ function AssistantWorkspace() {
         document.body,
       ) : null}
 
-      {createPortal(<QuickChat launcher={pingLauncherRef} onOpen={handlePingOpen} />, document.body)}
+      {showMascot ? createPortal(<QuickChat launcher={pingLauncherRef} onOpen={handlePingOpen} />, document.body) : null}
     </>
   );
 }
