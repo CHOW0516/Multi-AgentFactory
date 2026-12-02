@@ -487,7 +487,7 @@ export const qcRecords: QcRecordOut[] = Object.keys(qcPlans).slice(0, 2).map((or
 
 export const notifications: NotificationOut[] = [
   { id: id("n0000001", 1), kind: "approval_created", title: `Approval needed: ${approvals[0]?.order_number ?? ""}`, body: "Plan ready with 4 options.",
-    link: "/approvals", read_at: null, created_at: isoTime(-2) },
+    link: approvals[0] ? `/orders/${approvals[0].order_id}?stage=schedule` : "/orders?needs_decision=1", read_at: null, created_at: isoTime(-2) },
   { id: id("n0000001", 2), kind: "machine_down", title: "PRS-01 is down", body: "Breakdown reported; replan started.",
     link: "/schedule", read_at: null, created_at: isoTime(-3) },
   { id: id("n0000001", 3), kind: "field_check", title: "Field check needed", body: "2 fields need a check on a new PO.",
