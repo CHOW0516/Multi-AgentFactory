@@ -208,6 +208,12 @@ async def customer_answer(session, order, run, accepted, comment=None):
 
 
 async def apply_decision(session, order, run, approval):
+    if approval.decision in ('approve', 'choose_option') or approval.reject_reason == 'counter_offer':
+        from fastapi import HTTPException
+        from .progress import load_facts
+        fact = (await load_facts(session, [order]))[order.id]
+        if fact.restored:
+            raise HTTPException(409, 'Stock was restored after the material check. Re-plan with current stock before approving.')
     update(
         run,
         selected_option=approval.chosen_option_id,

@@ -39,7 +39,7 @@ async def test_projection_queries_are_bounded(db_session):
             orders.append(order)
         await db_session.commit()
         seen = []
-        def record(*args): seen.append(args[2])
+        def record(*args, seen=seen): seen.append(args[2])
         event.listen(get_engine().sync_engine, 'before_cursor_execute', record)
         try:
             result = await order_progress(db_session, orders)
@@ -95,3 +95,4 @@ async def test_order_api_progress_list_stage_and_timeline(client, auth_headers, 
     assert page.json()['items'][0]['stage']['state']=='waiting'
     entries = await client.get(f'/api/orders/{order.id}/timeline', headers=auth_headers('sales'))
     assert entries.status_code==200 and entries.json()[0]['stage']=='po_review'
+

@@ -340,3 +340,30 @@ async def actions_for(session, fact, user, progress):
     if fact.message and fact.message.status == 'draft' and has(user, 'orders.review'):
         add('mark_reply_sent', 'Mark reply sent', base+'/customer-message/sent', key='schedule')
     return actions
+
+async def notify_restored_stock(session, material_id):
+    """Notify only; stock recovery never changes a workflow or its approval decision."""
+    from app.core.permissions import users_with
+    from app.models import BomLine, CLOSED_ORDER_STATES, OrderLine, User
+    from .outbox import notify_once
+
+    orders = list(await session.scalars(select(Order).join(OrderLine, OrderLine.order_id == Order.id)
+        .join(BomLine, BomLine.part_id == OrderLine.part_id).where(BomLine.material_id == material_id,
+            Order.status.not_in((*CLOSED_ORDER_STATES, 'FAILED'))).distinct()))
+    facts = await load_facts(session, orders)
+    recipients = await users_with(session, 'approvals.decide') if facts else []
+    for fact in facts.values():
+        if not fact.restored:
+            continue
+        approvers = list(recipients)
+        if fact.approval and fact.approval.escalated_at and fact.approval.approver_id:
+            primary = await session.get(User, fact.approval.approver_id)
+            backup = await session.get(User, primary.backup_approver_id) if primary and primary.backup_approver_id else None
+            if backup and backup.is_active:
+                approvers.append(backup)
+        identity = str(fact.approval.id) if fact.approval else fact.checked_at.isoformat()
+        await notify_once(session, approvers, 'stock_restored_plan_outdated',
+            f'Stock restored for {fact.order.order_number}',
+            'Stock is now sufficient for a recorded shortage. Re-plan using current stock.',
+            f'/orders/{fact.order.id}?stage=schedule',
+            dedupe_key=f'stock-restored:{fact.order.id}:{identity}', actionable=True)

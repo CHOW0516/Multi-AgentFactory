@@ -119,14 +119,17 @@ async def attention_items(session, now=None) -> list[dict]:
             )
         )
 
-    from .read_models import material_statuses
+    from .progress import load_facts
     material_orders = list(await session.scalars(select(Order).where(
         Order.status.not_in((*CLOSED_ORDER_STATES, 'FAILED'))).order_by(Order.order_number)))
-    materials = await material_statuses(session, [order.id for order in material_orders], now)
+    facts = await load_facts(session, material_orders, now)
     for order in material_orders:
-        if any(need.short > 0 for need in materials[order.id].needs):
+        if any(need.short > 0 for need in facts[order.id].material.needs):
             items.append(item('medium', 'material_short', f'{order.order_number} is short of material',
                 'Check the material requirements for this order.', f'/orders/{order.id}?stage=materials', 'Open order'))
+        if facts[order.id].restored:
+            items.append(item('medium', 'stock_restored_plan_outdated', f'Stock restored for {order.order_number}',
+                'The plan may be outdated. Re-plan with current stock.', f'/orders/{order.id}?stage=schedule', 'Re-plan'))
 
     for order in await session.scalars(
         select(Order).where(Order.status.in_(PERSON_STEPS)).order_by(Order.order_number)
