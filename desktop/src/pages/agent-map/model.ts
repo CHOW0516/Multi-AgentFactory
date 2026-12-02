@@ -1,8 +1,11 @@
 import type { AgentMessageEventData, AgentMessageOut, AgentName } from "../../api/types";
 import { messageSentence } from "../../components/AgentBadge";
-import { stations, type MapAgent, type Station } from "../../figures/agent-geometry";
+import { stations, type MapAgent, type Station, type ToolNode } from "../../figures/agent-geometry";
 
-export type Selection = { type: "station"; name: MapAgent } | { type: "rail"; name: Station };
+export type Selection =
+  | { type: "station"; name: MapAgent }
+  | { type: "tool"; name: ToolNode }
+  | { type: "rail"; name: Station };
 export type Message = (AgentMessageOut | AgentMessageEventData);
 export type Parcel = { id: string; link: Station; outbound: boolean; kind: "task" | "result" | "event" | "failed" };
 export type ScheduledParcel = Parcel & { start: number; end: number };

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { apiFetch } from "../../api/client";
 import { QueryState } from "../../components/QueryState";
 import { Select } from "../../components/Select";
@@ -19,6 +19,7 @@ function PreferencesForm({ preferences }: { preferences: Preferences }) {
   const userId = useAuthStore((state) => state.user?.id);
   const cache = useQueryClient();
   const t = useText();
+  useEffect(() => { setValues(preferences); }, [preferences]);
   const save = useMutation({
     mutationFn: () => apiFetch<Preferences>("/me/preferences", { method: "PATCH", body: values }),
     onSuccess: (saved) => cache.setQueryData(preferenceKey(userId), saved),
@@ -38,8 +39,13 @@ function PreferencesForm({ preferences }: { preferences: Preferences }) {
           <option value="light">{t("Light")}</option><option value="dark">{t("Dark")}</option>
         </Select>
       </label>
-      <label className="row"><input type="checkbox" checked={values.popups}
-        onChange={(event) => setValues({ ...values, popups: event.target.checked })} />{t("Show notification popups")}</label>
+      <div className="stack" style={{ gap: "var(--space-2)", justifyContent: "center" }}>
+        <label className="row"><input type="checkbox" checked={values.popups}
+          onChange={(event) => setValues({ ...values, popups: event.target.checked })} />{t("Show notification popups")}</label>
+        <label className="row"><input type="checkbox" checked={values.show_ping_mascot ?? true} data-testid="pref-show-ping-mascot"
+          onChange={(event) => setValues({ ...values, show_ping_mascot: event.target.checked })} />{t("Show Ping mascot")}</label>
+        <small className="muted">{t("Ping stays available in the top bar (Ctrl+Shift+A).")}</small>
+      </div>
     </div>
     <div className="row">
       <button type="submit" className="button button-primary" disabled={save.isPending}>{t("Save")}</button>

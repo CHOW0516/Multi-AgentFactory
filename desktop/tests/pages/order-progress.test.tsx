@@ -1,0 +1,270 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, useLocation } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { registerMock } from "../../src/api/client";
+import type { OrderDetail, TimelineEntry } from "../../src/api/types";
+import { orders } from "../../src/components/mock-data";
+import { PROGRESS_FIXTURES, type ProgressFixtureName } from "../../src/pages/order-detail/fixtures";
+import { OrderDetailPage } from "../../src/pages/order-detail/OrderDetailPage";
+import { OrderProgress } from "../../src/pages/order-detail/OrderProgress";
+import { OrdersPage } from "../../src/pages/orders/OrdersPage";
+import { logInAs, renderPage } from "./helpers";
+
+vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-api")).mockedClient(importOriginal));
+
+function LocationBadge() {
+  const location = useLocation();
+  return <span data-testid="loc">{location.pathname}{location.search}</span>;
+}
+
+function makeOrder(name: ProgressFixtureName): OrderDetail {
+  const fixture = PROGRESS_FIXTURES[name];
+  return {
+    ...orders[0],
+    id: fixture.order_id,
+    order_number: `SO-TEST-${name}`,
+    progress: fixture.progress,
+    stage: fixture.stage,
+  };
+}
+
+function mockMatchMedia(opts: { narrow?: boolean; reducedMotion?: boolean } = {}) {
+  vi.stubGlobal("matchMedia", vi.fn((query: string) => ({
+    matches: query.includes("max-width: 760px")
+      ? Boolean(opts.narrow)
+      : query.includes("prefers-reduced-motion")
+        ? Boolean(opts.reducedMotion)
+        : false,
+    media: query,
+    onchange: null,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  })));
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("OrderProgress across all 7 contract fixtures", () => {
+  const names = Object.keys(PROGRESS_FIXTURES) as ProgressFixtureName[];
+
+  it.each(names)("renders fixture %s strictly from server progress without inferring simulation", (name) => {
+    logInAs("manager");
+    const order = makeOrder(name);
+    const fixture = PROGRESS_FIXTURES[name];
+    renderPage(<OrderProgress order={order} progress={fixture.progress} timeline={[]} />);
+
+    // Always 5 stage tabs in fixed order
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs).toHaveLength(5);
+    expect(tabs.map((tab) => tab.getAttribute("data-stage-key"))).toEqual([
+      "po_review", "materials", "schedule", "simulation", "production",
+    ]);
+
+    // Simulation is strictly "Optional · not run" for not_required (never Done/Skipped)
+    const simTab = screen.getByTestId("stage-tab-simulation");
+    expect(simTab).toHaveAttribute("data-stage-state", "not_required");
+    expect(simTab).toHaveTextContent("Optional · not run");
+    expect(simTab).not.toHaveTextContent(/Done|Skipped/i);
+
+    // Freshness timestamp is displayed
+    expect(screen.getByTestId("order-progress-freshness")).toHaveTextContent(/Data as of/);
+
+    // Outcome badge when present
+    if (fixture.progress.outcome) {
+      expect(screen.getByTestId("order-progress-outcome")).toBeInTheDocument();
+    } else {
+      expect(screen.queryByTestId("order-progress-outcome")).not.toBeInTheDocument();
+    }
+
+    // Actions shown match server progress.actions ONLY (zero unlisted buttons)
+    const panel = screen.getByTestId("stage-panel");
+    const selectedStage = tabs.find((tab) => tab.getAttribute("aria-selected") === "true")!.getAttribute("data-stage-key");
+    const expectedActions = fixture.progress.actions.filter((a) => a.stage === selectedStage);
+    const renderedActionButtons = within(panel).queryAllByTestId(/^progress-action-/);
+    expect(renderedActionButtons).toHaveLength(expectedActions.length);
+  });
+
+  it("distinguishes selected-for-inspection from aria-current=step and updates URL ?stage=", async () => {
+    logInAs("manager");
+    const order = makeOrder("plan_review_waiting");
+    renderPage(
+      <>
+        <OrderProgress order={order} progress={order.progress!} timeline={[]} />
+        <LocationBadge />
+      </>,
+      { path: `/orders/${order.id}`, route: "/orders/:orderId" },
+    );
+
+    const scheduleTab = screen.getByTestId("stage-tab-schedule");
+    const poTab = screen.getByTestId("stage-tab-po_review");
+    expect(scheduleTab).toHaveAttribute("aria-current", "step");
+    expect(scheduleTab).toHaveAttribute("aria-selected", "true");
+    expect(poTab).toHaveAttribute("aria-selected", "false");
+
+    await userEvent.click(poTab);
+    expect(poTab).toHaveAttribute("aria-selected", "true");
+    expect(poTab).not.toHaveAttribute("aria-current");
+    expect(scheduleTab).toHaveAttribute("aria-current", "step");
+    expect(scheduleTab).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByTestId("loc")).toHaveTextContent(`stage=po_review`);
+  });
+
+  it("supports keyboard tabs navigation (ArrowRight, ArrowLeft, Home, End)", async () => {
+    logInAs("manager");
+    const order = makeOrder("plan_review_waiting");
+    renderPage(<OrderProgress order={order} progress={order.progress!} timeline={[]} />);
+
+    const scheduleTab = screen.getByTestId("stage-tab-schedule");
+    scheduleTab.focus();
+    fireEvent.keyDown(scheduleTab, { key: "ArrowRight" });
+    expect(screen.getByTestId("stage-tab-simulation")).toHaveFocus();
+    expect(screen.getByTestId("stage-tab-simulation")).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.keyDown(screen.getByTestId("stage-tab-simulation"), { key: "Home" });
+    expect(screen.getByTestId("stage-tab-po_review")).toHaveFocus();
+
+    fireEvent.keyDown(screen.getByTestId("stage-tab-po_review"), { key: "End" });
+    expect(screen.getByTestId("stage-tab-production")).toHaveFocus();
+
+    fireEvent.keyDown(screen.getByTestId("stage-tab-production"), { key: "ArrowLeft" });
+    expect(screen.getByTestId("stage-tab-simulation")).toHaveFocus();
+  });
+
+  it("uses vertical orientation below 760px", () => {
+    mockMatchMedia({ narrow: true });
+    logInAs("manager");
+    const order = makeOrder("plan_review_waiting");
+    renderPage(<OrderProgress order={order} progress={order.progress!} timeline={[]} />);
+    expect(screen.getByRole("tablist", { name: "Order stages" })).toHaveAttribute("aria-orientation", "vertical");
+  });
+
+  it("shows background task with attempt/deadline and No decision needed on rechecking_background", () => {
+    logInAs("manager");
+    const order = makeOrder("rechecking_background");
+    renderPage(<OrderProgress order={order} progress={order.progress!} timeline={[]} />);
+    const taskBox = screen.getByTestId("stage-task");
+    expect(taskBox).toHaveTextContent("Locking the approved schedule");
+    expect(taskBox).toHaveTextContent("Attempt 1 of 3");
+    expect(taskBox).toHaveTextContent("No decision needed");
+    expect(screen.queryAllByTestId(/^progress-action-/)).toHaveLength(0);
+  });
+
+  it("opens reason dialog for needs_reason actions and sends comment/reason to existing endpoint", async () => {
+    logInAs("manager");
+    const order = makeOrder("stock_restored_no_options");
+    const replanSpy = vi.fn(() => ({ status: "decided" }));
+    registerMock("POST", "/approvals/22222222-2222-2222-2222-222222222222/decision", replanSpy);
+    renderPage(<OrderProgress order={order} progress={order.progress!} timeline={[]} />);
+
+    // No approve button when server did not list approve_plan
+    expect(screen.queryByTestId("progress-action-approve_plan")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("progress-action-replan"));
+
+    const dialog = screen.getByTestId("progress-reason-dialog");
+    const submit = within(dialog).getByTestId("progress-reason-submit");
+    expect(submit).toBeDisabled();
+    fireEvent.change(within(dialog).getByTestId("progress-reason-input"), { target: { value: "Use restored AL-01" } });
+    expect(submit).toBeEnabled();
+    await userEvent.click(submit);
+
+    await waitFor(() => expect(replanSpy).toHaveBeenCalled());
+    expect(replanSpy).toHaveBeenCalledWith(expect.objectContaining({
+      body: { decision: "reject", reject_reason: "replan", comment: "Use restored AL-01" },
+    }));
+  });
+
+  it("announces politely and flags state-change ONLY when stage/state actually changes (never on unchanged poll)", () => {
+    mockMatchMedia({ reducedMotion: true });
+    logInAs("manager");
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const first = makeOrder("rechecking_background");
+    const { rerender } = render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <OrderProgress order={first} progress={first.progress!} timeline={[]} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const live = screen.getByTestId("order-progress-live");
+    expect(live).toHaveTextContent("");
+    expect(screen.getByTestId("stage-tab-schedule")).not.toHaveAttribute("data-state-changed");
+
+    // Identical poll data -> still silent, no state-change flag
+    rerender(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <OrderProgress order={first} progress={{ ...first.progress! }} timeline={[]} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(live).toHaveTextContent("");
+
+    // Real transition -> polite announcement + state-change marker
+    const next = makeOrder("in_production");
+    rerender(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <OrderProgress order={next} progress={next.progress!} timeline={[]} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(live).toHaveTextContent(/Order stage updated: Production is now In progress/i);
+    expect(screen.getByTestId("stage-tab-production")).toHaveAttribute("data-state-changed", "true");
+  });
+
+  it("filters timeline by server entry.stage, supports All activity, and groups repetitive technical events", async () => {
+    logInAs("manager");
+    const order = makeOrder("plan_review_waiting");
+    const entries: TimelineEntry[] = [
+      { at: "2026-12-02T05:00:00Z", kind: "document", title: "PO uploaded", detail: null, actor: "order", stage: "po_review" },
+      { at: "2026-12-02T05:01:00Z", kind: "state_change", title: "State: PLANNED", detail: null, actor: "orchestrator", stage: "schedule" },
+      { at: "2026-12-02T05:02:00Z", kind: "state_change", title: "State: WAITING_APPROVAL", detail: null, actor: "orchestrator", stage: "schedule" },
+    ];
+    renderPage(<OrderProgress order={order} progress={order.progress!} timeline={entries} />);
+
+    // Schedule tab active: shows grouped 2 status updates, hides PO uploaded
+    expect(screen.getByText(/2 status updates/i)).toBeInTheDocument();
+    expect(screen.queryByText("PO uploaded")).not.toBeInTheDocument();
+
+    // Expand details reveals original entries
+    await userEvent.click(screen.getByText(/Details \(2\)/));
+    expect(screen.getByText("State: PLANNED")).toBeVisible();
+    expect(screen.getByText("State: WAITING_APPROVAL")).toBeVisible();
+
+    // Toggle All activity shows PO uploaded too
+    await userEvent.click(screen.getByRole("button", { name: /All activity \(3\)/ }));
+    expect(screen.getByText("PO uploaded")).toBeInTheDocument();
+  });
+
+  it("opens SchedulePlanReview inside OrderDetailPage when clicking Review plan", async () => {
+    logInAs("manager");
+    renderPage(<OrderDetailPage />, { path: "/orders/fixture-plan_review_waiting", route: "/orders/:orderId" });
+    await userEvent.click(await screen.findByTestId("progress-action-open_plan_review"));
+    expect(await screen.findByTestId("schedule-plan-review")).toBeInTheDocument();
+    expect(await screen.findByTestId("recommended-plan-summary")).toBeInTheDocument();
+  });
+});
+
+describe("Orders list compact stage label and Needs decision filter", () => {
+  it("shows stage + blocker from server stage and filters client-side on stage.state === waiting", async () => {
+    logInAs("manager");
+    renderPage(<OrdersPage />, { path: "/orders", route: "/orders" });
+
+    expect((await screen.findAllByText(/A plan needs a decision\./)).length).toBeGreaterThanOrEqual(1);
+    const initialRows = screen.getAllByRole("row").length;
+
+    await userEvent.click(screen.getByTestId("filter-needs-decision"));
+    const waitingRows = screen.getAllByRole("row").length;
+    expect(waitingRows).toBeLessThan(initialRows);
+    expect(waitingRows).toBeGreaterThan(1);
+    expect(screen.getByRole("link", { name: "Pending proposals" })).toHaveAttribute("href", "/approvals?view=chat");
+  });
+});

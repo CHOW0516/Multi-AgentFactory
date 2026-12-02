@@ -1,0 +1,61 @@
+{
+ "order_id": "11111111-1111-1111-1111-111111111111",
+ "progress": {
+  "history_available": true,
+  "consistent": true,
+  "data_as_of": "2026-12-02T05:13:40Z",
+  "task": null,
+  "outcome": null,
+  "current_stage": "production",
+  "stages": [
+   {
+    "key": "po_review",
+    "agent": "order",
+    "state": "done",
+    "summary": "",
+    "visits": 1,
+    "updated_at": "2026-12-02T05:00:00Z"
+   },
+   {
+    "key": "materials",
+    "agent": "material",
+    "state": "done",
+    "summary": "",
+    "visits": 1,
+    "updated_at": "2026-12-02T05:00:00Z"
+   },
+   {
+    "key": "schedule",
+    "agent": "planning",
+    "state": "done",
+    "summary": "",
+    "visits": 1,
+    "updated_at": "2026-12-02T05:00:00Z"
+   },
+   {
+    "key": "simulation",
+    "agent": "simulator",
+    "state": "not_required",
+    "summary": "",
+    "visits": 0,
+    "updated_at": null
+   },
+   {
+    "key": "production",
+    "agent": "plc",
+    "state": "active",
+    "summary": "LATHE-02: 640 / 1,200",
+    "visits": 1,
+    "updated_at": "2026-12-02T05:00:00Z"
+   }
+  ],
+  "blockers": [],
+  "actions": []
+ },
+ "stage": {
+  "current_stage": "production",
+  "state": "active",
+  "label": "",
+  "blocker": null
+ }
+}

@@ -6,7 +6,7 @@ import type { Preferences } from "../i18n/preferences";
 import { useAuthStore } from "../shell/auth-store";
 
 const preferences = new Map<string, Preferences>();
-const defaults: Preferences = { language: "en", chat_language: "auto", theme: "light", popups: true };
+const defaults: Preferences = { language: "en", chat_language: "auto", theme: "light", popups: true, show_ping_mascot: true };
 const currentUserId = () => useAuthStore.getState().user?.id ?? "";
 registerMock("GET", "/me/preferences", () => preferences.get(currentUserId()) ?? defaults);
 registerMock("PATCH", "/me/preferences", ({ body }) => {
