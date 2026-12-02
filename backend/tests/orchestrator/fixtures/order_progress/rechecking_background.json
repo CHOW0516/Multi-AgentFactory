@@ -1,0 +1,77 @@
+{
+ "order_id": "11111111-1111-1111-1111-111111111111",
+ "progress": {
+  "history_available": true,
+  "consistent": true,
+  "data_as_of": "2026-12-02T05:13:40Z",
+  "task": {
+   "agent": "planning",
+   "action": "lock_plan",
+   "label": "Locking the approved schedule",
+   "attempt": 1,
+   "max_attempts": 3,
+   "deadline": "2026-12-02T05:15:40Z",
+   "overdue": false
+  },
+  "outcome": null,
+  "current_stage": "schedule",
+  "stages": [
+   {
+    "key": "po_review",
+    "agent": "order",
+    "state": "done",
+    "summary": "",
+    "visits": 1,
+    "updated_at": "2026-12-02T05:00:00Z"
+   },
+   {
+    "key": "materials",
+    "agent": "material",
+    "state": "done",
+    "summary": "",
+    "visits": 1,
+    "updated_at": "2026-12-02T05:00:00Z"
+   },
+   {
+    "key": "schedule",
+    "agent": "planning",
+    "state": "active",
+    "summary": "Approved \u00b7 locking the schedule",
+    "visits": 1,
+    "updated_at": "2026-12-02T05:00:00Z"
+   },
+   {
+    "key": "simulation",
+    "agent": "simulator",
+    "state": "not_required",
+    "summary": "",
+    "visits": 0,
+    "updated_at": null
+   },
+   {
+    "key": "production",
+    "agent": "plc",
+    "state": "pending",
+    "summary": "",
+    "visits": 0,
+    "updated_at": null
+   }
+  ],
+  "blockers": [
+   {
+    "code": "background_processing",
+    "stage": "schedule",
+    "message": "The planning agent is locking the approved schedule. No decision is needed.",
+    "owner": "system",
+    "evidence": {}
+   }
+  ],
+  "actions": []
+ },
+ "stage": {
+  "current_stage": "schedule",
+  "state": "active",
+  "label": "",
+  "blocker": "The planning agent is locking the approved schedule. No decision is needed."
+ }
+}

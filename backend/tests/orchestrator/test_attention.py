@@ -51,6 +51,9 @@ async def test_attention_lists_what_needs_a_person(db_session, client, auth_head
     await factory_with_problems(db_session)
     response = await client.get("/api/attention", headers=auth_headers("planner"))
     assert response.status_code == 200, response.text
+    for entry in response.json():
+        if entry['kind'] == 'approval_waiting':
+            assert entry['link'].startswith('/orders/') and entry['link'].endswith('?stage=schedule')
     titles = [entry["title"] for entry in response.json()]
     assert "LATHE-09 is down" in titles
     assert "SO-OVERDUE may miss its date" in titles

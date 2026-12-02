@@ -1,0 +1,94 @@
+{
+ "order_id": "11111111-1111-1111-1111-111111111111",
+ "progress": {
+  "history_available": true,
+  "consistent": true,
+  "data_as_of": "2026-12-02T05:13:40Z",
+  "task": null,
+  "outcome": "failed",
+  "current_stage": "materials",
+  "stages": [
+   {
+    "key": "po_review",
+    "agent": "order",
+    "state": "done",
+    "summary": "",
+    "visits": 1,
+    "updated_at": "2026-12-02T05:00:00Z"
+   },
+   {
+    "key": "materials",
+    "agent": "material",
+    "state": "failed",
+    "summary": "recheck_holds timed out after 3 attempts",
+    "visits": 1,
+    "updated_at": "2026-12-02T05:00:00Z"
+   },
+   {
+    "key": "schedule",
+    "agent": "planning",
+    "state": "done",
+    "summary": "",
+    "visits": 1,
+    "updated_at": "2026-12-02T05:00:00Z"
+   },
+   {
+    "key": "simulation",
+    "agent": "simulator",
+    "state": "not_required",
+    "summary": "",
+    "visits": 0,
+    "updated_at": null
+   },
+   {
+    "key": "production",
+    "agent": "plc",
+    "state": "pending",
+    "summary": "",
+    "visits": 0,
+    "updated_at": null
+   }
+  ],
+  "blockers": [
+   {
+    "code": "workflow_failed",
+    "stage": "materials",
+    "message": "The material agent did not answer after 3 attempts.",
+    "owner": "system",
+    "evidence": {
+     "failed_task": "recheck_holds"
+    }
+   }
+  ],
+  "actions": [
+   {
+    "code": "retry",
+    "stage": "materials",
+    "label": "Retry the failed step",
+    "method": "POST",
+    "path": "/orders/11111111-1111-1111-1111-111111111111/retry",
+    "link": null,
+    "body": null,
+    "needs_reason": false,
+    "approval_id": null
+   },
+   {
+    "code": "cancel",
+    "stage": "materials",
+    "label": "Cancel order",
+    "method": "POST",
+    "path": "/orders/11111111-1111-1111-1111-111111111111/cancel",
+    "link": null,
+    "body": null,
+    "needs_reason": true,
+    "approval_id": null
+   }
+  ]
+ },
+ "stage": {
+  "current_stage": "materials",
+  "state": "failed",
+  "label": "",
+  "blocker": "The material agent did not answer after 3 attempts."
+ }
+}

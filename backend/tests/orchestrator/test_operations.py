@@ -433,3 +433,21 @@ async def test_chat_lists_workspace_records_with_permissions(db_session, users):
     assert "error" in await read_tool("list_approvals", {}, None, store, None)
     assert "error" in await read_tool("list_purchase_requests", {}, None, sales, None)
     assert "error" in await read_tool("list_audit_history", {}, None, sales, None)
+
+async def test_ping_get_order_carries_progress_and_stage_guidance(client, auth_headers, fake_ai, db_session):
+    order = await make_order(db_session, status='RECHECKING')
+    db_session.add(WorkflowRun(order_id=order.id,state='RECHECKING',attempts={
+        'task':{'agent':'planning','action':'lock_plan','attempt':1}},next_timeout_at=datetime.now(UTC)+timedelta(minutes=2)))
+    await db_session.commit()
+    fake_ai.add_response(tool_uses=[{'id':'order','name':'get_order','input':{'order_id':str(order.id)}}],stop_reason='tool_use')
+    fake_ai.add_response(text='Background processing is locking the approved schedule.')
+    response = await client.post('/api/chat',headers=auth_headers('manager'),json={'message':'What is blocking this order?','order_id':str(order.id)})
+    assert response.status_code==200, response.text
+    tool = json.loads(fake_ai.requests[1]['messages'][-1]['content'])
+    progress = tool['progress']
+    assert progress['task']['action']=='lock_plan' and progress['current_stage']=='schedule'
+    assert 'background_processing' in {block['code'] for block in progress['blockers']}
+    assert 'approve_plan' not in {action['code'] for action in progress['actions']}
+    prompt = fake_ai.requests[0]['messages'][0]['content']
+    assert 'never name roles or actions not listed' in prompt
+    assert '/orders/{id}?stage=<key>' in prompt

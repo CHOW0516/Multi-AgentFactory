@@ -283,7 +283,7 @@ async def decide(session, huddle: Huddle, now: datetime) -> None:
     huddle.picks = picks
     huddle.status = "done" if picks else "no_pick"
     huddle.summary = summary or (
-        "The agents shared their facts. No option was picked, so choose on the approval page as usual."
+        "The agents shared their facts. No option was picked, so review the schedule stage of each order."
     )
     huddle.finished_at = now
     notify(
@@ -292,5 +292,5 @@ async def decide(session, huddle: Huddle, now: datetime) -> None:
         "huddle_done",
         f"Agents met: {huddle.reason}",
         huddle.summary,
-        "/approvals",
+        f"/orders/{orders[0].id}?stage=schedule" if orders else "/orders",
     )

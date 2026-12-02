@@ -7,7 +7,6 @@ from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
-from sqlalchemy.dialects.postgresql import distinct_on
 
 from app.agents.monitoring.energy import energy_alerts
 from app.core.config import settings
@@ -15,7 +14,6 @@ from app.core.db import session_scope
 from app.core.permissions import users_with
 from app.models import (
     CLOSED_ORDER_STATES,
-    AgentMessage,
     Approval,
     AuditLog,
     CustomerReply,
@@ -116,37 +114,22 @@ async def attention_items(session, now=None) -> list[dict]:
                 "approval_waiting",
                 f"{kind} approval for {order.order_number} is waiting",
                 f"Waiting {hours} h.",
-                f"/approvals/{approval.id}",
+                f"/orders/{order.id}?stage=schedule",
                 "Decide",
             )
         )
 
-    latest_checks = await session.scalars(
-        select(AgentMessage)
-        .join(Order, AgentMessage.order_id == Order.id)
-        .where(
-            AgentMessage.action == "check_and_hold",
-            AgentMessage.message_type == "result",
-            AgentMessage.status.in_(("ok", "partial")),
-            Order.status.not_in((*CLOSED_ORDER_STATES, "FAILED")),
-        )
-        .ext(distinct_on(AgentMessage.order_id))
-        .order_by(AgentMessage.order_id, AgentMessage.sent_at.desc())
-    )
-    short_orders = [row.order_id for row in latest_checks if row.payload.get("shortages")]
-    for order in await session.scalars(
-        select(Order).where(Order.id.in_(short_orders)).order_by(Order.order_number)
-    ):
-        items.append(
-            item(
-                "medium",
-                "material_short",
-                f"{order.order_number} is short of material",
-                "Check the purchase requests for this order.",
-                f"/orders/{order.id}",
-                "Open order",
-            )
-        )
+    from .progress import load_facts
+    material_orders = list(await session.scalars(select(Order).where(
+        Order.status.not_in((*CLOSED_ORDER_STATES, 'FAILED'))).order_by(Order.order_number)))
+    facts = await load_facts(session, material_orders, now)
+    for order in material_orders:
+        if any(need.short > 0 for need in facts[order.id].material.needs):
+            items.append(item('medium', 'material_short', f'{order.order_number} is short of material',
+                'Check the material requirements for this order.', f'/orders/{order.id}?stage=materials', 'Open order'))
+        if facts[order.id].restored:
+            items.append(item('medium', 'stock_restored_plan_outdated', f'Stock restored for {order.order_number}',
+                'The plan may be outdated. Re-plan with current stock.', f'/orders/{order.id}?stage=schedule', 'Re-plan'))
 
     for order in await session.scalars(
         select(Order).where(Order.status.in_(PERSON_STEPS)).order_by(Order.order_number)

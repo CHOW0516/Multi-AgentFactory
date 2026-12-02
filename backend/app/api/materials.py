@@ -121,6 +121,10 @@ async def save_movement(session: AsyncSession, movement: StockMovement, user: Us
         },
     )
 
+    if movement.quantity > 0:
+        from app.orchestrator.progress import notify_restored_stock
+        await notify_restored_stock(session, movement.material_id)
+
 
 async def consume_holds(session: AsyncSession, order_id: UUID, material_id: UUID, quantity, user: User):
     """Issued material is no longer reserved: reduce the order's holds by the issued quantity.
