@@ -116,3 +116,28 @@ async def test_bom_scrap_and_shortest_supplier_lead_time(catalog, make_order, ma
     await release_holds(db_session, order.id)
     await db_session.flush()
     assert await db_session.scalar(select(func.count()).select_from(StockHold)) == 0
+
+async def test_confirm_tops_up_restored_stock_and_material_views_agree(db_session, catalog, make_order, make_stock, client, auth_headers):
+    from app.agents.material.service import material_status
+    from app.orchestrator.attention import attention_items
+    from app.orchestrator.read_models import material_status as shared_status
+    await set_bom(db_session, catalog)
+    order = await make_order(quantity=2)
+    await make_stock(1)
+    await check_and_hold(db_session, order.id)
+    await db_session.commit()
+    response = await client.post('/api/cycle-counts', headers=auth_headers('manager'),
+        json={'material_id':str(catalog.material.id),'counted_quantity':'2'})
+    assert response.status_code == 201, response.text
+    await db_session.refresh(catalog.material)
+    direct, shared = await material_status(db_session, order.id), await shared_status(db_session, order.id)
+    assert direct.model_dump() == shared.model_dump()
+    assert not shared.data_warnings and shared.needs[0].short == 0 and shared.needs[0].held == 1
+    assert not [item for item in await attention_items(db_session) if item['kind']=='material_short']
+    await confirm_holds(db_session, order.id)
+    await db_session.commit()
+    holds = list(await db_session.scalars(select(StockHold).where(StockHold.order_id==order.id)))
+    assert sum(hold.quantity for hold in holds)==2 and all(hold.hold_type=='firm' for hold in holds)
+    await confirm_holds(db_session, order.id)
+    await db_session.commit()
+    assert await db_session.scalar(select(func.sum(StockHold.quantity)).where(StockHold.order_id==order.id))==2

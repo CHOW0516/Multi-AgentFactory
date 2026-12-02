@@ -33,6 +33,7 @@ from app.models import (
     WorkflowRun,
 )
 from app.orchestrator import workflow
+from app.orchestrator.progress import LABELS, OUTCOMES, STATE_STAGE, order_progress, summarize
 from app.schemas.api import (
     CustomerMessageOut,
     ExtractedFieldOut,
@@ -43,6 +44,7 @@ from app.schemas.api import (
     OrderSummary,
     Page,
     PlanOptionOut,
+    StageSummary,
 )
 
 router = APIRouter(tags=["orders"])
@@ -63,8 +65,11 @@ def risk_expression():
     )
 
 
-def summary(row: Order, customer_name: str | None, late: bool) -> OrderSummary:
+def summary(row: Order, customer_name: str | None, late: bool, stage=None) -> OrderSummary:
     return OrderSummary(
+        stage=stage or StageSummary(current_stage=None if row.status in OUTCOMES else STATE_STAGE.get(row.status),
+                                   state="failed" if row.status == "FAILED" else "done" if row.status in OUTCOMES else "active",
+                                   label=LABELS.get(STATE_STAGE.get(row.status), row.status), blocker=None),
         id=row.id,
         order_number=row.order_number,
         customer_id=row.customer_id,
@@ -113,8 +118,10 @@ async def list_orders(
         .offset((page - 1) * page_size)
         .limit(page_size)
     )
+    rows = rows.all()
+    progress = await order_progress(session, [order for order, _, _ in rows], user)
     return Page[OrderSummary](
-        items=[summary(order, name, late) for order, name, late in rows],
+        items=[summary(order, name, late, summarize(progress[order.id])) for order, name, late in rows],
         total=total,
         page=page,
         page_size=page_size,
@@ -157,8 +164,10 @@ async def order_detail(
         )
     )
     can_see_prices = has(user, "prices.view")
+    progress = (await order_progress(session, [order], user))[order.id]
     return OrderDetail(
-        **summary(order, name, late).model_dump(),
+        progress=progress,
+        **summary(order, name, late, summarize(progress)).model_dump(),
         po_revision=order.po_revision,
         delivery_address=order.delivery_address,
         notes=order.notes if can_see_prices else None,

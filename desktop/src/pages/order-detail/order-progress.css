@@ -1,0 +1,391 @@
+/* Order progress strip and details panel. Uses tokens from theme/tokens.css. */
+.order-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.order-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.order-progress-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.order-progress-title-row .section-title {
+  margin: 0;
+}
+
+.order-progress-freshness {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Horizontal 5-stage tablist */
+.stage-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-2);
+  position: relative;
+}
+
+.stage-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.stage-tab:hover {
+  background: var(--color-surface);
+  border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-border));
+}
+
+.stage-tab:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* Selected-for-inspection: solid accent border & elevated surface */
+.stage-tab[aria-selected="true"] {
+  background: var(--color-surface);
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-accent), var(--shadow-card);
+}
+
+/* Current workflow stage (aria-current="step"): distinct top bar + Current pill */
+.stage-tab[aria-current="step"]::before {
+  content: "";
+  position: absolute;
+  inset: -1px -1px auto -1px;
+  height: 3px;
+  border-radius: var(--radius-small) var(--radius-small) 0 0;
+  background: var(--stage-tone, var(--color-accent));
+}
+
+.stage-tab-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+}
+
+.stage-tab-name {
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.stage-current-tag {
+  font-size: 10px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  white-space: nowrap;
+}
+
+.stage-tab-agent {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.stage-state-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--stage-tone, var(--color-text-muted));
+}
+
+.stage-state-pill svg {
+  flex: none;
+}
+
+/* State tones (light & dark via design tokens) */
+[data-stage-state="pending"] { --stage-tone: var(--color-text-muted); }
+[data-stage-state="active"] { --stage-tone: var(--color-accent); }
+[data-stage-state="done"] { --stage-tone: var(--status-running); }
+[data-stage-state="waiting"] { --stage-tone: var(--status-setup); }
+[data-stage-state="blocked"] { --stage-tone: var(--color-danger); }
+[data-stage-state="failed"] { --stage-tone: var(--color-danger); }
+[data-stage-state="not_required"] { --stage-tone: var(--color-text-muted); }
+
+.stage-tab[data-stage-state="not_required"] {
+  border-style: dashed;
+}
+
+/* Animate only when state actually changes between renders */
+@keyframes stage-state-flash {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--stage-tone, var(--color-accent)) 55%, transparent); }
+  50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--stage-tone, var(--color-accent)) 28%, transparent); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+
+.stage-tab[data-state-changed="true"] {
+  animation: stage-state-flash 700ms ease-out 1;
+}
+
+/* Stage details panel */
+.stage-panel {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  background: var(--color-surface-muted);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.stage-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.stage-panel-head h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.stage-panel-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
+
+.stage-panel-summary {
+  margin: 0;
+  font-size: 14px;
+}
+
+.stage-task-box {
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-accent);
+  border-radius: var(--radius-small);
+  background: var(--color-surface);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stage-task-box[data-overdue="true"] {
+  border-left-color: var(--color-danger);
+}
+
+.stage-blockers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.stage-blocker {
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--status-setup);
+  border-radius: var(--radius-small);
+  background: var(--color-surface);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stage-blocker[data-owner="system"] {
+  border-left-color: var(--color-danger);
+}
+
+.stage-blocker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.stage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.stage-other-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+  padding-top: var(--space-1);
+}
+
+.stage-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+.stage-history-head h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.stage-history-toggle {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.stage-history-toggle button {
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 9px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.stage-history-toggle button[aria-pressed="true"] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.timeline-group-summary {
+  font-weight: 500;
+}
+
+.timeline-details {
+  margin-top: 4px;
+}
+
+.timeline-details summary {
+  cursor: pointer;
+  color: var(--color-accent);
+}
+
+.timeline-sublist {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 6px 0 0 12px;
+  border-left: 1px dashed var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.timeline-sublist li {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+
+.timeline-sublist li::before {
+  display: none;
+}
+
+/* Narrow-width vertical rail (< 760px) */
+@media (max-width: 760px) {
+  .stage-strip {
+    grid-template-columns: 1fr;
+    gap: var(--space-2);
+    padding-left: 12px;
+    border-left: 2px solid var(--color-border);
+  }
+
+  .stage-tab[aria-current="step"]::before {
+    inset: -1px auto -1px -1px;
+    width: 3px;
+    height: auto;
+    border-radius: var(--radius-small) 0 0 var(--radius-small);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-tab,
+  .stage-tab[data-state-changed="true"] {
+    transition: none;
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .stage-tab[aria-selected="true"] {
+    outline: 2px solid Highlight;
+  }
+  .stage-tab[aria-current="step"] {
+    border-style: double;
+  }
+}
+
+/* Compact Orders-list stage cell */
+.orders-stage-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 130px;
+}
+
+.orders-stage-cell .stage-state-pill {
+  margin-top: 0;
+  font-size: 12px;
+}
+
+.orders-stage-label {
+  color: var(--color-text);
+  font-size: 12px;
+  line-height: 1.3;
+  max-width: 240px;
+}
+
+.orders-stage-blocker {
+  color: var(--color-text-muted);
+  font-size: 11.5px;
+  line-height: 1.3;
+  max-width: 240px;
+}

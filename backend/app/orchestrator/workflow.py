@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi.encoders import jsonable_encoder
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.api.settings import effective_settings
 from app.core.audit import write_audit
@@ -16,6 +16,7 @@ from app.models import (
     CLOSED_ORDER_STATES,
     AgentMessage,
     Approval,
+    AuditLog,
     MachineEvent,
     Order,
     ScheduleSlot,
@@ -141,7 +142,7 @@ async def create_approval(session, order, run, option_ids, approval_type="order"
         dict(approval_id=row.id, order_id=order.id, approval_type=approval_type),
     )
     notify(
-        session, managers, "approval_created", f"Approval needed for {order.order_number}", link="/approvals"
+        session, managers, "approval_created", f"Approval needed for {order.order_number}", link=f"/orders/{order.id}?stage=schedule"
     )
 
 
@@ -208,6 +209,20 @@ async def customer_answer(session, order, run, accepted, comment=None):
 
 
 async def apply_decision(session, order, run, approval):
+    if approval.decision in ('approve', 'choose_option') or approval.reject_reason == 'counter_offer':
+        from fastapi import HTTPException
+
+        from app.agents.material.service import load_materials
+        from app.models import BomLine, OrderLine
+
+        from .progress import load_facts
+        # Serialize freshness with receipts/counts, keeping the established order -> material lock order.
+        material_ids = await session.scalars(select(BomLine.material_id).join(OrderLine, OrderLine.part_id == BomLine.part_id)
+                                             .where(OrderLine.order_id == order.id))
+        await load_materials(session, set(material_ids), lock=True)
+        fact = (await load_facts(session, [order]))[order.id]
+        if fact.restored:
+            raise HTTPException(409, 'Stock was restored after the material check. Re-plan with current stock before approving.')
     update(
         run,
         selected_option=approval.chosen_option_id,
@@ -263,7 +278,11 @@ async def apply_result(session, order, run, action, data):
         invalid = meta.get("recheck_invalid", False) or not data["valid"]
         if action == "recheck_holds":
             update(run, recheck_changes=changes, recheck_invalid=invalid)
-            order_task(run, "planning", "recheck_plan", plan_option_id=selected)
+            if selected:
+                order_task(run, "planning", "recheck_plan", plan_option_id=selected)
+            else:
+                update(run, changes=changes + ['The selected plan was lost; prepare a new plan.'])
+                await release(session, order, run, 'replan')
         elif invalid:
             update(run, changes=changes or ["The material hold or schedule is no longer valid."])
             await release(session, order, run, "replan")
@@ -463,7 +482,7 @@ async def reminders(session, approval, order, now):
             recipients,
             "approval_reminder",
             f"Approval pending for {order.order_number}",
-            link="/approvals",
+            link=f"/orders/{order.id}?stage=schedule",
         )
     if not approval.escalated_at and elapsed >= timedelta(hours=thresholds["approval_escalation_hours"]):
         backup = (
@@ -478,7 +497,7 @@ async def reminders(session, approval, order, now):
                 [backup],
                 "approval_escalated",
                 f"Backup approval needed for {order.order_number}",
-                link="/approvals",
+                link=f"/orders/{order.id}?stage=schedule",
             )
 
 
@@ -528,6 +547,76 @@ async def production_progress(session, order, run, now):
         order_task(run, "order", "close_order")
 
 
+RECHECK_STEPS = {
+    'recheck_holds': 'material',
+    'recheck_plan': 'planning',
+    'confirm_holds': 'material',
+    'lock_plan': 'planning',
+    'create_purchase_requests': 'material',
+}
+RECHECK_NEXT = {
+    'recheck_holds': 'recheck_plan',
+    'recheck_plan': 'confirm_holds',
+    'confirm_holds': 'lock_plan',
+    'lock_plan': 'create_purchase_requests',
+    'create_purchase_requests': 'create_purchase_requests',
+}
+
+
+async def lost_recheck_step(session, order, run):
+    """Recover only this recheck cycle; replay idempotent steps when completion is uncertain."""
+    from app.models import PlanOption
+
+    meta = run.attempts or {}
+    selected = meta.get('selected_option')
+    try:
+        option_id = uuid.UUID(str(selected)) if selected else None
+    except ValueError:
+        option_id = None
+        update(run, selected_option=None)
+    option = await session.get(PlanOption, option_id) if option_id else None
+    if option and option.order_id != order.id:
+        option = option_id = None
+        update(run, selected_option=None)
+    payload = {'order_id': order.id}
+    if option and option.status == 'chosen':
+        # Chat schedules enter rechecking after locking, without a worker journal for that step.
+        return 'material', 'create_purchase_requests', payload
+    action = (meta.get('failed_task') or {}).get('action')
+    if action not in RECHECK_STEPS:
+        entered = await session.scalar(select(func.max(AuditLog.created_at)).where(
+            AuditLog.entity.in_(('order', 'orders')), AuditLog.entity_id == str(order.id),
+            AuditLog.action == 'state_changed', AuditLog.after['state'].as_string() == 'RECHECKING'))
+        task = None
+        if entered is not None:
+            task = await session.scalar(select(AgentMessage).where(AgentMessage.order_id == order.id,
+                AgentMessage.message_type == 'task', AgentMessage.action.in_(RECHECK_STEPS),
+                AgentMessage.sent_at >= entered).order_by(AgentMessage.sent_at.desc(), AgentMessage.id.desc()).limit(1))
+        action = task.action if task else 'recheck_holds'
+        if task:
+            result = await session.scalar(select(AgentMessage).where(AgentMessage.in_reply_to == task.message_id,
+                AgentMessage.correlation_id == task.correlation_id, AgentMessage.from_agent == task.to_agent,
+                AgentMessage.action == task.action, AgentMessage.message_type == 'result',
+                AgentMessage.status.in_(('ok', 'partial'))).order_by(AgentMessage.sent_at.desc()).limit(1))
+            if result:
+                action = RECHECK_NEXT[action] if result.payload.get('valid', True) else 'recheck_holds'
+    if not option_id or meta.get('recheck_invalid'):
+        action = 'recheck_holds'
+    if action in ('recheck_plan', 'lock_plan'):
+        payload['plan_option_id'] = str(option_id)
+    return RECHECK_STEPS[action], action, payload
+
+
+async def recover_orphan(session, order, run, now):
+    if (order.status != 'RECHECKING' or run.state != 'RECHECKING' or (run.attempts or {}).get('task')
+            or run.pending_message_id or run.next_timeout_at
+            or now - run.updated_at < timedelta(seconds=task_timeout('recheck_holds'))):
+        return
+    agent, action, payload = await lost_recheck_step(session, order, run)
+    schedule(run, agent, action, **payload)
+    await fail(session, order, run, 'Rechecking lost its pending task. Retry the recorded step to continue.')
+
+
 async def tick(now=None):
     now = now or datetime.now(UTC)
     async with session_scope() as session:
@@ -536,7 +625,7 @@ async def tick(now=None):
                 select(WorkflowRun.order_id).where(
                     WorkflowRun.attempts["task"].as_string().is_not(None)
                     | WorkflowRun.state.in_(
-                        ("WAITING_APPROVAL", "REPLY_DRAFTED", "CUSTOMER_REPLIED", "IN_PRODUCTION")
+                        ("WAITING_APPROVAL", "REPLY_DRAFTED", "CUSTOMER_REPLIED", "IN_PRODUCTION", "RECHECKING")
                     )
                 )
             )
@@ -551,6 +640,8 @@ async def tick(now=None):
                 continue
             if (run.attempts or {}).get("task"):
                 await dispatch(session, order, run, now)
+            elif run.state == "RECHECKING":
+                await recover_orphan(session, order, run, now)
             elif run.state == "WAITING_APPROVAL":
                 identifier = (run.attempts or {}).get("approval_id")
                 approval = await session.get(Approval, uuid.UUID(identifier)) if identifier else None

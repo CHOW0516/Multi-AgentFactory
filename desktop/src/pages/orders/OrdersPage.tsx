@@ -2,7 +2,7 @@ import { Select } from "../../components/Select";
 import { DatePicker } from "../../components/DatePicker";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type { CustomerOut, OrderState, OrderSummary, Page } from "../../api/types";
 import { DataTable, type Column } from "../../components/DataTable";
@@ -10,6 +10,8 @@ import { formatDate, stateLabel } from "../../components/format";
 import { PageHeader } from "../../components/PageHeader";
 import { useCan } from "../../components/roles";
 import { OrderStatusBadge, orderTone } from "../../components/StatusBadge";
+import { Icon } from "../../shell/icons";
+import { STAGE_LABELS, STAGE_STATE_ICONS, STAGE_STATE_LABELS } from "../order-detail/OrderProgress";
 import { UploadPoDrawer } from "./UploadPoDrawer";
 import { useText } from "../../i18n/locale";
 
@@ -30,12 +32,43 @@ export function buildOrdersQuery(filters: OrderFilters): string {
   return `/orders?${query.toString()}`;
 }
 
+export function CompactStageCell({ order }: { order: OrderSummary }) {
+  const t = useText();
+  const stage = order.stage;
+  if (!stage) return <span className="muted">—</span>;
+  const stateText = t(STAGE_STATE_LABELS[stage.state]);
+  const primary = stage.current_stage
+    ? t(STAGE_LABELS[stage.current_stage])
+    : (stage.label ? t(stage.label) : stateText);
+  const secondaryLabel = stage.current_stage !== null && stage.label ? stage.label : null;
+  return (
+    <div className="orders-stage-cell" data-stage-state={stage.state} data-testid={`order-stage-${order.id}`}>
+      <span className="stage-state-pill">
+        <Icon name={STAGE_STATE_ICONS[stage.state]} size={14} />
+        <strong>{primary}</strong>
+        {stage.current_stage !== null ? <>{" "}<span className="muted">· {stateText}</span></> : null}
+      </span>
+      {secondaryLabel ? <small className="orders-stage-label">{secondaryLabel}</small> : null}
+      {stage.blocker ? <small className="orders-stage-blocker">{stage.blocker}</small> : null}
+    </div>
+  );
+}
+
 export function OrdersPage() {
   const t = useText();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const canUpload = useCan("orders.review");
+  const canSeeProposals = useCan("assistant.actions", "email.send");
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [filters, setFilters] = useState<OrderFilters>({ status: "", customerId: "", dueBefore: "", lateRiskOnly: false, search: "" });
+  const [filters, setFilters] = useState<OrderFilters>(() => ({
+    status: searchParams.get("status") ?? "",
+    customerId: "",
+    dueBefore: "",
+    lateRiskOnly: false,
+    search: "",
+  }));
+  const [needsDecisionOnly, setNeedsDecisionOnly] = useState(() => searchParams.get("needs_decision") === "1");
   const ordersPath = buildOrdersQuery(filters);
   const ordersQuery = useQuery({ queryKey: ["orders", ordersPath], queryFn: () => apiFetch<Page<OrderSummary>>(ordersPath) });
   const customersQuery = useQuery({ queryKey: ["customers"], queryFn: () => apiFetch<CustomerOut[] | Page<CustomerOut>>("/customers") });
@@ -43,16 +76,20 @@ export function OrdersPage() {
 
   const rows = useMemo(() => {
     const searchText = filters.search.trim().toLowerCase();
-    const items = ordersQuery.data?.items ?? [];
+    let items = ordersQuery.data?.items ?? [];
+    if (needsDecisionOnly) {
+      items = items.filter((order) => order.stage?.state === "waiting");
+    }
     if (!searchText) return items;
     return items.filter((order) => [order.order_number, order.po_number, order.customer_name]
       .some((value) => value?.toLowerCase().includes(searchText)));
-  }, [ordersQuery.data, filters.search]);
+  }, [ordersQuery.data, filters.search, needsDecisionOnly]);
 
   const columns: Column<OrderSummary>[] = [
     { key: "order", header: "Order", render: (order) => <strong>{order.order_number}</strong>, sortValue: (order) => order.order_number },
     { key: "po", header: "Customer PO", render: (order) => order.po_number ?? "—" },
     { key: "customer", header: "Customer", render: (order) => order.customer_name ?? "—", sortValue: (order) => order.customer_name ?? "" },
+    { key: "stage", header: "Stage", render: (order) => <CompactStageCell order={order} />, sortValue: (order) => order.stage?.current_stage ?? "" },
     { key: "status", header: "Status", render: (order) => <OrderStatusBadge state={order.status} />, sortValue: (order) => ORDER_STATES.indexOf(order.status) },
     { key: "due", header: "Due", render: (order) => formatDate(order.due_date), sortValue: (order) => order.due_date ?? "9999" },
     { key: "promised", header: "Promised", render: (order) => formatDate(order.promised_date) },
@@ -60,11 +97,23 @@ export function OrdersPage() {
   ];
 
   const update = (change: Partial<OrderFilters>) => setFilters((current) => ({ ...current, ...change }));
+  const toggleNeedsDecision = (checked: boolean) => {
+    setNeedsDecisionOnly(checked);
+    const next = new URLSearchParams(searchParams);
+    if (checked) next.set("needs_decision", "1");
+    else next.delete("needs_decision");
+    setSearchParams(next, { replace: true });
+  };
 
   return (
     <div>
-      <PageHeader title={t("Orders")} subtitle={t("{count} orders", { count: ordersQuery.data?.total ?? "…" })}
-        actions={canUpload ? <button type="button" className="button button-primary" onClick={() => setUploadOpen(true)}>{t("Upload PO")}</button> : null} />
+      <PageHeader title={t("Orders")} subtitle={t("{count} orders", { count: needsDecisionOnly ? rows.length : (ordersQuery.data?.total ?? "…") })}
+        actions={<>
+          {canSeeProposals && needsDecisionOnly ? (
+            <Link to="/approvals?view=chat" className="button">{t("Pending proposals")}</Link>
+          ) : null}
+          {canUpload ? <button type="button" className="button button-primary" onClick={() => setUploadOpen(true)}>{t("Upload PO")}</button> : null}
+        </>} />
       <div className="filter-bar" role="search">
         <div className="field">
           <label htmlFor="order-search">{t("Search")}</label>
@@ -89,13 +138,18 @@ export function OrdersPage() {
           <DatePicker id="order-due" value={filters.dueBefore} onChange={(dueBefore) => update({ dueBefore })} />
         </div>
         <label className="row small">
+          <input type="checkbox" checked={needsDecisionOnly} data-testid="filter-needs-decision"
+            onChange={(event) => toggleNeedsDecision(event.target.checked)} />
+          {t("Needs decision")}
+        </label>
+        <label className="row small">
           <input type="checkbox" checked={filters.lateRiskOnly} onChange={(event) => update({ lateRiskOnly: event.target.checked })} />
           {t("Late risk only")}
         </label>
       </div>
       <DataTable columns={columns} rows={rows} rowKey={(order) => order.id}
         onRowClick={(order) => navigate(`/orders/${order.id}`)}
-        rowClassName={(order) => (orderTone(order.status) === "action" ? "row-action" : order.late_risk ? "row-warning" : "")}
+        rowClassName={(order) => ((order.stage?.state === "waiting" || orderTone(order.status) === "action") ? "row-action" : order.late_risk ? "row-warning" : "")}
         isLoading={ordersQuery.isPending} error={ordersQuery.error} onRetry={() => void ordersQuery.refetch()}
         emptyText={t("No orders match these filters.")} caption={t("Orders")} />
       <UploadPoDrawer open={uploadOpen} onClose={() => setUploadOpen(false)} />

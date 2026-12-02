@@ -1,0 +1,122 @@
+{
+ "order_id": "11111111-1111-1111-1111-111111111111",
+ "progress": {
+  "history_available": true,
+  "consistent": true,
+  "data_as_of": "2026-12-02T05:13:40Z",
+  "task": null,
+  "outcome": null,
+  "current_stage": "schedule",
+  "stages": [
+   {
+    "key": "po_review",
+    "agent": "order",
+    "state": "done",
+    "summary": "Fields confirmed",
+    "visits": 1,
+    "updated_at": "2026-12-02T05:00:00Z"
+   },
+   {
+    "key": "materials",
+    "agent": "material",
+    "state": "done",
+    "summary": "All material held",
+    "visits": 1,
+    "updated_at": "2026-12-02T05:00:00Z"
+   },
+   {
+    "key": "schedule",
+    "agent": "planning",
+    "state": "waiting",
+    "summary": "3 plan options \u00b7 recommended finishes 18 Dec",
+    "visits": 1,
+    "updated_at": "2026-12-02T05:00:00Z"
+   },
+   {
+    "key": "simulation",
+    "agent": "simulator",
+    "state": "not_required",
+    "summary": "Optional \u00b7 not run",
+    "visits": 0,
+    "updated_at": null
+   },
+   {
+    "key": "production",
+    "agent": "plc",
+    "state": "pending",
+    "summary": "Not started",
+    "visits": 0,
+    "updated_at": null
+   }
+  ],
+  "blockers": [
+   {
+    "code": "plan_review_waiting",
+    "stage": "schedule",
+    "message": "A plan needs a decision.",
+    "owner": "person",
+    "evidence": {
+     "approval_id": "22222222-2222-2222-2222-222222222222",
+     "options": 3
+    }
+   }
+  ],
+  "actions": [
+   {
+    "code": "open_plan_review",
+    "stage": "schedule",
+    "label": "Review plan",
+    "method": "GET",
+    "path": "/approvals/22222222-2222-2222-2222-222222222222",
+    "link": "/orders/11111111-1111-1111-1111-111111111111?stage=schedule",
+    "body": null,
+    "needs_reason": false,
+    "approval_id": "22222222-2222-2222-2222-222222222222"
+   },
+   {
+    "code": "approve_plan",
+    "stage": "schedule",
+    "label": "Approve recommended plan",
+    "method": "POST",
+    "path": "/approvals/22222222-2222-2222-2222-222222222222/decision",
+    "link": null,
+    "body": {
+     "decision": "approve"
+    },
+    "needs_reason": false,
+    "approval_id": "22222222-2222-2222-2222-222222222222"
+   },
+   {
+    "code": "replan",
+    "stage": "schedule",
+    "label": "Re-plan",
+    "method": "POST",
+    "path": "/approvals/22222222-2222-2222-2222-222222222222/decision",
+    "link": null,
+    "body": {
+     "decision": "reject",
+     "reject_reason": "replan"
+    },
+    "needs_reason": true,
+    "approval_id": "22222222-2222-2222-2222-222222222222"
+   },
+   {
+    "code": "cancel",
+    "stage": "schedule",
+    "label": "Cancel order",
+    "method": "POST",
+    "path": "/orders/11111111-1111-1111-1111-111111111111/cancel",
+    "link": null,
+    "body": null,
+    "needs_reason": true,
+    "approval_id": null
+   }
+  ]
+ },
+ "stage": {
+  "current_stage": "schedule",
+  "state": "waiting",
+  "label": "",
+  "blocker": "A plan needs a decision."
+ }
+}

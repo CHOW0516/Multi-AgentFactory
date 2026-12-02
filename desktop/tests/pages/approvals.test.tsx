@@ -1,13 +1,14 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import { registerMock } from "../../src/api/client";
+import { ApiError, registerMock } from "../../src/api/client";
 import { approvalPackFor, approvals, machines } from "../../src/components/mock-data";
 import { ApprovalDetailPage } from "../../src/pages/approval-detail/ApprovalDetailPage";
 import { ApprovalPackView } from "../../src/pages/approval-detail/ApprovalPackView";
 import { RejectDialog } from "../../src/pages/approval-detail/RejectDialog";
-import { sortApprovals } from "../../src/pages/approvals/ApprovalsPage";
+import { ApprovalsPage, sortApprovals } from "../../src/pages/approvals/ApprovalsPage";
+import { SchedulePlanReview } from "../../src/pages/order-detail/SchedulePlanReview";
 import { logInAs, renderPage } from "./helpers";
 
 vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-api")).mockedClient(importOriginal));
@@ -58,21 +59,87 @@ registerMock("POST", "/approvals/test-approve/decision", decideApprove);
 registerMock("GET", "/approvals/test-counter", () => ({ ...approvalPackFor(approvals[0]), id: "test-counter", status: "waiting" }));
 registerMock("POST", "/approvals/test-counter/decision", decideCounter);
 
-describe("approval detail API payloads", () => {
-  it("sends approve without chosen_option_id", async () => {
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location-probe">{location.pathname}{location.search}</div>;
+}
+
+describe("approval redirects and schedule plan review API payloads", () => {
+  it("redirects /approvals/:approvalId to /orders/:orderId?stage=schedule", async () => {
+    logInAs("manager");
+    const pack = approvalPackFor(approvals[0]);
+    registerMock("GET", "/approvals/test-redirect", () => ({ ...pack, id: "test-redirect" }));
+    renderPage(
+      <Routes>
+        <Route path="/approvals/:approvalId" element={<ApprovalDetailPage />} />
+        <Route path="/orders/:orderId" element={<LocationProbe />} />
+      </Routes>,
+      { path: "/approvals/test-redirect", route: "/*" },
+    );
+    expect(await screen.findByTestId("location-probe")).toHaveTextContent(`/orders/${pack.order_id}?stage=schedule`);
+  });
+
+  it("falls back to /approvals?view=chat when /approvals/:approvalId is not an order approval", async () => {
+    logInAs("manager");
+    registerMock("GET", "/approvals/not-found-id", () => { throw new ApiError(404, "Not found"); });
+    renderPage(
+      <Routes>
+        <Route path="/approvals/:approvalId" element={<ApprovalDetailPage />} />
+        <Route path="/approvals" element={<LocationProbe />} />
+      </Routes>,
+      { path: "/approvals/not-found-id", route: "/*" },
+    );
+    expect(await screen.findByTestId("location-probe")).toHaveTextContent("/approvals?view=chat");
+  });
+
+  it("redirects bare /approvals to /orders?needs_decision=1 for managers while keeping ?proposal reachable", async () => {
+    logInAs("manager");
+    renderPage(
+      <Routes>
+        <Route path="/approvals" element={<ApprovalsPage />} />
+        <Route path="/orders" element={<LocationProbe />} />
+      </Routes>,
+      { path: "/approvals", route: "/*" },
+    );
+    expect(await screen.findByTestId("location-probe")).toHaveTextContent("/orders?needs_decision=1");
+  });
+
+  it("sends approve without chosen_option_id from SchedulePlanReview", async () => {
     logInAs("manager");
     decideApprove.mockClear();
-    renderPage(<ApprovalDetailPage />, { path: "/approvals/test-approve", route: "/approvals/:approvalId" });
-    await userEvent.click(await screen.findByTestId("approve-button"));
+    renderPage(
+      <SchedulePlanReview
+        approvalId="test-approve"
+        orderId={approvals[0].order_id}
+        actions={[{
+          code: "approve_plan", stage: "schedule", label: "Approve", method: "POST",
+          path: "/approvals/test-approve/decision", link: null, body: { decision: "approve" },
+          needs_reason: false, approval_id: "test-approve",
+        }]}
+        onClose={() => undefined}
+      />,
+    );
+    await userEvent.click(await screen.findByTestId("schedule-approve-button"));
     await waitFor(() => expect(decideApprove).toHaveBeenCalled());
     expect(decideApprove).toHaveBeenCalledWith(expect.objectContaining({ body: { decision: "approve" } }));
   });
 
-  it("sends counter-offer as reject_reason counter_offer without chosen_option_id", async () => {
+  it("sends counter-offer as reject_reason counter_offer without chosen_option_id from SchedulePlanReview", async () => {
     logInAs("manager");
     decideCounter.mockClear();
-    renderPage(<ApprovalDetailPage />, { path: "/approvals/test-counter", route: "/approvals/:approvalId" });
-    await userEvent.click(await screen.findByTestId("counter-offer-button"));
+    renderPage(
+      <SchedulePlanReview
+        approvalId="test-counter"
+        orderId={approvals[0].order_id}
+        actions={[{
+          code: "counter_offer", stage: "schedule", label: "Counter-offer", method: "POST",
+          path: "/approvals/test-counter/decision", link: null, body: { decision: "reject", reject_reason: "counter_offer" },
+          needs_reason: false, approval_id: "test-counter",
+        }]}
+        onClose={() => undefined}
+      />,
+    );
+    await userEvent.click(await screen.findByTestId("schedule-counter-offer-button"));
     await waitFor(() => expect(decideCounter).toHaveBeenCalled());
     expect(decideCounter).toHaveBeenCalledWith(expect.objectContaining({ body: { decision: "reject", reject_reason: "counter_offer" } }));
   });

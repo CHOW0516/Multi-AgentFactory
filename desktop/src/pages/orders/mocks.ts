@@ -1,9 +1,11 @@
 import { registerMock } from "../../api/client";
 import type { OrderDetail } from "../../api/types";
-import { asPage, fieldsByOrder, orders } from "../../components/mock-data";
+import { asPage, fieldsByOrder, orders, withMockProgress } from "../../components/mock-data";
 
 registerMock("GET", "/orders", ({ query }) => {
-  let items = [...orders].sort((first, second) => second.created_at.localeCompare(first.created_at));
+  let items = [...orders]
+    .sort((first, second) => second.created_at.localeCompare(first.created_at))
+    .map(withMockProgress);
   const status = query.get("status");
   const customerId = query.get("customer_id");
   const dueTo = query.get("due_to");

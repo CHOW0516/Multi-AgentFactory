@@ -108,6 +108,8 @@ async def test_happy_path_and_duplicate_result(db_session, fake_broker, client, 
     assert await state(db_session, order) == "VERIFIED"
     approval, option = await plan(db_session, fake_broker, order)
     assert await state(db_session, order) == "WAITING_APPROVAL"
+    notice = await db_session.scalar(select(Notification).where(Notification.kind == 'approval_created'))
+    assert notice.link == f'/orders/{order.id}?stage=schedule'
     pack = await client.get(f"/api/approvals/{approval.id}", headers=auth_headers("manager"))
     assert pack.status_code == 200, pack.text
     assert pack.json()["plan_options"][0]["id"] == str(option.id)
@@ -338,3 +340,12 @@ async def test_old_behind_schedule_event_only_notifies(db_session, fake_broker):
     await event("order.behind_schedule", order, minutes_behind=40)
     await machine_replans.advance()
     assert tasks(fake_broker, "replan_for_machine") == []
+
+async def test_concurrent_approval_decisions_have_one_winner(db_session,fake_broker,client,auth_headers):
+    import asyncio
+    order=await make_order(db_session)
+    approval,_=await pending(db_session,fake_broker,order)
+    responses=await asyncio.gather(*(decision(client,auth_headers(role),approval,decision='approve') for role in ('admin','manager')))
+    assert sorted(response.status_code for response in responses)==[200,409]
+    await db_session.refresh(order)
+    assert order.status=='RECHECKING'
