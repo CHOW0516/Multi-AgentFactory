@@ -42,8 +42,8 @@ export interface HealthOut { status: "ok" | "degraded"; database: boolean; app_m
 
 // ---- orders (P2) ----
 export interface OrderLineOut { id: Uuid; line_number: number; part_id: Uuid | null; part_number_text: string | null; revision_text: string | null; quantity: DecimalString; unit_price: DecimalString | null }
-export interface OrderSummary { id: Uuid; order_number: string; customer_id: Uuid | null; customer_name: string | null; po_number: string | null; status: OrderState; due_date: IsoDate | null; promised_date: IsoDate | null; late_risk: boolean; created_at: IsoDateTime }
-export interface OrderDetail extends OrderSummary { po_revision: string | null; delivery_address: string | null; notes: string | null; quotation_id: Uuid | null; source_document_id: Uuid | null; lines: OrderLineOut[] }
+export interface OrderSummary { id: Uuid; order_number: string; customer_id: Uuid | null; customer_name: string | null; po_number: string | null; status: OrderState; due_date: IsoDate | null; promised_date: IsoDate | null; late_risk: boolean; created_at: IsoDateTime; stage?: StageSummary }
+export interface OrderDetail extends OrderSummary { po_revision: string | null; delivery_address: string | null; notes: string | null; quotation_id: Uuid | null; source_document_id: Uuid | null; lines: OrderLineOut[]; progress?: OrderProgress }
 export interface ExtractedFieldOut { id: Uuid; field_name: string; value: string | null; confidence: DecimalString; source_page: number | null; source_text: string | null; needs_check: boolean; check_reason: string | null; corrected_value: string | null; corrected_by: Uuid | null }
 export interface FieldCorrection { field_id: Uuid; corrected_value: string }
 export interface ImpactedOrder { order_id: Uuid; order_number: string; old_finish: IsoDate | null; new_finish: IsoDate | null; still_meets_due_date: boolean }
@@ -79,7 +79,7 @@ export interface ChatRequest { message: string; order_id?: Uuid | null }
 export interface AgentSummary { name: AgentName; parent?: AgentName | null; job_scope: string; uses_llm: boolean; queue_depth: number; in_progress: number; success_rate_today: number; average_latency_ms: number; tokens_today: number; cost_today_usd: number; dead_letter_count: number; last_seen: IsoDateTime | null }
 export interface LocalizedMessage { key: string; values: Record<string, string | number> }
 export interface AgentMessageOut { message_id: Uuid; correlation_id: Uuid | null; order_id: Uuid | null; message_type: "task" | "result" | "event"; from_agent: AgentName; to_agent: AgentName | null; action: string; status: "ok" | "partial" | "failed" | null; payload: Record<string, unknown>; notes: string | null; latency_ms: number | null; tokens_in: number; tokens_out: number; cost_usd: DecimalString; sent_at: IsoDateTime; summary?: string; message_template?: LocalizedMessage | null }
-export interface TimelineEntry { at: IsoDateTime; kind: "state_change" | "agent_message" | "human_action" | "document"; title: string; detail: Record<string, unknown> | null; actor: string | null }
+export interface TimelineEntry { at: IsoDateTime; kind: "state_change" | "agent_message" | "human_action" | "document"; title: string; detail: Record<string, unknown> | null; actor: string | null; stage?: StageKey | null }
 export interface AttentionItem extends NoticeTemplates { severity: "high" | "medium"; kind: string; title: string; detail: string | null; link: string; action: string; agent?: AgentName | null }
 export interface KpiTile { key: string; label: string; value: number; unit: string | null; trend: number | null }
 export interface ChartSeries { name: string; points: [string, number][] }
@@ -167,3 +167,75 @@ export interface GoogleMailDesktop {
   cancel(): Promise<void>;
 }
 declare global { interface Window { factoryGoogleMail?: GoogleMailDesktop } }
+
+// ---- Order progress (CONTRACT-FU.md) ----
+export type StageKey = "po_review" | "materials" | "schedule" | "simulation" | "production";
+export type StageState = "pending" | "active" | "done" | "waiting" | "blocked" | "failed" | "not_required";
+export type StageAgent = "order" | "material" | "planning" | "simulator" | "plc";
+export type BlockerCode =
+  | "sender_review" | "fields_need_review" | "material_shortage" | "material_arrival_unknown" | "hold_expired"
+  | "reservation_incomplete" | "stock_restored_plan_outdated" | "no_plan_options" | "plan_review_waiting"
+  | "replanning" | "customer_answer_waiting" | "customer_reply_needs_review" | "reply_draft_unsent"
+  | "background_processing" | "worker_timeout" | "workflow_failed" | "workflow_inconsistent";
+export type ActionCode =
+  | "release_intake" | "review_fields" | "open_plan_review" | "approve_plan" | "replan" | "counter_offer"
+  | "decline" | "ask_question" | "customer_accepted" | "customer_rejected" | "handle_customer_reply"
+  | "mark_reply_sent" | "retry" | "cancel" | "open_simulator";
+
+export interface StageOut {
+  key: StageKey;
+  agent: StageAgent;
+  state: StageState;
+  summary: string;
+  visits: number;
+  updated_at: IsoDateTime | null;
+}
+
+export interface TaskOut {
+  agent: string;
+  action: string;
+  label: string;
+  attempt: number;
+  max_attempts: number;
+  deadline: IsoDateTime | null;
+  overdue: boolean;
+}
+
+export interface BlockerOut {
+  code: BlockerCode;
+  stage: StageKey;
+  message: string;
+  owner: "person" | "system";
+  evidence: Record<string, unknown>;
+}
+
+export interface ActionOut {
+  code: ActionCode;
+  stage: StageKey;
+  label: string;
+  method: "GET" | "POST" | "PATCH";
+  path: string;
+  link: string | null;
+  body: Record<string, unknown> | null;
+  needs_reason: boolean;
+  approval_id: Uuid | null;
+}
+
+export interface OrderProgress {
+  current_stage: StageKey | null;
+  outcome: null | "completed" | "cancelled" | "rejected" | "declined" | "failed";
+  stages: StageOut[];
+  task: TaskOut | null;
+  blockers: BlockerOut[];
+  actions: ActionOut[];
+  history_available: boolean;
+  consistent: boolean;
+  data_as_of: IsoDateTime;
+}
+
+export interface StageSummary {
+  current_stage: StageKey | null;
+  state: StageState;
+  label: string;
+  blocker: string | null;
+}

@@ -302,7 +302,10 @@ function PendingApprovalsCard({ canSeeApprovals, canSeeProposals }: { canSeeAppr
     <section className="card compact ops-card" aria-labelledby="ops-approvals-heading" data-testid="ops-approvals">
       <header className="ops-card-head">
         <h3 id="ops-approvals-heading">{t("Pending approvals & proposals")}</h3>
-        <CardAction to="/approvals" label={t("Open inbox")} />
+        <CardAction
+          to={canSeeApprovals ? "/orders?needs_decision=1" : "/approvals?view=chat"}
+          label={t(canSeeApprovals ? "Needs decision" : "Open proposals")}
+        />
       </header>
       {isPending ? <LoadingSkeleton rows={4} /> : error ? (
         <ErrorState error={error} onRetry={() => {
@@ -319,7 +322,7 @@ function PendingApprovalsCard({ canSeeApprovals, canSeeProposals }: { canSeeAppr
                 {item.approval_type === "replan" ? t("Re-plan") : t("Approval")}
               </span>
               <span className="ops-row-main">
-                <Link className="ops-row-link" to={`/approvals/${item.id}`}><strong>{item.order_number}</strong></Link>
+                <Link className="ops-row-link" to={`/orders/${item.order_id}?stage=schedule`}><strong>{item.order_number}</strong></Link>
                 <small>
                   {item.customer_name ?? t("Customer")} · {t("Waiting")} {timeSince(item.waiting_since)}
                   {item.reminded ? ` · ${t("Overdue reminder")}` : ""}

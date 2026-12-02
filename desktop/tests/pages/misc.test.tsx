@@ -11,14 +11,18 @@ describe("sidebar by role", () => {
   const labelsFor = (role: Role) =>
     sidebarRoutes(routes, role).map((route) => route.label).filter((label) => !p5Labels.includes(label));
 
-  it("removes Quality and Agent Chat from the sidebar", () => {
+  it("removes Quality, Agent Chat, and Approvals from the sidebar", () => {
     expect(routes.some((route) => route.path === "/quality")).toBe(false);
     const agentChat = routes.find((route) => route.path === "/agent-chat");
     expect(agentChat).toBeDefined();
     expect(agentChat?.showInSidebar).toBe(false);
+    const approvals = routes.find((route) => route.path === "/approvals");
+    expect(approvals).toBeDefined();
+    expect(approvals?.showInSidebar).toBe(false);
     for (const role of ["manager", "sales", "planner", "store", "admin"] as Role[]) {
       expect(labelsFor(role)).not.toContain("Quality");
       expect(labelsFor(role)).not.toContain("Agent Chat");
+      expect(labelsFor(role)).not.toContain("Approvals");
     }
   });
   it("store has materials and settings", () => {
@@ -27,8 +31,8 @@ describe("sidebar by role", () => {
   it("sales sees orders, quotations, and personal settings", () => {
     expect(labelsFor("sales")).toEqual(["Orders", "Quotations", "Settings"]);
   });
-  it("manager sees approvals first and both managers and admins have settings", () => {
-    expect(labelsFor("manager")[0]).toBe("Approvals");
+  it("manager sees orders first and both managers and admins have settings", () => {
+    expect(labelsFor("manager")[0]).toBe("Orders");
     expect(labelsFor("manager")).toContain("Settings");
     expect(labelsFor("admin")).toContain("Settings");
   });

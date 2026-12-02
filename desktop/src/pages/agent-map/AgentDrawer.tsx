@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type { AgentMessageOut, AgentSummary, Page } from "../../api/types";
-import { stationArt } from "../../figures/agent-geometry";
+import { stationArt, type MapAgent } from "../../figures/agent-geometry";
 import { formatDateTime, itemsOf, percent, QueryNotice } from "../../figures/figure-ui";
 import { Inspector } from "../../components/Inspector";
 import { CompactList } from "../../components/CompactList";
 import { messageSentence } from "../../components/AgentBadge";
+import { useCan } from "../../components/roles";
 import { messageType, parcelFor, pendingTasks, sortMessages, type Message, type Selection } from "./model";
 import { useText } from "../../i18n/locale";
 
@@ -25,6 +27,24 @@ function MessageContent({ message }: { message: Message }) {
 
 export function AgentDrawer({ selection, live, onClose, onLocate }: { selection: Selection; live: Message[]; onClose: () => void; onLocate: () => void }) {
   const t = useText();
+  const canUseSimulator = useCan("simulator.use");
+
+  if (selection.type === "tool") {
+    return (
+      <Inspector title={t("Line simulator")} code={t("Planning")} icon="line" onLocate={onLocate} onClose={onClose} testId="agent-drawer">
+        <p className="agent-scope">
+          {t("Interactive discrete-event line sandbox under Planning. Tests what-if scenarios without changing the live schedule or machines.")}
+        </p>
+        <p className="p5-notice" data-testid="tool-no-process-note">{t("Planning tool · no live queue or process")}</p>
+        {canUseSimulator ? (
+          <div className="p5-actions">
+            <Link className="button button-primary" to="/line-simulator">{t("Open Line simulator")}</Link>
+          </div>
+        ) : null}
+      </Inspector>
+    );
+  }
+
   const name = selection.name;
   const station = selection.type === "station";
   const path = `/agents/${encodeURIComponent(name)}`;
@@ -41,8 +61,16 @@ export function AgentDrawer({ selection, live, onClose, onLocate }: { selection:
     station || parcelFor(message)?.link === name).reverse().slice(0, 50);
   const pending = pendingTasks(recent).filter((message) => message.to_agent === name);
   const stats = summary.data;
+  const parentLabel = stats?.parent ? (stationArt[stats.parent as MapAgent]?.label ?? stats.parent) : undefined;
 
-  return <Inspector title={`${stationArt[name].label}${station ? "" : " rail"}`} icon="agents" onLocate={onLocate} onClose={onClose} testId="agent-drawer">
+  return <Inspector
+    title={`${stationArt[name].label}${station ? "" : " rail"}`}
+    code={name === "simulator" ? t("Demo mode") : parentLabel ? t("Part of {group}", { group: parentLabel }) : undefined}
+    icon="agents"
+    onLocate={onLocate}
+    onClose={onClose}
+    testId="agent-drawer"
+  >
     {station && <>
       <QueryNotice pending={summary.isPending} error={summary.isError} retry={() => void summary.refetch()} />
       {stats && <>

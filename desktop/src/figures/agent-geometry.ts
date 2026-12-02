@@ -5,7 +5,35 @@ export const mapCamera = roomCamera(960, 670, 105);
 export const stations = ["order", "material", "planning", "plc", "monitoring", "maintenance", "simulator"] as const;
 export type Station = typeof stations[number];
 export type MapAgent = "orchestrator" | Station;
+export type ToolNode = "line_simulator";
+export type MapNode = MapAgent | ToolNode;
 
+export interface BaySpec {
+  id: string;
+  label: string;
+  members: MapNode[];
+  bounds: [number, number, number, number]; // x1, y1, x2, y2
+  external?: boolean;
+}
+
+export const HIERARCHY_BAYS: BaySpec[] = [
+  { id: "orchestrator", label: "Orchestrator", members: ["orchestrator"], bounds: [378, 232, 578, 344] },
+  { id: "order", label: "Order", members: ["order"], bounds: [50, 56, 218, 166] },
+  { id: "material", label: "Material", members: ["material"], bounds: [48, 224, 218, 354] },
+  { id: "planning", label: "Planning", members: ["planning", "line_simulator"], bounds: [596, 36, 924, 184] },
+  { id: "plc", label: "PLC", members: ["plc", "monitoring", "maintenance"], bounds: [514, 314, 926, 628] },
+  { id: "demo", label: "Demo data", members: ["simulator"], bounds: [48, 468, 218, 586], external: true },
+];
+
+export const OWNERSHIP_LINKS: { parent: MapNode; child: MapNode; path: Plane[] }[] = [
+  { parent: "orchestrator", child: "order", path: [[378, 252], [244, 252], [244, 112], [218, 112]] },
+  { parent: "orchestrator", child: "material", path: [[378, 290], [218, 290]] },
+  { parent: "orchestrator", child: "planning", path: [[546, 232], [546, 112], [596, 112]] },
+  { parent: "orchestrator", child: "plc", path: [[578, 304], [622, 304], [622, 314]] },
+  { parent: "planning", child: "line_simulator", path: [[738, 102], [788, 102]] },
+  { parent: "plc", child: "monitoring", path: [[756, 404], [756, 464], [818, 464], [818, 514]] },
+  { parent: "plc", child: "maintenance", path: [[706, 404], [706, 464], [600, 464], [600, 518]] },
+];
 
 export function createMapArt(camera: Projection = mapCamera, detail: GeometryDetail = "full") {
   const world = buildWith(camera, detail);
@@ -74,7 +102,7 @@ export function createMapArt(camera: Projection = mapCamera, detail: GeometryDet
     block(12, 28, 43, 82, 28, 4, "steel") + paper(20, 34, 47, 64, 22) +
     block(17, 31, 48.2, 75, 4, 3, "rubber") + block(45, 31, 51.2, 15, 4, 3, "steel");
 
-  const qualityArt = desk(112, 66, 38, "steel") +
+  const plcArt = desk(112, 66, 38, "steel") +
     block(10, 14, 43, 87, 41, 4, "rubber") +
     block(15, 16, 47, 20, 18, 3, "steel") + block(18, 18, 50, 6, 6, 27, "steel") +
     block(24, 18, 69, 38, 6, 6, "enamel") + block(56, 18, 58, 5, 6, 17, "steel") +
@@ -102,38 +130,46 @@ export function createMapArt(camera: Projection = mapCamera, detail: GeometryDet
     block(47, 15, 43, 50, 34, 30, "steel") + frontArt(48, 49, 72, labelPlate(48, 28) + slots(8, 6, 4, 30, 4)) +
     screen(5, 16, 43, 36, 25, wave) + block(7, 33, 43, 34, 13, 2, "rubber");
 
-  const stationInfo: Record<MapAgent, { label: string; position: Plane; body: string; width: number; depth: number; height: number }> = {
-    orchestrator: { label: "Orchestrator", position: [410, 304], body: consoleArt, width: 148, depth: 73, height: 40 },
-    order: { label: "Order", position: [304, 49], body: orderArt, width: 116, depth: 59, height: 38 },
-    material: { label: "Material", position: [55, 192], body: materialArt, width: 117, depth: 82, height: 16 },
-    planning: { label: "Planning", position: [640, 53], body: planningArt, width: 119, depth: 65, height: 38 },
-    // The retired quality desk's slot now holds the read-only PLC (Modbus TCP) adapter.
-    plc: { label: "PLC", position: [788, 230], body: qualityArt, width: 112, depth: 66, height: 38 },
-    monitoring: { label: "Monitoring", position: [731, 521], body: monitoringArt, width: 125, depth: 61, height: 38 },
-    maintenance: { label: "Maintenance", position: [363, 545], body: maintenanceArt, width: 116, depth: 62, height: 44 },
-    simulator: { label: "Simulator", position: [66, 473], body: simulatorArt, width: 108, depth: 58, height: 38 },
+  const lineSimulatorArt = desk(104, 56, 34, "enamel") +
+    screen(8, 12, 39, 44, 24, activity) +
+    block(58, 14, 39, 36, 30, 10, "steel") +
+    block(62, 18, 49, 28, 22, 3, "enamel") +
+    frontArt(60, 44, 49, outlineRect(0, 0, 32, 8, "p5-display", .8));
+
+  const stationInfo: Record<MapNode, { label: string; plateLabel?: string; position: Plane; body: string; width: number; depth: number; height: number; isTool?: boolean }> = {
+    orchestrator: { label: "Orchestrator", position: [404, 250], body: consoleArt, width: 148, depth: 73, height: 40 },
+    order: { label: "Order", position: [76, 80], body: orderArt, width: 116, depth: 59, height: 38 },
+    material: { label: "Material", position: [72, 246], body: materialArt, width: 117, depth: 82, height: 16 },
+    planning: { label: "Planning", position: [618, 66], body: planningArt, width: 119, depth: 65, height: 38 },
+    line_simulator: { label: "Line simulator", plateLabel: "Simulator", position: [788, 78], body: lineSimulatorArt, width: 104, depth: 56, height: 34, isTool: true },
+    plc: { label: "PLC", position: [680, 336], body: plcArt, width: 112, depth: 66, height: 38 },
+    monitoring: { label: "Monitoring", position: [756, 514], body: monitoringArt, width: 125, depth: 61, height: 38 },
+    maintenance: { label: "Maintenance", position: [542, 518], body: maintenanceArt, width: 116, depth: 62, height: 44 },
+    simulator: { label: "Demo data generator", plateLabel: "Demo data", position: [76, 496], body: simulatorArt, width: 108, depth: 58, height: 38 },
   };
 
   const stationArt = Object.fromEntries(Object.entries(stationInfo).map(([name, station]) => {
     const [x, y] = station.position;
     return [name, { ...station, transform: world.position([x, y, 0]), plate: front(7, station.depth, station.height),
       depthPoint: [x + station.width / 2, y + station.depth / 2, 30] as Point3 }];
-  })) as Record<MapAgent, (typeof stationInfo)[MapAgent] & { transform: string; plate: string; depthPoint: Point3 }>;
+  })) as Record<MapNode, (typeof stationInfo)[MapNode] & { transform: string; plate: string; depthPoint: Point3 }>;
 
   const ringZ = 4;
   const routeHeight = 10;
+  // Message traffic rails: orchestrator sends tasks directly to each agent process.
   const routes: Record<Station, Plane[]> = {
-    order: [[434, 302], [434, 159], [360, 159], [360, 109]],
-    material: [[408, 325], [284, 325], [284, 222], [220, 222], [174, 222]],
-    planning: [[519, 302], [519, 159], [693, 159], [693, 117]],
-    plc: [[561, 323], [622, 323], [622, 259], [752, 259], [787, 259]],
-    monitoring: [[558, 369], [627, 369], [627, 478], [752, 478], [752, 520]],
-    maintenance: [[453, 378], [453, 478], [411, 478], [411, 544]],
-    simulator: [[408, 364], [330, 364], [330, 478], [220, 478], [175, 478]],
+    order: [[432, 250], [432, 114], [192, 114]],
+    material: [[404, 286], [190, 286]],
+    planning: [[516, 250], [516, 102], [618, 102]],
+    plc: [[552, 286], [648, 286], [648, 368], [680, 368]],
+    monitoring: [[516, 323], [516, 438], [848, 438], [848, 514]],
+    maintenance: [[458, 323], [458, 548], [542, 548]],
+    simulator: [[404, 314], [312, 314], [312, 526], [184, 526]],
   };
 
   function segment(from: Plane, to: Plane) {
     const span = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    if (span < 0.01) return "";
     const unit: Plane = [(to[0] - from[0]) / span, (to[1] - from[1]) / span];
     const edge: Plane = [-unit[1], unit[0]];
     const at = (distance: number, side = 0): Plane => [from[0] + unit[0] * distance + edge[0] * side, from[1] + unit[1] * distance + edge[1] * side];
@@ -163,7 +199,20 @@ export function createMapArt(camera: Projection = mapCamera, detail: GeometryDet
     return [name, { art: spurArt(route), hit, sample: track(routePoints, world.at) }];
   })) as Record<Station, { art: string; hit: string; sample: (position: number) => [number, number] }>;
 
-  const joints = [170, 335, 500].map((y) =>
+  const bayPaths = HIERARCHY_BAYS.map((bay) => {
+    const [x1, y1, x2, y2] = bay.bounds;
+    const d = onTop([[x1, y1], [x2, y1], [x2, y2], [x1, y2]], 0.35, camera, true);
+    const labelAt = world.at([x1 + 10, y1 + 16, 0.6]);
+    return { ...bay, d, labelAt };
+  });
+
+  const ownershipPaths = OWNERSHIP_LINKS.map((link) => {
+    const points = link.path.map(([x, y]) => world.at([x, y, 0.45]));
+    const d = points.map((pt, index) => `${index === 0 ? "M" : "L"}${pt.join(" ")}`).join("");
+    return { ...link, d, start: points[0], end: points[points.length - 1] };
+  });
+
+  const joints = [196, 386, 560].map((y) =>
     `<path class="p5-joint" d="${onTop([[0, y], [960, y], [960, y + 1.5], [0, y + 1.5]], .1, camera, true)}"/>`).join("");
 
   const roomArt = world.block(0, 0, -13, 960, 670, 13, "deck", "lo", 10, true) + joints;
@@ -178,7 +227,7 @@ export function createMapArt(camera: Projection = mapCamera, detail: GeometryDet
     }).join("");
   }
 
-  return { stationArt, railArt, roomArt, ducts };
+  return { stationArt, railArt, roomArt, ducts, bayPaths, ownershipPaths };
 }
 
-export const { stationArt, railArt, roomArt, ducts } = createMapArt();
+export const { stationArt, railArt, roomArt, ducts, bayPaths, ownershipPaths } = createMapArt();

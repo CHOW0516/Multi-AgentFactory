@@ -229,8 +229,8 @@ class FactoryActionApplied(Contract):
 
 class ChatThreadChanged(Contract):
     thread_id: uuid.UUID
-    owner_id: uuid.UUID | None
-    owner_role: str | None
+    owner_id: uuid.UUID | None = None
+    owner_role: str | None = None
 
 
 class ChatProposalChanged(Contract):
@@ -243,7 +243,6 @@ class PermissionsChanged(Contract):
 
 
 UI_ONLY_EVENTS = frozenset({"event.chat.thread_changed", "event.chat.proposal_changed", "event.permissions.changed"})
-
 EVENTS: dict[str, type[Contract] | None] = {
     "event.order.received": OrderReceived,
     "event.order.fields_corrected": OrderRef,

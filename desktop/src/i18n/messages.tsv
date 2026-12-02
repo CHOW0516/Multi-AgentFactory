@@ -998,3 +998,78 @@ No recommended plan.	暂无推荐方案。	Tiada pelan disyorkan.
 Ask a question	提问	Tanya soalan
 Approve	批准	Luluskan
 One decision per order: approve the recommended plan, counter-offer, or reject with a reason.	每个订单一项决策：批准推荐方案、提出反报价或附原因拒绝。	Satu keputusan bagi setiap pesanan: luluskan pelan disyorkan, buat tawaran balas, atau tolak dengan sebab.
+
+Order progress	订单进度	Kemajuan pesanan
+Order stages	订单阶段	Peringkat pesanan
+PO review	PO 审核	Semakan PO
+Simulation	仿真	Simulasi
+Production	生产	Pengeluaran
+Needs a person	需要人工处理	Perlu tindakan orang
+Blocked	已阻塞	Disekat
+Optional · not run	可选 · 未运行	Pilihan · belum dijalankan
+Current	当前	Semasa
+Data as of	数据截至	Data setakat
+Responsible	负责人	Bertanggungjawab
+Updated	更新于	Dikemas kini
+Visited {count} times	已进入 {count} 次	Dilawati {count} kali
+Background step	后台步骤	Langkah latar belakang
+Attempt {attempt} of {max}	第 {attempt} / {max} 次尝试	Percubaan {attempt} daripada {max}
+Deadline	截止时间	Tarikh akhir
+No decision needed	无需决策	Tiada keputusan diperlukan
+Blockers	阻塞项	Penghalang
+Owner: Person	负责人：人工	Pemilik: Orang
+Owner: System	负责人：系统	Pemilik: Sistem
+Also noted on another stage:	其他阶段也有提醒：	Turut dicatat pada peringkat lain:
+Actions available in:	可执行操作的阶段：	Tindakan tersedia di:
+All activity	全部活动	Semua aktiviti
+{stage} history	{stage} 历史	Sejarah {stage}
+History filter	历史筛选	Penapis sejarah
+Details	详情	Butiran
+No workflow history was recorded for this order.	此订单未记录流程历史。	Tiada sejarah aliran kerja direkodkan untuk pesanan ini.
+No activity recorded for this stage.	此阶段暂无活动记录。	Tiada aktiviti direkodkan untuk peringkat ini.
+Not started yet.	尚未开始。	Belum dimulakan.
+No recorded history for this stage.	此阶段没有历史记录。	Tiada sejarah direkodkan untuk peringkat ini.
+Waiting for a person.	等待人工处理。	Menunggu tindakan orang.
+Order status and workflow records do not match. Refresh or check with an administrator before acting.	订单状态与流程记录不一致。操作前请刷新或联系管理员确认。	Status pesanan dan rekod aliran kerja tidak sepadan. Muat semula atau semak dengan pentadbir sebelum bertindak.
+Order status updated: {outcome}.	订单状态已更新：{outcome}。	Status pesanan dikemas kini: {outcome}.
+Order stage updated: {stage} is now {state}.	订单阶段已更新：{stage} 现为 {state}。	Peringkat pesanan dikemas kini: {stage} kini {state}.
+{count} status updates ({last})	{count} 次状态更新（{last}）	{count} kemas kini status ({last})
+{count} status updates ({first} → {last})	{count} 次状态更新（{first} → {last}）	{count} kemas kini status ({first} → {last})
+{count} repeated updates from {actor}: {title}	来自 {actor} 的 {count} 条重复更新：{title}	{count} kemas kini berulang daripada {actor}: {title}
+Confirm	确认	Sahkan
+Review plan	审核计划	Semak pelan
+Approve recommended plan	批准推荐计划	Luluskan pelan disyorkan
+Re-plan with current stock	使用当前库存重新排程	Rancang semula dengan stok semasa
+Retry the failed step	重试失败步骤	Cuba semula langkah gagal
+Review fields	核对字段	Semak medan
+Plan review	计划审核	Semakan pelan
+Close plan review	关闭计划审核	Tutup semakan pelan
+Needs decision	需要决策	Perlu keputusan
+Stage	阶段	Peringkat
+Show Ping mascot	显示 Ping 吉祥物	Paparkan maskot Ping
+Ping stays available in the top bar (Ctrl+Shift+A).	Ping 仍可在顶部栏使用（Ctrl+Shift+A）。	Ping kekal tersedia di bar atas (Ctrl+Shift+A).
+Demo data generator	演示数据生成器	Penjana data demo
+Line simulator tool	产线仿真工具	Alat simulator barisan
+Planning tool · no live queue or process	规划工具 · 无实时队列或进程	Alat perancangan · tiada giliran atau proses langsung
+Open Line simulator	打开产线仿真器	Buka Simulator barisan
+Ownership	归属关系	Pemilikan
+Click to inspect	点击查看详情	Klik untuk memeriksa
+Unknown	未知	Tidak diketahui
+Freshness	数据时间	Kesegaran
+Errors today	今日失败	Ralat hari ini
+No recent activity	暂无近期活动	Tiada aktiviti terkini
+Open proposals	查看提案	Buka cadangan
+Pending proposals	待审核提案	Cadangan menunggu
+{count} status updates	{count} 次状态更新	{count} kemas kini status
+{count} updates from {actor}	来自 {actor} 的 {count} 条更新	{count} kemas kini daripada {actor}
+History unavailable	暂无历史记录	Sejarah tidak tersedia
+1 plan option	1 个计划方案	1 pilihan pelan
+{count} plan options	{count} 个计划方案	{count} pilihan pelan
+1 field flagged	1 个字段需核对	1 medan ditanda
+{count} fields flagged	{count} 个字段需核对	{count} medan ditanda
+Failed step: {step}	失败步骤：{step}	Langkah gagal: {step}
+Held {held} of {needed} needed	已预留 {held} / 需求 {needed}	Ditahan {held} daripada {needed} diperlukan
+Counted {time}	盘点时间：{time}	Dikira pada {time}
+Materials: {list}	物料：{list}	Bahan: {list}
+Material {code}	物料 {code}	Bahan {code}
+short	短缺	kurang

@@ -8,13 +8,15 @@ registerMock("GET", "/approvals", ({ query }) => {
 });
 
 registerMock("GET", "/approvals/:approvalId", ({ params }) => {
-  const approval = approvals.find((candidate) => candidate.id === params.approvalId);
+  const approval = approvals.find((candidate) => candidate.id === params.approvalId)
+    ?? (params.approvalId === "22222222-2222-2222-2222-222222222222" ? approvals[0] : undefined);
   if (!approval) throw new ApiError(404, "Approval not found");
   return approvalPackFor(approval);
 });
 
 registerMock("POST", "/approvals/:approvalId/decision", ({ params, body }) => {
-  const approval = approvals.find((candidate) => candidate.id === params.approvalId);
+  const approval = approvals.find((candidate) => candidate.id === params.approvalId)
+    ?? (params.approvalId === "22222222-2222-2222-2222-222222222222" ? approvals[0] : undefined);
   if (!approval) throw new ApiError(404, "Approval not found");
   if (approval.status !== "waiting") throw new ApiError(409, "This approval was already decided");
   const decision = body as ApprovalDecisionIn;

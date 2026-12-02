@@ -462,7 +462,7 @@ async def read_tool(name, arguments, order_id, user, app, request_id=None):
                 # Exclude documents and raw payloads from Claude's context.
                 entries = await timeline(order.id, session, user)
                 return [
-                    entry.model_dump(include={"at", "kind", "title", "actor"})
+                    entry.model_dump(include={"at", "kind", "title", "actor", "stage"})
                     for entry in entries
                     if entry.kind != "document"
                 ][-30:]
@@ -475,7 +475,10 @@ async def read_tool(name, arguments, order_id, user, app, request_id=None):
                 .limit(100)
             )
             fields = {"id", "part_id", "line_number", "part_number_text", "revision_text", "quantity"}
+            from app.orchestrator.progress import order_progress
+            progress = (await order_progress(session, [order], user))[order.id]
             return {
+                "progress": progress.model_dump(mode="json"),
                 "order_id": order.id,
                 "order_number": order.order_number,
                 "status": order.status,
@@ -550,7 +553,11 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal):
         "bullet points or a small Markdown table (at most 4 short columns). Do not repeat codes inside names. "
         "Machines are named by code, such as QC-02: use list_machines or get_machine_overview with "
         "machine_code. Use find_factory_records when a user gives a name or partial identifier. "
-        "Call only the tools the question needs."
+        "Call only the tools the question needs. For an order, get_order includes authoritative progress. "
+        "Describe only listed blockers/actions from progress; never name roles or actions not listed in actions. "
+        "A task or background_processing is background work, not a request for another approval or release. "
+        "Link order work to /orders/{id}?stage=<key> using its order ID and stage key. "
+        "If no action is listed, describe the processing or blocker without inventing an action."
     )
     factory_now = datetime.now(ZoneInfo(settings.app_timezone))
     system += f" Factory local time is {factory_now.isoformat()} ({settings.app_timezone})."
@@ -562,7 +569,7 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal):
     )
     if actions_enabled:
         system += (
-            " For an explicit supported change request, use the proposal tool to prepare a manager review. "
+            " For an explicit supported change request, use the proposal tool to prepare a review. "
             "You may draft one proposal in a turn. Ask a focused question if an identifier or required value is missing. "
             "Report what would change and any unmet constraint. Refer to the Review proposal button after drafting. "
             "Never report a draft as applied. For a request to approve in chat, direct them to the review screen."
@@ -579,7 +586,7 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal):
     if has(user, "assistant.actions"):
         system += (
             " The schedule contains confirmed bookings. Use get_schedule_proposals for related pending "
-            "and applied proposals. Tell the manager about overlapping pending slots reported by a draft tool."
+            "and applied proposals. Report overlapping pending slots returned by a draft tool."
         )
     if not has(user, "prices.view"):
         system += " Do not provide or infer prices, cost or margin for this role."

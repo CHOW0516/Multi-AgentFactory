@@ -31,8 +31,8 @@ function fromViewCentre(point: Pair, box: DOMRect): Pair {
   ];
 }
 
-export function useFloorCamera(scene: RefObject<SVGSVGElement>) {
-  const [view, setView] = useState(initialView);
+export function useFloorCamera(scene: RefObject<SVGSVGElement>, defaultView: FloorView = initialView) {
+  const [view, setView] = useState(defaultView);
   const [moving, setMoving] = useState(false);
   const [transitioning, setTransitioning] = useState(false);
   const [wheeling, setWheeling] = useState(false);
@@ -185,7 +185,7 @@ export function useFloorCamera(scene: RefObject<SVGSVGElement>) {
       case "ArrowDown": next = orbit(current, 0, -6); break;
       case "+": case "=": next = zoomAt(current, 1.2); break;
       case "-": next = zoomAt(current, 1 / 1.2); break;
-      case "Home": case "0": next = initialView; break;
+      case "Home": case "0": next = defaultView; break;
       default: return;
     }
     event.preventDefault();
@@ -194,7 +194,7 @@ export function useFloorCamera(scene: RefObject<SVGSVGElement>) {
 
   return {
     view, moving, lowDetail: moving || transitioning || wheeling, animate, moved,
-    reset: () => animate(initialView),
+    reset: () => animate(defaultView),
     turn: (amount: number) => animate(orbit(destination.current ?? latest.current, amount)),
     zoom: (amount: number) => animate(zoomAt(destination.current ?? latest.current, amount)),
     handlers: {

@@ -13,6 +13,7 @@ from app.core.db import get_session
 from app.core.permissions import has, require
 from app.messaging.describe import describe_message, lookup_names, message_template
 from app.models import AgentMessage, AuditLog, LlmCall, Order, SourceDocument, User
+from app.orchestrator.progress import stage_for
 from app.schemas.api import AgentMessageOut, AgentSummary, Page, TimelineEntry
 
 router = APIRouter(tags=["agents"])
@@ -258,6 +259,7 @@ async def timeline(order_id: uuid.UUID, session=Depends(get_session), user=Depen
         entries.append(
             TimelineEntry(
                 at=document.created_at,
+                stage="po_review",
                 kind="document",
                 title=document.file_name,
                 detail={"url": f"/orders/{order.id}/document"},
@@ -277,6 +279,8 @@ async def timeline(order_id: uuid.UUID, session=Depends(get_session), user=Depen
             entries.append(
                 TimelineEntry(
                     at=entry.created_at,
+                    stage=(stage_for(state=(entry.after or {}).get("state"), action=entry.action, agent=entry.agent)
+                           or stage_for(state=(entry.before or {}).get("state"))),
                     kind="state_change" if entry.action == "state_changed" else "human_action",
                     title=entry.action,
                     detail=detail,
@@ -290,6 +294,7 @@ async def timeline(order_id: uuid.UUID, session=Depends(get_session), user=Depen
         entries.append(
             TimelineEntry(
                 at=message.sent_at,
+                stage=stage_for(action=message.action, agent=message.from_agent),
                 kind="agent_message",
                 title=shown.summary,
                 detail=shown.model_dump(mode="json"),
