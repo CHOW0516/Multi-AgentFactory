@@ -9,7 +9,7 @@ import { orders } from "../../src/components/mock-data";
 import { PROGRESS_FIXTURES, type ProgressFixtureName } from "../../src/pages/order-detail/fixtures";
 import { OrderDetailPage } from "../../src/pages/order-detail/OrderDetailPage";
 import { OrderProgress } from "../../src/pages/order-detail/OrderProgress";
-import { OrdersPage } from "../../src/pages/orders/OrdersPage";
+import { CompactStageCell, OrdersPage } from "../../src/pages/orders/OrdersPage";
 import { logInAs, renderPage } from "./helpers";
 
 vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-api")).mockedClient(importOriginal));
@@ -251,14 +251,77 @@ describe("OrderProgress across all 7 contract fixtures", () => {
     expect(await screen.findByTestId("schedule-plan-review")).toBeInTheDocument();
     expect(await screen.findByTestId("recommended-plan-summary")).toBeInTheDocument();
   });
+
+  it("shows Needs a person only once in the stage panel header when state is waiting", () => {
+    logInAs("manager");
+    const order = makeOrder("plan_review_waiting");
+    const { container } = renderPage(<OrderProgress order={order} progress={order.progress!} timeline={[]} />);
+    const head = container.querySelector(".stage-panel-head") as HTMLElement;
+    expect(head).not.toBeNull();
+    const matches = within(head).getAllByText("Needs a person");
+    expect(matches).toHaveLength(1);
+  });
+
+  it("renders known blocker evidence in plain language and hides raw/unknown keys behind Details", async () => {
+    logInAs("manager");
+    const base = makeOrder("plan_review_waiting");
+    const progress = {
+      ...base.progress!,
+      blockers: [
+        {
+          ...base.progress!.blockers[0],
+          stage: "schedule" as const,
+          message: "A plan needs a decision.",
+          owner: "person" as const,
+          evidence: { options: 1, failed_task: "recheck_holds", approval_id: "appr-999", debug_trace: "raw-xyz" },
+        },
+      ],
+    };
+    renderPage(<OrderProgress order={base} progress={progress} timeline={[]} />);
+    const panel = screen.getByTestId("stage-panel");
+    expect(within(panel).getByText(/1 plan option/)).toBeInTheDocument();
+    expect(within(panel).getByText(/Failed step: Recheck holds/)).toBeInTheDocument();
+    expect(within(panel).queryByText(/options: 1/i)).not.toBeInTheDocument();
+
+    // Raw/unknown keys live inside a collapsed <details> disclosure
+    const details = panel.querySelector("details.timeline-details") as HTMLDetailsElement;
+    expect(details).not.toBeNull();
+    expect(details.open).toBe(false);
+    expect(within(details).getByText("approval_id:")).toBeInTheDocument();
+    expect(within(details).getByText("appr-999")).toBeInTheDocument();
+    expect(within(details).getByText("debug_trace:")).toBeInTheDocument();
+    expect(within(details).getByText("raw-xyz")).toBeInTheDocument();
+  });
+
+  it("uses plain language for grouped raw event titles while keeping raw names in expandable details", async () => {
+    logInAs("manager");
+    const order = makeOrder("plan_review_waiting");
+    const entries: TimelineEntry[] = [
+      { at: "2026-12-02T05:01:00Z", kind: "state_change", title: "state_changed", detail: null, actor: "orchestrator", stage: "schedule" },
+      { at: "2026-12-02T05:02:00Z", kind: "state_change", title: "state_changed", detail: null, actor: "orchestrator", stage: "schedule" },
+      { at: "2026-12-02T05:03:00Z", kind: "state_change", title: "state_changed", detail: null, actor: "orchestrator", stage: "schedule" },
+    ];
+    const { container } = renderPage(<OrderProgress order={order} progress={order.progress!} timeline={entries} />);
+    const groupSummary = container.querySelector(".timeline-group-summary") as HTMLElement;
+    expect(groupSummary).toHaveTextContent("3 status updates");
+    expect(groupSummary).not.toHaveTextContent("state_changed");
+
+    await userEvent.click(screen.getByText(/Details \(3\)/));
+    expect(screen.getAllByText("state_changed")).toHaveLength(3);
+  });
 });
 
 describe("Orders list compact stage label and Needs decision filter", () => {
-  it("shows stage + blocker from server stage and filters client-side on stage.state === waiting", async () => {
+  it("shows stage name, state, label, and blocker from server stage and filters client-side on stage.state === waiting", async () => {
     logInAs("manager");
     renderPage(<OrdersPage />, { path: "/orders", route: "/orders" });
 
     expect((await screen.findAllByText(/A plan needs a decision\./)).length).toBeGreaterThanOrEqual(1);
+    const waitingCells = screen.getAllByTestId(/^order-stage-/).filter((el) => el.getAttribute("data-stage-state") === "waiting");
+    expect(waitingCells.length).toBeGreaterThanOrEqual(1);
+    expect(waitingCells[0].querySelector(".stage-state-pill")).toHaveTextContent(/· Needs a person/);
+    expect(waitingCells.some((el) => el.querySelector(".stage-state-pill")?.textContent?.includes("Schedule · Needs a person"))).toBe(true);
+
     const initialRows = screen.getAllByRole("row").length;
 
     await userEvent.click(screen.getByTestId("filter-needs-decision"));
@@ -266,5 +329,65 @@ describe("Orders list compact stage label and Needs decision filter", () => {
     expect(waitingRows).toBeLessThan(initialRows);
     expect(waitingRows).toBeGreaterThan(1);
     expect(screen.getByRole("link", { name: "Pending proposals" })).toHaveAttribute("href", "/approvals?view=chat");
+  });
+
+  it("renders stage name and state on line 1, label on line 2, omits missing blocker, and shows outcome when current_stage is null", () => {
+    logInAs("manager");
+    renderPage(
+      <>
+        <CompactStageCell
+          order={{
+            ...orders[0],
+            id: "ord-stage-full",
+            stage: {
+              current_stage: "schedule",
+              state: "waiting",
+              label: "3 plan options · recommended finishes 18 Dec",
+              blocker: "A plan needs a decision.",
+            },
+          }}
+        />
+        <CompactStageCell
+          order={{
+            ...orders[0],
+            id: "ord-stage-no-blocker",
+            stage: {
+              current_stage: "production",
+              state: "active",
+              label: "Running on Line 2",
+              blocker: null,
+            },
+          }}
+        />
+        <CompactStageCell
+          order={{
+            ...orders[0],
+            id: "ord-outcome",
+            status: "COMPLETED",
+            stage: {
+              current_stage: null,
+              state: "done",
+              label: "Completed",
+              blocker: null,
+            },
+          }}
+        />
+      </>,
+    );
+
+    const fullCell = screen.getByTestId("order-stage-ord-stage-full");
+    expect(fullCell.querySelector(".stage-state-pill")).toHaveTextContent("Schedule · Needs a person");
+    expect(fullCell.querySelector(".orders-stage-label")).toHaveTextContent("3 plan options · recommended finishes 18 Dec");
+    expect(fullCell.querySelector(".orders-stage-blocker")).toHaveTextContent("A plan needs a decision.");
+
+    const activeCell = screen.getByTestId("order-stage-ord-stage-no-blocker");
+    expect(activeCell.querySelector(".stage-state-pill")).toHaveTextContent("Production · In progress");
+    expect(activeCell.querySelector(".orders-stage-label")).toHaveTextContent("Running on Line 2");
+    expect(activeCell.querySelector(".orders-stage-blocker")).toBeNull();
+
+    const outcomeCell = screen.getByTestId("order-stage-ord-outcome");
+    expect(outcomeCell.querySelector(".stage-state-pill")).toHaveTextContent("Completed");
+    expect(outcomeCell.querySelector(".orders-stage-label")).toBeNull();
+    expect(outcomeCell.querySelector(".orders-stage-blocker")).toBeNull();
   });
 });

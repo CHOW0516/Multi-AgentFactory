@@ -27,6 +27,10 @@ function sameTechnicalBucket(a: TimelineEntry, b: TimelineEntry): boolean {
   return a.actor === b.actor && a.title === b.title;
 }
 
+function looksRawEventName(text: string): boolean {
+  return !text.includes(" ") && (text.includes("_") || text.includes("."));
+}
+
 /** Group consecutive repetitive technical events into readable summaries, keeping all originals inside expandable details. */
 export function groupTimelineEntries(
   entries: TimelineEntry[],
@@ -45,19 +49,18 @@ export function groupTimelineEntries(
       continue;
     }
     if (start.kind === "state_change") {
-      const firstTitle = entryTitle(bucket[0], t);
-      const lastTitle = entryTitle(bucket[bucket.length - 1], t);
-      const summary = firstTitle === lastTitle
-        ? t("{count} status updates ({last})", { count: bucket.length, last: lastTitle })
-        : t("{count} status updates ({first} → {last})", { count: bucket.length, first: firstTitle, last: lastTitle });
+      const summary = t("{count} status updates", { count: bucket.length });
       groups.push({ key: `${start.at}-${index}`, entries: bucket, summary });
     } else {
       const actorName = start.actor && isAgentName(start.actor) ? t(AGENT_LABELS[start.actor]) : (start.actor ?? t("Agent"));
-      const summary = t("{count} repeated updates from {actor}: {title}", {
-        count: bucket.length,
-        actor: actorName,
-        title: entryTitle(start, t),
-      });
+      const shownTitle = entryTitle(start, t);
+      const summary = looksRawEventName(shownTitle)
+        ? t("{count} updates from {actor}", { count: bucket.length, actor: actorName })
+        : t("{count} repeated updates from {actor}: {title}", {
+          count: bucket.length,
+          actor: actorName,
+          title: shownTitle,
+        });
       groups.push({ key: `${start.at}-${index}`, entries: bucket, summary });
     }
   }

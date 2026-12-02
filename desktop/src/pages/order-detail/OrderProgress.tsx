@@ -10,7 +10,7 @@ import type {
 import { AgentBadge } from "../../components/AgentBadge";
 import { useChatPanel } from "../../components/chat-store";
 import { Dialog } from "../../components/Dialog";
-import { formatDateTime } from "../../components/format";
+import { formatDateTime, nameLabel } from "../../components/format";
 import { useText } from "../../i18n/locale";
 import { Icon } from "../../shell/icons";
 import { Timeline } from "./Timeline";
@@ -86,10 +86,64 @@ function defaultStageExplanation(stage: StageOut, historyAvailable: boolean, t: 
   return t("Failed.");
 }
 
-function formatEvidence(evidence: Record<string, unknown>): string[] {
-  return Object.entries(evidence)
-    .filter(([key, value]) => value !== null && value !== undefined && value !== "" && !key.endsWith("_id"))
-    .map(([key, value]) => `${key.replaceAll("_", " ")}: ${String(value)}`);
+export function describeEvidence(
+  evidence: Record<string, unknown>,
+  t: (key: string, values?: Record<string, string | number>) => string,
+): { readable: string[]; raw: [string, unknown][] } {
+  const readable: string[] = [];
+  const raw: [string, unknown][] = [];
+  const handled = new Set<string>();
+
+  if (typeof evidence.options === "number") {
+    handled.add("options");
+    readable.push(
+      evidence.options === 1
+        ? t("1 plan option")
+        : t("{count} plan options", { count: evidence.options }),
+    );
+  }
+  if (typeof evidence.material === "string" && evidence.material) {
+    handled.add("material");
+    if (evidence.short !== undefined && evidence.short !== null) {
+      handled.add("short");
+      handled.add("unit");
+      const unit = typeof evidence.unit === "string" && evidence.unit ? ` ${evidence.unit}` : "";
+      readable.push(`${evidence.material}: ${t("short")} ${String(evidence.short)}${unit}`);
+    } else {
+      readable.push(t("Material {code}", { code: evidence.material }));
+    }
+  }
+  if (Array.isArray(evidence.materials) && evidence.materials.length > 0) {
+    handled.add("materials");
+    readable.push(t("Materials: {list}", { list: evidence.materials.map(String).join(", ") }));
+  }
+  if (typeof evidence.counted_at === "string" && evidence.counted_at) {
+    handled.add("counted_at");
+    readable.push(t("Counted {time}", { time: formatDateTime(evidence.counted_at) }));
+  }
+  if (evidence.needed !== undefined && evidence.held !== undefined) {
+    handled.add("needed");
+    handled.add("held");
+    readable.push(t("Held {held} of {needed} needed", { held: String(evidence.held), needed: String(evidence.needed) }));
+  }
+  if (typeof evidence.flagged === "number") {
+    handled.add("flagged");
+    readable.push(
+      evidence.flagged === 1
+        ? t("1 field flagged")
+        : t("{count} fields flagged", { count: evidence.flagged }),
+    );
+  }
+  if (typeof evidence.failed_task === "string" && evidence.failed_task) {
+    handled.add("failed_task");
+    readable.push(t("Failed step: {step}", { step: nameLabel(evidence.failed_task) }));
+  }
+
+  for (const [key, value] of Object.entries(evidence)) {
+    if (handled.has(key) || value === null || value === undefined || value === "") continue;
+    raw.push([key, value]);
+  }
+  return { readable, raw };
 }
 
 function actionPayload(action: ActionOut, reason?: string): Record<string, unknown> | undefined {
@@ -268,7 +322,7 @@ export function OrderProgress({
   )];
   const showTask = Boolean(progress.task && (inspected.key === progress.current_stage || progress.task.agent === inspected.agent));
   const stageTimelineCount = timeline.filter((entry) => entry.stage === inspected.key).length;
-  const needsPerson = inspected.state === "waiting" || stageBlockers.some((blocker) => blocker.owner === "person");
+  const showPersonHint = inspected.state !== "waiting" && stageBlockers.some((blocker) => blocker.owner === "person");
 
   return (
     <section className="card compact order-progress" aria-label={t("Order progress")} data-testid="order-progress">
@@ -360,7 +414,7 @@ export function OrderProgress({
               </span>
               <span>
                 {t("Responsible")}: <AgentBadge agent={inspected.agent} />
-                {needsPerson ? <> · <strong>{t("Needs a person")}</strong></> : null}
+                {showPersonHint ? <> · <strong>{t("Needs a person")}</strong></> : null}
               </span>
               {inspected.updated_at ? (
                 <span>{t("Updated")} {formatDateTime(inspected.updated_at)}</span>
@@ -395,7 +449,7 @@ export function OrderProgress({
         {stageBlockers.length > 0 ? (
           <ul className="stage-blockers" aria-label={t("Blockers")}>
             {stageBlockers.map((blocker) => {
-              const evidence = formatEvidence(blocker.evidence);
+              const { readable, raw } = describeEvidence(blocker.evidence, t);
               return (
                 <li key={`${blocker.code}-${blocker.stage}`} className="stage-blocker" data-owner={blocker.owner} data-testid={`blocker-${blocker.code}`}>
                   <div className="stage-blocker-head">
@@ -404,7 +458,20 @@ export function OrderProgress({
                       {t(blocker.owner === "person" ? "Owner: Person" : "Owner: System")}
                     </span>
                   </div>
-                  {evidence.length > 0 ? <span className="small muted">{evidence.join(" · ")}</span> : null}
+                  {readable.length > 0 ? <span className="small muted">{readable.join(" · ")}</span> : null}
+                  {raw.length > 0 ? (
+                    <details className="timeline-details">
+                      <summary className="small">{t("Details")}</summary>
+                      <dl className="small muted" style={{ margin: "4px 0 0" }}>
+                        {raw.map(([key, value]) => (
+                          <div key={key} className="row" style={{ gap: "var(--space-2)" }}>
+                            <dt>{key}:</dt>
+                            <dd style={{ margin: 0 }}>{typeof value === "object" ? JSON.stringify(value) : String(value)}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </details>
+                  ) : null}
                 </li>
               );
             })}

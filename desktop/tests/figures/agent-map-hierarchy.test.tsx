@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { __answerFromMockForTests } from "../../src/api/client";
 import { AgentMap } from "../../src/pages/agent-map/AgentMap";
+import { agentMapInitialView } from "../../src/pages/agent-map/MapScene";
 import { installAgentMocks } from "../../src/pages/agent-map/mocks";
 import { useAuthStore } from "../../src/shell/auth-store";
 
@@ -90,5 +91,18 @@ describe("Agent Map hierarchy bays, tool node, and hover/focus preview card", ()
     expect(drawer).toHaveTextContent("Planning tool · no live queue or process");
     expect(drawer).not.toHaveTextContent(/Queued|Success rate|Average latency/);
     expect(screen.getByRole("link", { name: "Open Line simulator" })).toHaveAttribute("href", "/line-simulator");
+  });
+
+  it("uses the overlay-clear default camera framing and restores it on Reset view", async () => {
+    const { container } = renderMap();
+    await screen.findByRole("button", { name: "Order station" });
+    const svg = container.querySelector("svg.floor-model") as SVGSVGElement;
+    expect(svg.getAttribute("data-zoom")).toBe(agentMapInitialView.zoom.toFixed(2));
+
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    await waitFor(() => expect(svg.getAttribute("data-zoom")).not.toBe(agentMapInitialView.zoom.toFixed(2)));
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset camera" }));
+    await waitFor(() => expect(svg.getAttribute("data-zoom")).toBe(agentMapInitialView.zoom.toFixed(2)));
   });
 });
