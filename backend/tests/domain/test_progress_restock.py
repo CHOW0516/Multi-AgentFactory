@@ -79,6 +79,18 @@ async def test_restored_stock_notifies_once_and_requires_replan(
     run = await workflow.find_run(db_session, order.id)
     await db_session.refresh(run)
     assert run.attempts["task"]["action"] == "release_holds"
+    response = await client.post(
+        "/api/cycle-counts",
+        headers=auth_headers("manager"),
+        json={"material_id": str(catalog.material.id), "counted_quantity": "4"},
+    )
+    assert response.status_code == 201, response.text
+    notices = list(
+        await db_session.scalars(
+            select(Notification).where(Notification.kind == "stock_restored_plan_outdated")
+        )
+    )
+    assert len(notices) == 2
     assert any(item["kind"] == "stock_restored_plan_outdated" for item in await attention_items(db_session))
 
 

@@ -33,7 +33,7 @@ from app.models import (
     WorkflowRun,
 )
 from app.orchestrator import workflow
-from app.orchestrator.progress import LABELS, STATE_STAGE, order_progress, summarize
+from app.orchestrator.progress import LABELS, OUTCOMES, STATE_STAGE, order_progress, summarize
 from app.schemas.api import (
     CustomerMessageOut,
     ExtractedFieldOut,
@@ -67,7 +67,8 @@ def risk_expression():
 
 def summary(row: Order, customer_name: str | None, late: bool, stage=None) -> OrderSummary:
     return OrderSummary(
-        stage=stage or StageSummary(current_stage=STATE_STAGE.get(row.status), state="active",
+        stage=stage or StageSummary(current_stage=None if row.status in OUTCOMES else STATE_STAGE.get(row.status),
+                                   state="failed" if row.status == "FAILED" else "done" if row.status in OUTCOMES else "active",
                                    label=LABELS.get(STATE_STAGE.get(row.status), row.status), blocker=None),
         id=row.id,
         order_number=row.order_number,

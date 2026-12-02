@@ -279,7 +279,8 @@ async def timeline(order_id: uuid.UUID, session=Depends(get_session), user=Depen
             entries.append(
                 TimelineEntry(
                     at=entry.created_at,
-                    stage=stage_for(state=(entry.after or {}).get("state"), action=entry.action, agent=entry.agent),
+                    stage=(stage_for(state=(entry.after or {}).get("state"), action=entry.action, agent=entry.agent)
+                           or stage_for(state=(entry.before or {}).get("state"))),
                     kind="state_change" if entry.action == "state_changed" else "human_action",
                     title=entry.action,
                     detail=detail,

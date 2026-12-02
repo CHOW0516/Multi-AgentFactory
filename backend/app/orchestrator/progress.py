@@ -61,6 +61,18 @@ TASK_STAGES = {
     "draft_customer_reply": "schedule",
     "close_order": "production",
 }
+TASK_STAGES.update(
+    {
+        "confirm_fields": "po_review",
+        "correct": "po_review",
+        "release_intake": "po_review",
+        "approval_decision": "schedule",
+        "approval_question": "schedule",
+        "customer_answer": "schedule",
+        "customer_reply": "schedule",
+        "mark_sent": "schedule",
+    }
+)
 TASK_LABELS = {
     "extract_document": "Reading the purchase order",
     "check_and_hold": "Checking and reserving material",
@@ -254,7 +266,11 @@ def project(fact, now=None):
     current = (
         stage_for(action=failed.get("action"), state=meta.get("failed_from"))
         if outcome == "failed"
-        else stage_for(action=task.get("action"), agent=task.get("agent"))
+        else (
+            stage_for(action=task.get("action"), agent=task.get("agent"))
+            or STATE_STAGE.get(order.status)
+            or "schedule"
+        )
         if task
         else STATE_STAGE.get(order.status)
     )
@@ -299,8 +315,9 @@ def project(fact, now=None):
         stages[key].state, stages[key].summary = state, message
 
     active = outcome is None
+    material_needs = fact.material.needs if current != "production" else []
     if active:
-        for need in fact.material.needs:
+        for need in material_needs:
             if need.short:
                 block(
                     "material_shortage",
@@ -327,9 +344,9 @@ def project(fact, now=None):
             for hold in fact.holds
             if hold.hold_type == "firm" or hold.expires_at and hold.expires_at > now
         }
-        if set(map(str, fact.check.get("hold_ids", []))) - active_ids:
+        if current != "production" and set(map(str, fact.check.get("hold_ids", []))) - active_ids:
             block("hold_expired", "materials", "Material holds expired or were released.", "system")
-        if fact.restored:
+        if fact.restored and current != "production":
             block(
                 "stock_restored_plan_outdated",
                 "materials",
@@ -384,17 +401,26 @@ def project(fact, now=None):
     consistent = not (run and run.state != order.status) and not (order.status == "RECHECKING" and not task)
     if not consistent:
         block("workflow_inconsistent", current or "schedule", "Workflow records need recovery.", "system")
+    if outcome == "failed" and fact.restored:
+        block(
+            "stock_restored_plan_outdated",
+            "materials",
+            "Stock was restored after the material check. Review current stock before continuing.",
+        )
     if outcome == "failed":
         block(
             "workflow_failed",
             current,
-            run.last_error or "The workflow failed.",
+            (
+                f"{TASK_LABELS.get(failed.get('action'), 'The workflow')} failed"
+                + (f" after {failed.get('attempt', 1)} attempts." if failed else ".")
+            ),
             "system",
             evidence={"failed_task": failed.get("action")},
             state="failed",
         )
     task_out = None
-    if task and not outcome:
+    if task and (not outcome or outcome == "declined" and task.get("action") == "draft_customer_reply"):
         deadline = run.next_timeout_at
         overdue = bool(deadline and deadline <= now)
         task_out = TaskOut(
@@ -408,7 +434,7 @@ def project(fact, now=None):
         )
         block(
             "worker_timeout" if overdue else "background_processing",
-            current,
+            current or stage_for(action=task["action"]) or "schedule",
             f"{task_out.label}. "
             + ("Waiting for a worker retry." if overdue else "Background processing; no decision is needed."),
             "system",
@@ -681,7 +707,7 @@ async def notify_restored_stock(session, material_id):
             select(Order)
             .join(OrderLine, OrderLine.order_id == Order.id)
             .join(BomLine, BomLine.part_id == OrderLine.part_id)
-            .where(BomLine.material_id == material_id, Order.status.not_in((*CLOSED_ORDER_STATES, "FAILED")))
+            .where(BomLine.material_id == material_id, Order.status.not_in(CLOSED_ORDER_STATES))
             .distinct()
         )
     )
@@ -700,7 +726,11 @@ async def notify_restored_stock(session, material_id):
             )
             if backup and backup.is_active:
                 approvers.append(backup)
-        identity = str(fact.approval.id) if fact.approval else fact.checked_at.isoformat()
+        identity = (
+            str(fact.approval.id)
+            if fact.approval
+            else fact.meta.get("approval_id") or fact.checked_at.isoformat()
+        )
         await notify_once(
             session,
             approvers,

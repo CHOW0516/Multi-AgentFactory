@@ -387,3 +387,40 @@ async def test_real_count_window_and_history_revisits(db_session):
     # Machine state/connectivity is not queried as production evidence.
     other_progress = (await order_progress(db_session, [other]))[other.id]
     assert other_progress.stages[4].state == "pending"
+
+
+async def test_overdue_and_inconsistent_runs_are_explicit(db_session, client, auth_headers):
+    now = datetime.now(UTC)
+    order = await make_order(db_session, status="RECHECKING")
+    run = WorkflowRun(
+        order_id=order.id,
+        state="RECHECKING",
+        attempts={"task": {"agent": "material", "action": "recheck_holds", "attempt": 2}},
+        next_timeout_at=now - timedelta(seconds=1),
+    )
+    db_session.add(run)
+    await db_session.commit()
+    response = await client.get(f"/api/orders/{order.id}", headers=auth_headers("manager"))
+    progress = response.json()["progress"]
+    assert progress["task"]["overdue"] and progress["task"]["attempt"] == 2
+    assert "worker_timeout" in {block["code"] for block in progress["blockers"]}
+    run.state = "CONFIRMED"
+    await db_session.commit()
+    response = await client.get(f"/api/orders/{order.id}", headers=auth_headers("manager"))
+    assert not response.json()["progress"]["consistent"]
+    assert "workflow_inconsistent" in {block["code"] for block in response.json()["progress"]["blockers"]}
+    run.state = "RECHECKING"
+    run.attempts = {"task": None}
+    run.pending_message_id = run.next_timeout_at = None
+    await db_session.commit()
+    response = await client.get(f"/api/orders/{order.id}", headers=auth_headers("manager"))
+    assert not response.json()["progress"]["consistent"]
+    assert "retry" not in {action["code"] for action in response.json()["progress"]["actions"]}
+
+
+def test_openapi_requires_non_null_stage_summary():
+    from app.main import app
+
+    schema = app.openapi()["components"]["schemas"]["OrderSummary"]
+    assert "stage" in schema["required"]
+    assert schema["properties"]["stage"] == {"$ref": "#/components/schemas/StageSummary"}

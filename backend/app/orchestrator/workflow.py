@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi.encoders import jsonable_encoder
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.api.settings import effective_settings
 from app.core.audit import write_audit
@@ -16,6 +16,7 @@ from app.models import (
     CLOSED_ORDER_STATES,
     AgentMessage,
     Approval,
+    AuditLog,
     MachineEvent,
     Order,
     ScheduleSlot,
@@ -211,7 +212,14 @@ async def apply_decision(session, order, run, approval):
     if approval.decision in ('approve', 'choose_option') or approval.reject_reason == 'counter_offer':
         from fastapi import HTTPException
 
+        from app.agents.material.service import load_materials
+        from app.models import BomLine, OrderLine
+
         from .progress import load_facts
+        # Serialize freshness with receipts/counts, keeping the established order -> material lock order.
+        material_ids = await session.scalars(select(BomLine.material_id).join(OrderLine, OrderLine.part_id == BomLine.part_id)
+                                             .where(OrderLine.order_id == order.id))
+        await load_materials(session, set(material_ids), lock=True)
         fact = (await load_facts(session, [order]))[order.id]
         if fact.restored:
             raise HTTPException(409, 'Stock was restored after the material check. Re-plan with current stock before approving.')
@@ -540,23 +548,50 @@ async def production_progress(session, order, run, now):
 
 
 RECHECK_STEPS = {
-    'recheck_holds': ('material', 'recheck_holds'),
-    'recheck_plan': ('planning', 'recheck_plan'),
-    'confirm_holds': ('material', 'confirm_holds'),
-    'lock_plan': ('planning', 'lock_plan'),
-    'create_purchase_requests': ('material', 'create_purchase_requests'),
+    'recheck_holds': 'material',
+    'recheck_plan': 'planning',
+    'confirm_holds': 'material',
+    'lock_plan': 'planning',
+    'create_purchase_requests': 'material',
 }
-RECHECK_NEXT = dict(zip(RECHECK_STEPS, [*list(RECHECK_STEPS)[1:], 'draft_customer_reply'], strict=True))
+RECHECK_NEXT = {
+    'recheck_holds': 'recheck_plan',
+    'recheck_plan': 'confirm_holds',
+    'confirm_holds': 'lock_plan',
+    'lock_plan': 'create_purchase_requests',
+    'create_purchase_requests': 'create_purchase_requests',
+}
 
 
 async def lost_recheck_step(session, order, run):
-    """Resume an unacknowledged step, or its next step when the journal proves success."""
-    saved = (run.attempts or {}).get('failed_task') or {}
-    action = saved.get('action')
+    """Recover only this recheck cycle; replay idempotent steps when completion is uncertain."""
+    from app.models import PlanOption
+
+    meta = run.attempts or {}
+    selected = meta.get('selected_option')
+    try:
+        option_id = uuid.UUID(str(selected)) if selected else None
+    except ValueError:
+        option_id = None
+        update(run, selected_option=None)
+    option = await session.get(PlanOption, option_id) if option_id else None
+    if option and option.order_id != order.id:
+        option = option_id = None
+        update(run, selected_option=None)
+    payload = {'order_id': order.id}
+    if option and option.status == 'chosen':
+        # Chat schedules enter rechecking after locking, without a worker journal for that step.
+        return 'material', 'create_purchase_requests', payload
+    action = (meta.get('failed_task') or {}).get('action')
     if action not in RECHECK_STEPS:
-        task = await session.scalar(select(AgentMessage).where(AgentMessage.order_id == order.id,
-            AgentMessage.message_type == 'task', AgentMessage.action.in_(RECHECK_STEPS))
-            .order_by(AgentMessage.sent_at.desc(), AgentMessage.id.desc()).limit(1))
+        entered = await session.scalar(select(func.max(AuditLog.created_at)).where(
+            AuditLog.entity.in_(('order', 'orders')), AuditLog.entity_id == str(order.id),
+            AuditLog.action == 'state_changed', AuditLog.after['state'].as_string() == 'RECHECKING'))
+        task = None
+        if entered is not None:
+            task = await session.scalar(select(AgentMessage).where(AgentMessage.order_id == order.id,
+                AgentMessage.message_type == 'task', AgentMessage.action.in_(RECHECK_STEPS),
+                AgentMessage.sent_at >= entered).order_by(AgentMessage.sent_at.desc(), AgentMessage.id.desc()).limit(1))
         action = task.action if task else 'recheck_holds'
         if task:
             result = await session.scalar(select(AgentMessage).where(AgentMessage.in_reply_to == task.message_id,
@@ -565,18 +600,11 @@ async def lost_recheck_step(session, order, run):
                 AgentMessage.status.in_(('ok', 'partial'))).order_by(AgentMessage.sent_at.desc()).limit(1))
             if result:
                 action = RECHECK_NEXT[action] if result.payload.get('valid', True) else 'recheck_holds'
-    selected = (run.attempts or {}).get('selected_option')
-    if action in ('recheck_plan', 'lock_plan') and not selected:
+    if not option_id or meta.get('recheck_invalid'):
         action = 'recheck_holds'
-    agent = 'order' if action == 'draft_customer_reply' else RECHECK_STEPS[action][0]
-    payload = {'order_id': order.id}
-    if action in ('recheck_plan', 'lock_plan', 'draft_customer_reply'):
-        payload['plan_option_id'] = selected
-    if action == 'draft_customer_reply':
-        # The confirmation transaction was lost too; replay the idempotent procurement continuation.
-        agent, action = 'material', 'create_purchase_requests'
-        payload = {'order_id': order.id}
-    return agent, action, payload
+    if action in ('recheck_plan', 'lock_plan'):
+        payload['plan_option_id'] = str(option_id)
+    return RECHECK_STEPS[action], action, payload
 
 
 async def recover_orphan(session, order, run, now):

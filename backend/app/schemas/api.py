@@ -245,7 +245,7 @@ class OrderSummary(ApiModel):
     promised_date: date | None
     late_risk: bool
     created_at: datetime
-    stage: "StageSummary | None" = None
+    stage: "StageSummary"
 
 
 class OrderDetail(OrderSummary):
