@@ -10,6 +10,7 @@ from app.core.db import get_engine
 from app.models import WorkflowRun
 from app.orchestrator.progress import order_progress, summarize
 from app.schemas.api import OrderProgress, StageSummary
+
 from .test_workflow import make_order
 
 FIXTURES = Path(__file__).parent / 'fixtures' / 'order_progress'
@@ -56,6 +57,7 @@ async def test_projection_queries_are_bounded(db_session):
 @pytest.mark.parametrize('role,decide,cancel', [('admin',True,True),('manager',True,True),('planner',False,False),('sales',False,True),('store',False,False)])
 async def test_actions_use_current_grants(db_session, users, role, decide, cancel):
     from datetime import date
+
     from app.models import Approval, PlanOption
     order = await make_order(db_session, status='WAITING_APPROVAL')
     option = PlanOption(order_id=order.id, option_type='delay', finish_date=date(2027,1,6), is_recommended=True)

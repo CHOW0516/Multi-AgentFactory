@@ -33,8 +33,7 @@ from app.models import (
     WorkflowRun,
 )
 from app.orchestrator import workflow
-from app.orchestrator.progress import STATE_STAGE, LABELS, order_progress, summarize
-from app.schemas.api import StageSummary
+from app.orchestrator.progress import LABELS, STATE_STAGE, order_progress, summarize
 from app.schemas.api import (
     CustomerMessageOut,
     ExtractedFieldOut,
@@ -45,6 +44,7 @@ from app.schemas.api import (
     OrderSummary,
     Page,
     PlanOptionOut,
+    StageSummary,
 )
 
 router = APIRouter(tags=["orders"])

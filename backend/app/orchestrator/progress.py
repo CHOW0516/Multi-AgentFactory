@@ -1,18 +1,29 @@
 """Order progress, derived from workflow and business facts; never persisted as another workflow."""
 
-from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from uuid import UUID
 
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import aliased
 
 from app.core.config import settings
-from app.models import (AgentMessage, Approval, AuditLog, CustomerMessage, CustomerReply, MachineEvent,
-                        Order, PlanOption, ScheduleSlot, StockHold, StockMovement, WorkflowRun)
+from app.models import (
+    AgentMessage,
+    Approval,
+    AuditLog,
+    CustomerMessage,
+    CustomerReply,
+    MachineEvent,
+    Order,
+    PlanOption,
+    ScheduleSlot,
+    StockHold,
+    StockMovement,
+    WorkflowRun,
+)
 from app.schemas.api import BlockerOut, MaterialStatusOut, OrderProgress, StageOut, StageSummary, TaskOut
+
 from .read_models import material_statuses
 
 STAGES = ('po_review', 'materials', 'schedule', 'simulation', 'production')
