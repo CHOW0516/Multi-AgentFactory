@@ -26,40 +26,76 @@ from app.schemas.api import BlockerOut, MaterialStatusOut, OrderProgress, StageO
 
 from .read_models import material_statuses
 
-STAGES = ('po_review', 'materials', 'schedule', 'simulation', 'production')
-AGENTS = ('order', 'material', 'planning', 'simulator', 'plc')
-LABELS = dict(zip(STAGES, ('PO review', 'Materials', 'Schedule', 'Simulation', 'Production'), strict=True))
+STAGES = ("po_review", "materials", "schedule", "simulation", "production")
+AGENTS = ("order", "material", "planning", "simulator", "plc")
+LABELS = dict(zip(STAGES, ("PO review", "Materials", "Schedule", "Simulation", "Production"), strict=True))
 STATE_STAGE = {
-    'RECEIVED': 'po_review', 'EXTRACTED': 'po_review', 'SENDER_REVIEW': 'po_review',
-    'NEEDS_FIELD_CHECK': 'po_review', 'VERIFIED': 'materials', 'MATERIAL_CHECKED': 'schedule',
-    'PLANNED': 'schedule', 'WAITING_APPROVAL': 'schedule', 'WAITING_CUSTOMER': 'schedule',
-    'RECHECKING': 'materials', 'REPLAN_NEEDED': 'schedule', 'CONFIRMED': 'schedule',
-    'REPLY_DRAFTED': 'schedule', 'CUSTOMER_REPLIED': 'production', 'IN_PRODUCTION': 'production',
-    'COMPLETED': 'production',
+    "RECEIVED": "po_review",
+    "EXTRACTED": "po_review",
+    "SENDER_REVIEW": "po_review",
+    "NEEDS_FIELD_CHECK": "po_review",
+    "VERIFIED": "materials",
+    "MATERIAL_CHECKED": "schedule",
+    "PLANNED": "schedule",
+    "WAITING_APPROVAL": "schedule",
+    "WAITING_CUSTOMER": "schedule",
+    "RECHECKING": "materials",
+    "REPLAN_NEEDED": "schedule",
+    "CONFIRMED": "schedule",
+    "REPLY_DRAFTED": "schedule",
+    "CUSTOMER_REPLIED": "production",
+    "IN_PRODUCTION": "production",
+    "COMPLETED": "production",
 }
 TASK_STAGES = {
-    'extract_document': 'po_review', 'check_and_hold': 'materials', 'recheck_holds': 'materials',
-    'confirm_holds': 'materials', 'release_holds': 'materials', 'create_purchase_requests': 'materials',
-    'plan_order': 'schedule', 'recheck_plan': 'schedule', 'lock_plan': 'schedule', 'release_plan': 'schedule',
-    'draft_customer_reply': 'schedule', 'close_order': 'production',
+    "extract_document": "po_review",
+    "check_and_hold": "materials",
+    "recheck_holds": "materials",
+    "confirm_holds": "materials",
+    "release_holds": "materials",
+    "create_purchase_requests": "materials",
+    "plan_order": "schedule",
+    "recheck_plan": "schedule",
+    "lock_plan": "schedule",
+    "release_plan": "schedule",
+    "draft_customer_reply": "schedule",
+    "close_order": "production",
 }
 TASK_LABELS = {
-    'extract_document': 'Reading the purchase order', 'check_and_hold': 'Checking and reserving material',
-    'recheck_holds': 'Rechecking material holds', 'confirm_holds': 'Confirming material holds',
-    'release_holds': 'Releasing material holds', 'create_purchase_requests': 'Preparing purchase requests',
-    'plan_order': 'Calculating schedule options', 'recheck_plan': 'Rechecking the approved schedule',
-    'lock_plan': 'Locking the approved schedule', 'release_plan': 'Releasing the old schedule',
-    'draft_customer_reply': 'Drafting the customer reply', 'close_order': 'Finalizing production',
+    "extract_document": "Reading the purchase order",
+    "check_and_hold": "Checking and reserving material",
+    "recheck_holds": "Rechecking material holds",
+    "confirm_holds": "Confirming material holds",
+    "release_holds": "Releasing material holds",
+    "create_purchase_requests": "Preparing purchase requests",
+    "plan_order": "Calculating schedule options",
+    "recheck_plan": "Rechecking the approved schedule",
+    "lock_plan": "Locking the approved schedule",
+    "release_plan": "Releasing the old schedule",
+    "draft_customer_reply": "Drafting the customer reply",
+    "close_order": "Finalizing production",
 }
-OUTCOMES = {'COMPLETED': 'completed', 'CANCELLED': 'cancelled', 'REJECTED': 'rejected',
-            'DECLINED': 'declined', 'FAILED': 'failed'}
+OUTCOMES = {
+    "COMPLETED": "completed",
+    "CANCELLED": "cancelled",
+    "REJECTED": "rejected",
+    "DECLINED": "declined",
+    "FAILED": "failed",
+}
 
 
 def stage_for(*, state=None, action=None, agent=None):
-    return TASK_STAGES.get(action) or STATE_STAGE.get(state) or {
-        'order': 'po_review', 'material': 'materials', 'planning': 'schedule',
-        'monitoring': 'production', 'plc': 'production',
-    }.get(agent)
+    return (
+        TASK_STAGES.get(action)
+        or STATE_STAGE.get(state)
+        or {
+            "order": "po_review",
+            "material": "materials",
+            "planning": "schedule",
+            "monitoring": "production",
+            "plc": "production",
+        }.get(agent)
+    )
 
 
 @dataclass
@@ -84,10 +120,16 @@ class OrderFacts:
 
     @property
     def restored(self):
-        original = {str(item['material_id']) for item in self.check.get('shortages', [])}
-        return [need for need in self.material.needs if str(need.material_id) in original and not need.short
-                and self.checked_at and self.changes.get(need.material_id)
-                and self.changes[need.material_id] > self.checked_at]
+        original = {str(item["material_id"]) for item in self.check.get("shortages", [])}
+        return [
+            need
+            for need in self.material.needs
+            if str(need.material_id) in original
+            and not need.short
+            and self.checked_at
+            and self.changes.get(need.material_id)
+            and self.changes[need.material_id] > self.checked_at
+        ]
 
 
 async def load_facts(session, orders, now=None):
@@ -100,56 +142,105 @@ async def load_facts(session, orders, now=None):
     facts = {order.id: OrderFacts(order=order, material=materials[order.id]) for order in orders}
     for run in await session.scalars(select(WorkflowRun).where(WorkflowRun.order_id.in_(ids))):
         facts[run.order_id].run = run
-    for approval in await session.scalars(select(Approval).where(Approval.order_id.in_(ids), Approval.status == 'waiting')
-                                         .order_by(Approval.created_at, Approval.id)):
+    for approval in await session.scalars(
+        select(Approval)
+        .where(Approval.order_id.in_(ids), Approval.status == "waiting")
+        .order_by(Approval.created_at, Approval.id)
+    ):
         fact = facts[approval.order_id]
-        current = fact.meta.get('approval_id')
+        current = fact.meta.get("approval_id")
         if not current or current == str(approval.id):
             fact.approval = approval
-    for option in await session.scalars(select(PlanOption).where(PlanOption.order_id.in_(ids),
-                                        PlanOption.status != 'discarded').order_by(PlanOption.created_at, PlanOption.id)):
+    for option in await session.scalars(
+        select(PlanOption)
+        .where(PlanOption.order_id.in_(ids), PlanOption.status != "discarded")
+        .order_by(PlanOption.created_at, PlanOption.id)
+    ):
         fact = facts[option.order_id]
-        if 'option_ids' not in fact.meta or str(option.id) in fact.meta['option_ids']:
+        if "option_ids" not in fact.meta or str(option.id) in fact.meta["option_ids"]:
             fact.options.append(option)
     next_slot = aliased(ScheduleSlot)
-    boundary = (select(func.min(next_slot.start_at)).where(next_slot.machine_id == ScheduleSlot.machine_id,
-        next_slot.start_at > ScheduleSlot.start_at, next_slot.status.in_(('locked', 'done')))
-        .correlate(ScheduleSlot).scalar_subquery())
-    count = (select(MachineEvent.value).where(MachineEvent.machine_id == ScheduleSlot.machine_id,
-        MachineEvent.order_id == ScheduleSlot.order_id, MachineEvent.event_type == 'count',
-        MachineEvent.happened_at >= ScheduleSlot.start_at,
-        (boundary.is_(None) | (MachineEvent.happened_at < boundary)))
-        .order_by(MachineEvent.happened_at.desc(), MachineEvent.id.desc()).limit(1)
-        .correlate(ScheduleSlot).scalar_subquery())
-    for slot, reported in await session.execute(select(ScheduleSlot, count).where(ScheduleSlot.order_id.in_(ids),
-                                                ScheduleSlot.status.in_(('locked', 'done'))).order_by(ScheduleSlot.start_at)):
+    boundary = (
+        select(func.min(next_slot.start_at))
+        .where(
+            next_slot.machine_id == ScheduleSlot.machine_id,
+            next_slot.start_at > ScheduleSlot.start_at,
+            next_slot.status.in_(("locked", "done")),
+        )
+        .correlate(ScheduleSlot)
+        .scalar_subquery()
+    )
+    count = (
+        select(MachineEvent.value)
+        .where(
+            MachineEvent.machine_id == ScheduleSlot.machine_id,
+            MachineEvent.order_id == ScheduleSlot.order_id,
+            MachineEvent.event_type == "count",
+            MachineEvent.happened_at >= ScheduleSlot.start_at,
+            (boundary.is_(None) | (MachineEvent.happened_at < boundary)),
+        )
+        .order_by(MachineEvent.happened_at.desc(), MachineEvent.id.desc())
+        .limit(1)
+        .correlate(ScheduleSlot)
+        .scalar_subquery()
+    )
+    for slot, reported in await session.execute(
+        select(ScheduleSlot, count)
+        .where(ScheduleSlot.order_id.in_(ids), ScheduleSlot.status.in_(("locked", "done")))
+        .order_by(ScheduleSlot.start_at)
+    ):
         facts[slot.order_id].slots.append((slot, int(reported) if reported is not None else None))
     by_entity = {str(key): value for key, value in facts.items()}
-    for audit in await session.scalars(select(AuditLog).where(AuditLog.entity.in_(('order', 'orders')),
-                AuditLog.entity_id.in_(by_entity)).order_by(AuditLog.created_at, AuditLog.id)):
+    for audit in await session.scalars(
+        select(AuditLog)
+        .where(AuditLog.entity.in_(("order", "orders")), AuditLog.entity_id.in_(by_entity))
+        .order_by(AuditLog.created_at, AuditLog.id)
+    ):
         fact = by_entity[audit.entity_id]
         fact.audits.append(audit)
-        if audit.agent == 'material' and audit.action == 'check_and_hold' and (audit.after or {}).get('result'):
-            fact.check, fact.checked_at = audit.after['result'], audit.created_at
-    for message in await session.scalars(select(AgentMessage).where(AgentMessage.order_id.in_(ids),
-                AgentMessage.action == 'check_and_hold', AgentMessage.message_type == 'result',
-                AgentMessage.status.in_(('ok', 'partial'))).ext(distinct_on(AgentMessage.order_id))
-                .order_by(AgentMessage.order_id, AgentMessage.sent_at.desc())):
+        if (
+            audit.agent == "material"
+            and audit.action == "check_and_hold"
+            and (audit.after or {}).get("result")
+        ):
+            fact.check, fact.checked_at = audit.after["result"], audit.created_at
+    for message in await session.scalars(
+        select(AgentMessage)
+        .where(
+            AgentMessage.order_id.in_(ids),
+            AgentMessage.action == "check_and_hold",
+            AgentMessage.message_type == "result",
+            AgentMessage.status.in_(("ok", "partial")),
+        )
+        .ext(distinct_on(AgentMessage.order_id))
+        .order_by(AgentMessage.order_id, AgentMessage.sent_at.desc())
+    ):
         fact = facts[message.order_id]
         if fact.checked_at is None or message.sent_at > fact.checked_at:
             fact.check, fact.checked_at = message.payload, message.sent_at
     material_ids = {need.material_id for value in facts.values() for need in value.material.needs}
-    changes = dict((await session.execute(select(StockMovement.material_id, func.max(StockMovement.created_at))
-        .where(StockMovement.material_id.in_(material_ids), StockMovement.quantity > 0)
-        .group_by(StockMovement.material_id))).all())
+    changes = dict(
+        (
+            await session.execute(
+                select(StockMovement.material_id, func.max(StockMovement.created_at))
+                .where(StockMovement.material_id.in_(material_ids), StockMovement.quantity > 0)
+                .group_by(StockMovement.material_id)
+            )
+        ).all()
+    )
     for fact in facts.values():
         fact.changes = changes
     for hold in await session.scalars(select(StockHold).where(StockHold.order_id.in_(ids))):
         facts[hold.order_id].holds.append(hold)
-    for reply in await session.scalars(select(CustomerReply).where(CustomerReply.order_id.in_(ids), CustomerReply.status == 'open')):
+    for reply in await session.scalars(
+        select(CustomerReply).where(CustomerReply.order_id.in_(ids), CustomerReply.status == "open")
+    ):
         facts[reply.order_id].replies.append(reply)
-    for message in await session.scalars(select(CustomerMessage).where(CustomerMessage.order_id.in_(ids))
-                                         .order_by(CustomerMessage.created_at, CustomerMessage.id)):
+    for message in await session.scalars(
+        select(CustomerMessage)
+        .where(CustomerMessage.order_id.in_(ids))
+        .order_by(CustomerMessage.created_at, CustomerMessage.id)
+    ):
         facts[message.order_id].message = message
     return facts
 
@@ -157,121 +248,210 @@ async def load_facts(session, orders, now=None):
 def project(fact, now=None):
     now = now or datetime.now(UTC)
     order, run, meta = fact.order, fact.run, fact.meta
-    task = meta.get('task')
-    failed = meta.get('failed_task') or {}
+    task = meta.get("task")
+    failed = meta.get("failed_task") or {}
     outcome = OUTCOMES.get(order.status)
-    current = (stage_for(action=failed.get('action'), state=meta.get('failed_from')) if outcome == 'failed'
-               else stage_for(action=task.get('action'), agent=task.get('agent')) if task
-               else STATE_STAGE.get(order.status))
-    if outcome and outcome != 'failed':
+    current = (
+        stage_for(action=failed.get("action"), state=meta.get("failed_from"))
+        if outcome == "failed"
+        else stage_for(action=task.get("action"), agent=task.get("agent"))
+        if task
+        else STATE_STAGE.get(order.status)
+    )
+    if outcome and outcome != "failed":
         current = None
-    current = current or ('po_review' if outcome == 'failed' else None)
-    stages = {key: StageOut(key=key, agent=agent, state='pending', summary='Not started', visits=0, updated_at=None)
-              for key, agent in zip(STAGES, AGENTS, strict=True)}
-    stages['simulation'].state, stages['simulation'].summary = 'not_required', 'Optional · not run'
-    history = [entry for entry in fact.audits if entry.action == 'state_changed']
+    current = current or ("po_review" if outcome == "failed" else None)
+    stages = {
+        key: StageOut(key=key, agent=agent, state="pending", summary="Not started", visits=0, updated_at=None)
+        for key, agent in zip(STAGES, AGENTS, strict=True)
+    }
+    stages["simulation"].state, stages["simulation"].summary = "not_required", "Optional · not run"
+    history = [entry for entry in fact.audits if entry.action == "state_changed"]
     previous_stage = None
     for entry in history:
-        for state in ((entry.before or {}).get('state'), (entry.after or {}).get('state')):
+        for state in ((entry.before or {}).get("state"), (entry.after or {}).get("state")):
             key = STATE_STAGE.get(state)
             if key:
                 if key != previous_stage:
                     stages[key].visits += 1
                 stages[key].updated_at = entry.created_at
-                stages[key].state, stages[key].summary = 'done', 'Completed'
+                stages[key].state, stages[key].summary = "done", "Completed"
                 previous_stage = key
-    reached = (STAGES.index(current) if current else 4 if outcome == 'completed' else -1)
-    if meta.get('selected_option') and current == 'materials':
+    reached = STAGES.index(current) if current else 4 if outcome == "completed" else -1
+    if meta.get("selected_option") and current == "materials":
         reached = max(reached, 2)
     for index, key in enumerate(STAGES):
-        if key == 'simulation':
+        if key == "simulation":
             continue
-        if index < reached or outcome == 'completed':
-            stages[key].state, stages[key].summary = 'done', 'Completed'
+        if index < reached or outcome == "completed":
+            stages[key].state, stages[key].summary = "done", "Completed"
             stages[key].visits = max(stages[key].visits, 1)
         if key == current:
-            stages[key].state, stages[key].summary = 'active', LABELS[key]
+            stages[key].state, stages[key].summary = "active", LABELS[key]
             stages[key].visits = max(stages[key].visits, 1)
             stages[key].updated_at = stages[key].updated_at or order.updated_at
     blockers = []
 
-    def block(code, key, message, owner='person', evidence=None, state='blocked'):
-        blockers.append(BlockerOut(code=code, stage=key, message=message, owner=owner, evidence=evidence or {}))
+    def block(code, key, message, owner="person", evidence=None, state="blocked"):
+        blockers.append(
+            BlockerOut(code=code, stage=key, message=message, owner=owner, evidence=evidence or {})
+        )
         stages[key].state, stages[key].summary = state, message
 
     active = outcome is None
     if active:
         for need in fact.material.needs:
             if need.short:
-                block('material_shortage', 'materials', f'{need.material_code}: short {need.short.normalize():f} {need.unit}.',
-                      evidence={'material': need.material_code, 'short': str(need.short), 'unit': need.unit})
+                block(
+                    "material_shortage",
+                    "materials",
+                    f"{need.material_code}: short {need.short.normalize():f} {need.unit}.",
+                    evidence={"material": need.material_code, "short": str(need.short), "unit": need.unit},
+                )
                 if need.arrives is None:
-                    block('material_arrival_unknown', 'materials', f'{need.material_code}: arrival date unknown.')
+                    block(
+                        "material_arrival_unknown",
+                        "materials",
+                        f"{need.material_code}: arrival date unknown.",
+                    )
             elif need.held < need.needed:
-                block('reservation_incomplete', 'materials', f'{need.material_code}: stock is sufficient but not fully reserved.',
-                      owner='system', evidence={'needed': str(need.needed), 'held': str(need.held)})
-        active_ids = {str(hold.id) for hold in fact.holds if hold.hold_type == 'firm' or hold.expires_at and hold.expires_at > now}
-        if set(map(str, fact.check.get('hold_ids', []))) - active_ids:
-            block('hold_expired', 'materials', 'Material holds expired or were released.', 'system')
+                block(
+                    "reservation_incomplete",
+                    "materials",
+                    f"{need.material_code}: stock is sufficient but not fully reserved.",
+                    owner="system",
+                    evidence={"needed": str(need.needed), "held": str(need.held)},
+                )
+        active_ids = {
+            str(hold.id)
+            for hold in fact.holds
+            if hold.hold_type == "firm" or hold.expires_at and hold.expires_at > now
+        }
+        if set(map(str, fact.check.get("hold_ids", []))) - active_ids:
+            block("hold_expired", "materials", "Material holds expired or were released.", "system")
         if fact.restored:
-            block('stock_restored_plan_outdated', 'materials', 'Stock was restored after this plan was made. Re-plan to use it.',
-                  evidence={'materials': [need.material_code for need in fact.restored]})
-        if order.status == 'SENDER_REVIEW':
-            block('sender_review', 'po_review', 'Check the sender before reading this PO.', state='waiting')
-        elif order.status == 'NEEDS_FIELD_CHECK':
-            block('fields_need_review', 'po_review', 'Check and confirm the extracted fields.', state='waiting')
+            block(
+                "stock_restored_plan_outdated",
+                "materials",
+                "Stock was restored after this plan was made. Re-plan to use it.",
+                evidence={"materials": [need.material_code for need in fact.restored]},
+            )
+        if order.status == "SENDER_REVIEW":
+            block("sender_review", "po_review", "Check the sender before reading this PO.", state="waiting")
+        elif order.status == "NEEDS_FIELD_CHECK":
+            block(
+                "fields_need_review", "po_review", "Check and confirm the extracted fields.", state="waiting"
+            )
         if fact.approval and not task:
             if not fact.options:
-                block('no_plan_options', 'schedule', 'This approval has no plan options, so it cannot be approved.',
-                      evidence={'approval_id': str(fact.approval.id)})
+                block(
+                    "no_plan_options",
+                    "schedule",
+                    "This approval has no plan options, so it cannot be approved.",
+                    evidence={"approval_id": str(fact.approval.id)},
+                )
             else:
-                block('plan_review_waiting', 'schedule', 'A plan needs a decision.',
-                      evidence={'approval_id': str(fact.approval.id), 'options': len(fact.options)}, state='waiting')
+                block(
+                    "plan_review_waiting",
+                    "schedule",
+                    "A plan needs a decision.",
+                    evidence={"approval_id": str(fact.approval.id), "options": len(fact.options)},
+                    state="waiting",
+                )
             if fact.restored:
-                stages['schedule'].state = 'blocked'
-        if order.status == 'REPLAN_NEEDED':
-            block('replanning', current or 'schedule', 'Replanning with current material and schedule facts.', 'system', state='active')
-        if order.status == 'WAITING_CUSTOMER':
-            block('customer_answer_waiting', 'schedule', 'Waiting for the customer answer.', state='waiting')
+                stages["schedule"].state = "blocked"
+        if order.status == "REPLAN_NEEDED":
+            block(
+                "replanning",
+                current or "schedule",
+                "Replanning with current material and schedule facts.",
+                "system",
+                state="active",
+            )
+        if order.status == "WAITING_CUSTOMER":
+            block("customer_answer_waiting", "schedule", "Waiting for the customer answer.", state="waiting")
         if fact.replies:
-            block('customer_reply_needs_review', 'schedule', 'A customer reply needs review.', state='waiting')
-        if fact.message and fact.message.status == 'draft':
-            block('reply_draft_unsent', 'schedule', 'The customer reply is drafted and not marked sent.', state='waiting')
-    consistent = not (run and run.state != order.status) and not (
-        order.status == 'RECHECKING' and not task)
+            block(
+                "customer_reply_needs_review", "schedule", "A customer reply needs review.", state="waiting"
+            )
+        if fact.message and fact.message.status == "draft":
+            block(
+                "reply_draft_unsent",
+                "schedule",
+                "The customer reply is drafted and not marked sent.",
+                state="waiting",
+            )
+    consistent = not (run and run.state != order.status) and not (order.status == "RECHECKING" and not task)
     if not consistent:
-        block('workflow_inconsistent', current or 'schedule', 'Workflow records need recovery.', 'system')
-    if outcome == 'failed':
-        block('workflow_failed', current, run.last_error or 'The workflow failed.', 'system',
-              evidence={'failed_task': failed.get('action')}, state='failed')
+        block("workflow_inconsistent", current or "schedule", "Workflow records need recovery.", "system")
+    if outcome == "failed":
+        block(
+            "workflow_failed",
+            current,
+            run.last_error or "The workflow failed.",
+            "system",
+            evidence={"failed_task": failed.get("action")},
+            state="failed",
+        )
     task_out = None
     if task and not outcome:
         deadline = run.next_timeout_at
         overdue = bool(deadline and deadline <= now)
-        task_out = TaskOut(agent=task['agent'], action=task['action'], label=TASK_LABELS.get(task['action'], task['action']),
-                           attempt=task.get('attempt', 1), max_attempts=settings.task_max_attempts,
-                           deadline=deadline, overdue=overdue)
-        block('worker_timeout' if overdue else 'background_processing', current,
-              f'{task_out.label}. ' + ('Waiting for a worker retry.' if overdue else 'Background processing; no decision is needed.'),
-              'system', state='blocked' if overdue else 'active')
-    production = [(slot, count) for slot, count in fact.slots if slot.status == 'done' or count is not None]
+        task_out = TaskOut(
+            agent=task["agent"],
+            action=task["action"],
+            label=TASK_LABELS.get(task["action"], task["action"]),
+            attempt=task.get("attempt", 1),
+            max_attempts=settings.task_max_attempts,
+            deadline=deadline,
+            overdue=overdue,
+        )
+        block(
+            "worker_timeout" if overdue else "background_processing",
+            current,
+            f"{task_out.label}. "
+            + ("Waiting for a worker retry." if overdue else "Background processing; no decision is needed."),
+            "system",
+            state="blocked" if overdue else "active",
+        )
+    production = [(slot, count) for slot, count in fact.slots if slot.status == "done" or count is not None]
     if production and not outcome:
-        stages['production'].state = 'done' if all(slot.status == 'done' or count is not None and count >= slot.quantity
-                                                   for slot, count in fact.slots) else 'active'
-        stages['production'].summary = '; '.join(f'Step {slot.routing_step}: {count if count is not None else slot.quantity} / {slot.quantity}'
-                                                 for slot, count in production)
-        stages['production'].visits = max(stages['production'].visits, 1)
-    if order.status == 'IN_PRODUCTION' and not production:
-        stages['production'].summary = 'In production · no counts recorded'
-    return OrderProgress(current_stage=current, outcome=outcome, stages=list(stages.values()), task=task_out,
-                         blockers=blockers, actions=[], history_available=bool(history), consistent=consistent, data_as_of=now)
+        stages["production"].state = (
+            "done"
+            if all(
+                slot.status == "done" or count is not None and count >= slot.quantity
+                for slot, count in fact.slots
+            )
+            else "active"
+        )
+        stages["production"].summary = "; ".join(
+            f"Step {slot.routing_step}: {count if count is not None else slot.quantity} / {slot.quantity}"
+            for slot, count in production
+        )
+        stages["production"].visits = max(stages["production"].visits, 1)
+    if order.status == "IN_PRODUCTION" and not production:
+        stages["production"].summary = "In production · no counts recorded"
+    return OrderProgress(
+        current_stage=current,
+        outcome=outcome,
+        stages=list(stages.values()),
+        task=task_out,
+        blockers=blockers,
+        actions=[],
+        history_available=bool(history),
+        consistent=consistent,
+        data_as_of=now,
+    )
 
 
 def summarize(progress):
     stage = next((item for item in progress.stages if item.key == progress.current_stage), None)
-    return StageSummary(current_stage=progress.current_stage, state=stage.state if stage else 'done' if progress.outcome else 'pending',
-                        label=stage.summary if stage else progress.outcome or 'History unavailable',
-                        blocker=progress.blockers[0].message if progress.blockers else None)
+    return StageSummary(
+        current_stage=progress.current_stage,
+        state=stage.state if stage else "done" if progress.outcome else "pending",
+        label=stage.summary if stage else progress.outcome or "History unavailable",
+        blocker=progress.blockers[0].message if progress.blockers else None,
+    )
 
 
 async def order_progress(session, orders, user=None, now=None):
@@ -280,12 +460,25 @@ async def order_progress(session, orders, user=None, now=None):
     result = {identifier: project(fact, now) for identifier, fact in facts.items()}
     if user is not None:
         from app.models import User
+
         # Keep primaries in the identity map so approvals.allowed's session.get never becomes per-order IO.
-        _primaries = list(await session.scalars(select(User).where(User.id.in_(
-            {fact.approval.approver_id for fact in facts.values() if fact.approval and fact.approval.approver_id}))))
+        _primaries = list(
+            await session.scalars(
+                select(User).where(
+                    User.id.in_(
+                        {
+                            fact.approval.approver_id
+                            for fact in facts.values()
+                            if fact.approval and fact.approval.approver_id
+                        }
+                    )
+                )
+            )
+        )
         for identifier, fact in facts.items():
             result[identifier].actions = await actions_for(session, fact, user, result[identifier])
     return result
+
 
 async def actions_for(session, fact, user, progress):
     from app.api.approvals import allowed
@@ -295,75 +488,226 @@ async def actions_for(session, fact, user, progress):
 
     order, run = fact.order, fact.run
     actions = []
-    stage = progress.current_stage or 'schedule'
-    def add(code, label, path, *, key=stage, method='POST', body=None, reason=False, approval=None, link=None):
-        actions.append(ActionOut(code=code, stage=key, label=label, method=method, path=path,
-            link=link, body=body, needs_reason=reason, approval_id=approval))
-    base = f'/orders/{order.id}'
+    stage = progress.current_stage or "schedule"
+
+    def add(
+        code, label, path, *, key=stage, method="POST", body=None, reason=False, approval=None, link=None
+    ):
+        actions.append(
+            ActionOut(
+                code=code,
+                stage=key,
+                label=label,
+                method=method,
+                path=path,
+                link=link,
+                body=body,
+                needs_reason=reason,
+                approval_id=approval,
+            )
+        )
+
+    base = f"/orders/{order.id}"
     if order.status not in CLOSED_ORDER_STATES:
-        if order.status == 'SENDER_REVIEW' and has(user, 'orders.review'):
-            add('release_intake', 'Sender checked, read this PO', base+'/release-intake', key='po_review')
-        if order.status == 'NEEDS_FIELD_CHECK' and has(user, 'orders.review') and has(user, 'orders.view') and has(user, 'prices.view'):
-            add('review_fields', 'Check PO fields', base+'/fields', key='po_review', method='GET', link=base+'?stage=po_review')
+        if order.status == "SENDER_REVIEW" and has(user, "orders.review"):
+            add("release_intake", "Sender checked, read this PO", base + "/release-intake", key="po_review")
+        if (
+            order.status == "NEEDS_FIELD_CHECK"
+            and has(user, "orders.review")
+            and has(user, "orders.view")
+            and has(user, "prices.view")
+        ):
+            add(
+                "review_fields",
+                "Check PO fields",
+                base + "/fields",
+                key="po_review",
+                method="GET",
+                link=base + "?stage=po_review",
+            )
         row = fact.approval
-        if row and run and run.state == 'WAITING_APPROVAL' and not fact.meta.get('task') and fact.meta.get('approval_id') == str(row.id):
-            path = f'/approvals/{row.id}'
-            if has(user, 'prices.view') and await allowed(session, user, row, read=True):
-                add('open_plan_review', 'Review plan', path, key='schedule', method='GET', approval=row.id, link=base+'?stage=schedule')
+        if (
+            row
+            and run
+            and run.state == "WAITING_APPROVAL"
+            and not fact.meta.get("task")
+            and fact.meta.get("approval_id") == str(row.id)
+        ):
+            path = f"/approvals/{row.id}"
+            if has(user, "prices.view") and await allowed(session, user, row, read=True):
+                add(
+                    "open_plan_review",
+                    "Review plan",
+                    path,
+                    key="schedule",
+                    method="GET",
+                    approval=row.id,
+                    link=base + "?stage=schedule",
+                )
             if await allowed(session, user, row):
-                recommended = next((option for option in fact.options if option.is_recommended and option.status == 'proposed'), None)
+                recommended = next(
+                    (
+                        option
+                        for option in fact.options
+                        if option.is_recommended and option.status == "proposed"
+                    ),
+                    None,
+                )
                 if recommended and not fact.restored:
-                    add('approve_plan', 'Approve recommended plan', path+'/decision', key='schedule', approval=row.id,
-                        body={'decision':'approve'})
-                add('replan', 'Re-plan with current stock' if fact.restored else 'Re-plan', path+'/decision', key='schedule',
-                    approval=row.id, body={'decision':'reject','reject_reason':'replan'}, reason=True)
-                later = next((option for option in fact.options if option.status == 'proposed' and
-                              (order.due_date is None or option.finish_date > order.due_date)), None)
+                    add(
+                        "approve_plan",
+                        "Approve recommended plan",
+                        path + "/decision",
+                        key="schedule",
+                        approval=row.id,
+                        body={"decision": "approve"},
+                    )
+                add(
+                    "replan",
+                    "Re-plan with current stock" if fact.restored else "Re-plan",
+                    path + "/decision",
+                    key="schedule",
+                    approval=row.id,
+                    body={"decision": "reject", "reject_reason": "replan"},
+                    reason=True,
+                )
+                later = next(
+                    (
+                        option
+                        for option in fact.options
+                        if option.status == "proposed"
+                        and (order.due_date is None or option.finish_date > order.due_date)
+                    ),
+                    None,
+                )
                 if later and not fact.restored:
-                    add('counter_offer', 'Offer the later date', path+'/decision', key='schedule', approval=row.id,
-                        body={'decision':'reject','reject_reason':'counter_offer','chosen_option_id':str(later.id)})
-                add('decline', 'Decline order', path+'/decision', key='schedule', approval=row.id,
-                    body={'decision':'reject','reject_reason':'decline'}, reason=True)
-                add('ask_question', 'Ask a question', path+'/decision', key='schedule', approval=row.id,
-                    body={'decision':'question'}, reason=True)
-        if order.status == 'WAITING_CUSTOMER' and run and run.state == 'WAITING_CUSTOMER' and has(user, 'orders.review'):
-            add('customer_accepted', 'Customer accepted', base+'/customer-answer', key='schedule', body={'accepted':True})
-            add('customer_rejected', 'Customer rejected', base+'/customer-answer', key='schedule', body={'accepted':False})
-        if fact.replies and has(user, 'orders.review') and has(user, 'orders.view') and has(user, 'prices.view'):
-            add('handle_customer_reply', 'Review customer reply', base+'/customer-replies', key='schedule', method='GET', link=base+'?stage=schedule')
-        if order.status == 'FAILED' and run and run.state == 'FAILED' and fact.meta.get('failed_task') and has(user, 'orders.manage'):
-            add('retry', 'Retry the failed step', base+'/retry')
-        if has(user, 'orders.manage') or has(user, 'orders.cancel') and order.status != 'IN_PRODUCTION':
-            add('cancel', 'Cancel order', base+'/cancel', reason=True)
-        if stage == 'schedule' and has(user, 'simulator.use'):
-            add('open_simulator', 'Open optional simulator', '/sim-lines', key='simulation', method='GET', link='/line-simulator')
-    if fact.message and fact.message.status == 'draft' and has(user, 'orders.review'):
-        add('mark_reply_sent', 'Mark reply sent', base+'/customer-message/sent', key='schedule')
+                    add(
+                        "counter_offer",
+                        "Offer the later date",
+                        path + "/decision",
+                        key="schedule",
+                        approval=row.id,
+                        body={
+                            "decision": "reject",
+                            "reject_reason": "counter_offer",
+                            "chosen_option_id": str(later.id),
+                        },
+                    )
+                add(
+                    "decline",
+                    "Decline order",
+                    path + "/decision",
+                    key="schedule",
+                    approval=row.id,
+                    body={"decision": "reject", "reject_reason": "decline"},
+                    reason=True,
+                )
+                add(
+                    "ask_question",
+                    "Ask a question",
+                    path + "/decision",
+                    key="schedule",
+                    approval=row.id,
+                    body={"decision": "question"},
+                    reason=True,
+                )
+        if (
+            order.status == "WAITING_CUSTOMER"
+            and run
+            and run.state == "WAITING_CUSTOMER"
+            and has(user, "orders.review")
+        ):
+            add(
+                "customer_accepted",
+                "Customer accepted",
+                base + "/customer-answer",
+                key="schedule",
+                body={"accepted": True},
+            )
+            add(
+                "customer_rejected",
+                "Customer rejected",
+                base + "/customer-answer",
+                key="schedule",
+                body={"accepted": False},
+            )
+        if (
+            fact.replies
+            and has(user, "orders.review")
+            and has(user, "orders.view")
+            and has(user, "prices.view")
+        ):
+            add(
+                "handle_customer_reply",
+                "Review customer reply",
+                base + "/customer-replies",
+                key="schedule",
+                method="GET",
+                link=base + "?stage=schedule",
+            )
+        if (
+            order.status == "FAILED"
+            and run
+            and run.state == "FAILED"
+            and fact.meta.get("failed_task")
+            and has(user, "orders.manage")
+        ):
+            add("retry", "Retry the failed step", base + "/retry")
+        if has(user, "orders.manage") or has(user, "orders.cancel") and order.status != "IN_PRODUCTION":
+            add("cancel", "Cancel order", base + "/cancel", reason=True)
+        if stage == "schedule" and has(user, "simulator.use"):
+            add(
+                "open_simulator",
+                "Open optional simulator",
+                "/sim-lines",
+                key="simulation",
+                method="GET",
+                link="/line-simulator",
+            )
+    if fact.message and fact.message.status == "draft" and has(user, "orders.review"):
+        add("mark_reply_sent", "Mark reply sent", base + "/customer-message/sent", key="schedule")
     return actions
+
 
 async def notify_restored_stock(session, material_id):
     """Notify only; stock recovery never changes a workflow or its approval decision."""
     from app.core.permissions import users_with
-    from app.models import BomLine, CLOSED_ORDER_STATES, OrderLine, User
+    from app.models import CLOSED_ORDER_STATES, BomLine, OrderLine, User
+
     from .outbox import notify_once
 
-    orders = list(await session.scalars(select(Order).join(OrderLine, OrderLine.order_id == Order.id)
-        .join(BomLine, BomLine.part_id == OrderLine.part_id).where(BomLine.material_id == material_id,
-            Order.status.not_in((*CLOSED_ORDER_STATES, 'FAILED'))).distinct()))
+    orders = list(
+        await session.scalars(
+            select(Order)
+            .join(OrderLine, OrderLine.order_id == Order.id)
+            .join(BomLine, BomLine.part_id == OrderLine.part_id)
+            .where(BomLine.material_id == material_id, Order.status.not_in((*CLOSED_ORDER_STATES, "FAILED")))
+            .distinct()
+        )
+    )
     facts = await load_facts(session, orders)
-    recipients = await users_with(session, 'approvals.decide') if facts else []
+    recipients = await users_with(session, "approvals.decide") if facts else []
     for fact in facts.values():
         if not fact.restored:
             continue
         approvers = list(recipients)
         if fact.approval and fact.approval.escalated_at and fact.approval.approver_id:
             primary = await session.get(User, fact.approval.approver_id)
-            backup = await session.get(User, primary.backup_approver_id) if primary and primary.backup_approver_id else None
+            backup = (
+                await session.get(User, primary.backup_approver_id)
+                if primary and primary.backup_approver_id
+                else None
+            )
             if backup and backup.is_active:
                 approvers.append(backup)
         identity = str(fact.approval.id) if fact.approval else fact.checked_at.isoformat()
-        await notify_once(session, approvers, 'stock_restored_plan_outdated',
-            f'Stock restored for {fact.order.order_number}',
-            'Stock is now sufficient for a recorded shortage. Re-plan using current stock.',
-            f'/orders/{fact.order.id}?stage=schedule',
-            dedupe_key=f'stock-restored:{fact.order.id}:{identity}', actionable=True)
+        await notify_once(
+            session,
+            approvers,
+            "stock_restored_plan_outdated",
+            f"Stock restored for {fact.order.order_number}",
+            "Stock is now sufficient for a recorded shortage. Re-plan using current stock.",
+            f"/orders/{fact.order.id}?stage=schedule",
+            dedupe_key=f"stock-restored:{fact.order.id}:{identity}",
+            actionable=True,
+        )

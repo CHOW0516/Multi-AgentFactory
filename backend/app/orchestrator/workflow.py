@@ -210,6 +210,7 @@ async def customer_answer(session, order, run, accepted, comment=None):
 async def apply_decision(session, order, run, approval):
     if approval.decision in ('approve', 'choose_option') or approval.reject_reason == 'counter_offer':
         from fastapi import HTTPException
+
         from .progress import load_facts
         fact = (await load_facts(session, [order]))[order.id]
         if fact.restored:
