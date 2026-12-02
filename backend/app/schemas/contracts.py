@@ -225,6 +225,21 @@ class FactoryActionApplied(Contract):
     kind: Literal["schedule", "machine_status", "breakdown", "stock_count", "send_email"]
 
 
+class ChatThreadChanged(Contract):
+    thread_id: uuid.UUID
+    owner_id: uuid.UUID | None = None
+    owner_role: str | None = None
+
+
+class ChatProposalChanged(Contract):
+    proposal_id: uuid.UUID
+    kind: str | None = None
+
+
+class PermissionsChanged(Contract):
+    role: str
+
+
 EVENTS: dict[str, type[Contract] | None] = {
     "event.order.received": OrderReceived,
     "event.order.fields_corrected": OrderRef,
@@ -237,5 +252,8 @@ EVENTS: dict[str, type[Contract] | None] = {
     "event.approval.created": ApprovalCreated,
     "event.notification": NotificationEvent,
     "event.factory_action.applied": FactoryActionApplied,
+    "event.chat.thread_changed": ChatThreadChanged,
+    "event.chat.proposal_changed": ChatProposalChanged,
+    "event.permissions.changed": PermissionsChanged,
     "event.agent_message": None,  # the full envelope plus metrics; built by app.messaging
 }

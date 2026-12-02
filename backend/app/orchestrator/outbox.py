@@ -1,5 +1,6 @@
 """Stage live events with the business transaction using the shared audit table."""
 
+import logging
 import uuid
 from datetime import UTC, datetime
 
@@ -9,11 +10,13 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import session_scope
-from app.messaging import publish_event
+from app.messaging import ContractError, publish_event
 from app.messaging.describe import alert_agent, notice_template
 from app.models import AuditLog, Notification
 
 OUTBOX = "p3_event_outbox"
+REJECTED = "p3_event_outbox_rejected"
+logger = logging.getLogger(__name__)
 
 
 def emit(
@@ -119,5 +122,12 @@ async def drain_events(limit: int = 100) -> None:
             )
             if event is None:
                 return
-            await publish_event(event.action, event.after, from_agent=event.agent, message_id=event.id)
+            try:
+                await publish_event(event.action, event.after, from_agent=event.agent, message_id=event.id)
+            except ContractError:
+                # An event that can never pass its contract must not block every later event (the outbox
+                # is ordered). Keep it, set aside, for the audit trail and investigation.
+                logger.exception("Outbox event %s %s rejected by its contract; set aside", event.id, event.action)
+                event.entity = REJECTED
+                continue
             await session.delete(event)
