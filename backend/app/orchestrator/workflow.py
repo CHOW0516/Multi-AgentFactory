@@ -141,7 +141,7 @@ async def create_approval(session, order, run, option_ids, approval_type="order"
         dict(approval_id=row.id, order_id=order.id, approval_type=approval_type),
     )
     notify(
-        session, managers, "approval_created", f"Approval needed for {order.order_number}", link="/approvals"
+        session, managers, "approval_created", f"Approval needed for {order.order_number}", link=f"/orders/{order.id}?stage=schedule"
     )
 
 
@@ -473,7 +473,7 @@ async def reminders(session, approval, order, now):
             recipients,
             "approval_reminder",
             f"Approval pending for {order.order_number}",
-            link="/approvals",
+            link=f"/orders/{order.id}?stage=schedule",
         )
     if not approval.escalated_at and elapsed >= timedelta(hours=thresholds["approval_escalation_hours"]):
         backup = (
@@ -488,7 +488,7 @@ async def reminders(session, approval, order, now):
                 [backup],
                 "approval_escalated",
                 f"Backup approval needed for {order.order_number}",
-                link="/approvals",
+                link=f"/orders/{order.id}?stage=schedule",
             )
 
 

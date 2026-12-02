@@ -108,6 +108,8 @@ async def test_happy_path_and_duplicate_result(db_session, fake_broker, client, 
     assert await state(db_session, order) == "VERIFIED"
     approval, option = await plan(db_session, fake_broker, order)
     assert await state(db_session, order) == "WAITING_APPROVAL"
+    notice = await db_session.scalar(select(Notification).where(Notification.kind == 'approval_created'))
+    assert notice.link == f'/orders/{order.id}?stage=schedule'
     pack = await client.get(f"/api/approvals/{approval.id}", headers=auth_headers("manager"))
     assert pack.status_code == 200, pack.text
     assert pack.json()["plan_options"][0]["id"] == str(option.id)

@@ -114,7 +114,7 @@ async def attention_items(session, now=None) -> list[dict]:
                 "approval_waiting",
                 f"{kind} approval for {order.order_number} is waiting",
                 f"Waiting {hours} h.",
-                f"/approvals/{approval.id}",
+                f"/orders/{order.id}?stage=schedule",
                 "Decide",
             )
         )
