@@ -52,3 +52,28 @@ async def test_projection_queries_are_bounded(db_session):
             assert progress.stages[3].state == 'not_required'
             assert summarize(progress).state == 'active'
     assert counts[0] == counts[1] and max(counts) <= 20, counts
+
+@pytest.mark.parametrize('role,decide,cancel', [('admin',True,True),('manager',True,True),('planner',False,False),('sales',False,True),('store',False,False)])
+async def test_actions_use_current_grants(db_session, users, role, decide, cancel):
+    from datetime import date
+    from app.models import Approval, PlanOption
+    order = await make_order(db_session, status='WAITING_APPROVAL')
+    option = PlanOption(order_id=order.id, option_type='delay', finish_date=date(2027,1,6), is_recommended=True)
+    row = Approval(order_id=order.id, approver_id=users['manager'].id)
+    db_session.add_all([option,row])
+    await db_session.flush()
+    db_session.add(WorkflowRun(order_id=order.id, state=order.status,
+        attempts={'task':None,'approval_id':str(row.id),'option_ids':[str(option.id)]}))
+    await db_session.commit()
+    output = (await order_progress(db_session, [order], users[role]))[order.id]
+    codes = {action.code for action in output.actions}
+    assert ('approve_plan' in codes) == decide
+    assert ('replan' in codes) == decide
+    assert ('cancel' in codes) == cancel
+    assert 'retry' not in codes
+    row.escalated_at = datetime.now(UTC)
+    users['manager'].backup_approver_id = users['planner'].id
+    await db_session.commit()
+    if role == 'planner':
+        output = (await order_progress(db_session, [order], users[role]))[order.id]
+        assert 'approve_plan' in {action.code for action in output.actions}

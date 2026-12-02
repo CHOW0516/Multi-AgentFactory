@@ -98,7 +98,7 @@ async def load_facts(session, orders, now=None):
     for option in await session.scalars(select(PlanOption).where(PlanOption.order_id.in_(ids),
                                         PlanOption.status != 'discarded').order_by(PlanOption.created_at, PlanOption.id)):
         fact = facts[option.order_id]
-        if not fact.meta.get('option_ids') or str(option.id) in fact.meta['option_ids']:
+        if 'option_ids' not in fact.meta or str(option.id) in fact.meta['option_ids']:
             fact.options.append(option)
     next_slot = aliased(ScheduleSlot)
     boundary = (select(func.min(next_slot.start_at)).where(next_slot.machine_id == ScheduleSlot.machine_id,
@@ -266,4 +266,66 @@ def summarize(progress):
 async def order_progress(session, orders, user=None, now=None):
     now = now or datetime.now(UTC)
     facts = await load_facts(session, orders, now)
-    return {identifier: project(fact, now) for identifier, fact in facts.items()}
+    result = {identifier: project(fact, now) for identifier, fact in facts.items()}
+    if user is not None:
+        from app.models import User
+        # Keep primaries in the identity map so approvals.allowed's session.get never becomes per-order IO.
+        _primaries = list(await session.scalars(select(User).where(User.id.in_(
+            {fact.approval.approver_id for fact in facts.values() if fact.approval and fact.approval.approver_id}))))
+        for identifier, fact in facts.items():
+            result[identifier].actions = await actions_for(session, fact, user, result[identifier])
+    return result
+
+async def actions_for(session, fact, user, progress):
+    from app.api.approvals import allowed
+    from app.core.permissions import has
+    from app.models import CLOSED_ORDER_STATES
+    from app.schemas.api import ActionOut
+
+    order, run = fact.order, fact.run
+    actions = []
+    stage = progress.current_stage or 'schedule'
+    def add(code, label, path, *, key=stage, method='POST', body=None, reason=False, approval=None, link=None):
+        actions.append(ActionOut(code=code, stage=key, label=label, method=method, path=path,
+            link=link, body=body, needs_reason=reason, approval_id=approval))
+    base = f'/orders/{order.id}'
+    if order.status not in CLOSED_ORDER_STATES:
+        if order.status == 'SENDER_REVIEW' and has(user, 'orders.review'):
+            add('release_intake', 'Sender checked, read this PO', base+'/release-intake', key='po_review')
+        if order.status == 'NEEDS_FIELD_CHECK' and has(user, 'orders.review') and has(user, 'orders.view') and has(user, 'prices.view'):
+            add('review_fields', 'Check PO fields', base+'/fields', key='po_review', method='GET', link=base+'?stage=po_review')
+        row = fact.approval
+        if row and run and run.state == 'WAITING_APPROVAL' and not fact.meta.get('task') and fact.meta.get('approval_id') == str(row.id):
+            path = f'/approvals/{row.id}'
+            if has(user, 'prices.view') and await allowed(session, user, row, read=True):
+                add('open_plan_review', 'Review plan', path, key='schedule', method='GET', approval=row.id, link=base+'?stage=schedule')
+            if await allowed(session, user, row):
+                recommended = next((option for option in fact.options if option.is_recommended and option.status == 'proposed'), None)
+                if recommended and not fact.restored:
+                    add('approve_plan', 'Approve recommended plan', path+'/decision', key='schedule', approval=row.id,
+                        body={'decision':'approve'})
+                add('replan', 'Re-plan with current stock' if fact.restored else 'Re-plan', path+'/decision', key='schedule',
+                    approval=row.id, body={'decision':'reject','reject_reason':'replan'}, reason=True)
+                later = next((option for option in fact.options if option.status == 'proposed' and
+                              (order.due_date is None or option.finish_date > order.due_date)), None)
+                if later and not fact.restored:
+                    add('counter_offer', 'Offer the later date', path+'/decision', key='schedule', approval=row.id,
+                        body={'decision':'reject','reject_reason':'counter_offer','chosen_option_id':str(later.id)})
+                add('decline', 'Decline order', path+'/decision', key='schedule', approval=row.id,
+                    body={'decision':'reject','reject_reason':'decline'}, reason=True)
+                add('ask_question', 'Ask a question', path+'/decision', key='schedule', approval=row.id,
+                    body={'decision':'question'}, reason=True)
+        if order.status == 'WAITING_CUSTOMER' and run and run.state == 'WAITING_CUSTOMER' and has(user, 'orders.review'):
+            add('customer_accepted', 'Customer accepted', base+'/customer-answer', key='schedule', body={'accepted':True})
+            add('customer_rejected', 'Customer rejected', base+'/customer-answer', key='schedule', body={'accepted':False})
+        if fact.replies and has(user, 'orders.review') and has(user, 'orders.view') and has(user, 'prices.view'):
+            add('handle_customer_reply', 'Review customer reply', base+'/customer-replies', key='schedule', method='GET', link=base+'?stage=schedule')
+        if order.status == 'FAILED' and run and run.state == 'FAILED' and fact.meta.get('failed_task') and has(user, 'orders.manage'):
+            add('retry', 'Retry the failed step', base+'/retry')
+        if has(user, 'orders.manage') or has(user, 'orders.cancel') and order.status != 'IN_PRODUCTION':
+            add('cancel', 'Cancel order', base+'/cancel', reason=True)
+        if stage == 'schedule' and has(user, 'simulator.use'):
+            add('open_simulator', 'Open optional simulator', '/sim-lines', key='simulation', method='GET', link='/line-simulator')
+    if fact.message and fact.message.status == 'draft' and has(user, 'orders.review'):
+        add('mark_reply_sent', 'Mark reply sent', base+'/customer-message/sent', key='schedule')
+    return actions
