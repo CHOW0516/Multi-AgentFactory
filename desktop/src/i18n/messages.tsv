@@ -1060,3 +1060,15 @@ Errors today	今日失败	Ralat hari ini
 No recent activity	暂无近期活动	Tiada aktiviti terkini
 Open proposals	查看提案	Buka cadangan
 Pending proposals	待审核提案	Cadangan menunggu
+{count} status updates	{count} 次状态更新	{count} kemas kini status
+{count} updates from {actor}	来自 {actor} 的 {count} 条更新	{count} kemas kini daripada {actor}
+1 plan option	1 个计划方案	1 pilihan pelan
+{count} plan options	{count} 个计划方案	{count} pilihan pelan
+1 field flagged	1 个字段需核对	1 medan ditanda
+{count} fields flagged	{count} 个字段需核对	{count} medan ditanda
+Failed step: {step}	失败步骤：{step}	Langkah gagal: {step}
+Held {held} of {needed} needed	已预留 {held} / 需求 {needed}	Ditahan {held} daripada {needed} diperlukan
+Counted {time}	盘点时间：{time}	Dikira pada {time}
+Materials: {list}	物料：{list}	Bahan: {list}
+Material {code}	物料 {code}	Bahan {code}
+short	短缺	kurang

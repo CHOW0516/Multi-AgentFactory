@@ -5,7 +5,7 @@ import { compareDepth } from "../../figures/geometry";
 import { useFigureFrames, useMotionVisibility } from "../../figures/motion";
 import { activateOnKey } from "../../figures/figure-ui";
 import { CameraControls } from "../../figures/CameraControls";
-import { floorProjection, floorViewport, inspectorOffset, locateInView, projectionAngles } from "../factory-floor/floor-camera";
+import { floorProjection, floorViewport, inspectorOffset, locateInView, projectionAngles, type FloorView } from "../factory-floor/floor-camera";
 import { useFloorCamera } from "../factory-floor/use-floor-camera";
 import { iso } from "../../iso/iso-kit";
 import type { Selection } from "./model";
@@ -169,6 +169,9 @@ export type ReplayMotion = {
   onTick: (position: number) => void; onEnd: () => void;
 };
 
+/** Default framing leaves room under top KPI tiles and above bottom overlays at 1280×800 and 1440×900. */
+export const agentMapInitialView: FloorView = { azimuth: 53, elevation: 38, zoom: 0.78, x: -72, y: 28 };
+
 export const MapScene = memo(function MapScene({ names, summaries, live, replay, onStation, onTool, onRail, focus, selection, hover, onHover }: {
   focus: Selection | null; selection: Selection | null; names: Station[]; summaries: AgentSummary[]; live: Message[]; replay: ReplayMotion | null;
   onStation: (name: MapAgent) => void; onTool: (name: ToolNode) => void; onRail: (name: Station) => void;
@@ -176,7 +179,7 @@ export const MapScene = memo(function MapScene({ names, summaries, live, replay,
 }) {
   const scene = useRef<SVGSVGElement>(null);
   const hint = useId();
-  const controls = useFloorCamera(scene);
+  const controls = useFloorCamera(scene, agentMapInitialView);
   const { view } = controls;
   const [azimuth, elevation] = projectionAngles(view);
   const camera = useMemo(() => floorProjection(azimuth, elevation), [azimuth, elevation]);

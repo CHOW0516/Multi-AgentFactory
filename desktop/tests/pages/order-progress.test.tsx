@@ -251,6 +251,64 @@ describe("OrderProgress across all 7 contract fixtures", () => {
     expect(await screen.findByTestId("schedule-plan-review")).toBeInTheDocument();
     expect(await screen.findByTestId("recommended-plan-summary")).toBeInTheDocument();
   });
+
+  it("shows Needs a person only once in the stage panel header when state is waiting", () => {
+    logInAs("manager");
+    const order = makeOrder("plan_review_waiting");
+    const { container } = renderPage(<OrderProgress order={order} progress={order.progress!} timeline={[]} />);
+    const head = container.querySelector(".stage-panel-head") as HTMLElement;
+    expect(head).not.toBeNull();
+    const matches = within(head).getAllByText("Needs a person");
+    expect(matches).toHaveLength(1);
+  });
+
+  it("renders known blocker evidence in plain language and hides raw/unknown keys behind Details", async () => {
+    logInAs("manager");
+    const base = makeOrder("plan_review_waiting");
+    const progress = {
+      ...base.progress!,
+      blockers: [
+        {
+          ...base.progress!.blockers[0],
+          stage: "schedule" as const,
+          message: "A plan needs a decision.",
+          owner: "person" as const,
+          evidence: { options: 1, failed_task: "recheck_holds", approval_id: "appr-999", debug_trace: "raw-xyz" },
+        },
+      ],
+    };
+    renderPage(<OrderProgress order={base} progress={progress} timeline={[]} />);
+    const panel = screen.getByTestId("stage-panel");
+    expect(within(panel).getByText(/1 plan option/)).toBeInTheDocument();
+    expect(within(panel).getByText(/Failed step: Recheck holds/)).toBeInTheDocument();
+    expect(within(panel).queryByText(/options: 1/i)).not.toBeInTheDocument();
+
+    // Raw/unknown keys live inside a collapsed <details> disclosure
+    const details = panel.querySelector("details.timeline-details") as HTMLDetailsElement;
+    expect(details).not.toBeNull();
+    expect(details.open).toBe(false);
+    expect(within(details).getByText("approval_id:")).toBeInTheDocument();
+    expect(within(details).getByText("appr-999")).toBeInTheDocument();
+    expect(within(details).getByText("debug_trace:")).toBeInTheDocument();
+    expect(within(details).getByText("raw-xyz")).toBeInTheDocument();
+  });
+
+  it("uses plain language for grouped raw event titles while keeping raw names in expandable details", async () => {
+    logInAs("manager");
+    const order = makeOrder("plan_review_waiting");
+    const entries: TimelineEntry[] = [
+      { at: "2026-12-02T05:01:00Z", kind: "state_change", title: "state_changed", detail: null, actor: "orchestrator", stage: "schedule" },
+      { at: "2026-12-02T05:02:00Z", kind: "state_change", title: "state_changed", detail: null, actor: "orchestrator", stage: "schedule" },
+      { at: "2026-12-02T05:03:00Z", kind: "state_change", title: "state_changed", detail: null, actor: "orchestrator", stage: "schedule" },
+    ];
+    const { container } = renderPage(<OrderProgress order={order} progress={order.progress!} timeline={entries} />);
+    const groupSummary = container.querySelector(".timeline-group-summary") as HTMLElement;
+    expect(groupSummary).toHaveTextContent("3 status updates");
+    expect(groupSummary).not.toHaveTextContent("state_changed");
+
+    await userEvent.click(screen.getByText(/Details \(3\)/));
+    expect(screen.getAllByText("state_changed")).toHaveLength(3);
+  });
 });
 
 describe("Orders list compact stage label and Needs decision filter", () => {
