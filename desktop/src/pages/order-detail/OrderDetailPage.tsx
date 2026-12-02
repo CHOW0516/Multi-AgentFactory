@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type {
   CustomerMessageOut, ExtractedFieldOut, FieldCorrection, OrderDetail, PlanOptionOut, TimelineEntry, UserOut,
@@ -17,6 +17,7 @@ import { OrderStatusBadge } from "../../components/StatusBadge";
 import { FieldCheck } from "./FieldCheck";
 import { OrderActions } from "./OrderActions";
 import { OrderProgress } from "./OrderProgress";
+import { SchedulePlanReview } from "./SchedulePlanReview";
 import { CustomerReplies, useCustomerReplies } from "./CustomerReplies";
 import { HuddleCard, useOrderHuddle } from "../../components/AgentHuddle";
 import { Timeline } from "./Timeline";
@@ -25,6 +26,7 @@ import { useText } from "../../i18n/locale";
 export function OrderDetailPage() {
   const t = useText();
   const { orderId = "" } = useParams();
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const openChat = useChatPanel((state) => state.openChat);
   const canCheckFields = useCan("orders.review");
@@ -32,6 +34,8 @@ export function OrderDetailPage() {
   const canSeePrices = useCanSeePrices();
   const huddle = useOrderHuddle(useCan("orders.view") ? orderId : undefined);
   const fieldsSectionRef = useRef<HTMLElement>(null);
+  const [planReviewApprovalId, setPlanReviewApprovalId] = useState<string | null>(null);
+  const autoOpenedRef = useRef<string | null>(null);
 
   const orderQuery = useQuery({ queryKey: ["orders", orderId], queryFn: () => apiFetch<OrderDetail>(`/orders/${orderId}`) });
   const fieldsQuery = useQuery({ queryKey: ["orders", orderId, "fields"], enabled: canSeePrices, queryFn: () => apiFetch<ExtractedFieldOut[]>(`/orders/${orderId}/fields`) });
@@ -57,6 +61,20 @@ export function OrderDetailPage() {
 
   const userName = (userId: string | null) => itemsOf(usersQuery.data).find((user) => user.id === userId)?.name;
 
+  // Auto-open embedded plan review when navigating directly to ?stage=schedule and server lists open_plan_review.
+  const reviewAction = orderQuery.data?.progress?.actions.find((action) => action.code === "open_plan_review" && action.approval_id);
+  const requestedStage = searchParams.get("stage");
+  useEffect(() => {
+    setPlanReviewApprovalId(null);
+    autoOpenedRef.current = null;
+  }, [orderId]);
+  useEffect(() => {
+    if (requestedStage === "schedule" && reviewAction?.approval_id && autoOpenedRef.current !== reviewAction.approval_id) {
+      autoOpenedRef.current = reviewAction.approval_id;
+      setPlanReviewApprovalId(reviewAction.approval_id);
+    }
+  }, [requestedStage, reviewAction?.approval_id]);
+
   return (
     <QueryState query={orderQuery} rows={8}>
       {(order) => {
@@ -80,7 +98,17 @@ export function OrderDetailPage() {
                 order={order}
                 progress={order.progress}
                 timeline={timelineQuery.data ?? []}
+                onOpenPlanReview={(approvalId) => setPlanReviewApprovalId(approvalId)}
                 onReviewFields={() => fieldsSectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" })}
+                scheduleExtra={planReviewApprovalId ? (
+                  <SchedulePlanReview
+                    approvalId={planReviewApprovalId}
+                    orderId={order.id}
+                    actions={order.progress.actions}
+                    huddle={huddle}
+                    onClose={() => setPlanReviewApprovalId(null)}
+                  />
+                ) : null}
               />
             ) : null}
 

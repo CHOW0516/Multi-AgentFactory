@@ -71,7 +71,7 @@ export function RecommendedPlanSummary({
   );
 }
 
-function packGantt(pack: ApprovalPack, machines: MachineOut[]) {
+export function packGantt(pack: ApprovalPack, machines: MachineOut[]) {
   const machineIds = [...new Set(pack.gantt_slots.map((slot) => slot.machine_id))];
   const lanes = machineIds.map((machineId) => ({ key: machineId, label: machines.find((machine) => machine.id === machineId)?.code ?? "Machine" }));
   const bars: GanttBar[] = pack.gantt_slots.map((slot) => ({

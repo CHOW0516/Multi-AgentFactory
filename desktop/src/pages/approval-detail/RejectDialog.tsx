@@ -9,18 +9,21 @@ const REASONS: { value: RejectReason; label: string; help: string }[] = [
   { value: "decline", label: "Decline the order", help: "Sales gets a polite decline draft. Holds are released." },
 ];
 
-export function RejectDialog({ open, onClose, onSubmit, busy }: {
+export function RejectDialog({ open, onClose, onSubmit, busy, allowedReasons }: {
   open: boolean; onClose: () => void; busy?: boolean;
   onSubmit: (reason: RejectReason, comment: string) => void;
+  allowedReasons?: RejectReason[];
 }) {
   const t = useText();
-  const [reason, setReason] = useState<RejectReason | null>(null);
+  const options = allowedReasons?.length ? REASONS.filter((option) => allowedReasons.includes(option.value)) : REASONS;
+  const [reason, setReason] = useState<RejectReason | null>(() => (options.length === 1 ? options[0].value : null));
   const [comment, setComment] = useState("");
   const [showError, setShowError] = useState(false);
 
   function submit() {
-    if (!reason) { setShowError(true); return; }
-    onSubmit(reason, comment.trim());
+    const chosen = reason ?? (options.length === 1 ? options[0].value : null);
+    if (!chosen) { setShowError(true); return; }
+    onSubmit(chosen, comment.trim());
   }
 
   return (
@@ -34,10 +37,11 @@ export function RejectDialog({ open, onClose, onSubmit, busy }: {
     }>
       <fieldset className="radio-list" style={{ border: "none", padding: 0, margin: 0 }}>
         <legend className="small muted" style={{ marginBottom: 8 }}>{t("Why?")}</legend>
-        {REASONS.map((option) => (
+        {options.map((option) => (
           <label key={option.value}>
             <input type="radio" name="reject-reason" value={option.value} data-testid={`reject-reason-${option.value}`}
-              checked={reason === option.value} onChange={() => { setReason(option.value); setShowError(false); }} />
+              checked={(reason ?? (options.length === 1 ? options[0].value : null)) === option.value}
+              onChange={() => { setReason(option.value); setShowError(false); }} />
             <span><strong>{t(option.label)}</strong> <span className="muted small">{t(option.help)}</span></span>
           </label>
         ))}
