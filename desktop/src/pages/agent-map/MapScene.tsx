@@ -1,6 +1,6 @@
 import { memo, useEffect, useId, useMemo, useRef, type MutableRefObject } from "react";
 import type { AgentSummary } from "../../api/types";
-import { createMapArt, type MapAgent, type Station } from "../../figures/agent-geometry";
+import { createMapArt, type MapAgent, type MapNode, type Station, type ToolNode } from "../../figures/agent-geometry";
 import { compareDepth } from "../../figures/geometry";
 import { useFigureFrames, useMotionVisibility } from "../../figures/motion";
 import { activateOnKey } from "../../figures/figure-ui";
@@ -49,33 +49,113 @@ function clearParcel(node: SVGPathElement) {
   }
 }
 
-const Ground = memo(function Ground({ names, art }: { names: Station[]; art: MapArt }) {
-  const { roomArt, ducts, railArt } = art;
-  return <g aria-hidden="true" dangerouslySetInnerHTML={{ __html: roomArt + ducts(names) +
-    names.map((name) => railArt[name].art).join("") }} />;
+const Ground = memo(function Ground({ names, art, activeNode }: { names: Station[]; art: MapArt; activeNode: MapNode | null }) {
+  const { roomArt, ducts, railArt, bayPaths, ownershipPaths } = art;
+  const showDemo = names.includes("simulator");
+  return (
+    <g aria-hidden="true">
+      <g dangerouslySetInnerHTML={{ __html: roomArt }} />
+      {bayPaths.filter((bay) => !bay.external || showDemo).map((bay) => {
+        const bayActive = activeNode !== null && bay.members.includes(activeNode);
+        return (
+          <g key={bay.id} className="agent-bay-group" data-bay={bay.id} data-bay-active={bayActive || undefined} data-external={bay.external || undefined}>
+            <path className={bay.external ? "p5-bay agent-bay-external" : "p5-bay agent-bay"} d={bay.d} />
+            <text className="agent-bay-label" x={bay.labelAt[0]} y={bay.labelAt[1]}>{translate(bay.label)}</text>
+          </g>
+        );
+      })}
+      <g className="agent-ownership-layer">
+        {ownershipPaths.map((link) => {
+          const highlighted = activeNode === link.parent || activeNode === link.child;
+          return (
+            <g key={`${link.parent}-${link.child}`} data-ownership-active={highlighted || undefined}>
+              <path className="agent-ownership-line" d={link.d} />
+              <circle className="agent-ownership-dot" cx={link.start[0]} cy={link.start[1]} r="2.2" />
+              <circle className="agent-ownership-dot" cx={link.end[0]} cy={link.end[1]} r="2.2" />
+            </g>
+          );
+        })}
+      </g>
+      <g dangerouslySetInnerHTML={{ __html: ducts(names) + names.map((name) => railArt[name].art).join("") }} />
+    </g>
+  );
 });
 
 const StationUnit = memo(function StationUnit({ name, stats, failed, active, onInspect, art, selected, onHover }: {
-  art: MapArt; selected: boolean; name: MapAgent; stats?: AgentSummary; failed: boolean; active: boolean; onInspect: (name: MapAgent) => void;
-  onHover: (name: MapAgent | null) => void;
+  art: MapArt; selected: boolean; name: MapAgent; stats?: AgentSummary; failed: boolean; active: boolean;
+  onInspect: (name: MapAgent) => void;
+  onHover: (name: MapNode | null, viaTouch?: boolean) => void;
 }) {
   const item = art.stationArt[name];
   const show = () => onInspect(name);
   const counter = stats ? `${stats.queue_depth} | ${stats.in_progress}` : "— | —";
-  return <g transform={item.transform} className="p5-scene-target p5-station" data-station={name} data-testid={`agent-node-${name}`}
-    data-tooltip={`${item.label} · ${stats?.queue_depth ?? "Unknown"} in queue · ${stats?.in_progress ?? "Unknown"} in progress`}
-    data-active={selected || undefined} aria-pressed={selected} data-failed={failed || undefined} data-working={active || undefined} role="button" tabIndex={0}
-    aria-label={`${item.label} station`} onClick={show} onKeyDown={(event) => activateOnKey(event, show)}
-    onPointerEnter={() => onHover(name)} onPointerLeave={() => onHover(null)} onFocus={() => onHover(name)} onBlur={() => onHover(null)}>
-    <g dangerouslySetInnerHTML={{ __html: item.body }} />
-    <g transform={item.plate} aria-hidden="true">
-      <rect className="p5-station-plate" width={name === "orchestrator" ? 75 : 55} height="11" rx="1.3" />
-      <circle className="p5-station-lamp" cx="4.5" cy="5.5" r="1.7" />
-      <text className="p5-display-text" x="8.5" y="7.5" fontSize="6.4">{item.label}</text>
-      <rect className="p5-station-plate" x="77" width="31" height="11" rx="1.3" />
-      <text className="p5-display-text" x="80" y="7.5" fontSize={Math.min(6.4, 40 / counter.length)}>{counter}</text>
+  const plateLabel = item.plateLabel ?? item.label;
+  return (
+    <g
+      transform={item.transform}
+      className="p5-scene-target p5-station"
+      data-station={name}
+      data-testid={`agent-node-${name}`}
+      data-active={selected || undefined}
+      aria-pressed={selected}
+      data-failed={failed || undefined}
+      data-working={active || undefined}
+      role="button"
+      tabIndex={0}
+      aria-label={`${item.label} station`}
+      onClick={show}
+      onKeyDown={(event) => activateOnKey(event, show)}
+      onPointerEnter={(event) => onHover(name, event.pointerType === "touch")}
+      onPointerLeave={(event) => { if (event.pointerType !== "touch") onHover(null); }}
+      onFocus={() => onHover(name)}
+      onBlur={() => onHover(null)}
+    >
+      <g dangerouslySetInnerHTML={{ __html: item.body }} />
+      <g transform={item.plate} aria-hidden="true">
+        <rect className="p5-station-plate" width={name === "orchestrator" ? 75 : 58} height="11" rx="1.3" />
+        <circle className="p5-station-lamp" cx="4.5" cy="5.5" r="1.7" />
+        <text className="p5-display-text" x="8.5" y="7.5" fontSize="6.1">{plateLabel}</text>
+        <rect className="p5-station-plate" x="77" width="31" height="11" rx="1.3" />
+        <text className="p5-display-text" x="80" y="7.5" fontSize={Math.min(6.4, 40 / counter.length)}>{counter}</text>
+      </g>
     </g>
-  </g>;
+  );
+});
+
+const ToolUnit = memo(function ToolUnit({ name, art, selected, onInspect, onHover }: {
+  name: ToolNode; art: MapArt; selected: boolean;
+  onInspect: (name: ToolNode) => void;
+  onHover: (name: MapNode | null, viaTouch?: boolean) => void;
+}) {
+  const item = art.stationArt[name];
+  const show = () => onInspect(name);
+  return (
+    <g
+      transform={item.transform}
+      className="p5-scene-target p5-station p5-tool-node"
+      data-station={name}
+      data-testid={`agent-node-${name}`}
+      data-active={selected || undefined}
+      aria-pressed={selected}
+      role="button"
+      tabIndex={0}
+      aria-label={translate("Line simulator tool")}
+      onClick={show}
+      onKeyDown={(event) => activateOnKey(event, show)}
+      onPointerEnter={(event) => onHover(name, event.pointerType === "touch")}
+      onPointerLeave={(event) => { if (event.pointerType !== "touch") onHover(null); }}
+      onFocus={() => onHover(name)}
+      onBlur={() => onHover(null)}
+    >
+      <g dangerouslySetInnerHTML={{ __html: item.body }} />
+      <g transform={item.plate} aria-hidden="true">
+        <rect className="p5-station-plate p5-tool-plate" width="58" height="11" rx="1.3" />
+        <text className="p5-display-text" x="5" y="7.5" fontSize="6.1">{item.plateLabel ?? item.label}</text>
+        <rect className="p5-station-plate p5-tool-plate" x="62" width="26" height="11" rx="1.3" />
+        <text className="p5-display-text" x="66" y="7.5" fontSize="5.8">TOOL</text>
+      </g>
+    </g>
+  );
 });
 
 const ParcelPool = memo(function ParcelPool({ groupRef }: { groupRef: MutableRefObject<SVGGElement | null> }) {
@@ -89,10 +169,10 @@ export type ReplayMotion = {
   onTick: (position: number) => void; onEnd: () => void;
 };
 
-export const MapScene = memo(function MapScene({ names, summaries, live, replay, onStation, onRail, focus, selection, hover, onHover }: {
+export const MapScene = memo(function MapScene({ names, summaries, live, replay, onStation, onTool, onRail, focus, selection, hover, onHover }: {
   focus: Selection | null; selection: Selection | null; names: Station[]; summaries: AgentSummary[]; live: Message[]; replay: ReplayMotion | null;
-  onStation: (name: MapAgent) => void; onRail: (name: Station) => void;
-  hover: MapAgent | null; onHover: (name: MapAgent | null) => void;
+  onStation: (name: MapAgent) => void; onTool: (name: ToolNode) => void; onRail: (name: Station) => void;
+  hover: MapNode | null; onHover: (name: MapNode | null, viaTouch?: boolean) => void;
 }) {
   const scene = useRef<SVGSVGElement>(null);
   const hint = useId();
@@ -119,7 +199,7 @@ export const MapScene = memo(function MapScene({ names, summaries, live, replay,
   const seen = useRef(new Set<string>());
   const renderedActivity = useRef(new Map<Station, string>());
   const { visible, reduced } = useMotionVisibility(scene);
-  const sorted = useMemo(() => (["orchestrator", ...names] as MapAgent[])
+  const sorted = useMemo(() => (["orchestrator", "line_simulator", ...names] as MapNode[])
     .sort((left, right) => compareDepth(camera, stationArt[left].depthPoint, stationArt[right].depthPoint)), [names, camera, stationArt]);
   const recent = useMemo(() => {
     const byStation = new Map<Station, ScheduledParcel["kind"]>();
@@ -207,8 +287,17 @@ export const MapScene = memo(function MapScene({ names, summaries, live, replay,
   }, [live, names, reduced, replay, visible, railArt]);
 
   const matrix = `translate(${floorViewport.x + view.x} ${floorViewport.y + view.y}) scale(${view.zoom}) translate(${-floorViewport.x} ${-floorViewport.y})`;
-  const selectedStation = selection && stationArt[selection.name];
-  const marker = selectedStation && iso([selectedStation.depthPoint[0], selectedStation.depthPoint[1], 100], camera);
+  const activeNode: MapNode | null = selection?.name ?? hover;
+  const highlightedStation = activeNode ? stationArt[activeNode] : null;
+  const marker = highlightedStation && iso([highlightedStation.depthPoint[0], highlightedStation.depthPoint[1], 100], camera);
+  const markerStatus = activeNode === "line_simulator"
+    ? "maintenance"
+    : activeNode && recent.get(activeNode as Station) === "failed"
+      ? "down"
+      : activeNode && (recent.get(activeNode as Station) === "task" || summaries.find((s) => s.name === activeNode)?.in_progress)
+        ? "running"
+        : "idle";
+
   return <>
     <span className="sr-only" id={hint}>{translate("Drag to orbit. Hold right click and drag to pan. Scroll or pinch to zoom. Use arrows, plus, minus and Home on the keyboard.")}</span>
     <div className="floor-viewport" data-moving={controls.moving || undefined}><svg ref={scene} className="iso-svg p5-scene floor-model"
@@ -220,21 +309,27 @@ export const MapScene = memo(function MapScene({ names, summaries, live, replay,
       event.stopPropagation(); controls.moved.current = false;
     }}>
     <g transform={matrix}>
-    <Ground names={names} art={art} />
+    <Ground names={names} art={art} activeNode={activeNode} />
     {names.map((name) => <path key={name} className="p5-rail-hit" d={railArt[name].hit} role="button" tabIndex={0}
       aria-label={`${stationArt[name].label} rail`} onClick={() => onRail(name)}
       onKeyDown={(event) => activateOnKey(event, () => onRail(name))} />)}
     <ParcelPool groupRef={parcelGroup} />
     {sorted.map((name) => {
+      if (name === "line_simulator") {
+        return <ToolUnit key={name} name={name} art={art} selected={activeNode === name} onInspect={onTool} onHover={onHover} />;
+      }
       const stats = summaries.find((summary) => summary.name === name);
       const kind = recent.get(name as Station);
       const failed = !replay && kind === "failed";
       return <StationUnit key={name} name={name} stats={stats} failed={failed} active={!replay && (kind === "task" || Boolean(stats?.in_progress))}
-        onInspect={onStation} art={art} selected={(selection?.name ?? hover) === name} onHover={onHover} />;
+        onInspect={onStation} art={art} selected={activeNode === name} onHover={onHover} />;
     })}
-    {marker && selectedStation && <g className="floor-marker" transform={`translate(${marker.join(" ")}) scale(${1 / view.zoom})`} aria-hidden="true" pointerEvents="none">
-      <rect x="-68" y="-26" width="136" height="25" rx="7" />
-      <path d="M-4-1 0 4 4-1Z" /><text x="0" y="-10" textAnchor="middle">{selectedStation.label}</text>
+    {marker && highlightedStation && <g className="floor-marker" data-status={markerStatus} transform={`translate(${marker.join(" ")}) scale(${1 / view.zoom})`} aria-hidden="true" pointerEvents="none">
+      <rect x="-76" y="-27" width="152" height="25" rx="7" />
+      <path d="M-4-2 0 3 4-2Z" />
+      <circle cx="-63" cy="-14.5" r="3.5" />
+      <text x="6" y="-10.5" textAnchor="middle" textLength={highlightedStation.label.length > 14 ? 118 : undefined}
+        lengthAdjust="spacingAndGlyphs">{highlightedStation.label}</text>
     </g>}
     </g>
   </svg></div><CameraControls controls={controls} /></>;

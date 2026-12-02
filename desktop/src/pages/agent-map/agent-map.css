@@ -1,5 +1,6 @@
 .agent-workspace .floor-guide { bottom: calc(var(--floor-inset) + 51px); }
 .agent-workspace .p5-station-plate { fill: #193751; stroke: #829ec4; }
+.agent-workspace .p5-tool-plate { fill: #1f3b4d; stroke: #7fb4d8; stroke-dasharray: 2 1; }
 .agent-workspace .p5-station[data-active] .p5-station-plate { stroke: var(--color-accent); stroke-width: 1.4px; }
 .agent-scope { margin: 0 0 12px; color: var(--color-text-muted); font-size: 12px; line-height: 1.6; }
 .agent-workspace .p5-list summary { cursor: pointer; }
@@ -13,6 +14,116 @@
 .agent-replay .p5-notice { margin: 0; padding-bottom: 0; }
 .agent-workspace[data-inspecting] .agent-replay { max-width: calc(100% - var(--floor-inspector-width) - var(--floor-inset) * 3); }
 .agent-workspace .floor-roster { bottom: calc(var(--floor-inset) + 51px); }
+
+/* Grouped hierarchy bays & restrained ownership connectors (distinct from elevated message traffic rails) */
+.agent-bay { stroke-width: 1px; }
+.agent-bay-external { stroke-dasharray: 5 4; stroke-opacity: .65; fill: color-mix(in srgb, var(--color-text-muted) 6%, transparent); }
+.agent-bay-label {
+  fill: var(--color-text-muted);
+  font: 650 8.5px var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+[data-bay-active] .agent-bay-label { fill: var(--color-accent); }
+.agent-ownership-line {
+  fill: none;
+  stroke: var(--p5-mark);
+  stroke-opacity: .55;
+  stroke-width: 1.2px;
+  stroke-dasharray: 4 3.5;
+  pointer-events: none;
+}
+.agent-ownership-dot {
+  fill: var(--p5-mark);
+  fill-opacity: .7;
+  pointer-events: none;
+}
+[data-ownership-active] .agent-ownership-line {
+  stroke: var(--color-accent);
+  stroke-opacity: .9;
+  stroke-width: 1.7px;
+}
+[data-ownership-active] .agent-ownership-dot {
+  fill: var(--color-accent);
+  fill-opacity: 1;
+}
+.agent-ownership-key {
+  display: inline-block;
+  width: 14px;
+  height: 0;
+  border-top: 2px dashed var(--p5-mark);
+  margin-right: 5px;
+  vertical-align: middle;
+}
+
+/* Roster indentation for logical hierarchy */
+.agent-workspace .floor-roster-list li[data-indent="1"] { padding-left: 10px; }
+.agent-workspace .floor-roster-list li[data-indent="2"] { padding-left: 22px; }
+.agent-workspace .floor-roster-list li[data-external="true"] {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--color-border);
+}
+
+/* Persistent, hoverable non-modal preview card */
+.agent-preview-card {
+  position: absolute;
+  left: var(--floor-inset);
+  bottom: calc(var(--floor-inset) + 132px);
+  z-index: 4;
+  width: min(332px, calc(100% - var(--floor-inset) * 2));
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.agent-preview-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.agent-preview-head > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.agent-preview-head strong { font-size: 14px; }
+.agent-preview-head .icon-button { width: 24px; height: 24px; flex: none; }
+.agent-preview-scope { margin: 0; font-size: 12px; color: var(--color-text-muted); line-height: 1.45; }
+.agent-preview-activity {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--color-surface-muted);
+  font-size: 12px;
+}
+.agent-preview-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+.agent-preview-metrics > div {
+  padding: 6px 7px;
+  border-radius: 7px;
+  background: var(--color-surface-muted);
+}
+.agent-preview-metrics dt { font-size: 10.5px; color: var(--color-text-muted); }
+.agent-preview-metrics dd { margin: 2px 0 0; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.agent-preview-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--color-border);
+}
+.agent-preview-tool-note { display: flex; flex-direction: column; gap: 8px; }
+.agent-preview-tool-note p { margin: 0; }
+
 @media (max-width: 960px) {
   .agent-workspace .floor-guide { max-width: 46%; }
 }
@@ -21,6 +132,7 @@
   .agent-workspace .floor-roster { width: min(260px, 65%); }
   .agent-workspace[data-inspecting] .agent-replay { display: none; }
   .agent-replay .p5-replay { flex-wrap: wrap; }
+  .agent-preview-card { bottom: calc(var(--floor-inset) + 60px); }
 }
 .p5-message-action { margin: 4px 0; font-size: 12px; color: var(--color-text-muted); }
 .huddle-replay { margin-top: 10px; }

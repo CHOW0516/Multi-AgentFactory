@@ -11,7 +11,18 @@ const scopes: Partial<Record<AgentName, string>> = {
   plc: "Reads machine signals from the PLC over Modbus TCP (read-only) and reports them to Monitoring.",
   monitoring: "Follows shop status and escalates production changes.",
   maintenance: "Records downtime and coordinates machine availability.",
-  simulator: "Generates sample orders and shop events for the demonstration.",
+  simulator: "Produces demo purchase orders and machine events (demo mode only; outside the hierarchy).",
+};
+
+const parents: Partial<Record<AgentName, AgentName | null>> = {
+  orchestrator: null,
+  order: "orchestrator",
+  material: "orchestrator",
+  planning: "orchestrator",
+  plc: "orchestrator",
+  monitoring: "plc",
+  maintenance: "plc",
+  simulator: null,
 };
 
 function summary(name: AgentName): AgentSummary {
@@ -21,7 +32,7 @@ function summary(name: AgentName): AgentSummary {
     (name === "orchestrator" || message.from_agent === name));
   const failures = today.filter((message) => message.status === "failed").length;
   return {
-    name, job_scope: scopes[name] ?? "", uses_llm: name === "order" || name === "orchestrator",
+    name, parent: parents[name] ?? null, job_scope: scopes[name] ?? "", uses_llm: name === "order" || name === "orchestrator" || name === "planning",
     queue_depth: 0, in_progress: demoInProgress(name), dead_letter_count: failures,
     success_rate_today: today.length ? (today.length - failures) / today.length : 0,
     average_latency_ms: today.length ? today.reduce((sum, row) => sum + (row.latency_ms ?? 0), 0) / today.length : 0,
