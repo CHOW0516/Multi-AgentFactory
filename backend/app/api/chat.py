@@ -80,8 +80,6 @@ MAX_SCHEDULE_ROWS = 30
 CONTEXT_SYSTEM_AND_TOOLS_RESERVE = 4000
 # Whole-item byte cap for each serialized tool_result payload (prevents context blow-ups, W6).
 MAX_TOOL_RESULT_CHARS = 12_000
-# Final-round synthesis switch: use tool_choice="none" once call_ai supports it (or omit tools if False).
-FINAL_ROUND_USE_TOOL_CHOICE_NONE = True
 TOOL_ROW_CAPS: dict[str, int] = {
     "list_orders": 25,
     "list_materials": 30,
@@ -875,7 +873,8 @@ async def _call_chat_ai(
         "max_tokens": max_tokens,
     }
     if final_round:
-        if "tool_choice" in params and FINAL_ROUND_USE_TOOL_CHOICE_NONE:
+        if "tool_choice" in params:
+            # Probe verified: tool_choice="none" is accepted and keeps tools in the request for valid tool history.
             kwargs["tools"] = tools
             kwargs["tool_choice"] = "none"
         else:
@@ -978,6 +977,7 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal, *, 
     messages = [*history, user_turn]
     read_cache: dict[tuple, object] = {}
     seen_calls: set[tuple[str, str]] = set()
+    no_progress_rounds = 0
     force_final = False
     hit_lookup_limit = False
     context_too_large_cls = getattr(llm_client, "ContextTooLarge", None)
@@ -1021,6 +1021,7 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal, *, 
 
             # Classify blocks: independent pure reads run concurrently; proposals/drafts stay sequential.
             round_new_progress = False
+            round_has_input_error = False
             concurrent_tasks: dict[int, tuple[tuple, asyncio.Task]] = {}
             inflight_reads: dict[tuple, asyncio.Task] = {}
             precomputed: dict[int, object] = {}
@@ -1028,12 +1029,11 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal, *, 
             for idx, block in enumerate(blocks):
                 input_error = getattr(block, "input_error", None)
                 if input_error:
-                    # W1: malformed JSON arguments must never execute the tool.
-                    err_sig = (block.name, f"input_error:{input_error}")
-                    if err_sig not in seen_calls:
-                        round_new_progress = True
-                        seen_calls.add(err_sig)
-                    precomputed[idx] = {"error": f"Invalid tool arguments: {input_error}"}
+                    # W1: malformed JSON arguments must never execute the tool and count toward no-progress.
+                    round_has_input_error = True
+                    precomputed[idx] = {
+                        "error": "arguments were not valid JSON; resend the call with a JSON object"
+                    }
                     continue
                 canonical = _canonical_tool_args(block.input)
                 call_sig = (block.name, canonical)
@@ -1074,8 +1074,9 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal, *, 
 
             results = []
             for idx, block in enumerate(blocks):
-                canonical = _canonical_tool_args(block.input)
-                seen_calls.add((block.name, canonical))
+                if not getattr(block, "input_error", None):
+                    canonical = _canonical_tool_args(block.input)
+                    seen_calls.add((block.name, canonical))
                 kind = block.name.removeprefix("propose_")
                 if idx in precomputed:
                     if block.name in SPECS or (
@@ -1131,10 +1132,14 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal, *, 
             messages.extend(
                 (dict(role="assistant", content=assistant), dict(role="user", content=results))
             )
-            if not round_new_progress:
-                # W12: repeated identical tool calls with no new progress -> synthesize answer on next round.
-                force_final = True
-                hit_lookup_limit = True
+            if round_new_progress:
+                no_progress_rounds = 0
+            else:
+                no_progress_rounds += 1
+                # W12: stop immediately on pure duplicate repeats; allow 1 resend on malformed JSON, stop on 2nd no-progress round.
+                if not round_has_input_error or no_progress_rounds >= 2:
+                    force_final = True
+                    hit_lookup_limit = True
     except DailyCostLimitReached:
         answer = errors[1]
         stop_reason = "budget"

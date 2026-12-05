@@ -420,35 +420,67 @@ async def test_loop_hardening_w1_w4_w7_w12_w13(db_session, users, fake_ai, monke
 
     round_num = 0
     seen_messages: list[list[dict]] = []
+    seen_kwargs: list[dict] = []
 
     async def custom_call_ai(agent, purpose, messages, **kwargs):
         nonlocal round_num
         round_num += 1
         seen_messages.append(list(messages))
-        if round_num == 1:
+        seen_kwargs.append(dict(kwargs))
+        if round_num in (1, 2):
             msg = SimpleNamespace(
                 content=[
                     SimpleNamespace(
                         type="tool_use",
-                        id="bad_1",
+                        id=f"bad_{round_num}",
                         name="list_machines",
                         input={},
-                        input_error="Expecting ',' delimiter",
+                        input_error=f"Expecting ',' delimiter ({round_num})",
                         provider_extra={"thought_signature": "opaque-sig-123"},
                     )
                 ],
                 stop_reason="tool_calls",
             )
             return AiResult(msg, "", None, 10, 10, 0)
-        return AiResult(SimpleNamespace(content=[SimpleNamespace(type="text", text="Fixed.")], stop_reason="stop"), "Fixed.", None, 10, 10, 0)
+        return AiResult(
+            SimpleNamespace(content=[SimpleNamespace(type="text", text="Could not run tool.")], stop_reason="stop"),
+            "Could not run tool.",
+            None,
+            10,
+            10,
+            0,
+        )
 
     monkeypatch.setattr(chat, "call_ai", custom_call_ai)
     frames = [f async for f in chat.respond(body, manager, None, [], False, None)]
-    assert executed == []  # malformed tool call NEVER executed!
-    # provider_extra round-tripped in assistant message on round 2:
+    assert executed == []  # malformed tool calls NEVER executed!
+    # Round 2 received exact error message + is_error=True and preserved provider_extra:
     asst_msg = seen_messages[1][-2]
+    tool_res_msg = seen_messages[1][-1]
     assert asst_msg["content"][0]["provider_extra"] == {"thought_signature": "opaque-sig-123"}
+    assert tool_res_msg["content"][0]["is_error"] is True
+    assert "arguments were not valid JSON; resend the call with a JSON object" in tool_res_msg["content"][0]["content"]
     assert "opaque-sig-123" not in next(d for k, d in frames if k == "text")
+    # Two consecutive malformed-JSON rounds triggered no-progress stop on round 3:
+    assert round_num == 3
+    assert next(d for k, d in frames if k == "stop") == "lookup_limit"
+
+    # Probe fact B: when call_ai accepts tool_choice, final round keeps tools and passes tool_choice="none".
+    captured_final: dict = {}
+    orig_llm_call_ai = chat.llm_client.call_ai
+
+    async def tool_choice_call_ai(agent, purpose, messages, system=None, tools=None, order_id=None, max_tokens=None, tool_choice=None, chat_entry_id=None):
+        captured_final.clear()
+        captured_final.update({"tools": tools, "tool_choice": tool_choice, "chat_entry_id": chat_entry_id})
+        return AiResult(SimpleNamespace(content=[SimpleNamespace(type="text", text="Done.")], stop_reason="stop"), "Done.", None, 10, 10, 0)
+
+    monkeypatch.setattr(chat.llm_client, "call_ai", tool_choice_call_ai)
+    monkeypatch.setattr(chat, "call_ai", tool_choice_call_ai)
+    await chat._call_chat_ai([], system="sys", tools=[{"name": "list_machines"}], order_id=None, max_tokens=100, final_round=True, chat_entry_id=uuid.uuid4())
+    assert captured_final["tool_choice"] == "none"
+    assert captured_final["tools"] == [{"name": "list_machines"}]
+    assert captured_final["chat_entry_id"] is not None
+    monkeypatch.setattr(chat.llm_client, "call_ai", orig_llm_call_ai)
 
     # W7 + W12: duplicate call stops loop early with no fake user message, tools omitted on final round, stop="lookup_limit".
     monkeypatch.setattr(chat, "call_ai", chat.llm_client.call_ai)

@@ -275,6 +275,9 @@ genuine oversized-text error are preserved, rather than bypassing preflight by p
     - `maybe_compact(thread_id)` is implemented and tested, awaiting Claude's post-commit hook in `process_chat_turn`.
     - `_call_chat_ai` inspects `llm_client.call_ai` signature dynamically: once Codex merges `tool_choice` and `chat_entry_id`, final round will pass `tool_choice="none"` (or flip `FINAL_ROUND_USE_TOOL_CHOICE_NONE = False` in one line if Codex's probe prefers omitting `tools`).
     - When running `--provider fake` in `evals/run_eval.py` AFTER merging Items 2–3, `FakeEvalProvider` may need a tiny update to read multi-part user content blocks (`<server_context>` + user text) and paginated `{items, total, truncated, next}` tool JSON; live evals are unaffected.
+- 2026-12-06 (probe follow-ups A & B on `feature/harness-gemini`):
+  - `backend/app/api/chat.py` (`respond:1023-1145`, `_call_chat_ai:857-887`): `input_error` returns `is_error=True` with `"arguments were not valid JSON; resend the call with a JSON object"`, does not pollute `seen_calls`, and counts toward `no_progress_rounds` (1 retry allowed, 2nd consecutive no-progress round forces final synthesis with `stop="lookup_limit"`); `provider_extra` preserved on assistant `tool_use` dict; final round keeps `tools` + sends `tool_choice="none"` once `call_ai` accepts `tool_choice` (removed toggle); stable prefix kept with no cache-saving claims.
+  - `backend/tests/orchestrator/test_chat_context.py`: **10 passed** on `factory_test_gemini` (verified `input_error` exact message + no-progress cutoff, `provider_extra` round-trip, and `tool_choice="none"` keeping `tools`).
 
 ### Claude
 - 2026-12-06: gate passed; worker chats `bypassPermissions` (Morphy chat metadata). `factory_eval` created,
