@@ -31,8 +31,24 @@ def estimate_tokens(value: str | dict | list) -> int:
 
 
 def estimate_request_tokens(request: dict) -> int:
+    messages, attachment_tokens = [], 0
+    for message in request.get("messages", []):
+        content = message.get("content")
+        if isinstance(content, list):
+            parts = []
+            for part in content:
+                if part.get("type") == "image_url":
+                    # shortcut: reserve 32768 tokens/PDF, 4096/image; use page/resolution counts when available.
+                    url = part["image_url"]["url"]
+                    attachment_tokens += 32768 if url.startswith("data:application/pdf;") else 4096
+                    parts.append({"type": "image_url"})
+                else:
+                    parts.append(part)
+            message = {**message, "content": parts}
+        messages.append(message)
     return (
-        estimate_tokens(request.get("messages", []))
+        estimate_tokens(messages)
+        + attachment_tokens
         + estimate_tokens(request.get("tools", []))
         + estimate_tokens(request.get("response_format", {}))
         + 8 * len(request.get("messages", []))

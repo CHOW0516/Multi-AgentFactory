@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from app.core.config import settings
-from app.llm import client, pricing
+from app.llm import client, document_block, image_block, pricing
 from app.llm.client import ContextTooLarge, LlmTruncated, call_ai, from_provider_reply, to_provider_messages
 from app.llm.tokens import Limits, estimate_request_tokens, estimate_tokens, model_limits
 from app.models import LlmCall
@@ -159,6 +159,22 @@ async def test_context_overflow_is_rejected_before_provider_or_recording(
         await call_ai("orchestrator", "orchestrator", [{"role": "user", "content": "x" * 300}], max_tokens=50)
     assert error.value.estimated > error.value.limit == 100
     assert fake_ai.requests == [] and await db_session.scalar(select(LlmCall)) is None
+
+
+@pytest.mark.parametrize("attachment", [document_block, lambda data: image_block(data, "image/png")])
+async def test_large_attachment_does_not_count_base64_as_text(fake_ai, priced_ai, monkeypatch, attachment):
+    monkeypatch.setattr(settings, "ai_model_limits", '{"test-model": [1048576, 65536]}')
+    fake_ai.add_response(text="Read the attachment.")
+    messages = [{"role": "user", "content": [attachment(b"x" * (5 * 1024 * 1024))]}]
+    result = await call_ai("orchestrator", "extraction", messages)
+    assert result.text == "Read the attachment." and len(fake_ai.requests) == 1
+    assert 0 < result.usage.estimated_in < 100000
+    assert len(fake_ai.requests[0]["messages"][0]["content"][0]["image_url"]["url"]) > 6000000
+    # The attachment allowance must not hide actual oversized text in the same request.
+    messages[0]["content"].append({"type": "text", "text": "x" * (3 * 1048576)})
+    with pytest.raises(ContextTooLarge):
+        await call_ai("orchestrator", "extraction", messages)
+    assert len(fake_ai.requests) == 1
 
 
 async def test_output_is_capped_and_tool_choice_is_forwarded(fake_ai, priced_ai, monkeypatch):

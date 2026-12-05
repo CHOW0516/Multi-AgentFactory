@@ -844,6 +844,15 @@ async def chat_worker(app):
 
 async def replay_turn(app, identifier, thread_id, structured, user):
     # Legacy streaming clients still receive their existing text/tool/proposal frame shapes.
+    if not hasattr(app.state, "chat_turn_tasks"):
+        app.state.chat_turn_tasks = set()
+    tasks = app.state.chat_turn_tasks
+
+    def finished(task):
+        tasks.discard(task)
+        if not task.cancelled() and (error := task.exception()) is not None:
+            logger.error("Detached chat turn failed", exc_info=(type(error), error, error.__traceback__))
+
     while True:
         async with session_scope() as session:
             entry = await session.get(ChatEntry, identifier)
@@ -855,8 +864,11 @@ async def replay_turn(app, identifier, thread_id, structured, user):
                     else None
                 )
                 break
-        # Only lifespan workers process turns; a disconnected replay must not cancel a model call.
-        await asyncio.sleep(0.25)
+        task = asyncio.create_task(process_chat_turn(app, thread_id))
+        tasks.add(task)
+        task.add_done_callback(finished)
+        if not await asyncio.shield(task):
+            await asyncio.sleep(0.25)
     for tool in entry.details.get("tools", []):
         yield chat_frame("tool", tool, structured)
     if out:

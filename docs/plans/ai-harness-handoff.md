@@ -174,6 +174,80 @@ into the integration branch and tells you when to rebase.
   cannot prove all continuation formats or reasoning behavior. Worker/process-crash exactly-once billing and
   the long row-lock transaction (W10) remain unchanged; only HTTP replay cancellation is addressed here.
 
+#### Review follow-up: attachment preflight and shielded replay (2026-12-06)
+
+This follow-up supersedes the worker-only replay / shared-fixture recommendation above. Claude assigned the
+`input_error` guard and `provider_extra` history changes to Gemini; `respond` remains untouched. No shared
+fixture, CJK ratio, output-cap policy, config, model, or pricing changes; no additional live calls.
+
+- Reproduced the blocker first: new 5 MiB PDF/image tests both failed with `ContextTooLarge` at about 2.33M
+  estimated tokens against a 1,048,576-token context. `backend/app/llm/tokens.py:33`
+  `estimate_request_tokens` now replaces only provider `image_url` parts in the estimate with a small marker
+  and reserves **32,768 tokens per PDF / 4,096 per image**, independent of base64 size. The provider payload
+  itself is not changed. Text/tools/schema estimation is unchanged. The `shortcut:` comment at `:41` states
+  when to replace the fixed allowance with page/resolution accounting.
+- These are local conservative allowances for ordinary PO attachments, rounded above the
+  [Google Gemini CLI's fixed estimates](https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/utils/tokenCalculation.ts)
+  (25,800/PDF, modeled as about 100 pages; 3,000/image). They are not a provider-certified upper bound for
+  arbitrary page counts or resolutions. Extremely long PDFs can be underestimated; calibration/page-aware
+  counting remains future work. Encoded byte length is not model token count.
+- `backend/tests/foundation/test_llm_harness.py:165` verifies a 5 MiB `document_block` and image reach the
+  mocked provider intact, while adding genuinely oversized text still raises before a second provider call.
+- `backend/app/api/chat.py:845` `replay_turn` again drives processing immediately. Each processing task is
+  retained in `app.state.chat_turn_tasks`, awaited through `asyncio.shield`, and discarded on completion.
+  Its callback retrieves and logs exceptions with traceback, including after the response disconnects.
+  Existing row locks and worker recovery remain unchanged. No idle worker-poll latency is added.
+- `backend/tests/orchestrator/test_chat_recovery.py:22`, `:56`, `:125` cover plain/NDJSON HTTP replies with
+  the unchanged, lifespan-free client fixture; cancellation during a blocked provider call leaves the
+  processing task alive, commits a complete entry and exactly one LLM row linked to it, and cannot be claimed
+  again by a worker; detached failure logs and task-reference cleanup are verified.
+
+**Complete current `call_ai` caller audit** (paths relative to `backend/app/`; call-site lines; owners unchanged):
+
+| Caller | Preflight assessment |
+| --- | --- |
+| `agents/order/extraction.py:586`, `read_purchase_order` | PDF/image parts get the attachment allowance. Extracted text layers remain text; truly oversized text still intentionally raises. Schema/system overhead is counted. |
+| `agents/order/extraction.py:615`, email cross-check | Body capped at 20,000 characters; normal configured/fallback context accommodates this plus schema/system/output. Existing `except Exception` at `:621` preserves comparison-failed handling. |
+| `agents/huddle.py:45`, `give_view` | Text-only facts; estimation unchanged. No hard global facts-size bound; genuinely oversized inputs fall back to facts via `except Exception` at `:52`. Success/fallback tests pass. |
+| `orchestrator/huddles.py:269`, `decide` | Text-only facts/options; unchanged estimation. Unbounded aggregate facts can legitimately exceed context; `except Exception` at `:280` retains no-pick fallback. Huddle tests pass. |
+| `agents/order/replies.py:90`, `read_reply` | Body capped at 20,000 characters by `capture` at `:132`; saved offer is additional text. Estimation unchanged; `except Exception` at `:106` retains unread fallback for genuine overflow. Reply tests pass with IMAP test mode. |
+| `mail/digest.py:268`, `summarize_inbox` | At most 15 records, each with 300-character snippet and stored sender/subject bounds of 300/500; even 4-byte non-ASCII text remains below the 128K fallback with overhead/output. Existing narrow fallback does not catch `ContextTooLarge`, but these bounds fit. Digest tests pass. |
+| `api/chat.py:607`, `respond` (assistant explanations) | No separate runtime `purpose="explain"` call exists in this checkout. Chat explanations use this site. Text/tools estimation is unchanged; genuinely unbounded tool results can still exceed context (Gemini's W6/budget work). Existing chat tests pass. |
+
+There are no other runtime `call_ai` sites in `backend/app`. This patch removes false attachment-byte
+overflows at all current media producers; it does not assert that arbitrary unbounded text can never trigger
+the intentionally retained preflight check. In particular, huddle/reply fallbacks and primary extraction's
+genuine oversized-text error are preserved, rather than bypassing preflight by purpose.
+
+**Fresh verification** (contract section 5 compose command, own backend mount, `factory_test_codex` only):
+
+- Required/client/recovery plus existing chat: **63 passed in 99.76s**, exit 0. Paths:
+  `tests/foundation/test_llm.py tests/foundation/test_llm_harness.py tests/orchestrator/test_chat_recovery.py tests/domain/test_chat_actions.py tests/domain/test_chat_threads.py`, plus six `tests/orchestrator/test_operations.py` nodes:
+  `test_chat_refuses_mutation`, `test_chat_finds_machine_by_code`, `test_chat_unknown_machine_code_and_last_round`,
+  `test_chat_lists_all_materials_and_respects_permissions`, `test_chat_lists_workspace_records_with_permissions`,
+  `test_ping_get_order_carries_progress_and_stage_guidance`.
+- Existing chat counts within that run: `test_chat_actions.py` **7**, `test_chat_threads.py` **3**, selected
+  operations **6**, all unchanged and passing (**16 existing cases**); new recovery **6**; LLM **41**.
+  Specifically, the former worker-only regression affected these now-passing streaming cases (one-line cause
+  for each: replay waited forever because the plain ASGI client starts no lifespan workers):
+  `test_count_uses_explicit_approval_once` (en / zh-Hans / ms),
+  `test_machine_and_breakdown_proposals_are_isolated`, `test_chat_can_revise_a_future_slot_and_recheck_machine`,
+  `test_pending_proposal_notifies_its_manager_once` (all in `tests/domain/test_chat_actions.py`), and
+  `test_chat_refuses_mutation`, `test_chat_finds_machine_by_code`, `test_chat_unknown_machine_code_and_last_round`,
+  `test_ping_get_order_carries_progress_and_stage_guidance` (all in `tests/orchestrator/test_operations.py`).
+  **No existing chat/streaming failures remain; no `conftest.py` change is needed.**
+- Caller suites: `tests/domain/test_order.py tests/orchestrator/test_huddles.py tests/domain/test_customer_replies.py tests/mail/test_digest.py`.
+  First run with Compose defaults: **30 passed, 9 failed, 1 skipped** in 82.60s. Eight failures were IMAP tests
+  bypassed by the configured mail source (`agents/order/mail.py:126` early return). Reran with the test-only
+  `-e MAIL_SOURCE=imap`: **38 passed, 1 failed, 1 skipped** in 103.18s. Remaining failure:
+  `tests/domain/test_order.py::test_confidence_quotation_and_revised_po` at `:102` expects an immediate
+  `event.order.revised` despite mismatches/fields needing review. Successful extraction assertions preceding
+  it pass; unchanged `agents/order/extraction.py:511` withholds that event until those checks clear.
+  Those caller/test files have no diff from `747dc8c`; no `ContextTooLarge` failure occurred. Live test skipped.
+- Ruff check passed; Ruff format check: 7 files already formatted; `git diff --check` passed.
+  Remaining limits: fixed attachment heuristics, the unrelated revision-event assertion above, Gemini's
+  pending caller guard/history work, and worker/process-crash billing behavior. No push/merge/live DB writes.
+
 ### Gemini
 (pending)
 

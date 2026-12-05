@@ -1,6 +1,6 @@
 import asyncio
 import json
-from contextlib import asynccontextmanager, suppress
+from contextlib import suppress
 from uuid import UUID, uuid4
 
 import pytest
@@ -19,18 +19,15 @@ async def new_thread(client, headers):
 
 
 @pytest.mark.parametrize("structured", [False, True])
-async def test_streaming_http_reply_uses_lifespan_workers(client, auth_headers, fake_ai, structured):
-    from app.main import app
-
+async def test_streaming_http_reply_without_lifespan(client, auth_headers, fake_ai, structured):
     fake_ai.add_response(text="Hello back.")
     headers = auth_headers("manager")
     if structured:
         headers["Accept"] = "application/x-ndjson"
-    async with app.router.lifespan_context(app):
-        response = await asyncio.wait_for(
-            client.post("/api/chat", headers=headers, json={"message": "Hello", "request_id": str(uuid4())}),
-            5,
-        )
+    response = await asyncio.wait_for(
+        client.post("/api/chat", headers=headers, json={"message": "Hello", "request_id": str(uuid4())}),
+        5,
+    )
     assert response.status_code == 200
     if structured:
         frames = [json.loads(line) for line in response.text.splitlines()]
@@ -56,7 +53,7 @@ async def test_concurrent_duplicate_ids_keep_one_turn_and_reject_different_conte
     assert conflict.status_code == 409
 
 
-async def test_disconnected_replay_does_not_cancel_or_repeat_worker_call(
+async def test_disconnected_replay_does_not_cancel_or_repeat_processing(
     client,
     auth_headers,
     users,
@@ -70,25 +67,11 @@ async def test_disconnected_replay_does_not_cancel_or_repeat_worker_call(
     response = await client.post("/api/chat", headers=headers, json=body)
     entry_id = UUID(response.json()["id"])
     app = create_app()
-    polled, started, release, committed = (asyncio.Event() for _ in range(4))
-    worker = replay = None
-    original_process, original_scope = chat.process_chat_turn, chat.session_scope
+    started, release = asyncio.Event(), asyncio.Event()
+    replay = None
+    processing = set()
     calls = 0
     fake_ai.add_response(text="Hello back.")
-
-    @asynccontextmanager
-    async def observe_poll():
-        async with original_scope() as session:
-            yield session
-        if asyncio.current_task() is replay:
-            polled.set()
-
-    async def process(*args, **kwargs):
-        assert asyncio.current_task() is not replay, "A replay must only wait for the worker"
-        result = await original_process(*args, **kwargs)
-        if result:
-            committed.set()
-        return result
 
     async def provider(request):
         nonlocal calls
@@ -97,26 +80,28 @@ async def test_disconnected_replay_does_not_cancel_or_repeat_worker_call(
         await release.wait()
         return await fake_ai.post(request)
 
-    monkeypatch.setattr(chat, "session_scope", observe_poll)
-    monkeypatch.setattr(chat, "process_chat_turn", process)
     from app.llm import client as llm_client
 
     monkeypatch.setattr(llm_client, "post_chat_completion", provider)
     stream = chat.replay_turn(app, entry_id, UUID(thread_id), False, users["manager"])
     try:
         replay = asyncio.create_task(anext(stream))
-        await asyncio.wait_for(polled.wait(), 5)
-        # The worker starts after replay has polled; replay must never enter the model loop.
-        worker = asyncio.create_task(chat.chat_worker(app))
         await asyncio.wait_for(started.wait(), 5)
+        processing = set(app.state.chat_turn_tasks)
+        assert len(processing) == 1
+        # A background worker cannot claim the row already owned by inline processing.
+        assert not await chat.process_chat_turn(app)
         replay.cancel()
         with pytest.raises(asyncio.CancelledError):
             await replay
-        assert not worker.done()
+        assert all(not task.done() for task in processing)
         retry = await client.post("/api/chat", headers=headers, json=body)
         assert retry.json() == response.json()
         release.set()
-        await asyncio.wait_for(committed.wait(), 5)
+        assert await asyncio.wait_for(asyncio.gather(*processing), 5) == [True]
+        entry = await db_session.get(ChatEntry, entry_id)
+        assert entry.status == "complete" and entry.answer == "Hello back."
+        assert not app.state.chat_turn_tasks
         chunks = [
             chunk async for chunk in chat.replay_turn(app, entry_id, UUID(thread_id), False, users["manager"])
         ]
@@ -126,14 +111,56 @@ async def test_disconnected_replay_does_not_cancel_or_repeat_worker_call(
         from app.llm.usage import current_chat_entry
 
         assert current_chat_entry.get() is None
-        assert not await original_process(app)
+        assert not await chat.process_chat_turn(app)
     finally:
         release.set()
-        for task in (replay, worker):
+        for task in (replay, *processing):
             if task is not None:
                 task.cancel()
                 with suppress(asyncio.CancelledError):
                     await task
+        await stream.aclose()
+
+
+async def test_detached_processing_failure_is_logged(client, auth_headers, users, monkeypatch, caplog):
+    thread_id = await new_thread(client, auth_headers("manager"))
+    response = await client.post(
+        "/api/chat",
+        headers=auth_headers("manager"),
+        json={
+            "thread_id": thread_id,
+            "request_id": str(uuid4()),
+            "message": "Hello",
+        },
+    )
+    app = create_app()
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def fail(*args):
+        started.set()
+        await release.wait()
+        raise RuntimeError("detached test failure")
+
+    monkeypatch.setattr(chat, "process_chat_turn", fail)
+    stream = chat.replay_turn(app, UUID(response.json()["id"]), UUID(thread_id), False, users["manager"])
+    replay = asyncio.create_task(anext(stream))
+    processing = set()
+    try:
+        await asyncio.wait_for(started.wait(), 5)
+        processing = set(app.state.chat_turn_tasks)
+        replay.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await replay
+        release.set()
+        results = await asyncio.wait_for(asyncio.gather(*processing, return_exceptions=True), 5)
+        assert isinstance(results[0], RuntimeError)
+        assert "Detached chat turn failed" in caplog.text and "detached test failure" in caplog.text
+        assert not app.state.chat_turn_tasks
+    finally:
+        release.set()
+        for task in (replay, *processing):
+            task.cancel()
+        await asyncio.gather(replay, *processing, return_exceptions=True)
         await stream.aclose()
 
 
