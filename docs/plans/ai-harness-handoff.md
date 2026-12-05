@@ -293,6 +293,13 @@ genuine oversized-text error are preserved, rather than bypassing preflight by p
     - `tests/orchestrator`, `tests/domain/test_chat_threads.py`, `tests/domain/test_chat_actions.py`: **131 passed, 1 failed** (only `tests/orchestrator/test_operations.py:87` `test_chat_unknown_machine_code_and_last_round`, which still asserts the removed pre-W7 fake user message `"Do not call more tools"` — outside Gemini ownership, flagged for Claude).
     - `evals/test_run_eval.py`: **6 passed**.
     - Desktop `vitest run tests/pages/chat-actions.test.tsx`: **3 passed**; `tsc --noEmit`: **exit 0**.
+- 2026-12-06 (Claude review C1–C5 on `chat_context.py`):
+  - **C1**: `maybe_compact` queries only `ChatEntry.position > prev_through` (`:413-427`), chaining `entry_ids_digest` so threads >200 turns always advance.
+  - **C2**: Compaction triggers ONLY on token pressure (`uncompacted_tokens > COMPACT_TRIGGER_RATIO * settings.ai_chat_input_budget`, `:438-441`); removed `COMPACT_MIN_NEW_TURNS`, kept `COMPACT_KEEP_RECENT = 4`.
+  - **C3**: Added in-process failure backoff `_FAILED_AT_POSITION` (`:33`, with `shortcut:` comment noting restart reset) — skips retries until `>= COMPACT_KEEP_RECENT` newer turns exist, clears on write/CAS completion.
+  - **C4**: Confirmed single estimator `app.llm.tokens.estimate_tokens` (already removed fallback in `e062d93`).
+  - **C5**: `maybe_compact(thread_id)` catches and logs any top-level exception (`:516-525`), returning `False` so a detached background task after `process_chat_turn` commits can never crash a worker.
+  - **Verification (`factory_test_gemini`)**: `pytest -q -p no:warnings tests/orchestrator/test_chat_context.py` — **11 passed** (covers C1 >200 turns, C2 token-pressure-only trigger, C3 failure backoff + lift after 4 turns, C5 never-raises guard).
 
 ### Claude
 - 2026-12-06: gate passed; worker chats `bypassPermissions` (Morphy chat metadata). `factory_eval` created,

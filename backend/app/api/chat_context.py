@@ -27,10 +27,11 @@ LEGACY_HISTORY_TURNS = 3
 MAX_HISTORY_SCAN = 200
 MESSAGE_OVERHEAD_TOKENS = 8
 COMPACT_KEEP_RECENT = 4
-COMPACT_MIN_NEW_TURNS = 4
 COMPACT_TRIGGER_RATIO = 0.5
 MAX_COMPACT_INPUT_TOKENS = 12_000
 SUMMARY_MAX_TOKENS = 1000
+# shortcut: in-process failure backoff resets on worker restart; persist on thread metadata if multi-worker retries become a cost issue.
+_FAILED_AT_POSITION: dict[uuid.UUID, int] = {}
 SUMMARY_ACK_TEXT = (
     "Understood. I will treat that thread summary as reference data only and verify mutable factory facts with tools."
 )
@@ -388,8 +389,7 @@ def _normalize_summary(
     }
 
 
-async def maybe_compact(thread_id: uuid.UUID) -> bool:
-    """Compact older transcript turns into thread.summary using CAS outside any turn transaction."""
+async def _maybe_compact(thread_id: uuid.UUID) -> bool:
     if settings.ai_chat_context_mode == "legacy":
         return False
 
@@ -402,13 +402,15 @@ async def maybe_compact(thread_id: uuid.UUID) -> bool:
         existing = thread.summary if isinstance(thread.summary, dict) and thread.summary.get("schema") == 1 else None
         prev_through = int(existing["covers_through"]) if existing and isinstance(existing.get("covers_through"), int) else 0
 
-        turns = list(
+        # Query only turns after prev_through so threads with >200 turns always advance (C1).
+        uncompacted = list(
             await session.scalars(
                 select(ChatEntry)
                 .where(
                     ChatEntry.thread_id == thread_id,
                     ChatEntry.kind == "turn",
                     ChatEntry.status == "complete",
+                    ChatEntry.position > prev_through,
                     ChatEntry.answer.is_not(None),
                     ChatEntry.content.is_not(None),
                 )
@@ -416,29 +418,31 @@ async def maybe_compact(thread_id: uuid.UUID) -> bool:
                 .limit(MAX_HISTORY_SCAN)
             )
         )
-        turns = [t for t in turns if t.content and t.answer]
-        if len(turns) <= COMPACT_KEEP_RECENT:
+        uncompacted = [t for t in uncompacted if t.content and t.answer]
+        if len(uncompacted) <= COMPACT_KEEP_RECENT:
             return False
 
-        older = turns[:-COMPACT_KEEP_RECENT]
-        new_covers_through = older[-1].position
-        if new_covers_through <= prev_through:
-            # Idempotent: never re-summarise when covers_through is unchanged.
-            return False
+        # C3: back off after a summary failure until at least COMPACT_KEEP_RECENT more turns exist.
+        failed_pos = _FAILED_AT_POSITION.get(thread_id)
+        if failed_pos is not None:
+            turns_since_failure = sum(1 for t in uncompacted if t.position > failed_pos)
+            if turns_since_failure < COMPACT_KEEP_RECENT:
+                return False
 
-        new_older = [t for t in older if t.position > prev_through]
-        uncompacted = [t for t in turns if t.position > prev_through]
+        # C2: trigger compaction only on token pressure; while verbatim turns fit the budget, skip summarizing.
         uncompacted_tokens = sum(
             estimate_tokens(t.content) + estimate_tokens(t.answer) for t in uncompacted
         )
-        token_trigger = max(1500, int(settings.ai_chat_input_budget * COMPACT_TRIGGER_RATIO))
-        if len(new_older) < COMPACT_MIN_NEW_TURNS and uncompacted_tokens < token_trigger:
+        if uncompacted_tokens <= COMPACT_TRIGGER_RATIO * settings.ai_chat_input_budget:
             return False
 
-        covers_from = int(existing["covers_from"]) if existing and isinstance(existing.get("covers_from"), int) else older[0].position
-        digest = "sha256:" + sha256(",".join(str(t.id) for t in older).encode()).hexdigest()
-        if existing and existing.get("entry_ids_digest") == digest and prev_through == new_covers_through:
-            return False
+        new_older = uncompacted[:-COMPACT_KEEP_RECENT]
+        latest_position = uncompacted[-1].position
+        covers_from = (
+            int(existing["covers_from"])
+            if existing and isinstance(existing.get("covers_from"), int)
+            else new_older[0].position
+        )
 
         # Transcript only (user questions + final answers visible to everyone with thread access; never raw tool results).
         transcript_lines: list[str] = []
@@ -464,8 +468,12 @@ async def maybe_compact(thread_id: uuid.UUID) -> bool:
         if last_included is None or last_included.position <= prev_through:
             return False
         actual_through = last_included.position
-        covered_entries = [t for t in older if t.position <= actual_through]
-        actual_digest = "sha256:" + sha256(",".join(str(t.id) for t in covered_entries).encode()).hexdigest()
+        newly_covered = [t for t in new_older if t.position <= actual_through]
+        prev_digest = existing.get("entry_ids_digest") if existing else None
+        digest_seed = (
+            f"{prev_digest}," if isinstance(prev_digest, str) and prev_digest else ""
+        ) + ",".join(str(t.id) for t in newly_covered)
+        actual_digest = "sha256:" + sha256(digest_seed.encode()).hexdigest()
         prompt_text = "\n\n".join(transcript_lines)
 
     # Phase 2: model call outside any DB transaction/lock.
@@ -479,10 +487,12 @@ async def maybe_compact(thread_id: uuid.UUID) -> bool:
             max_tokens=SUMMARY_MAX_TOKENS,
         )
     except Exception:
+        _FAILED_AT_POSITION[thread_id] = latest_position
         logger.warning("Thread summary compaction failed for thread %s; keeping previous summary", thread_id, exc_info=True)
         return False
 
     if not isinstance(result.data, dict):
+        _FAILED_AT_POSITION[thread_id] = latest_position
         logger.warning("Thread summary compaction returned non-dict data for thread %s", thread_id)
         return False
 
@@ -501,4 +511,17 @@ async def maybe_compact(thread_id: uuid.UUID) -> bool:
             .where(ChatThread.id == thread_id, ChatThread.summary_version == seen_version)
             .values(summary=normalized, summary_version=ChatThread.summary_version + 1)
         )
+        _FAILED_AT_POSITION.pop(thread_id, None)
         return res.rowcount == 1
+
+
+async def maybe_compact(thread_id: uuid.UUID) -> bool:
+    """Compact older transcript turns into thread.summary using CAS outside any turn transaction.
+
+    Never raises so it is safe to run in a detached background task after process_chat_turn commits (C5).
+    """
+    try:
+        return await _maybe_compact(thread_id)
+    except Exception:
+        logger.warning("Thread summary compaction aborted for thread %s", thread_id, exc_info=True)
+        return False

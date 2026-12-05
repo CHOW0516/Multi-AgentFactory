@@ -233,9 +233,11 @@ def _summary_data(goal: str = "Plan orders") -> dict:
 
 async def test_maybe_compact_cas_race_discards_loser(db_session, users, monkeypatch):
     manager = users["manager"]
-    turns = [(f"Question {i}", f"Answer {i}") for i in range(1, 10)]  # 9 turns -> 5 older + 4 recent
+    turns = [(f"Question {i} " + ("detail " * 10), f"Answer {i} " + ("fact " * 10)) for i in range(1, 10)]
     thread, _, _ = await _seed_thread_turns(db_session, manager, turns)
     thread_id = thread.id
+    chat_context._FAILED_AT_POSITION.clear()
+    monkeypatch.setattr(settings, "ai_chat_input_budget", 200)
 
     async def racing_call_ai(agent, purpose, messages, **kwargs):
         assert purpose == "summary"
@@ -261,10 +263,73 @@ async def test_maybe_compact_cas_race_discards_loser(db_session, users, monkeypa
     assert refreshed.summary["goal"] == "Winner summary"
 
 
-async def test_maybe_compact_failure_keeps_old_state_and_is_idempotent_and_transcript_only(
+async def test_maybe_compact_token_pressure_only_and_advances_past_200_turns(db_session, users, monkeypatch):
+    manager = users["manager"]
+    chat_context._FAILED_AT_POSITION.clear()
+    # C2: 9 short turns easily fit inside the default 24000 budget -> must NOT summarize.
+    short_turns = [(f"Q{i}", f"A{i}") for i in range(1, 10)]
+    short_thread, _, _ = await _seed_thread_turns(db_session, manager, short_turns)
+    called = 0
+
+    async def counting_call_ai(*args, **kwargs):
+        nonlocal called
+        called += 1
+        return _ai_result(SimpleNamespace(content=[], stop_reason="stop"), "", _summary_data("Advanced"))
+
+    monkeypatch.setattr(chat_context, "call_ai", counting_call_ai)
+    assert await chat_context.maybe_compact(short_thread.id) is False
+    assert called == 0
+
+    # C1: thread with positions > 200 (existing summary covers 1..250, new turns at 251..258) MUST advance!
+    long_thread = await private_thread(db_session, manager)
+    long_thread.summary = {
+        "schema": 1,
+        "covers_from": 1,
+        "covers_through": 250,
+        "entry_ids_digest": "sha256:prev250",
+        "model": "test",
+        "created_at": "2026-12-05T00:00:00+00:00",
+        "goal": "Earlier 250 turns",
+        "constraints": [],
+        "references": {"orders": [], "machines": [], "materials": [], "proposals": []},
+        "facts": [],
+        "corrections": [],
+        "decisions": [],
+        "open_questions": [],
+        "next_steps": [],
+    }
+    for pos in range(1, 259):
+        db_session.add(
+            ChatEntry(
+                thread_id=long_thread.id,
+                position=pos,
+                kind="turn",
+                status="complete",
+                author_id=manager.id,
+                request_id=uuid.uuid4(),
+                content=f"Turn {pos} " + ("x" * 60),
+                answer=f"Reply {pos} " + ("y" * 60),
+                details={},
+            )
+        )
+    long_thread.last_position = 258
+    await db_session.commit()
+    long_thread_id = long_thread.id
+
+    monkeypatch.setattr(settings, "ai_chat_input_budget", 200)
+    assert await chat_context.maybe_compact(long_thread_id) is True
+    assert called == 1
+    db_session.expire_all()
+    refreshed = await db_session.get(ChatThread, long_thread_id)
+    assert refreshed.summary["covers_from"] == 1
+    assert refreshed.summary["covers_through"] == 254  # 251..254 compacted, 255..258 kept verbatim
+
+
+async def test_maybe_compact_failure_backoff_idempotency_transcript_only_and_never_raises(
     db_session, users, monkeypatch
 ):
     manager = users["manager"]
+    chat_context._FAILED_AT_POSITION.clear()
     old_summary = {
         "schema": 1,
         "covers_from": 1,
@@ -281,22 +346,65 @@ async def test_maybe_compact_failure_keeps_old_state_and_is_idempotent_and_trans
         "open_questions": [],
         "next_steps": [],
     }
-    turns = [(f"Question {i}", f"Answer {i}") for i in range(1, 10)]
+    turns = [(f"Question {i} " + ("detail " * 10), f"Answer {i} " + ("fact " * 10)) for i in range(1, 10)]
     thread, _, _ = await _seed_thread_turns(db_session, manager, turns, summary=old_summary)
     thread_id = thread.id
+    manager_id = manager.id
+    monkeypatch.setattr(settings, "ai_chat_input_budget", 200)
 
-    # 1. Failed summary call leaves existing summary untouched.
+    # 1. Failed summary call leaves existing summary untouched and engages C3 backoff.
+    fail_attempts = 0
+
     async def failing_call_ai(*args, **kwargs):
+        nonlocal fail_attempts
+        fail_attempts += 1
         raise LlmUnavailable("provider down")
 
     monkeypatch.setattr(chat_context, "call_ai", failing_call_ai)
     assert await chat_context.maybe_compact(thread_id) is False
+    assert fail_attempts == 1
     db_session.expire_all()
     refreshed = await db_session.get(ChatThread, thread_id)
     assert refreshed.summary["goal"] == "Original summary"
     assert refreshed.summary_version == 0
 
-    # 2. Successful compaction sends transcript ONLY (never raw tool details) and updates summary.
+    # C3 backoff: immediate retry and retries after < COMPACT_KEEP_RECENT (3) new turns must NOT call AI.
+    assert await chat_context.maybe_compact(thread_id) is False
+    assert fail_attempts == 1
+    for pos in (11, 12, 13):
+        db_session.add(
+            ChatEntry(
+                thread_id=thread_id,
+                position=pos,
+                kind="turn",
+                status="complete",
+                author_id=manager_id,
+                request_id=uuid.uuid4(),
+                content=f"Followup {pos} " + ("detail " * 10),
+                answer=f"Reply {pos} " + ("fact " * 10),
+                details={},
+            )
+        )
+    await db_session.commit()
+    assert await chat_context.maybe_compact(thread_id) is False
+    assert fail_attempts == 1
+
+    # Adding the 4th (COMPACT_KEEP_RECENT) turn lifts backoff; compaction retries with transcript ONLY.
+    db_session.add(
+        ChatEntry(
+            thread_id=thread_id,
+            position=14,
+            kind="turn",
+            status="complete",
+            author_id=manager_id,
+            request_id=uuid.uuid4(),
+            content="Followup 14 " + ("detail " * 10),
+            answer="Reply 14 " + ("fact " * 10),
+            details={"raw_secret_tool_blob": "DO_NOT_LEAK_IN_SUMMARY"},
+        )
+    )
+    await db_session.commit()
+
     seen_prompts: list[str] = []
 
     async def ok_call_ai(agent, purpose, messages, **kwargs):
@@ -307,18 +415,25 @@ async def test_maybe_compact_failure_keeps_old_state_and_is_idempotent_and_trans
     assert await chat_context.maybe_compact(thread_id) is True
     assert len(seen_prompts) == 1
     assert "DO_NOT_LEAK_IN_SUMMARY" not in seen_prompts[0]
-    assert "Question 5" in seen_prompts[0]
-    assert "Question 6" not in seen_prompts[0]  # recent 4 turns stay uncompacted
+    assert "Question 9" in seen_prompts[0]
+    assert "Followup 11" not in seen_prompts[0]  # recent 4 turns (11..14) stay uncompacted
 
     db_session.expire_all()
     refreshed = await db_session.get(ChatThread, thread_id)
     assert refreshed.summary_version == 1
-    assert refreshed.summary["covers_through"] == 5
+    assert refreshed.summary["covers_through"] == 9
     assert refreshed.summary["goal"] == "Updated goal"
 
-    # 3. Idempotent: calling again with unchanged covers_through does NOT call AI again.
+    # Idempotent: calling again with unchanged uncompacted tail (only 4 recent turns) does NOT call AI again.
     assert await chat_context.maybe_compact(thread_id) is False
     assert len(seen_prompts) == 1
+
+    # C5: top-level exception guard guarantees maybe_compact never raises in a detached background task.
+    def broken_scope():
+        raise RuntimeError("db unavailable")
+
+    monkeypatch.setattr(chat_context, "session_scope", broken_scope)
+    assert await chat_context.maybe_compact(thread_id) is False
 
 
 # ------------------------------------------------------------------ legacy mode vs budget mode
