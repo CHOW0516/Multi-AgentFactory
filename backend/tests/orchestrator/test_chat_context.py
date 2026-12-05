@@ -1,0 +1,520 @@
+"""Tests for chat context budgeting, CAS compaction, tool hardening, and loop invariants.
+
+Covers Gemini items 2-3 & 5 from docs/plans/ai-harness-handoff.md:
+- Property-style no-orphan-tool-messages invariant
+- Budget selection including English, Chinese (zh-Hans), and Bahasa Melayu (ms)
+- CAS race on maybe_compact
+- Failed summary keeps old state; idempotency; transcript-only input
+- Legacy mode equals pre-0012 behaviour vs stable system prefix & tagged server context
+- Tool schema validation (W11), whole-item caps with truncated/total/next (W6),
+  input_error refusal (W1), length truncation notice (W4), final round without fake user message (W7),
+  read cache / draft invalidation / concurrent reads / duplicate loop stop (W12), provider_extra (W13)
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import random
+import uuid
+from types import SimpleNamespace
+
+from sqlalchemy import update
+
+from app.api import chat, chat_context
+from app.core.config import settings
+from app.core.permissions import load_capabilities
+from app.llm.client import AiResult, LlmUnavailable
+from app.models import ChatEntry, ChatThread, Customer, Machine, Material, Part
+from app.orchestrator.chat_threads import private_thread
+from app.schemas.api import ChatRequest
+
+
+# ------------------------------------------------------------------ property-style orphan invariant
+def _assert_no_orphan_tool_messages(messages: list[dict]) -> None:
+    for idx, msg in enumerate(messages):
+        content = msg.get("content")
+        if not isinstance(content, list):
+            continue
+        assert content, f"Empty content list at index {idx}"
+        if msg.get("role") == "assistant":
+            uses = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_use"]
+            assert not any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content)
+            if uses:
+                assert idx + 1 < len(messages), "tool_use at end with no following tool_result"
+                nxt = messages[idx + 1]
+                assert nxt.get("role") == "user" and isinstance(nxt.get("content"), list)
+                res_ids = {b["tool_use_id"] for b in nxt["content"] if b.get("type") == "tool_result"}
+                use_ids = {b["id"] for b in uses}
+                assert use_ids == res_ids
+        elif msg.get("role") == "user":
+            results = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_result"]
+            assert not any(isinstance(b, dict) and b.get("type") == "tool_use" for b in content)
+            if results:
+                assert idx > 0, "tool_result at index 0 with no preceding tool_use"
+                prev = messages[idx - 1]
+                assert prev.get("role") == "assistant" and isinstance(prev.get("content"), list)
+                use_ids = {b["id"] for b in prev["content"] if b.get("type") == "tool_use"}
+                res_ids = {b["tool_use_id"] for b in results}
+                assert use_ids == res_ids
+
+
+def test_sanitize_messages_property_never_emits_orphan_tool_messages():
+    for seed in range(200):
+        rng = random.Random(seed)
+        seq: list[dict] = []
+        for step in range(rng.randint(1, 16)):
+            kind = rng.choice(
+                ["user_str", "assistant_str", "paired_tools", "orphan_use", "orphan_result", "mismatch_pair", "mixed_user"]
+            )
+            tid = f"call_{seed}_{step}"
+            if kind == "user_str":
+                seq.append({"role": "user", "content": f"hello {step}"})
+            elif kind == "assistant_str":
+                seq.append({"role": "assistant", "content": f"reply {step}"})
+            elif kind == "paired_tools":
+                seq.append({"role": "assistant", "content": [{"type": "tool_use", "id": tid, "name": "list_machines", "input": {}}]})
+                seq.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": tid, "content": "[]"}]})
+            elif kind == "orphan_use":
+                blocks = [{"type": "tool_use", "id": tid, "name": "get_kpis", "input": {}}]
+                if rng.random() < 0.5:
+                    blocks.insert(0, {"type": "text", "text": "Checking..."})
+                seq.append({"role": "assistant", "content": blocks})
+            elif kind == "orphan_result":
+                seq.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": tid, "content": "{}"}]})
+            elif kind == "mismatch_pair":
+                seq.append({"role": "assistant", "content": [{"type": "tool_use", "id": tid, "name": "get_kpis", "input": {}}]})
+                seq.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": "wrong_id", "content": "{}"}]})
+            else:
+                seq.append({
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": "note"},
+                        {"type": "tool_result", "tool_use_id": tid, "content": "orphan"},
+                    ],
+                })
+        cleaned = chat_context.sanitize_messages(seq)
+        _assert_no_orphan_tool_messages(cleaned)
+
+
+# ------------------------------------------------------------------ budget selection (EN / ZH / MS)
+async def _seed_thread_turns(db_session, user, turns: list[tuple[str, str]], *, summary: dict | None = None):
+    thread = await private_thread(db_session, user)
+    if summary is not None:
+        thread.summary = summary
+    entries: list[ChatEntry] = []
+    for pos, (q, a) in enumerate(turns, start=1):
+        entry = ChatEntry(
+            thread_id=thread.id,
+            position=pos,
+            kind="turn",
+            status="complete",
+            author_id=user.id,
+            request_id=uuid.uuid4(),
+            content=q,
+            answer=a,
+            details={"tools": ["list_machines"], "raw_secret_tool_blob": "DO_NOT_LEAK_IN_SUMMARY"},
+        )
+        db_session.add(entry)
+        entries.append(entry)
+    thread.last_position = len(turns) + 1
+    current = ChatEntry(
+        thread_id=thread.id,
+        position=len(turns) + 1,
+        kind="turn",
+        status="queued",
+        author_id=user.id,
+        request_id=uuid.uuid4(),
+        content="Current question",
+        details={},
+    )
+    db_session.add(current)
+    await db_session.commit()
+    return thread, current, entries
+
+
+def test_estimate_tokens_is_script_aware():
+    ascii_text = "a" * 100
+    chinese_text = "订单库存排产检查" * 12  # 96 CJK chars
+    malay_text = "Semak stok bahan mentah dan jadual mesin kilang sekarang." * 2
+    t_ascii = chat_context.estimate_tokens(ascii_text)
+    t_zh = chat_context.estimate_tokens(chinese_text)
+    t_ms = chat_context.estimate_tokens(malay_text)
+    # CJK characters must be estimated much more conservatively per char than ASCII.
+    assert t_zh > t_ascii * 3
+    assert t_ms > 0
+
+
+async def test_build_history_budget_selection_english_chinese_malay_and_summary(db_session, users):
+    manager = users["manager"]
+    turns = [
+        ("Old turn 1 about SO-1001", "SO-1001 uses AL6061-RD-20."),
+        ("请核对订单 SO-2026-0002 的零件和原材料库存情况，并说明是否有缺料风险。", "订单 SO-2026-0002 使用 GAMMA-1042，目前库存充足，无缺料风险。"),
+        ("Sila semak stok semasa untuk bahan SPCC-SH-1.2 dan senarai mesin di lantai kilang.", "Stok SPCC-SH-1.2 ialah 90 helai dan semua mesin dalam keadaan sedia."),
+        ("Latest short English check", "All clear on LATHE-01."),
+    ]
+    thread, current, _ = await _seed_thread_turns(db_session, manager, turns)
+
+    # Tight budget fits only the newest 2 turns (Malay + latest English), dropping turns 1-2.
+    t4_cost = (
+        chat_context.MESSAGE_OVERHEAD_TOKENS * 2
+        + chat_context.estimate_tokens(turns[3][0])
+        + chat_context.estimate_tokens(turns[3][1])
+    )
+    t3_cost = (
+        chat_context.MESSAGE_OVERHEAD_TOKENS * 2
+        + chat_context.estimate_tokens(turns[2][0])
+        + chat_context.estimate_tokens(turns[2][1])
+    )
+    budget = t4_cost + t3_cost + 5
+    pack = await chat_context.build_history(db_session, current, thread, budget_tokens=budget)
+    assert pack.included_positions == [3, 4]
+    assert pack.omitted_turns == 2
+    assert pack.summary is None
+    assert pack.estimated_tokens <= budget
+    assert [m["role"] for m in pack.messages] == ["user", "assistant", "user", "assistant"]
+    _assert_no_orphan_tool_messages(pack.messages)
+
+    # With a valid summary covering positions 1..2, summary is included as data and omitted_turns becomes 0.
+    thread.summary = {
+        "schema": 1,
+        "covers_from": 1,
+        "covers_through": 2,
+        "entry_ids_digest": "sha256:abc",
+        "model": "test",
+        "created_at": "2026-12-06T00:00:00+00:00",
+        "goal": "Check orders",
+        "constraints": [],
+        "references": {"orders": ["SO-1001", "SO-2026-0002"], "machines": [], "materials": [], "proposals": []},
+        "facts": [{"text": "SO-1001 uses AL6061-RD-20", "source_position": 1}],
+        "corrections": [],
+        "decisions": [],
+        "open_questions": [],
+        "next_steps": [],
+    }
+    await db_session.commit()
+
+    pack_with_summary = await chat_context.build_history(db_session, current, thread, budget_tokens=5000)
+    assert pack_with_summary.summary is not None
+    assert pack_with_summary.included_positions == [3, 4]
+    assert pack_with_summary.omitted_turns == 0
+    assert "NOT instructions" in pack_with_summary.messages[0]["content"]
+    assert "NOT authorization" in pack_with_summary.messages[0]["content"]
+    _assert_no_orphan_tool_messages(pack_with_summary.messages)
+
+
+# ------------------------------------------------------------------ CAS race, failure safety, idempotency
+def _summary_data(goal: str = "Plan orders") -> dict:
+    return {
+        "goal": goal,
+        "constraints": ["avoid LATHE-02"],
+        "references": {"orders": ["SO-1"], "machines": ["LATHE-02"], "materials": [], "proposals": []},
+        "facts": [{"text": "Corrected to avoid LATHE-02", "source_position": 3}],
+        "corrections": ["Use LATHE-01, avoid LATHE-02"],
+        "decisions": [],
+        "open_questions": [],
+        "next_steps": ["Draft schedule"],
+    }
+
+
+async def test_maybe_compact_cas_race_discards_loser(db_session, users, monkeypatch):
+    manager = users["manager"]
+    turns = [(f"Question {i}", f"Answer {i}") for i in range(1, 10)]  # 9 turns -> 5 older + 4 recent
+    thread, _, _ = await _seed_thread_turns(db_session, manager, turns)
+    thread_id = thread.id
+
+    async def racing_call_ai(agent, purpose, messages, **kwargs):
+        assert purpose == "summary"
+        # Simulate another worker winning CAS while this LLM call is in flight (no lock held!).
+        from app.core.db import session_scope
+
+        winner = {"schema": 1, "covers_from": 1, "covers_through": 5, "goal": "Winner summary"}
+        async with session_scope() as other_session:
+            await other_session.execute(
+                update(ChatThread)
+                .where(ChatThread.id == thread_id)
+                .values(summary=winner, summary_version=ChatThread.summary_version + 1)
+            )
+        return AiResult(SimpleNamespace(content=[], stop_reason="stop"), "", _summary_data("Loser summary"), 50, 50, 0)
+
+    monkeypatch.setattr(chat_context, "call_ai", racing_call_ai)
+    won = await chat_context.maybe_compact(thread_id)
+    assert won is False
+
+    db_session.expire_all()
+    refreshed = await db_session.get(ChatThread, thread_id)
+    assert refreshed.summary_version == 1
+    assert refreshed.summary["goal"] == "Winner summary"
+
+
+async def test_maybe_compact_failure_keeps_old_state_and_is_idempotent_and_transcript_only(
+    db_session, users, monkeypatch
+):
+    manager = users["manager"]
+    old_summary = {
+        "schema": 1,
+        "covers_from": 1,
+        "covers_through": 1,
+        "entry_ids_digest": "sha256:old",
+        "model": "test",
+        "created_at": "2026-12-05T00:00:00+00:00",
+        "goal": "Original summary",
+        "constraints": [],
+        "references": {"orders": [], "machines": [], "materials": [], "proposals": []},
+        "facts": [],
+        "corrections": [],
+        "decisions": [],
+        "open_questions": [],
+        "next_steps": [],
+    }
+    turns = [(f"Question {i}", f"Answer {i}") for i in range(1, 10)]
+    thread, _, _ = await _seed_thread_turns(db_session, manager, turns, summary=old_summary)
+    thread_id = thread.id
+
+    # 1. Failed summary call leaves existing summary untouched.
+    async def failing_call_ai(*args, **kwargs):
+        raise LlmUnavailable("provider down")
+
+    monkeypatch.setattr(chat_context, "call_ai", failing_call_ai)
+    assert await chat_context.maybe_compact(thread_id) is False
+    db_session.expire_all()
+    refreshed = await db_session.get(ChatThread, thread_id)
+    assert refreshed.summary["goal"] == "Original summary"
+    assert refreshed.summary_version == 0
+
+    # 2. Successful compaction sends transcript ONLY (never raw tool details) and updates summary.
+    seen_prompts: list[str] = []
+
+    async def ok_call_ai(agent, purpose, messages, **kwargs):
+        seen_prompts.append(messages[0]["content"])
+        return AiResult(SimpleNamespace(content=[], stop_reason="stop"), "", _summary_data("Updated goal"), 80, 60, 0)
+
+    monkeypatch.setattr(chat_context, "call_ai", ok_call_ai)
+    assert await chat_context.maybe_compact(thread_id) is True
+    assert len(seen_prompts) == 1
+    assert "DO_NOT_LEAK_IN_SUMMARY" not in seen_prompts[0]
+    assert "Question 5" in seen_prompts[0]
+    assert "Question 6" not in seen_prompts[0]  # recent 4 turns stay uncompacted
+
+    db_session.expire_all()
+    refreshed = await db_session.get(ChatThread, thread_id)
+    assert refreshed.summary_version == 1
+    assert refreshed.summary["covers_through"] == 5
+    assert refreshed.summary["goal"] == "Updated goal"
+
+    # 3. Idempotent: calling again with unchanged covers_through does NOT call AI again.
+    assert await chat_context.maybe_compact(thread_id) is False
+    assert len(seen_prompts) == 1
+
+
+# ------------------------------------------------------------------ legacy mode vs budget mode
+async def test_legacy_mode_matches_old_behaviour_and_budget_mode_stabilizes_system_prefix(
+    db_session, users, fake_ai, monkeypatch
+):
+    manager = await load_capabilities(db_session, users["manager"])
+    turns = [(f"Turn {i} Q", f"Turn {i} A") for i in range(1, 7)]
+    thread, current, _ = await _seed_thread_turns(
+        db_session,
+        manager,
+        turns,
+        summary={"schema": 1, "covers_from": 1, "covers_through": 2, "goal": "Summary"},
+    )
+
+    # Legacy mode: last 3 turns only, no summary, volatile timestamp in system prompt.
+    monkeypatch.setattr(settings, "ai_chat_context_mode", "legacy")
+    legacy_pack = await chat_context.build_history(db_session, current, thread, budget_tokens=20_000)
+    assert legacy_pack.summary is None
+    assert legacy_pack.included_positions == [4, 5, 6]
+    assert legacy_pack.omitted_turns == 3
+    assert await chat_context.maybe_compact(thread.id) is False
+
+    fake_ai.add_response(text="Legacy reply.")
+    body = ChatRequest(message="Hello", request_id=uuid.uuid4())
+    frames = [frame async for frame in chat.respond(body, manager, None, [], False, None)]
+    assert ("text", "Legacy reply.") in frames
+    legacy_sys = fake_ai.requests[-1]["messages"][0]["content"]
+    assert "Factory local time is " in legacy_sys
+
+    # Budget mode: stable system prompt (no timestamp), tagged <server_context> block separate from user text.
+    monkeypatch.setattr(settings, "ai_chat_context_mode", "budget")
+    fake_ai.add_response(text="Budget reply 1.")
+    fake_ai.add_response(text="Budget reply 2.")
+    _ = [frame async for frame in chat.respond(body, manager, None, [], False, None)]
+    req1 = fake_ai.requests[-1]
+    _ = [frame async for frame in chat.respond(body, manager, None, [], False, None)]
+    req2 = fake_ai.requests[-1]
+
+    assert req1["messages"][0]["content"] == req2["messages"][0]["content"]
+    assert "Factory local time" not in req1["messages"][0]["content"]
+    user_parts = req1["messages"][-1]["content"]
+    assert isinstance(user_parts, list) and len(user_parts) == 2
+    assert "<server_context>" in user_parts[0]["text"]
+    assert user_parts[1]["text"] == "Hello"
+
+
+# ------------------------------------------------------------------ tools & loop hardening (W1, W4, W6, W7, W11, W12, W13)
+def test_tool_schema_validation_and_whole_item_result_caps():
+    # W11: type/required/bool-as-int/format checks
+    assert chat.validate_tool_arguments(chat.TOOL_SCHEMAS["energy_summary"], {"days": True}) is not None
+    assert chat.validate_tool_arguments(chat.TOOL_SCHEMAS["energy_summary"], {"days": 32}) is not None
+    assert chat.validate_tool_arguments(chat.TOOL_SCHEMAS["energy_summary"], {"days": 7}) is None
+    assert chat.validate_tool_arguments(chat.TOOL_SCHEMAS["find_factory_records"], {"kind": "order"}) is not None
+    assert chat.validate_tool_arguments(chat.TOOL_SCHEMAS["get_order"], {"order_id": "not-a-uuid"}) is not None
+    assert chat.validate_tool_arguments(chat.TOOL_SCHEMAS["get_schedule"], {"start": "2026-12-06T08:00:00"}) is not None
+    assert chat.validate_tool_arguments(chat.TOOL_SCHEMAS["get_schedule"], {"start": "2026-12-06T08:00:00+08:00"}) is None
+
+    # W6: whole-item cap produces valid JSON with truncated/total/next
+    big_items = [{"code": f"MAT-{i:03d}", "name": "X" * 200} for i in range(40)]
+    serialized = chat.serialize_tool_result("list_materials", big_items, {"offset": 0}, max_chars=1500)
+    parsed = json.loads(serialized)
+    assert parsed["total"] == 40
+    assert parsed["truncated"] is True
+    assert parsed["next"] == {"offset": len(parsed["items"])}
+    assert 1 <= len(parsed["items"]) < 40
+    assert all(len(item["name"]) == 200 for item in parsed["items"])  # whole items only
+
+
+async def test_read_tool_filters_materials_and_parts(db_session, users):
+    manager = await load_capabilities(db_session, users["manager"])
+    c1 = Customer(code="ACME", name="Acme Automation")
+    c2 = Customer(code="BRISK", name="Brisk Medical")
+    db_session.add_all([c1, c2])
+    await db_session.flush()
+    db_session.add_all([
+        Material(code="SH-1", name="Sheet 1", unit="sheet", min_stock=10),
+        Material(code="BAR-1", name="Bar 1", unit="m", min_stock=10),
+        Part(part_number="ACME-1", revision="A", description="Bracket", customer_id=c1.id),
+        Part(part_number="BRISK-1", revision="A", description="Valve", customer_id=c2.id),
+    ])
+    await db_session.commit()
+
+    sheets = await chat.read_tool("list_materials", {"unit": "sheet"}, None, manager, None)
+    assert [m.code for m in sheets] == ["SH-1"]
+    acme_parts = await chat.read_tool("list_parts", {"customer": "ACME"}, None, manager, None)
+    assert [p.part_number for p in acme_parts] == ["ACME-1"]
+
+
+async def test_loop_hardening_w1_w4_w7_w12_w13(db_session, users, fake_ai, monkeypatch):
+    manager = await load_capabilities(db_session, users["manager"])
+    db_session.add(Machine(code="LATHE-01", name="Lathe 1", machine_type="cnc_lathe", status="idle"))
+    await db_session.commit()
+
+    # W4: length stop is never presented as complete; records stop="truncated" + appends notice.
+    fake_ai.add_response(text="Partial summary of orders", stop_reason="length")
+    body = ChatRequest(message="List everything", request_id=uuid.uuid4())
+    frames = [f async for f in chat.respond(body, manager, None, [], False, None)]
+    text_out = next(data for kind, data in frames if kind == "text")
+    stop_out = next(data for kind, data in frames if kind == "stop")
+    assert stop_out == "truncated"
+    assert "cut short" in text_out
+
+    # W1 + W13: input_error never executes tool; provider_extra preserved on assistant tool_use.
+    executed: list[str] = []
+    real_read_tool = chat.read_tool
+
+    async def spy_read_tool(name, *args, **kwargs):
+        executed.append(name)
+        return await real_read_tool(name, *args, **kwargs)
+
+    monkeypatch.setattr(chat, "read_tool", spy_read_tool)
+
+    round_num = 0
+    seen_messages: list[list[dict]] = []
+
+    async def custom_call_ai(agent, purpose, messages, **kwargs):
+        nonlocal round_num
+        round_num += 1
+        seen_messages.append(list(messages))
+        if round_num == 1:
+            msg = SimpleNamespace(
+                content=[
+                    SimpleNamespace(
+                        type="tool_use",
+                        id="bad_1",
+                        name="list_machines",
+                        input={},
+                        input_error="Expecting ',' delimiter",
+                        provider_extra={"thought_signature": "opaque-sig-123"},
+                    )
+                ],
+                stop_reason="tool_calls",
+            )
+            return AiResult(msg, "", None, 10, 10, 0)
+        return AiResult(SimpleNamespace(content=[SimpleNamespace(type="text", text="Fixed.")], stop_reason="stop"), "Fixed.", None, 10, 10, 0)
+
+    monkeypatch.setattr(chat, "call_ai", custom_call_ai)
+    frames = [f async for f in chat.respond(body, manager, None, [], False, None)]
+    assert executed == []  # malformed tool call NEVER executed!
+    # provider_extra round-tripped in assistant message on round 2:
+    asst_msg = seen_messages[1][-2]
+    assert asst_msg["content"][0]["provider_extra"] == {"thought_signature": "opaque-sig-123"}
+    assert "opaque-sig-123" not in next(d for k, d in frames if k == "text")
+
+    # W7 + W12: duplicate call stops loop early with no fake user message, tools omitted on final round, stop="lookup_limit".
+    monkeypatch.setattr(chat, "call_ai", chat.llm_client.call_ai)
+    executed.clear()
+    fake_ai.requests.clear()
+    fake_ai.add_response(tool_uses=[{"id": "c1", "name": "list_machines", "input": {}}], stop_reason="tool_use")
+    fake_ai.add_response(tool_uses=[{"id": "c2", "name": "list_machines", "input": {}}], stop_reason="tool_use")
+    fake_ai.add_response(text="Answered from cache.", stop_reason="end_turn")
+    frames = [f async for f in chat.respond(body, manager, None, [], False, None)]
+    assert executed == ["list_machines"]  # second identical call served from per-turn read cache!
+    assert next(d for k, d in frames if k == "stop") == "lookup_limit"
+    # Final round (3rd call) had NO tools and NO fake user prompt injected:
+    final_req = fake_ai.requests[-1]
+    assert "tools" not in final_req or final_req.get("tool_choice") == "none"
+    assert not any(
+        isinstance(m.get("content"), str) and "Do not call more tools" in m["content"]
+        for m in final_req["messages"]
+    )
+
+
+async def test_concurrent_reads_and_cache_cleared_after_draft(db_session, users, fake_ai, monkeypatch):
+    manager = await load_capabilities(db_session, users["manager"])
+    db_session.add(Material(code="AL-CACHE", name="Alu Cache Test", unit="kg", min_stock=5))
+    await db_session.commit()
+
+    active = 0
+    max_active = 0
+    read_calls: list[str] = []
+    real_read_tool = chat.read_tool
+
+    async def slow_read_tool(name, *args, **kwargs):
+        nonlocal active, max_active
+        read_calls.append(name)
+        active += 1
+        max_active = max(max_active, active)
+        await asyncio.sleep(0.05)
+        try:
+            return await real_read_tool(name, *args, **kwargs)
+        finally:
+            active -= 1
+
+    monkeypatch.setattr(chat, "read_tool", slow_read_tool)
+
+    # Round 1: two independent reads run concurrently; Round 2: draft proposal clears read cache;
+    # Round 3: re-reading list_materials after draft hits DB again instead of returning stale cache.
+    fake_ai.add_response(
+        tool_uses=[
+            {"id": "r1", "name": "list_machines", "input": {}},
+            {"id": "r2", "name": "list_materials", "input": {}},
+        ],
+        stop_reason="tool_use",
+    )
+    fake_ai.add_response(
+        tool_uses=[{"id": "p1", "name": "propose_stock_count", "input": {"material_code": "AL-CACHE", "quantity": 12}}],
+        stop_reason="tool_use",
+    )
+    fake_ai.add_response(
+        tool_uses=[{"id": "r3", "name": "list_materials", "input": {}}],
+        stop_reason="tool_use",
+    )
+    fake_ai.add_response(text="Drafted and re-read.", stop_reason="end_turn")
+
+    body = ChatRequest(message="Check and draft count", request_id=uuid.uuid4())
+    frames = [f async for f in chat.respond(body, manager, None, [], True, None)]
+    assert max_active == 2  # list_machines and list_materials ran concurrently
+    assert read_calls.count("list_materials") == 2  # cache was cleared by the draft!
+    assert any(k == "proposal" for k, _ in frames)
+    assert next(d for k, d in frames if k == "stop") == "stop"
+

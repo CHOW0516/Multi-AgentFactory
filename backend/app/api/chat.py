@@ -301,7 +301,7 @@ def validate_tool_arguments(schema: dict, arguments, path: str = "") -> str | No
         if schema.get("additionalProperties") is False:
             extra = sorted(set(arguments) - set(props))
             if extra:
-                return f"Unexpected tool input: {', '.join(extra)}"
+                return "Unexpected tool input"
         for req in schema.get("required") or []:
             if req not in arguments or arguments[req] is None:
                 return f"Missing required argument '{req}'"
