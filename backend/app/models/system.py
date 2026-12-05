@@ -77,6 +77,13 @@ class LlmCall(TableBase):
     tokens_out: Mapped[int] = mapped_column(Integer, default=0)
     cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), default=0)
     stop_reason: Mapped[str | None] = mapped_column(String(30))
+    # Null on rows written before 0012 or when the provider does not report the field.
+    cached_tokens_in: Mapped[int | None] = mapped_column(Integer)
+    reasoning_tokens_out: Mapped[int | None] = mapped_column(Integer)
+    estimated_tokens_in: Mapped[int | None] = mapped_column(Integer)
+    usage_reported: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    chat_entry_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
 
 
 class Notification(TableBase):

@@ -53,6 +53,14 @@ class Settings(BaseSettings):
         '{"grafilab/glm-5.3-flash": [0.08, 0.26, 0.02], "gemini/gemini-3.8-flash": [0.49, 2.45, 0.49]}'
     )
     llm_max_tokens: int = 4096
+    # JSON: {"model": [context tokens, max output tokens]} from Grafilab GET /v1/models (read 2026-12-06).
+    # A model missing here gets a conservative 128000/8192 in app.llm.tokens.model_limits.
+    ai_model_limits: str = (
+        '{"grafilab/glm-5.3-flash": [1000000, 131072], "gemini/gemini-3.8-flash": [1048576, 65536]}'
+    )
+    # Assistant chat working-context budget (input tokens per model call), far below the model limit on purpose.
+    ai_chat_input_budget: int = 24000
+    ai_chat_context_mode: Literal["budget", "legacy"] = "budget"  # legacy = last 3 turns, the pre-0012 behaviour
     llm_daily_cost_limit_usd: float = 20.0
     llm_extraction_daily_cost_limit_usd: float = 10.0  # separate cap for PO reading
 

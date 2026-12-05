@@ -29,6 +29,9 @@ class ChatThread(TableBase):
     po_key: Mapped[str | None] = mapped_column(String(160))
     title: Mapped[str | None] = mapped_column(String(120))
     last_position: Mapped[int] = mapped_column(default=0)
+    # Derived context for the assistant, never instructions: see docs/ai-harness.md.
+    summary: Mapped[dict | None] = mapped_column(JSONB)
+    summary_version: Mapped[int] = mapped_column(default=0, server_default="0")
 
 
 class ChatEntry(TableBase):
