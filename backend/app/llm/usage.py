@@ -3,6 +3,7 @@
 from contextvars import ContextVar
 from dataclasses import dataclass
 from decimal import Decimal
+from uuid import UUID
 
 
 @dataclass
@@ -13,6 +14,7 @@ class UsageTotals:
 
 
 current_usage: ContextVar[UsageTotals | None] = ContextVar("current_usage", default=None)
+current_chat_entry: ContextVar[UUID | None] = ContextVar("current_chat_entry", default=None)
 
 
 def add_usage(tokens_in: int, tokens_out: int, cost_usd: Decimal) -> None:
