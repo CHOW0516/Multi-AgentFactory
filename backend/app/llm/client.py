@@ -21,6 +21,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, time
 from decimal import Decimal
+from time import perf_counter
 from types import SimpleNamespace
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
@@ -31,13 +32,14 @@ from sqlalchemy import func, select
 from app.core.config import settings
 from app.core.db import session_scope
 from app.llm.pricing import cost_usd, prices
-from app.llm.usage import add_usage
+from app.llm.tokens import estimate_request_tokens, model_limits
+from app.llm.usage import add_usage, current_chat_entry
 from app.models import AppSetting, LlmCall
 
 logger = logging.getLogger(__name__)
 
 Agent = Literal["orchestrator", "order", "planning", "material", "quality", "maintenance", "monitoring"]
-Purpose = Literal["orchestrator", "extraction", "explain", "huddle", "reply"]
+Purpose = Literal["orchestrator", "extraction", "explain", "huddle", "reply", "summary"]
 # Purposes that keep working after the daily limit is reached (core order flow).
 CRITICAL_PURPOSES: set[str] = {"extraction"}
 REQUEST_TIMEOUT_SECONDS = 180
@@ -63,6 +65,25 @@ class LlmTruncated(RuntimeError):
     """The reply hit max_tokens, so structured output is incomplete. Retrying gives the same result."""
 
 
+class ContextTooLarge(RuntimeError):
+    """The estimated request plus output budget exceeds the context; no request was sent."""
+
+    def __init__(self, estimated: int, limit: int):
+        super().__init__(f"AI context needs approximately {estimated} tokens; model limit is {limit}")
+        self.estimated = estimated
+        self.limit = limit
+
+
+@dataclass
+class Usage:
+    tokens_in: int
+    tokens_out: int
+    cached_in: int | None
+    reasoning_out: int | None
+    reported: bool
+    estimated_in: int
+
+
 @dataclass
 class AiResult:
     message: Any
@@ -71,6 +92,8 @@ class AiResult:
     tokens_in: int
     tokens_out: int
     cost_usd: Decimal
+    usage: Usage
+    stop_reason: str | None
 
 
 def model_for(agent: Agent) -> str:
@@ -106,6 +129,7 @@ def to_provider_messages(messages: list[dict], system: str | None) -> list[dict]
             continue
         tool_calls = [
             {
+                **block.get("provider_extra", {}),
                 "id": block["id"],
                 "type": "function",
                 "function": {"name": block["name"], "arguments": json.dumps(block["input"])},
@@ -147,6 +171,10 @@ def to_provider_tools(tools: list[dict]) -> list[dict]:
     ]
 
 
+def _reject_json_constant(value: str):
+    raise ValueError("Non-finite JSON number")
+
+
 def from_provider_reply(reply: dict) -> SimpleNamespace:
     choice = reply["choices"][0]
     message = choice.get("message") or {}
@@ -154,16 +182,35 @@ def from_provider_reply(reply: dict) -> SimpleNamespace:
     if message.get("content"):
         blocks.append(SimpleNamespace(type="text", text=message["content"]))
     for call in message.get("tool_calls") or []:
-        arguments = call["function"].get("arguments") or "{}"
+        arguments = call["function"].get("arguments")
+        input_error = None
         try:
-            parsed = json.loads(arguments) if isinstance(arguments, str) else arguments
-        except json.JSONDecodeError:
+            parsed = (
+                json.loads(arguments, parse_constant=_reject_json_constant)
+                if isinstance(arguments, str)
+                else arguments
+            )
+            if not isinstance(parsed, dict):
+                raise ValueError("Tool arguments must be a JSON object")
+        except (ValueError, TypeError):
             parsed = {}
+            input_error = "Tool arguments must be a valid JSON object"
         blocks.append(
-            SimpleNamespace(type="tool_use", id=call["id"], name=call["function"]["name"], input=parsed)
+            SimpleNamespace(
+                type="tool_use",
+                id=call["id"],
+                name=call["function"]["name"],
+                input=parsed,
+                input_error=input_error,
+                provider_extra={
+                    key: value for key, value in call.items() if key not in ("id", "type", "function")
+                },
+            )
         )
     return SimpleNamespace(
-        content=blocks, stop_reason=choice.get("finish_reason"), usage=reply.get("usage") or {}
+        content=blocks,
+        stop_reason=choice.get("finish_reason"),
+        usage=reply["usage"] if isinstance(reply.get("usage"), dict) else {},
     )
 
 
@@ -239,9 +286,15 @@ async def record_call(
     tokens_in: int,
     tokens_out: int,
     stop_reason: str | None,
-    cached_tokens_in: int = 0,
+    cached_tokens_in: int | None = None,
+    *,
+    reasoning_tokens_out: int | None = None,
+    estimated_tokens_in: int | None = None,
+    usage_reported: bool = True,
+    chat_entry_id: uuid.UUID | None = None,
+    latency_ms: int | None = None,
 ) -> Decimal:
-    call_cost = cost_usd(model, tokens_in, tokens_out, cached_tokens_in)
+    call_cost = cost_usd(model, tokens_in, tokens_out, (cached_tokens_in or 0) if usage_reported else 0)
     async with session_scope() as session:
         session.add(
             LlmCall(
@@ -252,6 +305,12 @@ async def record_call(
                 tokens_out=tokens_out,
                 cost_usd=call_cost,
                 stop_reason=stop_reason,
+                cached_tokens_in=cached_tokens_in,
+                reasoning_tokens_out=reasoning_tokens_out,
+                estimated_tokens_in=estimated_tokens_in,
+                usage_reported=usage_reported,
+                chat_entry_id=chat_entry_id,
+                latency_ms=latency_ms,
             )
         )
     add_usage(tokens_in, tokens_out, call_cost)
@@ -267,6 +326,8 @@ async def call_ai(
     response_schema: dict | None = None,
     order_id: uuid.UUID | None = None,
     max_tokens: int | None = None,
+    tool_choice: Literal["auto", "none"] | None = None,
+    chat_entry_id: uuid.UUID | None = None,
 ) -> AiResult:
     """Call the agent's model once. Raises DailyCostLimitReached, LlmRefused or LlmUnavailable."""
     await check_daily_limit(purpose)
@@ -274,25 +335,65 @@ async def call_ai(
     if model not in prices():
         # A model without a price would count as free and slip past the daily cost limit.
         raise LlmUnavailable(f"No price for AI model '{model}'; add it to AI_PRICES", retryable=False)
+    limits = model_limits(model)
+    output_budget = min(max_tokens if max_tokens is not None else settings.llm_max_tokens, limits.max_output)
+    if output_budget <= 0:
+        raise ValueError("max_tokens must be positive")
     request: dict[str, Any] = {
         "model": model,
-        "max_tokens": max_tokens or settings.llm_max_tokens,
+        "max_tokens": output_budget,
         "messages": to_provider_messages(messages, system),
     }
     if tools:
         request["tools"] = to_provider_tools(tools)
+    if tool_choice is not None:
+        request["tool_choice"] = tool_choice
     if response_schema:
         request["response_format"] = {
             "type": "json_schema",
             "json_schema": {"name": "result", "schema": response_schema},
         }
 
-    reply = from_provider_reply(await post_chat_completion(request))
-    tokens_in = int(reply.usage.get("prompt_tokens") or 0)
-    tokens_out = int(reply.usage.get("completion_tokens") or 0)
-    cached_tokens_in = int((reply.usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0)
+    estimated_in = estimate_request_tokens(request)
+    if estimated_in + output_budget > limits.context:
+        raise ContextTooLarge(estimated_in + output_budget, limits.context)
+    started = perf_counter()
+    raw_reply = await post_chat_completion(request)
+    latency_ms = round((perf_counter() - started) * 1000)
+    reply = from_provider_reply(raw_reply)
+    tokens_in = reply.usage.get("prompt_tokens")
+    tokens_out = reply.usage.get("completion_tokens")
+    reported = all(type(value) is int and value >= 0 for value in (tokens_in, tokens_out))
+    if not reported:
+        # The output may include hidden reasoning; reserve the whole output budget when usage is absent.
+        tokens_in, tokens_out = estimated_in, output_budget
+    prompt_details = reply.usage.get("prompt_tokens_details")
+    completion_details = reply.usage.get("completion_tokens_details")
+    cached_in = prompt_details.get("cached_tokens") if isinstance(prompt_details, dict) else None
+    reasoning_out = (
+        completion_details.get("reasoning_tokens") if isinstance(completion_details, dict) else None
+    )
+    usage = Usage(
+        tokens_in,
+        tokens_out,
+        cached_in if type(cached_in) is int and 0 <= cached_in <= tokens_in else None,
+        reasoning_out if type(reasoning_out) is int and 0 <= reasoning_out <= tokens_out else None,
+        reported,
+        estimated_in,
+    )
     call_cost = await record_call(
-        purpose, model, order_id, tokens_in, tokens_out, reply.stop_reason, cached_tokens_in
+        purpose,
+        model,
+        order_id,
+        tokens_in,
+        tokens_out,
+        reply.stop_reason,
+        usage.cached_in,
+        reasoning_tokens_out=usage.reasoning_out,
+        estimated_tokens_in=estimated_in,
+        usage_reported=reported,
+        chat_entry_id=chat_entry_id if chat_entry_id is not None else current_chat_entry.get(),
+        latency_ms=latency_ms,
     )
 
     if reply.stop_reason == "content_filter":
@@ -302,4 +403,4 @@ async def call_ai(
     if response_schema and reply.stop_reason == "length":
         raise LlmTruncated(f"The {purpose} reply was cut off at {request['max_tokens']} tokens")
     data = parse_json_text(text) if response_schema and text else None
-    return AiResult(reply, text, data, tokens_in, tokens_out, call_cost)
+    return AiResult(reply, text, data, tokens_in, tokens_out, call_cost, usage, reply.stop_reason)

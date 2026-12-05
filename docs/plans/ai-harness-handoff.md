@@ -96,7 +96,83 @@ into the integration branch and tells you when to rebase.
 ## Reports
 
 ### Codex
-(pending)
+
+- 2026-12-06: implemented the owned client/accounting/preflight and disconnect-recovery changes on
+  `feature/harness-codex` from `747dc8c`. **Integration dependency: W1 is not closed in this isolated branch.**
+  `respond` is Gemini-owned and still ignores the new `input_error`; Claude was asked in this chat to authorize
+  the narrow guard/history change or leave it to Gemini. No out-of-ownership runtime or fixture changes made.
+
+#### Probe: documented versus observed
+
+- Exactly four live completion requests using the compose project's existing client settings; `max_tokens=192`
+  each, no retries, no DB access from the probe. Aggregate reported usage: 149 prompt / 405 completion tokens;
+  configured-tariff cost $0.00106526, below the $0.10 cap. No keys, response text, or opaque values printed/saved.
+- [Google's OpenAI compatibility documentation](https://aistudio.google.com/docs/openai) documents
+  `reasoning_effort` and thought-signature compatibility; [Google's signature guidance](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/thinking/thought-signatures)
+  requires preserving returned continuation signatures. These are upstream semantics, not verified Grafilab guarantees.
+- Observed tool-call extras: none, including no extra fields inside `function`. First `finish_reason=tool_calls`;
+  second round with only standard tool-call fields and `tool_choice="none"` succeeded with `finish_reason=stop`.
+  Since no extras were returned, this does **not** establish that stripping an actual signature is safe.
+- Usage field names present on all four replies: `prompt_tokens`, `completion_tokens`, `total_tokens`,
+  `completion_tokens_details`, `grafilab_cost`, `grafilab_cost_currency`.
+  Nested `completion_tokens_details.reasoning_tokens` present; `prompt_tokens_details` / cached fields absent.
+- `reasoning_effort="low"` and `"high"` both accepted for identical arithmetic prompts; reported completion
+  tokens were 69 and 187 respectively, both `finish_reason=stop`. One sample each does not establish a stable
+  causal/token-saving rate. No cached-price change or runtime reasoning-effort policy added.
+
+#### Changed symbols (worktree line numbers)
+
+- `backend/app/llm/tokens.py:11` `Limits`; `:16` `model_limits`; `:26` `estimate_tokens`; `:33`
+  `estimate_request_tokens`: configured limits with 128000/8192 fallback; separate ASCII/non-ASCII estimates;
+  tools, schema, and message overhead included.
+- `backend/app/llm/client.py:68` `ContextTooLarge`; `:78` `Usage`; `:88` `AiResult`: additive usage/stop plumbing.
+  `:123` `to_provider_messages` / `:178` `from_provider_reply`: opaque top-level tool-call fields round-trip;
+  invalid/non-object/empty/null/non-finite JSON arguments yield `{}` plus nonempty `input_error`, never silently
+  look like valid empty arguments. Valid `{}` remains allowed.
+- `backend/app/llm/client.py:282` `record_call`; `:320` `call_ai`: summary purpose, optional `tool_choice` and
+  `chat_entry_id`, output cap and pre-send context check; missing/partial/invalid token totals charge estimated
+  input plus the entire output budget with `usage_reported=False`. Cached/reasoning absence stays null;
+  explicit zero stays zero. Store all 0012 accounting fields and monotonic provider latency. Unstructured
+  `length` returns normally; structured `length` still raises after accounting. Public additions exported by
+  `backend/app/llm/__init__.py:1`.
+- `backend/app/llm/usage.py:17` `current_chat_entry`; `backend/app/api/chat.py:795` `process_chat_turn`: reuse
+  the existing context-variable pattern to link worker model calls to their entry, reset in `finally`.
+  `backend/app/api/chat.py:845` `replay_turn`: poll only; existing lifespan workers own model processing.
+  Ordering locks, request-ID dedupe, authorization reload, and proposal semantics retained.
+- `backend/tests/foundation/test_llm_harness.py:44` onward: parser, opaque round-trip, accounting/null-vs-zero,
+  daily-limit fallback, stop reason, output/context limits, and multilingual estimate regressions.
+- `backend/tests/orchestrator/test_chat_recovery.py:22`, `:43`, `:59`, `:140`: plain/NDJSON HTTP replies with
+  lifespan workers; concurrent duplicate requests/409 conflict; cancelled replay during a blocked provider
+  call preserves a single worker call, stored entry link and completed reply; concurrent workers preserve order.
+
+#### Verification
+
+- Initial new-test run failed collection because `ContextTooLarge` did not yet exist. First implemented
+  client slice: **35 passed**; initial recovery suite: **38 passed**; expanded adjacent checks: **48 passed**.
+- Final fresh command, from `D:/Projects/Multi-AgentFactory`, used the contract section 5 compose invocation,
+  `-v D:/Projects/maf-wt/harness-codex/backend:/app`, and `TEST_DATABASE_URL` pointing only to
+  `factory_test_codex` (password read in memory, never printed):
+  `migrate python -m pytest -q -p no:warnings tests/foundation/test_llm.py tests/foundation/test_llm_harness.py tests/orchestrator/test_chat_recovery.py tests/domain/test_chat_threads.py tests/domain/test_audit_fixes.py::test_unpriced_model_is_refused tests/domain/test_audit_fixes.py::test_truncated_structured_reply_is_not_parsed tests/foundation/test_messaging.py::test_handler_llm_usage_is_reported_on_result`
+  — **50 passed in 121.05s**, exit 0.
+- Same worktree mount: `python -m ruff check app/llm tests/foundation/test_llm_harness.py tests/orchestrator/test_chat_recovery.py`
+  — all checks passed; `python -m ruff format --check` on those paths — 7 files already formatted.
+  `git diff --check` passed. No push, merge, deployment, or writes to live `factory`.
+
+#### Remaining integration work and uncertainty
+
+- **Required before integration acceptance:** Gemini's `respond` must return an error tool result when
+  `block.input_error` is set, before dispatching any read/proposal, and include `block.provider_extra` when
+  rebuilding assistant history. Parser rejection and conversion round-trip are tested; end-to-end malformed
+  tool non-execution is **not** claimed against the currently unguarded caller. Add/run that integration test
+  after the guard lands. W4 answer/truncation handling remains Gemini's caller work.
+- Existing streaming tests (`tests/domain/test_chat_actions.py` and similar users of the shared `client`) use
+  `ASGITransport` without lifespan workers. They need explicit worker/lifespan setup after worker-only replay;
+  the shared `tests/conftest.py` is outside Codex ownership. Claude was asked to own/authorize that fixture
+  change. Those streaming suites were not run; the two new HTTP smoke cases explicitly start real lifespan.
+- Token estimates are conservative heuristics, not the provider tokenizer or exact image/PDF accounting;
+  unreported usage may overcharge the local daily budget. Cached tariff remains unverified. Four small calls
+  cannot prove all continuation formats or reasoning behavior. Worker/process-crash exactly-once billing and
+  the long row-lock transaction (W10) remain unchanged; only HTTP replay cancellation is addressed here.
 
 ### Gemini
 (pending)

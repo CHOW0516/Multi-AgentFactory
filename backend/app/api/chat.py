@@ -794,6 +794,8 @@ async def generate_reply(session, app, entry, thread):
 
 async def process_chat_turn(app, thread_id=None):
     """A locked queued turn is reclaimed automatically if its worker stops before committing."""
+    from app.llm.usage import current_chat_entry
+
     earlier = aliased(ChatEntry)
     query = (
         select(ChatEntry)
@@ -815,7 +817,11 @@ async def process_chat_turn(app, thread_id=None):
         if entry is None:
             return False
         thread = await session.get(ChatThread, entry.thread_id)
-        await generate_reply(session, app, entry, thread)
+        token = current_chat_entry.set(entry.id)
+        try:
+            await generate_reply(session, app, entry, thread)
+        finally:
+            current_chat_entry.reset(token)
         # Use the latest sequence after generating the reply. Intake and other managers can
         # append while the model is working, and each reply needs a fresh unread position.
         thread = await session.get(ChatThread, entry.thread_id, with_for_update=True, populate_existing=True)
@@ -849,8 +855,8 @@ async def replay_turn(app, identifier, thread_id, structured, user):
                     else None
                 )
                 break
-        if not await process_chat_turn(app, thread_id):
-            await asyncio.sleep(0.25)
+        # Only lifespan workers process turns; a disconnected replay must not cancel a model call.
+        await asyncio.sleep(0.25)
     for tool in entry.details.get("tools", []):
         yield chat_frame("tool", tool, structured)
     if out:
