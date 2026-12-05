@@ -1,5 +1,4 @@
 import asyncio
-import inspect
 import json
 import logging
 import math
@@ -33,8 +32,7 @@ from app.core.config import settings
 from app.core.db import session_scope
 from app.core.permissions import has, load_capabilities, require
 from app.core.security import create_access_token
-from app.llm import client as llm_client
-from app.llm.client import DailyCostLimitReached, LlmRefused, LlmUnavailable, call_ai
+from app.llm.client import ContextTooLarge, DailyCostLimitReached, LlmRefused, LlmUnavailable, call_ai
 from app.mail.digest import summarize_inbox
 from app.models import (
     ActionProposal,
@@ -74,7 +72,7 @@ logger = logging.getLogger(__name__)
 MAX_ROUNDS = 6
 # Each round resends the history, so keep it short in legacy mode: the last 3 questions and answers.
 HISTORY_MESSAGES = 6
-CHAT_MAX_TOKENS = 1000
+CHAT_MAX_TOKENS = 4000
 MAX_SCHEDULE_ROWS = 30
 # Reserve input tokens for stable system prompt, tool definitions, and tool round outputs.
 CONTEXT_SYSTEM_AND_TOOLS_RESERVE = 4000
@@ -131,9 +129,9 @@ CHAT_TRUNCATION_NOTICES = {
     "ms": "\n\n*(Jawapan dipotong pada had output. Minta saya sambung atau kecilkan soalan.)*",
 }
 CHAT_CONTEXT_TOO_LARGE = {
-    "en": "This conversation is too large for one request. Please start a new thread or narrow the question.",
-    "zh-Hans": "当前对话内容过长，超出单次请求限制。请开启新对话或缩小问题范围。",
-    "ms": "Perbualan ini terlalu panjang untuk satu permintaan. Sila mulakan perbualan baharu atau kecilkan soalan.",
+    "en": "This request is too large to process safely. Please start a new thread or narrow the question.",
+    "zh-Hans": "该请求内容过大，无法安全处理。请开启新对话或缩小问题范围。",
+    "ms": "Permintaan ini terlalu besar untuk diproses dengan selamat. Sila mulakan perbualan baharu atau kecilkan soalan.",
 }
 
 UUID = {"type": "string", "format": "uuid"}
@@ -850,44 +848,6 @@ def _canonical_tool_args(arguments) -> str:
         return repr(arguments)
 
 
-def _reply_stop_reason(reply) -> str | None:
-    return getattr(reply, "stop_reason", None) or getattr(getattr(reply, "message", None), "stop_reason", None)
-
-
-async def _call_chat_ai(
-    messages,
-    *,
-    system: str,
-    tools: list[dict] | None,
-    order_id,
-    max_tokens: int,
-    final_round: bool,
-    chat_entry_id: uuid.UUID | None = None,
-):
-    """Thin adapter onto contract §3.1 call_ai so pre- and post-Codex merges work cleanly."""
-    params = inspect.signature(llm_client.call_ai).parameters
-    kwargs: dict = {
-        "messages": messages,
-        "system": system,
-        "order_id": order_id,
-        "max_tokens": max_tokens,
-    }
-    if final_round:
-        if "tool_choice" in params:
-            # Probe verified: tool_choice="none" is accepted and keeps tools in the request for valid tool history.
-            kwargs["tools"] = tools
-            kwargs["tool_choice"] = "none"
-        else:
-            kwargs["tools"] = None
-    else:
-        kwargs["tools"] = tools
-        if "tool_choice" in params and tools:
-            kwargs["tool_choice"] = "auto"
-    if "chat_entry_id" in params and chat_entry_id is not None:
-        kwargs["chat_entry_id"] = chat_entry_id
-    return await call_ai("orchestrator", "orchestrator", **kwargs)
-
-
 async def respond(body, user, app, history, actions_enabled, saved_proposal, *, chat_entry_id=None):
     legacy_mode = settings.ai_chat_context_mode == "legacy"
     preferences = Preferences.model_validate(user.preferences or {})
@@ -980,22 +940,23 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal, *, 
     no_progress_rounds = 0
     force_final = False
     hit_lookup_limit = False
-    context_too_large_cls = getattr(llm_client, "ContextTooLarge", None)
     try:
         for round_number in range(MAX_ROUNDS):
             is_final = force_final or round_number == MAX_ROUNDS - 1
             if is_final and round_number > 0:
                 hit_lookup_limit = True
-            reply = await _call_chat_ai(
-                messages,
-                system=system,
+            reply = await call_ai(
+                "orchestrator",
+                "orchestrator",
+                messages=messages,
                 tools=tools,
+                system=system,
                 order_id=body.order_id,
                 max_tokens=CHAT_MAX_TOKENS,
-                final_round=is_final,
+                tool_choice=("none" if is_final else "auto") if tools else None,
                 chat_entry_id=chat_entry_id,
             )
-            finish_reason = _reply_stop_reason(reply)
+            finish_reason = reply.stop_reason
             blocks = [block for block in reply.message.content if block.type == "tool_use"]
             if not blocks or is_final:
                 if reply.text:
@@ -1140,6 +1101,9 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal, *, 
                 if not round_has_input_error or no_progress_rounds >= 2:
                     force_final = True
                     hit_lookup_limit = True
+    except ContextTooLarge:
+        answer = context_too_large_error
+        stop_reason = "context_limit"
     except DailyCostLimitReached:
         answer = errors[1]
         stop_reason = "budget"
@@ -1149,12 +1113,6 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal, *, 
     except LlmUnavailable:
         answer = errors[3]
         stop_reason = "unavailable"
-    except Exception as exc:
-        if context_too_large_cls is not None and isinstance(exc, context_too_large_cls):
-            answer = context_too_large_error
-            stop_reason = "context_too_large"
-        else:
-            raise
     yield "text", answer
     yield "stop", stop_reason
 

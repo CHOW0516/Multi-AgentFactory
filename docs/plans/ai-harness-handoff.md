@@ -278,6 +278,21 @@ genuine oversized-text error are preserved, rather than bypassing preflight by p
 - 2026-12-06 (probe follow-ups A & B on `feature/harness-gemini`):
   - `backend/app/api/chat.py` (`respond:1023-1145`, `_call_chat_ai:857-887`): `input_error` returns `is_error=True` with `"arguments were not valid JSON; resend the call with a JSON object"`, does not pollute `seen_calls`, and counts toward `no_progress_rounds` (1 retry allowed, 2nd consecutive no-progress round forces final synthesis with `stop="lookup_limit"`); `provider_extra` preserved on assistant `tool_use` dict; final round keeps `tools` + sends `tool_choice="none"` once `call_ai` accepts `tool_choice` (removed toggle); stable prefix kept with no cache-saving claims.
   - `backend/tests/orchestrator/test_chat_context.py`: **10 passed** on `factory_test_gemini` (verified `input_error` exact message + no-progress cutoff, `provider_extra` round-trip, and `tool_choice="none"` keeping `tools`).
+- 2026-12-06 (post-Codex rebase onto `38fdc37`, shims removed, `CHAT_MAX_TOKENS=4000`):
+  - **Changes**:
+    - `backend/app/api/chat_context.py`: removed local `_fallback_estimate_tokens` shim; imports `estimate_tokens` directly from `app.llm.tokens`.
+    - `backend/app/api/chat.py`: removed `_call_chat_ai`, `_reply_stop_reason`, `inspect` feature detection, and dynamic `ContextTooLarge` lookup; set `CHAT_MAX_TOKENS = 4000`; `respond` calls `call_ai(..., tools=tools, max_tokens=CHAT_MAX_TOKENS, tool_choice=("none" if is_final else "auto") if tools else None, chat_entry_id=chat_entry_id)` directly, reads `reply.stop_reason`, and catches `ContextTooLarge` directly (`stop_reason = "context_limit"`, brief localized notice, never silently drops latest user message). Stable prefix kept (static system + tools first, volatile `<server_context>` in user turn last).
+    - `backend/tests/orchestrator/test_chat_context.py`: updated `AiResult` helpers to real 8-field §3.1 dataclass (`Usage`, `stop_reason`), added `ContextTooLarge` (`stop="context_limit"`) test, verified `tool_choice="none"` keeping `tools` on final round.
+  - **Wiring request for Claude (`maybe_compact`)**: in `backend/app/api/chat.py` `process_chat_turn` (after the `async with session_scope() as session:` block commits at `:1331`, capturing `completed_thread_id = entry.thread_id` and `completed = entry.status == "complete"` inside the block), add:
+    ```python
+    if completed:
+        await maybe_compact(completed_thread_id)
+    ```
+    (imported from `app.api.chat_context`). Runs outside the turn transaction/lock; catches failures internally and uses CAS.
+  - **Verification (`factory_test_gemini` + desktop Vitest)**:
+    - `tests/orchestrator`, `tests/domain/test_chat_threads.py`, `tests/domain/test_chat_actions.py`: **131 passed, 1 failed** (only `tests/orchestrator/test_operations.py:87` `test_chat_unknown_machine_code_and_last_round`, which still asserts the removed pre-W7 fake user message `"Do not call more tools"` — outside Gemini ownership, flagged for Claude).
+    - `evals/test_run_eval.py`: **6 passed**.
+    - Desktop `vitest run tests/pages/chat-actions.test.tsx`: **3 passed**; `tsc --noEmit`: **exit 0**.
 
 ### Claude
 - 2026-12-06: gate passed; worker chats `bypassPermissions` (Morphy chat metadata). `factory_eval` created,

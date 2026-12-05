@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import json
 import logging
-import math
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -19,6 +18,7 @@ from sqlalchemy import select, update
 from app.core.config import settings
 from app.core.db import session_scope
 from app.llm.client import call_ai, model_for
+from app.llm.tokens import estimate_tokens
 from app.models import ChatEntry, ChatThread
 
 logger = logging.getLogger(__name__)
@@ -98,38 +98,6 @@ class ContextPack:
     included_positions: list[int]
     omitted_turns: int  # older turns neither included nor covered by the summary
     estimated_tokens: int
-
-
-def _fallback_estimate_tokens(value: str | dict | list) -> int:
-    """Conservative, script-aware token estimate (ASCII/JSON and CJK/non-ASCII counted separately)."""
-    if isinstance(value, str):
-        text = value
-    else:
-        text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-    if not text:
-        return 0
-    ascii_chars = 0
-    cjk_wide_chars = 0
-    other_non_ascii = 0
-    for ch in text:
-        code = ord(ch)
-        if code < 128:
-            ascii_chars += 1
-        elif code >= 0x1100:
-            cjk_wide_chars += 1
-        else:
-            other_non_ascii += 1
-    # Conservative rates: ~3.2 ASCII chars/token, 1.5 tokens/CJK char, 0.8 tokens/other non-ASCII.
-    return max(1, math.ceil(ascii_chars / 3.2 + cjk_wide_chars * 1.5 + other_non_ascii * 0.8))
-
-
-def estimate_tokens(value: str | dict | list) -> int:
-    """Delegate to app.llm.tokens.estimate_tokens once merged; use script-aware fallback until then."""
-    try:
-        from app.llm.tokens import estimate_tokens as shared_estimate
-    except ImportError:
-        return _fallback_estimate_tokens(value)
-    return shared_estimate(value)
 
 
 def _message_tokens(message: dict) -> int:

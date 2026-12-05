@@ -17,6 +17,7 @@ import asyncio
 import json
 import random
 import uuid
+from decimal import Decimal
 from types import SimpleNamespace
 
 from sqlalchemy import update
@@ -24,7 +25,7 @@ from sqlalchemy import update
 from app.api import chat, chat_context
 from app.core.config import settings
 from app.core.permissions import load_capabilities
-from app.llm.client import AiResult, LlmUnavailable
+from app.llm.client import AiResult, ContextTooLarge, LlmUnavailable, Usage
 from app.models import ChatEntry, ChatThread, Customer, Machine, Material, Part
 from app.orchestrator.chat_threads import private_thread
 from app.schemas.api import ChatRequest
@@ -204,6 +205,19 @@ async def test_build_history_budget_selection_english_chinese_malay_and_summary(
 
 
 # ------------------------------------------------------------------ CAS race, failure safety, idempotency
+def _ai_result(message, text: str = "", data=None, *, stop_reason: str | None = "stop") -> AiResult:
+    return AiResult(
+        message=message,
+        text=text,
+        data=data,
+        tokens_in=50,
+        tokens_out=50,
+        cost_usd=Decimal("0"),
+        usage=Usage(50, 50, None, None, True, 50),
+        stop_reason=stop_reason,
+    )
+
+
 def _summary_data(goal: str = "Plan orders") -> dict:
     return {
         "goal": goal,
@@ -235,7 +249,7 @@ async def test_maybe_compact_cas_race_discards_loser(db_session, users, monkeypa
                 .where(ChatThread.id == thread_id)
                 .values(summary=winner, summary_version=ChatThread.summary_version + 1)
             )
-        return AiResult(SimpleNamespace(content=[], stop_reason="stop"), "", _summary_data("Loser summary"), 50, 50, 0)
+        return _ai_result(SimpleNamespace(content=[], stop_reason="stop"), "", _summary_data("Loser summary"))
 
     monkeypatch.setattr(chat_context, "call_ai", racing_call_ai)
     won = await chat_context.maybe_compact(thread_id)
@@ -287,7 +301,7 @@ async def test_maybe_compact_failure_keeps_old_state_and_is_idempotent_and_trans
 
     async def ok_call_ai(agent, purpose, messages, **kwargs):
         seen_prompts.append(messages[0]["content"])
-        return AiResult(SimpleNamespace(content=[], stop_reason="stop"), "", _summary_data("Updated goal"), 80, 60, 0)
+        return _ai_result(SimpleNamespace(content=[], stop_reason="stop"), "", _summary_data("Updated goal"))
 
     monkeypatch.setattr(chat_context, "call_ai", ok_call_ai)
     assert await chat_context.maybe_compact(thread_id) is True
@@ -441,14 +455,12 @@ async def test_loop_hardening_w1_w4_w7_w12_w13(db_session, users, fake_ai, monke
                 ],
                 stop_reason="tool_calls",
             )
-            return AiResult(msg, "", None, 10, 10, 0)
-        return AiResult(
+            return _ai_result(msg, "", None, stop_reason="tool_calls")
+        return _ai_result(
             SimpleNamespace(content=[SimpleNamespace(type="text", text="Could not run tool.")], stop_reason="stop"),
             "Could not run tool.",
             None,
-            10,
-            10,
-            0,
+            stop_reason="stop",
         )
 
     monkeypatch.setattr(chat, "call_ai", custom_call_ai)
@@ -461,29 +473,25 @@ async def test_loop_hardening_w1_w4_w7_w12_w13(db_session, users, fake_ai, monke
     assert tool_res_msg["content"][0]["is_error"] is True
     assert "arguments were not valid JSON; resend the call with a JSON object" in tool_res_msg["content"][0]["content"]
     assert "opaque-sig-123" not in next(d for k, d in frames if k == "text")
-    # Two consecutive malformed-JSON rounds triggered no-progress stop on round 3:
+    # Two consecutive malformed-JSON rounds triggered no-progress stop on round 3 with tool_choice="none" + tools kept:
     assert round_num == 3
+    assert seen_kwargs[2]["tool_choice"] == "none"
+    assert seen_kwargs[2]["tools"]
     assert next(d for k, d in frames if k == "stop") == "lookup_limit"
 
-    # Probe fact B: when call_ai accepts tool_choice, final round keeps tools and passes tool_choice="none".
-    captured_final: dict = {}
-    orig_llm_call_ai = chat.llm_client.call_ai
+    # ContextTooLarge: tells user briefly it is too large to process safely, stop="context_limit", never drops latest message.
+    async def overflow_call_ai(*args, **kwargs):
+        raise ContextTooLarge(200_000, 128_000)
 
-    async def tool_choice_call_ai(agent, purpose, messages, system=None, tools=None, order_id=None, max_tokens=None, tool_choice=None, chat_entry_id=None):
-        captured_final.clear()
-        captured_final.update({"tools": tools, "tool_choice": tool_choice, "chat_entry_id": chat_entry_id})
-        return AiResult(SimpleNamespace(content=[SimpleNamespace(type="text", text="Done.")], stop_reason="stop"), "Done.", None, 10, 10, 0)
+    monkeypatch.setattr(chat, "call_ai", overflow_call_ai)
+    frames_overflow = [f async for f in chat.respond(body, manager, None, [], False, None)]
+    assert next(d for k, d in frames_overflow if k == "stop") == "context_limit"
+    assert "too large" in next(d for k, d in frames_overflow if k == "text").lower()
 
-    monkeypatch.setattr(chat.llm_client, "call_ai", tool_choice_call_ai)
-    monkeypatch.setattr(chat, "call_ai", tool_choice_call_ai)
-    await chat._call_chat_ai([], system="sys", tools=[{"name": "list_machines"}], order_id=None, max_tokens=100, final_round=True, chat_entry_id=uuid.uuid4())
-    assert captured_final["tool_choice"] == "none"
-    assert captured_final["tools"] == [{"name": "list_machines"}]
-    assert captured_final["chat_entry_id"] is not None
-    monkeypatch.setattr(chat.llm_client, "call_ai", orig_llm_call_ai)
+    # W7 + W12: duplicate call stops loop early with no fake user message, keeps tools + tool_choice="none" on final round, stop="lookup_limit".
+    from app.llm.client import call_ai as real_call_ai
 
-    # W7 + W12: duplicate call stops loop early with no fake user message, tools omitted on final round, stop="lookup_limit".
-    monkeypatch.setattr(chat, "call_ai", chat.llm_client.call_ai)
+    monkeypatch.setattr(chat, "call_ai", real_call_ai)
     executed.clear()
     fake_ai.requests.clear()
     fake_ai.add_response(tool_uses=[{"id": "c1", "name": "list_machines", "input": {}}], stop_reason="tool_use")
@@ -492,9 +500,10 @@ async def test_loop_hardening_w1_w4_w7_w12_w13(db_session, users, fake_ai, monke
     frames = [f async for f in chat.respond(body, manager, None, [], False, None)]
     assert executed == ["list_machines"]  # second identical call served from per-turn read cache!
     assert next(d for k, d in frames if k == "stop") == "lookup_limit"
-    # Final round (3rd call) had NO tools and NO fake user prompt injected:
+    # Final round (3rd call) kept tools, passed tool_choice="none", and injected NO fake user prompt:
     final_req = fake_ai.requests[-1]
-    assert "tools" not in final_req or final_req.get("tool_choice") == "none"
+    assert final_req.get("tool_choice") == "none"
+    assert final_req.get("tools")
     assert not any(
         isinstance(m.get("content"), str) and "Do not call more tools" in m["content"]
         for m in final_req["messages"]
