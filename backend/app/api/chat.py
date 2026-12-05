@@ -18,6 +18,7 @@ from app.api.action_proposals import can_review, describe_proposal, draft
 from app.api.agents import timeline
 from app.api.approvals import inbox as list_approvals_inbox
 from app.api.attention import attention as list_attention_items
+from app.api.chat_context import build_history, build_server_context_block, estimate_tokens
 from app.api.dashboard import kpi_tiles
 from app.api.history import history as list_history
 from app.api.machine_ops import overview
@@ -68,10 +69,12 @@ from app.schemas.preferences import Preferences
 router = APIRouter(tags=["chat"])
 logger = logging.getLogger(__name__)
 MAX_ROUNDS = 6
-# Each round resends the history, so keep it short: the last 3 questions and answers.
+# Each round resends the history, so keep it short in legacy mode: the last 3 questions and answers.
 HISTORY_MESSAGES = 6
 CHAT_MAX_TOKENS = 1000
 MAX_SCHEDULE_ROWS = 30
+# Reserve input tokens for stable system prompt, tool definitions, and tool round outputs.
+CONTEXT_SYSTEM_AND_TOOLS_RESERVE = 4000
 ACTION_DESCRIPTIONS = {
     "send_email": "Prepare a human-reviewed send proposal for an existing email draft ID. Never send or report delivery yourself. Use draft_client_email first; only the separate authenticated approval can send.",
     "schedule": "Draft a schedule or reschedule for one existing unstarted order. Supply the order number or use open order context. Dates are local factory dates in ISO format. not_before is a start constraint, finish_by is a target. Optional avoid_machine or use_machine is a machine code.",
@@ -533,9 +536,7 @@ def chat_frame(kind, data, structured):
 
 
 async def respond(body, user, app, history, actions_enabled, saved_proposal):
-    user_text = f"Order context: {body.order_id}\n{body.message}" if body.order_id else body.message
-    user_turn = {"role": "user", "content": user_text}
-    messages = [*history, user_turn]
+    legacy_mode = settings.ai_chat_context_mode == "legacy"
     preferences = Preferences.model_validate(user.preferences or {})
     language = body.reply_language or preferences.chat_language
     errors = CHAT_ERRORS[preferences.language if language == "auto" else language]
@@ -560,13 +561,15 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal):
         "If no action is listed, describe the processing or blocker without inventing an action."
     )
     factory_now = datetime.now(ZoneInfo(settings.app_timezone))
-    system += f" Factory local time is {factory_now.isoformat()} ({settings.app_timezone})."
+    if legacy_mode:
+        system += f" Factory local time is {factory_now.isoformat()} ({settings.app_timezone})."
     system += (
         f" Reply in {LANGUAGE_NAMES[language]}."
         if language != "auto" else
         f" Reply in the latest substantive user message's language. For codes or short ambiguous replies, "
         f"follow the recent conversation or use {LANGUAGE_NAMES[preferences.language]}."
     )
+    previous_proposal_payload = None
     if actions_enabled:
         system += (
             " For an explicit supported change request, use the proposal tool to prepare a review. "
@@ -578,9 +581,11 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal):
             async with session_scope() as session:
                 previous = await session.get(ActionProposal, body.previous_proposal_id)
                 if previous and previous.requester_id == user.id and previous.status == "pending":
-                    system += " Previous proposal inputs for a follow-up revision: " + json.dumps(
-                        {"kind": previous.kind, "request": previous.change["request"]}, ensure_ascii=False
-                    )
+                    previous_proposal_payload = {"kind": previous.kind, "request": previous.change["request"]}
+                    if legacy_mode:
+                        system += " Previous proposal inputs for a follow-up revision: " + json.dumps(
+                            previous_proposal_payload, ensure_ascii=False
+                        )
     elif has(user, "assistant.actions", "email.send"):
         system += " Chat proposals are disabled in this environment. Explain this if asked to propose a change."
     if has(user, "assistant.actions"):
@@ -592,8 +597,27 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal):
         system += " Do not provide or infer prices, cost or margin for this role."
     answer = errors[0]
     drafted = saved_proposal is not None
-    if saved_proposal:
-        system += " A draft was already saved for this exact message before a retry. Summarize it without drafting again. " + saved_proposal.model_dump_json()
+    if legacy_mode:
+        if saved_proposal:
+            system += " A draft was already saved for this exact message before a retry. Summarize it without drafting again. " + saved_proposal.model_dump_json()
+        user_text = f"Order context: {body.order_id}\n{body.message}" if body.order_id else body.message
+        user_turn = {"role": "user", "content": user_text}
+    else:
+        server_context = build_server_context_block(
+            factory_now=factory_now,
+            timezone_name=settings.app_timezone,
+            order_id=body.order_id,
+            previous_proposal=previous_proposal_payload,
+            saved_proposal_json=saved_proposal.model_dump_json() if saved_proposal else None,
+        )
+        user_turn = {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": server_context},
+                {"type": "text", "text": body.message},
+            ],
+        }
+    messages = [*history, user_turn]
     try:
         for round_number in range(MAX_ROUNDS):
             if round_number == MAX_ROUNDS - 1:
@@ -739,7 +763,11 @@ async def generate_reply(session, app, entry, thread):
         entry.details = {"error": "access"}
         return
     entry.order_id = await active_po_order(session, thread) if thread.owner_id is None else entry.order_id
-    previous = await previous_turns(session, entry)
+    history_budget = max(
+        0,
+        settings.ai_chat_input_budget - CONTEXT_SYSTEM_AND_TOOLS_RESERVE - estimate_tokens(entry.content or ""),
+    )
+    context_pack = await build_history(session, entry, thread, history_budget)
     prior_id = entry.details.get("previous_proposal_id")
     prior_query = (
         select(ChatEntry.proposal_id)
@@ -756,10 +784,7 @@ async def generate_reply(session, app, entry, thread):
         message=entry.content, request_id=entry.request_id, order_id=entry.order_id,
         previous_proposal_id=await session.scalar(prior_query), reply_language=entry.details.get("reply_language"),
     )
-    history = []
-    for row in reversed(previous):
-        if row.answer:
-            history.extend(({"role": "user", "content": row.content}, {"role": "assistant", "content": row.answer}))
+    history = context_pack.messages
     proposal_query = select(ActionProposal).where(
         ActionProposal.requester_id == user.id, ActionProposal.request_id == entry.request_id,
     )
@@ -786,7 +811,12 @@ async def generate_reply(session, app, entry, thread):
                 entry.answer = data
     except Exception:
         logger.exception("Could not generate reply for chat entry %s", entry.id)
-    entry.details = {"tools": tools, "links": links}
+    details: dict = {"tools": tools, "links": links}
+    if context_pack.summary is not None:
+        details["summarised"] = True
+    if context_pack.omitted_turns > 0:
+        details["omitted_turns"] = context_pack.omitted_turns
+    entry.details = details
     if entry.proposal_id is None and actions:
         proposal = await session.scalar(proposal_query)
         entry.proposal_id = proposal.id if proposal else None
