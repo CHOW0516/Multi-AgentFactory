@@ -19,7 +19,7 @@ from app.api.action_proposals import can_review, describe_proposal, draft
 from app.api.agents import timeline
 from app.api.approvals import inbox as list_approvals_inbox
 from app.api.attention import attention as list_attention_items
-from app.api.chat_context import build_history, build_server_context_block, estimate_tokens
+from app.api.chat_context import build_history, build_server_context_block, estimate_tokens, maybe_compact
 from app.api.dashboard import kpi_tiles
 from app.api.history import history as list_history
 from app.api.machine_ops import overview
@@ -68,6 +68,8 @@ from app.schemas.api import (
 from app.schemas.preferences import Preferences
 
 router = APIRouter(tags=["chat"])
+# Strong references to detached compaction tasks; maybe_compact logs and never raises.
+background_tasks: set[asyncio.Task] = set()
 logger = logging.getLogger(__name__)
 MAX_ROUNDS = 6
 # Each round resends the history, so keep it short in legacy mode: the last 3 questions and answers.
@@ -1287,6 +1289,11 @@ async def process_chat_turn(app, thread_id=None):
         entry.status = "complete" if entry.answer else "failed"
         entry.finished_at = datetime.now(UTC)
         thread_changed(session, thread)
+        compact_thread_id = entry.thread_id
+    # After commit and outside the turn lock: summarising never delays or blocks the next turn.
+    task = asyncio.create_task(maybe_compact(compact_thread_id))
+    background_tasks.add(task)
+    task.add_done_callback(background_tasks.discard)
     return True
 
 

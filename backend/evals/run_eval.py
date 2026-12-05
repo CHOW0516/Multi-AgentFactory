@@ -30,6 +30,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 
 import app.llm.client as llm_client
+import app.api.chat as chat_module
 from app.api.chat import CHAT_ERRORS, process_chat_turn, queue_turn
 from app.core.config import settings
 from app.core.db import session_scope
@@ -913,6 +914,8 @@ async def run_task_trial(
             )
             entry = await queue_turn(body, user, actions=turn.get("actions", True))
             processed = await process_chat_turn(fastapi_app, thread_id=thread_id)
+            # Count compaction spend in this task: wait for detached summaries (absent on base code).
+            await asyncio.gather(*getattr(chat_module, "background_tasks", ()), return_exceptions=True)
             turn_latency_ms = int((time.perf_counter() - turn_started) * 1000)
 
             turn_llm_rows = await fetch_new_llm_calls(seen_llm_ids)

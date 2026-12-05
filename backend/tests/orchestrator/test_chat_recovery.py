@@ -215,3 +215,22 @@ async def test_workers_keep_thread_order_while_provider_is_waiting(
         first.cancel()
         with suppress(asyncio.CancelledError):
             await first
+
+
+async def test_committed_turn_schedules_compaction_outside_the_turn(client, auth_headers, fake_ai, monkeypatch):
+    seen = []
+
+    async def record(thread_id):
+        # The turn must already be committed when compaction starts.
+        async with session_scope() as session:
+            statuses = (await session.scalars(select(ChatEntry.status).where(ChatEntry.thread_id == thread_id))).all()
+        seen.append((thread_id, statuses))
+        return False
+
+    monkeypatch.setattr(chat, "maybe_compact", record)
+    fake_ai.add_response(text="Hello back.")
+    headers = auth_headers("manager")
+    response = await client.post("/api/chat", headers=headers, json={"message": "Hello", "request_id": str(uuid4())})
+    assert response.status_code == 200
+    await asyncio.gather(*chat.background_tasks)
+    assert len(seen) == 1 and seen[0][1] == ["complete"]
