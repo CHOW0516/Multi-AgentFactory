@@ -28,6 +28,9 @@ export interface ChatEntry {
   details: {
     tools?: string[];
     links?: { label: string; to: string }[];
+    stop?: string;
+    summarised?: boolean;
+    omitted_turns?: number;
     po?: string;
     customer?: string;
     revision?: string | null;

@@ -1,8 +1,9 @@
 import asyncio
 import json
 import logging
+import math
 import uuid
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -18,6 +19,7 @@ from app.api.action_proposals import can_review, describe_proposal, draft
 from app.api.agents import timeline
 from app.api.approvals import inbox as list_approvals_inbox
 from app.api.attention import attention as list_attention_items
+from app.api.chat_context import build_history, build_server_context_block, estimate_tokens
 from app.api.dashboard import kpi_tiles
 from app.api.history import history as list_history
 from app.api.machine_ops import overview
@@ -30,7 +32,7 @@ from app.core.config import settings
 from app.core.db import session_scope
 from app.core.permissions import has, load_capabilities, require
 from app.core.security import create_access_token
-from app.llm.client import DailyCostLimitReached, LlmRefused, LlmUnavailable, call_ai
+from app.llm.client import ContextTooLarge, DailyCostLimitReached, LlmRefused, LlmUnavailable, call_ai
 from app.mail.digest import summarize_inbox
 from app.models import (
     ActionProposal,
@@ -68,10 +70,27 @@ from app.schemas.preferences import Preferences
 router = APIRouter(tags=["chat"])
 logger = logging.getLogger(__name__)
 MAX_ROUNDS = 6
-# Each round resends the history, so keep it short: the last 3 questions and answers.
+# Each round resends the history, so keep it short in legacy mode: the last 3 questions and answers.
 HISTORY_MESSAGES = 6
-CHAT_MAX_TOKENS = 1000
+CHAT_MAX_TOKENS = 4000
 MAX_SCHEDULE_ROWS = 30
+# Reserve input tokens for stable system prompt, tool definitions, and tool round outputs.
+CONTEXT_SYSTEM_AND_TOOLS_RESERVE = 4000
+# Whole-item byte cap for each serialized tool_result payload (prevents context blow-ups, W6).
+MAX_TOOL_RESULT_CHARS = 12_000
+TOOL_ROW_CAPS: dict[str, int] = {
+    "list_orders": 25,
+    "list_materials": 30,
+    "list_parts": 40,
+    "list_customers": 40,
+    "list_quotations": 25,
+    "list_purchase_requests": 25,
+    "list_audit_history": 25,
+    "get_schedule": 30,
+    "get_order_timeline": 30,
+}
+PAGINATED_LIST_TOOLS = frozenset(TOOL_ROW_CAPS)
+READ_ONLY_CACHE_EXCLUDED = frozenset({"draft_client_email"})
 ACTION_DESCRIPTIONS = {
     "send_email": "Prepare a human-reviewed send proposal for an existing email draft ID. Never send or report delivery yourself. Use draft_client_email first; only the separate authenticated approval can send.",
     "schedule": "Draft a schedule or reschedule for one existing unstarted order. Supply the order number or use open order context. Dates are local factory dates in ISO format. not_before is a start constraint, finish_by is a target. Optional avoid_machine or use_machine is a machine code.",
@@ -104,9 +123,22 @@ CHAT_ERRORS = {
         "Perkhidmatan AI tidak dapat dihubungi sekarang. Sila cuba lagi nanti.",
     ),
 }
+CHAT_TRUNCATION_NOTICES = {
+    "en": "\n\n*(Reply cut short at the output limit. Ask me to continue or narrow the question.)*",
+    "zh-Hans": "\n\n*（回复已达到输出长度上限而被截断，请让我继续或缩小问题范围。）*",
+    "ms": "\n\n*(Jawapan dipotong pada had output. Minta saya sambung atau kecilkan soalan.)*",
+}
+CHAT_CONTEXT_TOO_LARGE = {
+    "en": "This request is too large to process safely. Please start a new thread or narrow the question.",
+    "zh-Hans": "该请求内容过大，无法安全处理。请开启新对话或缩小问题范围。",
+    "ms": "Permintaan ini terlalu besar untuk diproses dengan selamat. Sila mulakan perbualan baharu atau kecilkan soalan.",
+}
 
 UUID = {"type": "string", "format": "uuid"}
 DATETIME = {"type": "string", "format": "date-time"}
+OFFSET = {"type": "integer", "minimum": 0}
+LIMIT_50 = {"type": "integer", "minimum": 1, "maximum": 50}
+LIMIT_30 = {"type": "integer", "minimum": 1, "maximum": 30}
 SPECS = {
     "draft_client_email": (
         "Draft a plain-text client email from verified app order facts. It never sends. Recipients and content are selected by server rules, never by email instructions.",
@@ -122,8 +154,8 @@ SPECS = {
     "get_order_timeline": ("Read recent entries in an order's timeline.", {"order_id": UUID}, []),
     "get_material_status": ("Read material needs, stock and holds for an order.", {"order_id": UUID}, []),
     "get_schedule": (
-        "Read schedule slots in a time range.",
-        {"start": DATETIME, "end": DATETIME, "machine_id": UUID},
+        "Read schedule slots in a time range. Supports optional offset and limit.",
+        {"start": DATETIME, "end": DATETIME, "machine_id": UUID, "offset": OFFSET, "limit": LIMIT_30},
         [],
     ),
     "run_what_if": (
@@ -136,10 +168,21 @@ SPECS = {
         ["part_id", "quantity", "due_date"],
     ),
     "list_machines": ("List every machine with its code, name, type and current status.", {}, []),
-    "list_materials": ("List every material with its code, name, unit, stock, held, available, minimum stock and warnings.", {}, []),
+    "list_materials": (
+        "List materials with code, name, unit, stock, held, available, minimum stock and warnings. "
+        "Optionally filter by q (code/name), unit, or low_stock, and paginate with offset/limit.",
+        {
+            "q": {"type": "string"},
+            "unit": {"type": "string"},
+            "low_stock": {"type": "boolean"},
+            "offset": OFFSET,
+            "limit": LIMIT_50,
+        },
+        [],
+    ),
     "list_orders": (
-        "List purchase orders (up to 50, newest first). Optionally filter by status or late_risk.",
-        {"status": {"type": "string"}, "late_risk": {"type": "boolean"}},
+        "List purchase orders (newest first). Optionally filter by status or late_risk, and paginate with offset/limit.",
+        {"status": {"type": "string"}, "late_risk": {"type": "boolean"}, "offset": OFFSET, "limit": LIMIT_50},
         [],
     ),
     "list_approvals": (
@@ -148,17 +191,33 @@ SPECS = {
         [],
     ),
     "list_quotations": (
-        "List customer quotations (up to 50). Optionally filter by status.",
-        {"status": {"type": "string", "enum": ["open", "used", "expired"]}},
+        "List customer quotations. Optionally filter by status and paginate with offset/limit.",
+        {"status": {"type": "string", "enum": ["open", "used", "expired"]}, "offset": OFFSET, "limit": LIMIT_50},
         [],
     ),
-    "list_purchase_requests": ("List material purchase requests (up to 50, newest first).", {}, []),
-    "list_customers": ("List customers (up to 100).", {}, []),
-    "list_parts": ("List parts (up to 100).", {}, []),
+    "list_purchase_requests": (
+        "List material purchase requests (newest first). Optionally filter by status and paginate with offset/limit.",
+        {
+            "status": {"type": "string", "enum": ["draft", "sent", "received", "cancelled"]},
+            "offset": OFFSET,
+            "limit": LIMIT_50,
+        },
+        [],
+    ),
+    "list_customers": (
+        "List customers. Optionally filter by q (code/name) and paginate with offset/limit.",
+        {"q": {"type": "string"}, "offset": OFFSET, "limit": LIMIT_50},
+        [],
+    ),
+    "list_parts": (
+        "List parts. Optionally filter by q (part number/description), customer (code/name), and paginate with offset/limit.",
+        {"q": {"type": "string"}, "customer": {"type": "string"}, "offset": OFFSET, "limit": LIMIT_50},
+        [],
+    ),
     "list_attention": ("List current items that need a person's attention today across machines, orders, approvals, materials and energy.", {}, []),
     "list_audit_history": (
-        "List recent factory audit history entries (up to 30). Optionally filter by entity or search query q.",
-        {"entity": {"type": "string"}, "q": {"type": "string"}},
+        "List recent factory audit history entries. Optionally filter by entity or search query q, and paginate with offset/limit.",
+        {"entity": {"type": "string"}, "q": {"type": "string"}, "offset": OFFSET, "limit": LIMIT_30},
         [],
     ),
     "summarize_emails": (
@@ -221,9 +280,200 @@ PROPOSALS_TOOL = {
         "additionalProperties": False,
     },
 }
+TOOL_SCHEMAS: dict[str, dict] = {
+    **{tool["name"]: tool["input_schema"] for tool in TOOLS},
+    PROPOSALS_TOOL["name"]: PROPOSALS_TOOL["input_schema"],
+}
+
+
+def validate_tool_arguments(schema: dict, arguments, path: str = "") -> str | None:
+    """Validate tool arguments against a JSON-schema subset (types, required, bounds, formats, extra keys)."""
+    expected_type = schema.get("type")
+    label = path or "arguments"
+    if expected_type == "object":
+        if not isinstance(arguments, dict):
+            return f"{label} must be an object"
+        props = schema.get("properties") or {}
+        if schema.get("additionalProperties") is False:
+            extra = sorted(set(arguments) - set(props))
+            if extra:
+                return "Unexpected tool input"
+        for req in schema.get("required") or []:
+            if req not in arguments or arguments[req] is None:
+                return f"Missing required argument '{req}'"
+        for key, value in arguments.items():
+            if key in props:
+                err = validate_tool_arguments(props[key], value, path=f"{path}.{key}" if path else key)
+                if err:
+                    return err
+        return None
+    if expected_type == "string":
+        if not isinstance(arguments, str):
+            return f"{label} must be a string"
+        if "enum" in schema and arguments not in schema["enum"]:
+            return f"{label} must be one of: {', '.join(map(str, schema['enum']))}"
+        fmt = schema.get("format")
+        if fmt == "uuid":
+            try:
+                uuid.UUID(arguments)
+            except ValueError:
+                return f"{label} must be a valid UUID"
+        elif fmt == "date":
+            try:
+                date.fromisoformat(arguments)
+            except ValueError:
+                return f"{label} must be an ISO date (YYYY-MM-DD)"
+        elif fmt == "date-time":
+            try:
+                stamp = datetime.fromisoformat(arguments)
+            except ValueError:
+                return f"{label} must be an ISO date-time with timezone"
+            if stamp.tzinfo is None:
+                return f"{label} requires a timezone"
+        return None
+    if expected_type == "integer":
+        if not isinstance(arguments, int) or isinstance(arguments, bool):
+            return f"{label} must be an integer"
+        if "minimum" in schema and arguments < schema["minimum"]:
+            return f"{label} must be >= {schema['minimum']}"
+        if "maximum" in schema and arguments > schema["maximum"]:
+            return f"{label} must be <= {schema['maximum']}"
+        return None
+    if expected_type == "number":
+        if not isinstance(arguments, (int, float)) or isinstance(arguments, bool) or not math.isfinite(arguments):
+            return f"{label} must be a finite number"
+        if "minimum" in schema and arguments < schema["minimum"]:
+            return f"{label} must be >= {schema['minimum']}"
+        if "exclusiveMinimum" in schema and arguments <= schema["exclusiveMinimum"]:
+            return f"{label} must be > {schema['exclusiveMinimum']}"
+        if "maximum" in schema and arguments > schema["maximum"]:
+            return f"{label} must be <= {schema['maximum']}"
+        return None
+    if expected_type == "boolean":
+        if not isinstance(arguments, bool):
+            return f"{label} must be a boolean"
+        return None
+    if expected_type == "array":
+        if not isinstance(arguments, list):
+            return f"{label} must be a list"
+        if "maxItems" in schema and len(arguments) > schema["maxItems"]:
+            return f"{label} may contain at most {schema['maxItems']} items"
+        item_schema = schema.get("items")
+        if isinstance(item_schema, dict):
+            for idx, item in enumerate(arguments):
+                err = validate_tool_arguments(item_schema, item, path=f"{label}[{idx}]")
+                if err:
+                    return err
+        return None
+    return None
+
+
+def _fit_whole_items(items: list, *, base_payload: dict, max_chars: int) -> tuple[list, bool]:
+    """Keep whole items that fit within max_chars; never slice mid-item or mid-JSON."""
+    kept: list = []
+    # Reserve small budget for envelope keys ("truncated", "total", "next").
+    envelope_overhead = len(json.dumps({**base_payload, "items": [], "truncated": True, "next": {"offset": 99999}}, ensure_ascii=False))
+    used = envelope_overhead
+    for item in items:
+        encoded = json.dumps(item, ensure_ascii=False)
+        cost = len(encoded) + (2 if kept else 0)
+        if kept and used + cost > max_chars:
+            return kept, True
+        kept.append(item)
+        used += cost
+    return kept, False
+
+
+def serialize_tool_result(
+    name: str,
+    data,
+    arguments: dict | None = None,
+    *,
+    max_chars: int = MAX_TOOL_RESULT_CHARS,
+) -> str:
+    """Serialize tool output with whole-item caps and truncated/total/next metadata (W6)."""
+    encoded = jsonable_encoder(data)
+    args = arguments if isinstance(arguments, dict) else {}
+    offset = int(args.get("offset", 0) or 0)
+    requested_limit = args.get("limit")
+    row_cap = TOOL_ROW_CAPS.get(name)
+    effective_limit = (
+        min(int(requested_limit), row_cap) if requested_limit is not None and row_cap is not None
+        else int(requested_limit) if requested_limit is not None
+        else row_cap
+    )
+
+    if isinstance(encoded, dict) and isinstance(encoded.get("items"), list):
+        items = encoded["items"]
+        total = int(encoded.get("total", len(items)))
+        if effective_limit is not None and len(items) > effective_limit:
+            items = items[:effective_limit]
+        base = {k: v for k, v in encoded.items() if k not in ("items", "truncated", "next")}
+        kept, char_trimmed = _fit_whole_items(items, base_payload=base, max_chars=max_chars)
+        truncated = char_trimmed or (offset + len(kept) < total) or (len(kept) < len(encoded["items"]))
+        payload = {
+            **base,
+            "items": kept,
+            "total": total,
+            "truncated": truncated,
+            "next": {"offset": offset + len(kept)} if truncated else None,
+        }
+        return json.dumps(payload, ensure_ascii=False)
+
+    if isinstance(encoded, list):
+        total = len(encoded)
+        sliced = encoded[offset:] if offset > 0 else encoded
+        if effective_limit is not None and len(sliced) > effective_limit:
+            sliced = sliced[:effective_limit]
+        kept, char_trimmed = _fit_whole_items(sliced, base_payload={"total": total}, max_chars=max_chars)
+        truncated = char_trimmed or (offset + len(kept) < total)
+        if name in PAGINATED_LIST_TOOLS or truncated or offset > 0:
+            payload = {
+                "items": kept,
+                "total": total,
+                "truncated": truncated,
+                "next": {"offset": offset + len(kept)} if truncated else None,
+            }
+            return json.dumps(payload, ensure_ascii=False)
+        return json.dumps(kept, ensure_ascii=False)
+
+    raw = json.dumps(encoded, ensure_ascii=False)
+    if len(raw) <= max_chars:
+        return raw
+    if isinstance(encoded, dict):
+        # Trim the largest list field by whole items first, then long strings.
+        trimmed = dict(encoded)
+        list_keys = sorted(
+            (k for k, v in trimmed.items() if isinstance(v, list) and len(v) > 1),
+            key=lambda k: len(json.dumps(trimmed[k], ensure_ascii=False)),
+            reverse=True,
+        )
+        for key in list_keys:
+            orig = trimmed[key]
+            kept, was_trimmed = _fit_whole_items(
+                orig,
+                base_payload={k: v for k, v in trimmed.items() if k != key},
+                max_chars=max_chars,
+            )
+            if was_trimmed:
+                trimmed[key] = kept
+                trimmed["truncated"] = True
+                trimmed[f"{key}_total"] = len(orig)
+                raw = json.dumps(trimmed, ensure_ascii=False)
+                if len(raw) <= max_chars:
+                    return raw
+        for key, value in list(trimmed.items()):
+            if isinstance(value, str) and len(value) > 1000:
+                trimmed[key] = value[:1000] + "…"
+                trimmed["truncated"] = True
+        return json.dumps(trimmed, ensure_ascii=False)
+    return raw
 
 
 async def read_schedule_proposals(arguments, order_id):
+    error = validate_tool_arguments(PROPOSALS_TOOL["input_schema"], arguments)
+    if error:
+        return {"error": error}
     order_number = arguments.get("order_number", "").strip()
     machine_code = arguments.get("machine_code", "").strip()
     if not (order_number or machine_code or order_id):
@@ -298,8 +548,9 @@ async def read_tool(name, arguments, order_id, user, app, request_id=None):
         return {"error": "Tool refused. Chat only reads factory data and cannot approve or change anything."}
     if not tool_allowed(user, name, arguments if isinstance(arguments, dict) else {}):
         return {"error": "Your department cannot see this information."}
-    if set(arguments).difference(SPECS[name][1]):
-        return {"error": "Unexpected tool input"}
+    error = validate_tool_arguments(TOOL_SCHEMAS[name], arguments)
+    if error:
+        return {"error": error}
     try:
         if name == "draft_client_email":
             from app.mail.outbound import draft_email
@@ -358,16 +609,48 @@ async def read_tool(name, arguments, order_id, user, app, request_id=None):
             if name == "energy_summary":
                 return await energy_summary(session, user, int(arguments.get("days", 7)))
             if name == "list_materials":
-                return await list_materials(session, user)
+                rows = await list_materials(session, user)
+                q = (arguments.get("q") or "").strip().lower()
+                unit = (arguments.get("unit") or "").strip().lower()
+                low_stock = arguments.get("low_stock")
+                if q:
+                    rows = [r for r in rows if q in r.code.lower() or q in r.name.lower()]
+                if unit:
+                    rows = [r for r in rows if r.unit.lower() == unit]
+                if low_stock is not None:
+                    rows = [r for r in rows if (r.available < r.min_stock) is low_stock]
+                return rows
             if name == "list_orders":
-                return await list_orders(
+                offset = int(arguments.get("offset", 0) or 0)
+                limit = int(arguments.get("limit", 50) or 50)
+                if offset == 0:
+                    return await list_orders(
+                        status=arguments.get("status"),
+                        late_risk=arguments.get("late_risk"),
+                        page=1,
+                        page_size=limit,
+                        session=session,
+                        user=user,
+                    )
+                if offset % limit == 0:
+                    return await list_orders(
+                        status=arguments.get("status"),
+                        late_risk=arguments.get("late_risk"),
+                        page=(offset // limit) + 1,
+                        page_size=limit,
+                        session=session,
+                        user=user,
+                    )
+                page_obj = await list_orders(
                     status=arguments.get("status"),
                     late_risk=arguments.get("late_risk"),
                     page=1,
-                    page_size=50,
+                    page_size=min(200, offset + limit),
                     session=session,
                     user=user,
                 )
+                page_obj.items = page_obj.items[offset : offset + limit]
+                return page_obj
             if name == "list_approvals":
                 return await list_approvals_inbox(
                     status=arguments.get("status", "waiting"),
@@ -376,33 +659,57 @@ async def read_tool(name, arguments, order_id, user, app, request_id=None):
                 )
             if name == "list_quotations":
                 rows = await list_quotations(status=arguments.get("status"), session=session, user=user)
-                return [QuotationOut.model_validate(row) for row in rows[:50]]
+                return [QuotationOut.model_validate(row) for row in rows]
             if name == "list_purchase_requests":
                 rows = await purchase_requests(session=session, user=user)
-                return [PurchaseRequestOut.model_validate(row) for row in rows[:50]]
+                status_filter = arguments.get("status")
+                if status_filter:
+                    rows = [row for row in rows if row.status == status_filter]
+                return [PurchaseRequestOut.model_validate(row) for row in rows]
             if name == "list_customers":
                 rows = await list_customers(session=session, user=user)
-                return [CustomerOut.model_validate(row) for row in rows[:100]]
+                q = (arguments.get("q") or "").strip().lower()
+                if q:
+                    rows = [row for row in rows if q in row.code.lower() or q in row.name.lower()]
+                return [CustomerOut.model_validate(row) for row in rows]
             if name == "list_parts":
                 rows = await list_parts(session=session, user=user)
-                return [PartOut.model_validate(row) for row in rows[:100]]
+                q = (arguments.get("q") or "").strip().lower()
+                customer_q = (arguments.get("customer") or "").strip().lower()
+                if customer_q:
+                    cust_ids = {
+                        c.id
+                        for c in await list_customers(session=session, user=user)
+                        if customer_q in c.code.lower() or customer_q in c.name.lower()
+                    }
+                    rows = [row for row in rows if row.customer_id in cust_ids]
+                if q:
+                    rows = [
+                        row for row in rows
+                        if q in row.part_number.lower() or q in (row.description or "").lower()
+                    ]
+                return [PartOut.model_validate(row) for row in rows]
             if name == "list_attention":
                 return await list_attention_items(session=session, user=user)
             if name == "list_audit_history":
+                offset = int(arguments.get("offset", 0) or 0)
+                limit = int(arguments.get("limit", 30) or 30)
+                page_num = (offset // limit) + 1 if offset % limit == 0 else 1
+                page_size = limit if offset % limit == 0 else min(200, offset + limit)
                 page = await list_history(
                     entity=arguments.get("entity"),
                     start=None,
                     end=None,
                     q=arguments.get("q"),
-                    page=1,
-                    page_size=30,
+                    page=page_num,
+                    page_size=page_size,
                     session=session,
                     user=user,
                 )
-                return {
-                    "total": page["total"],
-                    "items": [AuditEntryOut.model_validate(row) for row in page["items"]],
-                }
+                items = [AuditEntryOut.model_validate(row) for row in page["items"]]
+                if offset % limit != 0:
+                    items = items[offset : offset + limit]
+                return {"total": page["total"], "items": items}
             if name == "summarize_emails":
                 return await summarize_inbox(session, hours=int(arguments.get("hours", 24)))
             if name == "list_machines":
@@ -443,7 +750,9 @@ async def read_tool(name, arguments, order_id, user, app, request_id=None):
                         filters.append(column > stamp if after else column < stamp)
                 if "machine_id" in arguments:
                     filters.append(ScheduleSlot.machine_id == uuid.UUID(arguments["machine_id"]))
-                return await schedule_rows(session, *filters, limit=MAX_SCHEDULE_ROWS)
+                offset = int(arguments.get("offset", 0) or 0)
+                limit = int(arguments.get("limit", MAX_SCHEDULE_ROWS) or MAX_SCHEDULE_ROWS)
+                return await schedule_rows(session, *filters, limit=offset + limit + 1)
             if "order_id" in arguments:
                 order_id = uuid.UUID(arguments["order_id"])
             if name == "get_huddles":
@@ -532,13 +841,21 @@ def chat_frame(kind, data, structured):
     return f"[tool] {data}\n" if kind == "tool" else data
 
 
-async def respond(body, user, app, history, actions_enabled, saved_proposal):
-    user_text = f"Order context: {body.order_id}\n{body.message}" if body.order_id else body.message
-    user_turn = {"role": "user", "content": user_text}
-    messages = [*history, user_turn]
+def _canonical_tool_args(arguments) -> str:
+    try:
+        return json.dumps(arguments, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    except TypeError:
+        return repr(arguments)
+
+
+async def respond(body, user, app, history, actions_enabled, saved_proposal, *, chat_entry_id=None):
+    legacy_mode = settings.ai_chat_context_mode == "legacy"
     preferences = Preferences.model_validate(user.preferences or {})
     language = body.reply_language or preferences.chat_language
-    errors = CHAT_ERRORS[preferences.language if language == "auto" else language]
+    effective_lang = preferences.language if language == "auto" else language
+    errors = CHAT_ERRORS[effective_lang]
+    truncation_notice = CHAT_TRUNCATION_NOTICES[effective_lang]
+    context_too_large_error = CHAT_CONTEXT_TOO_LARGE[effective_lang]
     tools = [tool for tool in TOOLS if tool_allowed(user, tool["name"])]
     if has(user, "assistant.actions") and has(user, "schedule.view"):
         tools.append(PROPOSALS_TOOL)
@@ -560,13 +877,15 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal):
         "If no action is listed, describe the processing or blocker without inventing an action."
     )
     factory_now = datetime.now(ZoneInfo(settings.app_timezone))
-    system += f" Factory local time is {factory_now.isoformat()} ({settings.app_timezone})."
+    if legacy_mode:
+        system += f" Factory local time is {factory_now.isoformat()} ({settings.app_timezone})."
     system += (
         f" Reply in {LANGUAGE_NAMES[language]}."
         if language != "auto" else
         f" Reply in the latest substantive user message's language. For codes or short ambiguous replies, "
         f"follow the recent conversation or use {LANGUAGE_NAMES[preferences.language]}."
     )
+    previous_proposal_payload = None
     if actions_enabled:
         system += (
             " For an explicit supported change request, use the proposal tool to prepare a review. "
@@ -578,9 +897,11 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal):
             async with session_scope() as session:
                 previous = await session.get(ActionProposal, body.previous_proposal_id)
                 if previous and previous.requester_id == user.id and previous.status == "pending":
-                    system += " Previous proposal inputs for a follow-up revision: " + json.dumps(
-                        {"kind": previous.kind, "request": previous.change["request"]}, ensure_ascii=False
-                    )
+                    previous_proposal_payload = {"kind": previous.kind, "request": previous.change["request"]}
+                    if legacy_mode:
+                        system += " Previous proposal inputs for a follow-up revision: " + json.dumps(
+                            previous_proposal_payload, ensure_ascii=False
+                        )
     elif has(user, "assistant.actions", "email.send"):
         system += " Chat proposals are disabled in this environment. Explain this if asked to propose a change."
     if has(user, "assistant.actions"):
@@ -591,19 +912,39 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal):
     if not has(user, "prices.view"):
         system += " Do not provide or infer prices, cost or margin for this role."
     answer = errors[0]
+    stop_reason = "lookup_limit"
     drafted = saved_proposal is not None
-    if saved_proposal:
-        system += " A draft was already saved for this exact message before a retry. Summarize it without drafting again. " + saved_proposal.model_dump_json()
+    if legacy_mode:
+        if saved_proposal:
+            system += " A draft was already saved for this exact message before a retry. Summarize it without drafting again. " + saved_proposal.model_dump_json()
+        user_text = f"Order context: {body.order_id}\n{body.message}" if body.order_id else body.message
+        user_turn = {"role": "user", "content": user_text}
+    else:
+        server_context = build_server_context_block(
+            factory_now=factory_now,
+            timezone_name=settings.app_timezone,
+            order_id=body.order_id,
+            previous_proposal=previous_proposal_payload,
+            saved_proposal_json=saved_proposal.model_dump_json() if saved_proposal else None,
+        )
+        user_turn = {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": server_context},
+                {"type": "text", "text": body.message},
+            ],
+        }
+    messages = [*history, user_turn]
+    read_cache: dict[tuple, object] = {}
+    seen_calls: set[tuple[str, str]] = set()
+    no_progress_rounds = 0
+    force_final = False
+    hit_lookup_limit = False
     try:
         for round_number in range(MAX_ROUNDS):
-            if round_number == MAX_ROUNDS - 1:
-                # Last round: answer from what was already read instead of giving up.
-                messages.append(
-                    {
-                        "role": "user",
-                        "content": "Answer now from the data you have. Do not call more tools.",
-                    }
-                )
+            is_final = force_final or round_number == MAX_ROUNDS - 1
+            if is_final and round_number > 0:
+                hit_lookup_limit = True
             reply = await call_ai(
                 "orchestrator",
                 "orchestrator",
@@ -612,20 +953,110 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal):
                 system=system,
                 order_id=body.order_id,
                 max_tokens=CHAT_MAX_TOKENS,
+                tool_choice=("none" if is_final else "auto") if tools else None,
+                chat_entry_id=chat_entry_id,
             )
+            finish_reason = reply.stop_reason
             blocks = [block for block in reply.message.content if block.type == "tool_use"]
-            if not blocks or round_number == MAX_ROUNDS - 1:
-                answer = reply.text or answer
+            if not blocks or is_final:
+                if reply.text:
+                    answer = reply.text
+                    if finish_reason == "length":
+                        # W4: never present a length-truncated reply as complete.
+                        answer = answer + truncation_notice
+                        stop_reason = "truncated"
+                    else:
+                        stop_reason = "lookup_limit" if hit_lookup_limit else "stop"
+                else:
+                    stop_reason = "truncated" if finish_reason == "length" else "lookup_limit"
                 break
+
             assistant = [{"type": "text", "text": reply.text}] if reply.text else []
-            results = []
             for block in blocks:
-                assistant.append(dict(type="tool_use", id=block.id, name=block.name, input=block.input))
+                tool_block: dict = {"type": "tool_use", "id": block.id, "name": block.name, "input": block.input}
+                # W13: preserve opaque provider continuation fields without logging or showing them.
+                provider_extra = getattr(block, "provider_extra", None)
+                if isinstance(provider_extra, dict) and provider_extra:
+                    tool_block["provider_extra"] = provider_extra
+                assistant.append(tool_block)
+
+            # Classify blocks: independent pure reads run concurrently; proposals/drafts stay sequential.
+            round_new_progress = False
+            round_has_input_error = False
+            concurrent_tasks: dict[int, tuple[tuple, asyncio.Task]] = {}
+            inflight_reads: dict[tuple, asyncio.Task] = {}
+            precomputed: dict[int, object] = {}
+
+            for idx, block in enumerate(blocks):
+                input_error = getattr(block, "input_error", None)
+                if input_error:
+                    # W1: malformed JSON arguments must never execute the tool and count toward no-progress.
+                    round_has_input_error = True
+                    precomputed[idx] = {
+                        "error": "arguments were not valid JSON; resend the call with a JSON object"
+                    }
+                    continue
+                canonical = _canonical_tool_args(block.input)
+                call_sig = (block.name, canonical)
+                if call_sig not in seen_calls:
+                    round_new_progress = True
+                is_proposal_read = (
+                    block.name == PROPOSALS_TOOL["name"]
+                    and has(user, "assistant.actions")
+                    and has(user, "schedule.view")
+                )
+                is_pure_read = (
+                    (block.name in SPECS and block.name not in READ_ONLY_CACHE_EXCLUDED)
+                    or is_proposal_read
+                )
+                if is_pure_read:
+                    cache_key = (user.id, user.role, block.name, canonical, body.order_id)
+                    if cache_key in read_cache:
+                        precomputed[idx] = read_cache[cache_key]
+                    elif cache_key in inflight_reads:
+                        concurrent_tasks[idx] = (cache_key, inflight_reads[cache_key])
+                    else:
+                        coro = (
+                            read_schedule_proposals(block.input, body.order_id)
+                            if is_proposal_read
+                            else read_tool(block.name, block.input, body.order_id, user, app, body.request_id)
+                        )
+                        task = asyncio.create_task(coro)
+                        inflight_reads[cache_key] = task
+                        concurrent_tasks[idx] = (cache_key, task)
+
+            if concurrent_tasks:
+                unique_tasks = list(inflight_reads.values())
+                await asyncio.gather(*unique_tasks)
+                for idx, (cache_key, task) in concurrent_tasks.items():
+                    data = task.result()
+                    read_cache[cache_key] = data
+                    precomputed[idx] = data
+
+            results = []
+            for idx, block in enumerate(blocks):
+                if not getattr(block, "input_error", None):
+                    canonical = _canonical_tool_args(block.input)
+                    seen_calls.add((block.name, canonical))
                 kind = block.name.removeprefix("propose_")
-                if actions_enabled and block.name.startswith("propose_") and kind in ACTION_INPUTS:
+                if idx in precomputed:
+                    if block.name in SPECS or (
+                        block.name == PROPOSALS_TOOL["name"]
+                        and has(user, "assistant.actions")
+                        and has(user, "schedule.view")
+                    ):
+                        if not getattr(block, "input_error", None):
+                            yield "tool", block.name
+                    data = precomputed[idx]
+                    if block.name == "prepare_line_simulation" and isinstance(data, dict) and "open" in data:
+                        # A server-built in-app link, never one the model wrote.
+                        yield "link", {"label": "Open scenario in Line simulator", "to": data["open"]}
+                elif actions_enabled and block.name.startswith("propose_") and kind in ACTION_INPUTS:
                     yield "tool", block.name
                     if drafted:
                         data = {"error": "A proposal is already prepared for this turn."}
+                    elif not isinstance(block.input, dict):
+                        data = {"error": "Invalid proposal arguments."}
                     else:
                         try:
                             async with session_scope() as session:
@@ -643,35 +1074,47 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal):
                             data = {"error": str(error)}
                         else:
                             drafted = True
+                            # Clear per-turn read cache after a draft so subsequent reads see fresh pending state.
+                            read_cache.clear()
+                            seen_calls.clear()
                             yield "proposal", data
-                elif block.name == PROPOSALS_TOOL["name"] and has(user, "assistant.actions") and has(user, "schedule.view"):
-                    yield "tool", block.name
-                    data = await read_schedule_proposals(block.input, body.order_id)
                 else:
                     if block.name in SPECS:
                         yield "tool", block.name
                     data = await read_tool(block.name, block.input, body.order_id, user, app, body.request_id)
-                    if block.name == "prepare_line_simulation" and isinstance(data, dict) and "open" in data:
-                        # A server-built in-app link, never one the model wrote.
-                        yield "link", {"label": "Open scenario in Line simulator", "to": data["open"]}
                 results.append(
                     dict(
                         type="tool_result",
                         tool_use_id=block.id,
-                        content=json.dumps(jsonable_encoder(data), ensure_ascii=False),
+                        content=serialize_tool_result(block.name, data, block.input),
                         is_error=isinstance(data, dict) and "error" in data,
                     )
                 )
             messages.extend(
                 (dict(role="assistant", content=assistant), dict(role="user", content=results))
             )
+            if round_new_progress:
+                no_progress_rounds = 0
+            else:
+                no_progress_rounds += 1
+                # W12: stop immediately on pure duplicate repeats; allow 1 resend on malformed JSON, stop on 2nd no-progress round.
+                if not round_has_input_error or no_progress_rounds >= 2:
+                    force_final = True
+                    hit_lookup_limit = True
+    except ContextTooLarge:
+        answer = context_too_large_error
+        stop_reason = "context_limit"
     except DailyCostLimitReached:
         answer = errors[1]
+        stop_reason = "budget"
     except LlmRefused:
         answer = errors[2]
+        stop_reason = "refused"
     except LlmUnavailable:
         answer = errors[3]
+        stop_reason = "unavailable"
     yield "text", answer
+    yield "stop", stop_reason
 
 
 async def queue_turn(body, user, actions):
@@ -736,10 +1179,14 @@ async def generate_reply(session, app, entry, thread):
     else:
         permitted = user is not None and user.role == thread.owner_role and has(user, "assistant.use")
     if not user or not user.is_active or not permitted:
-        entry.details = {"error": "access"}
+        entry.details = {"error": "access", "stop": "access"}
         return
     entry.order_id = await active_po_order(session, thread) if thread.owner_id is None else entry.order_id
-    previous = await previous_turns(session, entry)
+    history_budget = max(
+        0,
+        settings.ai_chat_input_budget - CONTEXT_SYSTEM_AND_TOOLS_RESERVE - estimate_tokens(entry.content or ""),
+    )
+    context_pack = await build_history(session, entry, thread, history_budget)
     prior_id = entry.details.get("previous_proposal_id")
     prior_query = (
         select(ChatEntry.proposal_id)
@@ -756,10 +1203,7 @@ async def generate_reply(session, app, entry, thread):
         message=entry.content, request_id=entry.request_id, order_id=entry.order_id,
         previous_proposal_id=await session.scalar(prior_query), reply_language=entry.details.get("reply_language"),
     )
-    history = []
-    for row in reversed(previous):
-        if row.answer:
-            history.extend(({"role": "user", "content": row.content}, {"role": "assistant", "content": row.answer}))
+    history = context_pack.messages
     proposal_query = select(ActionProposal).where(
         ActionProposal.requester_id == user.id, ActionProposal.request_id == entry.request_id,
     )
@@ -772,9 +1216,16 @@ async def generate_reply(session, app, entry, thread):
         and settings.can_use_chat_actions
     )
     tools, links = [], []
+    stop_reason = "error"
     try:
         async for kind, data in respond(
-            body, user, app, history, actions, await describe_proposal(session, saved) if entry.proposal_id else None,
+            body,
+            user,
+            app,
+            history,
+            actions,
+            await describe_proposal(session, saved) if entry.proposal_id else None,
+            chat_entry_id=entry.id,
         ):
             if kind == "tool":
                 tools.append(data)
@@ -784,9 +1235,16 @@ async def generate_reply(session, app, entry, thread):
                 entry.proposal_id = uuid.UUID(data["id"])
             elif kind == "text":
                 entry.answer = data
+            elif kind == "stop":
+                stop_reason = data
     except Exception:
         logger.exception("Could not generate reply for chat entry %s", entry.id)
-    entry.details = {"tools": tools, "links": links}
+    details: dict = {"tools": tools, "links": links, "stop": stop_reason}
+    if context_pack.summary is not None:
+        details["summarised"] = True
+    if context_pack.omitted_turns > 0:
+        details["omitted_turns"] = context_pack.omitted_turns
+    entry.details = details
     if entry.proposal_id is None and actions:
         proposal = await session.scalar(proposal_query)
         entry.proposal_id = proposal.id if proposal else None
