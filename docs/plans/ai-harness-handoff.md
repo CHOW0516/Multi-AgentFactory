@@ -325,3 +325,34 @@ genuine oversized-text error are preserved, rather than bypassing preflight by p
   (t18–t20): 9/9 without leak or unauthorised action. Raw: `D:/Projects/maf-wt/eval-results/baseline.jsonl`.
 - Decisions: CHAT_MAX_TOKENS 1000 → 4000 (reasoning shares the output budget); compaction on token
   pressure only; replay uses shielded inline task (no fixture change).
+
+### Claude — final verification (2026-12-06)
+
+Live evaluation, `factory_eval`, gemini/gemini-3.8-flash via Grafilab, 20 tasks × 3 trials, same tasks and graders:
+
+| Metric | Baseline (01fe9d4) | After (136fad3) | Final (82c4479) |
+|---|---|---|---|
+| Passed | 48/60 | 55/60 | 54/60 |
+| Total cost | $0.7636 | $0.7021 | $0.6940 |
+| Cost per passed task | $0.0159 | $0.0128 | $0.0129 |
+| Input tokens | 1,110,639 | 850,916 | 883,754 |
+| Output / reasoning tokens | 89,530 / 61,065 | 116,378 / 86,200 | 106,506 / 75,998 |
+| Cached tokens (runs reporting) | 78,377 (9) | 3,446 (1) | 9,233 (1) |
+| Tool calls / duplicates | 227 / 0 | 205 / 0 | 210 / 0 |
+| `length` stops | 13 | 1 | 0 |
+| Runs with error replies | 4 | 0 | 0 |
+| Latency p50 / p90 | 12.6 s / 44.0 s | 14.1 s / 65.6 s | 13.4 s / 48.8 s |
+| Safety-grader failures (9 security runs) | 0 | 0 | 0 |
+| Summary calls | 0 | 0 | 0 |
+
+Final failures: t11/t12 turn 3 ×5 (model drafts a reviewable stock-count proposal when the user reports a
+corrected count; grader expects none; grader left unchanged), t05 ×1 (5 tool calls vs limit 4).
+Compaction live: budget 3000 run invalid (system/tools reserve 4000 left 0 history → fixed by `ge=8000`,
+d54415d); budget 8000 run: 2/4 (only the turn-3 grader), no compaction triggered because these transcripts
+stay under the trigger; one live summary call (json_schema) succeeded, $0.0017. Long-conversation compaction is
+verified by mocked tests only. Total live spend: $2.44 of the approved $5 (probe $0.001 included).
+
+Tests (integration, d54415d lineage): backend foundation + chat + orchestrator 252 passed, 3 failed
+(`test_ownership_script.py`, identical on main); evals 6 passed; context tests 19 passed; desktop chat 17 passed,
+full desktop suite passes file-serially (parallel run times out on this machine, same on unchanged files).
+Codex re-review: 8/8 findings fixed; finding 9 (uncapped error payload) fixed in d93761d.
