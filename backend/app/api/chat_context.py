@@ -389,7 +389,7 @@ def _normalize_summary(
     }
 
 
-async def _maybe_compact(thread_id: uuid.UUID) -> bool:
+async def _compact_thread(thread_id: uuid.UUID) -> bool:
     if settings.ai_chat_context_mode == "legacy":
         return False
 
@@ -518,7 +518,7 @@ async def maybe_compact(thread_id: uuid.UUID) -> bool:
     Never raises so it is safe to run in a detached background task after process_chat_turn commits (C5).
     """
     try:
-        return await _maybe_compact(thread_id)
+        return await _compact_thread(thread_id)
     except Exception:
         logger.warning("Thread summary compaction aborted for thread %s", thread_id, exc_info=True)
         return False
