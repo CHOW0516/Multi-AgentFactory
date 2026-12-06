@@ -60,7 +60,7 @@ async def test_assistant_prepares_a_scenario_copy_without_touching_live_data(cli
     from sqlalchemy import func, select
 
     from app.api.chat import read_tool, tool_allowed
-    from app.models import ScheduleSlot
+    from app.models import ScheduleSlot, SimLine
 
     original = (
         await client.post("/api/sim-lines", json={"name": "Line A", "design": DESIGN}, headers=auth_headers("planner"))
@@ -75,6 +75,17 @@ async def test_assistant_prepares_a_scenario_copy_without_touching_live_data(cli
         None,
     )
     assert "error" not in result, result
+    # An identical repeat (same turn or a replay after worker recovery) reuses the scenario.
+    lines_before_repeat = await db_session.scalar(select(func.count()).select_from(SimLine))
+    repeat = await read_tool(
+        "prepare_line_simulation",
+        {"line": "line a", "jobs": [{"job": "Job 1", "quantity": 250}], "machines": [{"machine": "Lathe 1", "cycle_seconds": 60}]},
+        None,
+        planner,
+        None,
+    )
+    assert repeat["scenario_line_id"] == result["scenario_line_id"]
+    assert await db_session.scalar(select(func.count()).select_from(SimLine)) == lines_before_repeat
     assert result["open"] == f"/line-simulator?line={result['scenario_line_id']}&autorun=1"
     assert "Simulated only" in result["note"]
     scenario = (await client.get(f"/api/sim-lines/{result['scenario_line_id']}", headers=auth_headers("planner"))).json()

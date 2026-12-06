@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 
 from app.api import chat
 from app.core.db import session_scope
+from app.llm.usage import current_chat_entry
 from app.main import create_app
 from app.models import ChatEntry, LlmCall
 
@@ -224,6 +225,9 @@ async def test_committed_turn_schedules_compaction_outside_the_turn(client, auth
         # The turn must already be committed when compaction starts.
         async with session_scope() as session:
             statuses = (await session.scalars(select(ChatEntry.status).where(ChatEntry.thread_id == thread_id))).all()
+            entry_id = await session.scalar(select(ChatEntry.id).where(ChatEntry.thread_id == thread_id))
+        # Summary spend is attributed to the turn that triggered it.
+        assert current_chat_entry.get() == entry_id
         seen.append((thread_id, statuses))
         return False
 
@@ -234,3 +238,13 @@ async def test_committed_turn_schedules_compaction_outside_the_turn(client, auth
     assert response.status_code == 200
     await asyncio.gather(*chat.background_tasks)
     assert len(seen) == 1 and seen[0][1] == ["complete"]
+
+
+async def test_order_reference_needs_order_access_before_existence_check(client, auth_headers):
+    # Store staff cannot see orders, so any order ID is refused alike (no probing which IDs exist).
+    response = await client.post(
+        "/api/chat",
+        headers=auth_headers("store"),
+        json={"message": "Status?", "request_id": str(uuid4()), "order_id": str(uuid4())},
+    )
+    assert response.status_code == 403

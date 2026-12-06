@@ -1230,6 +1230,9 @@ async def queue_turn(body, user, actions):
         order_id = body.order_id if thread.private_key == "legacy" else None
         if thread.private_key and thread.private_key != "legacy":
             order_id = uuid.UUID(thread.private_key)
+        # Same gate as order-bound thread creation; check before existence so IDs are not probed.
+        if order_id and not has(user, "orders.view"):
+            raise HTTPException(403, "Your department cannot see orders")
         if order_id and await session.get(Order, order_id) is None:
             raise HTTPException(404, "Order not found")
         entry = ChatEntry(
@@ -1378,9 +1381,14 @@ async def process_chat_turn(app, thread_id=None):
         entry.status = "complete" if entry.answer else "failed"
         entry.finished_at = datetime.now(UTC)
         thread_changed(session, thread)
-        compact_thread_id = entry.thread_id
+        compact_thread_id, compact_entry_id = entry.thread_id, entry.id
     # After commit and outside the turn lock: summarising never delays or blocks the next turn.
-    task = asyncio.create_task(maybe_compact(compact_thread_id))
+    # The task copies this context, so summary spend is linked to the turn that triggered it.
+    token = current_chat_entry.set(compact_entry_id)
+    try:
+        task = asyncio.create_task(maybe_compact(compact_thread_id))
+    finally:
+        current_chat_entry.reset(token)
     background_tasks.add(task)
     task.add_done_callback(background_tasks.discard)
     return True
