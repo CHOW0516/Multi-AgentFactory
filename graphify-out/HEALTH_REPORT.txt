@@ -2,25 +2,25 @@
 input: <in-memory>
 input_stage: provided JSON (normal graph.json is post-build)
 effective_directed: <direct-call>
-nodes: 4233
+nodes: 4442
 unverified_code_nodes: 0
-raw_edges: 12687
-valid_candidate_edges: 12687
+raw_edges: 16036
+valid_candidate_edges: 14849
 missing_endpoint_edges: 0
-dangling_endpoint_edges: 0
-self_loop_edges: 0
-exact_duplicate_edges: 0
-directed_unique_endpoint_pairs: 12687
-directed_same_endpoint_collapsed_edges: 0
-undirected_unique_endpoint_pairs: 12687
-undirected_same_endpoint_collapsed_edges: 0
-same_endpoint_group_count: 0
-relation_variant_groups: 0
+dangling_endpoint_edges: 1187
+self_loop_edges: 4
+exact_duplicate_edges: 103
+directed_unique_endpoint_pairs: 14246
+directed_same_endpoint_collapsed_edges: 603
+undirected_unique_endpoint_pairs: 14241
+undirected_same_endpoint_collapsed_edges: 608
+same_endpoint_group_count: 531
+relation_variant_groups: 444
 source_file_variant_groups: 0
-source_location_variant_groups: 0
-context_variant_groups: 0
+source_location_variant_groups: 15
+context_variant_groups: 18
 post_build_graph_type: Graph
-post_build_edges: 12687
+post_build_edges: 14260
 producer_suppression_sites: 12
 producer_suppression_examples:
   - L1204 seen_ids arity=unknown
@@ -31,4 +31,11 @@ producer_suppression_examples:
   - L2670 seen_keys arity=unknown
   - L2839 seen_keys arity=unknown
   - L4436 seen_ids arity=unknown
+examples:
+  - backend_app_messaging_core_publish_result -> backend_app_schemas_envelope_envelope edges=5 relations=['calls', 'references', 'uses'] locations=['L185', 'L186', 'L194'] contexts=['', 'call', 'parameter_type', 'return_type']
+  - backend_app_agents_material_main_huddle_view -> backend_app_schemas_contracts_huddleviewresult edges=4 relations=['calls', 'references', 'uses'] locations=['L35', 'L40'] contexts=['', 'call', 'return_type']
+  - backend_app_agents_material_service_check_and_hold -> backend_app_schemas_contracts_checkandholdresult edges=4 relations=['calls', 'references', 'uses'] locations=['L188', 'L190', 'L241'] contexts=['', 'call', 'return_type']
+  - backend_app_agents_material_service_recheck_holds -> backend_app_schemas_contracts_recheckresult edges=4 relations=['calls', 'references', 'uses'] locations=['L277', 'L300'] contexts=['', 'call', 'return_type']
+  - backend_app_agents_material_service_create_purchase_requests -> backend_app_schemas_contracts_createpurchaserequestsresult edges=4 relations=['calls', 'references', 'uses'] locations=['L371', 'L405'] contexts=['', 'call', 'return_type']
 note: normal graph.json is post-build; raw producer loss must be measured earlier.
+Graphify diagnostics: 1187 dangling structural edges, 0 missing-endpoint edges, 4 self-loops and 608 relationships collapsed by the undirected simple graph. All semantic edge endpoints are present. See HEALTH_REPORT.txt for raw-extraction details.

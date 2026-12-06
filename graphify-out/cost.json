@@ -27,9 +27,18 @@
       "input_tokens": 0,
       "output_tokens": 0,
       "files": 311
+    },
+    {
+      "date": "2026-12-04T15:28:54.019652+00:00",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "token_usage_available": false,
+      "files": 497,
+      "fresh_semantic_files": 22,
+      "built_at_commit": "4dddad3ec3a38d24339980de23727c3208ca7b71"
     }
   ],
   "total_input_tokens": 0,
   "total_output_tokens": 0,
-  "note": "Token counts marked unavailable use zero placeholders and are excluded from measured cost claims."
+  "note": "Runs marked token_usage_available=false contain zero placeholders; actual usage and total cost are not known."
 }

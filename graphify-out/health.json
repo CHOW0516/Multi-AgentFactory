@@ -1,25 +1,25 @@
 {
-  "node_count": 4233,
+  "node_count": 4442,
   "unverified_node_count": 0,
-  "raw_edge_count": 12687,
+  "raw_edge_count": 16036,
   "non_object_edges": 0,
   "missing_endpoint_edges": 0,
-  "dangling_endpoint_edges": 0,
-  "self_loop_edges": 0,
-  "valid_candidate_edges": 12687,
-  "exact_duplicate_edges": 0,
-  "directed_unique_endpoint_pairs": 12687,
-  "directed_same_endpoint_collapsed_edges": 0,
-  "undirected_unique_endpoint_pairs": 12687,
-  "undirected_same_endpoint_collapsed_edges": 0,
-  "same_endpoint_group_count": 0,
-  "relation_variant_groups": 0,
+  "dangling_endpoint_edges": 1187,
+  "self_loop_edges": 4,
+  "valid_candidate_edges": 14849,
+  "exact_duplicate_edges": 103,
+  "directed_unique_endpoint_pairs": 14246,
+  "directed_same_endpoint_collapsed_edges": 603,
+  "undirected_unique_endpoint_pairs": 14241,
+  "undirected_same_endpoint_collapsed_edges": 608,
+  "same_endpoint_group_count": 531,
+  "relation_variant_groups": 444,
   "source_file_variant_groups": 0,
-  "source_location_variant_groups": 0,
-  "context_variant_groups": 0,
+  "source_location_variant_groups": 15,
+  "context_variant_groups": 18,
   "post_build_graph_type": "Graph",
-  "post_build_node_count": 4233,
-  "post_build_edge_count": 12687,
+  "post_build_node_count": 4442,
+  "post_build_edge_count": 14260,
   "post_build_error": "",
   "producer_suppression": {
     "path": "C:\\Users\\User\\AppData\\Local\\Programs\\Python\\Python311\\Lib\\site-packages\\graphify\\extract.py",
@@ -100,5 +100,119 @@
     ],
     "error": ""
   },
-  "examples": []
+  "examples": [
+    {
+      "source": "backend_app_messaging_core_publish_result",
+      "target": "backend_app_schemas_envelope_envelope",
+      "edge_count": 5,
+      "relations": [
+        "calls",
+        "references",
+        "uses"
+      ],
+      "source_files": [
+        "backend/app/messaging/core.py"
+      ],
+      "source_locations": [
+        "L185",
+        "L186",
+        "L194"
+      ],
+      "contexts": [
+        "",
+        "call",
+        "parameter_type",
+        "return_type"
+      ]
+    },
+    {
+      "source": "backend_app_agents_material_main_huddle_view",
+      "target": "backend_app_schemas_contracts_huddleviewresult",
+      "edge_count": 4,
+      "relations": [
+        "calls",
+        "references",
+        "uses"
+      ],
+      "source_files": [
+        "backend/app/agents/material/__main__.py"
+      ],
+      "source_locations": [
+        "L35",
+        "L40"
+      ],
+      "contexts": [
+        "",
+        "call",
+        "return_type"
+      ]
+    },
+    {
+      "source": "backend_app_agents_material_service_check_and_hold",
+      "target": "backend_app_schemas_contracts_checkandholdresult",
+      "edge_count": 4,
+      "relations": [
+        "calls",
+        "references",
+        "uses"
+      ],
+      "source_files": [
+        "backend/app/agents/material/service.py"
+      ],
+      "source_locations": [
+        "L188",
+        "L190",
+        "L241"
+      ],
+      "contexts": [
+        "",
+        "call",
+        "return_type"
+      ]
+    },
+    {
+      "source": "backend_app_agents_material_service_recheck_holds",
+      "target": "backend_app_schemas_contracts_recheckresult",
+      "edge_count": 4,
+      "relations": [
+        "calls",
+        "references",
+        "uses"
+      ],
+      "source_files": [
+        "backend/app/agents/material/service.py"
+      ],
+      "source_locations": [
+        "L277",
+        "L300"
+      ],
+      "contexts": [
+        "",
+        "call",
+        "return_type"
+      ]
+    },
+    {
+      "source": "backend_app_agents_material_service_create_purchase_requests",
+      "target": "backend_app_schemas_contracts_createpurchaserequestsresult",
+      "edge_count": 4,
+      "relations": [
+        "calls",
+        "references",
+        "uses"
+      ],
+      "source_files": [
+        "backend/app/agents/material/service.py"
+      ],
+      "source_locations": [
+        "L371",
+        "L405"
+      ],
+      "contexts": [
+        "",
+        "call",
+        "return_type"
+      ]
+    }
+  ]
 }
