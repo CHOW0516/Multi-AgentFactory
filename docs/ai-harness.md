@@ -144,3 +144,61 @@ docker compose run --rm --no-deps -v "D:/Projects/maf-wt/<your-worktree>/backend
 
 Never print `.env` secrets. Evaluation database: `factory_eval` (seeded, at 0012). The live `factory` database is
 off limits for writes.
+
+## 6. Final architecture (feature/ai-harness)
+
+```
+UI ─POST /api/chat─► chat(): auth assistant.use, 1–8000 chars ─► queue_turn (unchanged dedupe/ordering)
+ ─► process_chat_turn (worker, or replay as a shielded task: a disconnect cannot cancel or re-run a turn)
+   ─► generate_reply: permissions reloaded after the queue wait
+     ─► build_history(budget = AI_CHAT_INPUT_BUDGET): newest complete turns that fit + thread summary as
+        tagged reference data; omitted turns counted. AI_CHAT_CONTEXT_MODE=legacy → old last-3-turns.
+     ─► respond: static system prompt + tools (stable prefix); volatile <server_context> block separate from
+        the user's text; ≤6 rounds:
+          call_ai ─► preflight estimate vs model limit (ContextTooLarge → user told, nothing billed)
+                  ─► usage stored (cached/reasoning/estimate/latency/chat_entry_id; missing usage charged
+                     as estimate + full output budget, never $0)
+          tool blocks: input_error → error result, never executed; JSON-schema validation;
+          reads between write barriers run concurrently, cached per turn (user, role, tool, args, order);
+          writes (propose_*, draft_client_email, prepare_line_simulation) run in order and clear the cache;
+          results capped at 12,000 chars by whole items with truncated/total/next (or a narrowing hint);
+          repeated calls / no progress → forced final round with tool_choice "none";
+          stop reason recorded: stop | truncated | lookup_limit | context_limit | access
+   ─► commit ─► detached maybe_compact(thread_id): only on token pressure (> 50 % of the budget),
+      transcript only, CAS on summary_version, never advances over a partly summarised turn, back-off on failure
+```
+
+## 7. Provider capabilities (gemini/gemini-3.8-flash via Grafilab, verified 2026-12-06)
+
+| Capability | Status | Evidence |
+|---|---|---|
+| Context / max output | 1,048,576 / 65,536 | `GET /v1/models/{id}` |
+| Tool calling, `tool_choice:"none"` | Works | Codex probe (4 calls, $0.001) |
+| `response_format` json_schema | Passed through by Grafilab; used by compaction; not exercised live unless compaction triggers | Grafilab OpenAI SDK page |
+| Usage: prompt/completion tokens | Reported on every call observed | `llm_calls`, eval |
+| Reasoning tokens | Reported in `completion_tokens_details.reasoning_tokens`, inside `completion_tokens` (68–74 % of output in evals) | probe, eval |
+| Cached tokens | Reported only sometimes (9/60 baseline runs, 1/60 after); not controllable → no savings claimed | eval |
+| Opaque continuation fields on tool calls | None observed; `provider_extra` round-trip kept | probe |
+| Token counting endpoint | Not documented → conservative local estimate (`app/llm/tokens.py`), calibrate with `estimated_tokens_in` vs `tokens_in` | Grafilab docs |
+| Native compaction / Responses API | Not offered by Grafilab → application-managed summaries | Grafilab endpoint list; OpenAI compaction guide |
+| Streaming | Supported by Grafilab, not used; the app replays the completed answer | Grafilab docs; `replay_turn` |
+
+Prompt caching only lowers billing/processing for a repeated prefix when the provider applies it; it is not
+memory and does not enlarge the context window.
+
+## 8. Configuration, rollout and rollback
+
+- Migration `0012` (expand only). Deploy: `alembic upgrade head`; old code runs fine on 0012.
+- Settings (`.env.example`): `AI_MODEL_LIMITS`, `AI_CHAT_INPUT_BUDGET=24000`, `AI_CHAT_CONTEXT_MODE=budget`.
+- Rollback, fast: `AI_CHAT_CONTEXT_MODE=legacy` (old history selection; no compaction). Full: deploy the
+  previous build; optionally `alembic downgrade 0011` (drops only the new columns and summaries; transcripts
+  are untouched).
+- Evaluation: `backend/evals/README.md`; live runs need an explicit budget (`--budget-usd`).
+
+Manual check after deploy:
+1. Ask a question in English, Chinese and Malay; the reply language follows.
+2. Ask about an order, then 6+ turns later "use the earlier date for that order": the reference resolves.
+3. Ask for all materials and parts: complete answer, no cut-off text.
+4. Request a schedule change: one draft proposal, "Review proposal" button, nothing applied.
+5. Close the window mid-answer, reopen: the answer is there once; `llm_calls` shows one set of rows.
+6. `select purpose, usage_reported, count(*) from llm_calls group by 1,2` shows usage detail recorded.
