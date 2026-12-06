@@ -450,22 +450,19 @@ async def _maybe_compact(thread_id: uuid.UUID) -> bool:
             transcript_lines.append(
                 "Existing summary to update:\n" + json.dumps(existing, ensure_ascii=False)
             )
-        running_tokens = estimate_tokens("\n".join(transcript_lines)) if transcript_lines else 0
         last_included: ChatEntry | None = None
         for turn in new_older:
             block = f"[Position {turn.position}]\nUser: {turn.content}\nAssistant: {turn.answer}"
-            block_tokens = estimate_tokens(block)
-            if running_tokens + block_tokens > MAX_COMPACT_INPUT_TOKENS:
-                if last_included is not None:
-                    break
-                # Single huge turn: trim proportionally so compaction can still advance safely.
-                block = block[: MAX_COMPACT_INPUT_TOKENS * 2]
-                block_tokens = estimate_tokens(block)
+            candidate_text = "\n\n".join([*transcript_lines, block])
+            if estimate_tokens(candidate_text) > MAX_COMPACT_INPUT_TOKENS:
+                # Never slice a turn or advance covers_through over unsummarised content.
+                break
             transcript_lines.append(block)
-            running_tokens += block_tokens
             last_included = turn
 
         if last_included is None or last_included.position <= prev_through:
+            # First uncovered turn does not fit intact; keep previous summary authoritative and back off.
+            _FAILED_AT_POSITION[thread_id] = latest_position
             return False
         actual_through = last_included.position
         newly_covered = [t for t in new_older if t.position <= actual_through]

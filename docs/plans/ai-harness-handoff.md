@@ -300,6 +300,14 @@ genuine oversized-text error are preserved, rather than bypassing preflight by p
   - **C4**: Confirmed single estimator `app.llm.tokens.estimate_tokens` (already removed fallback in `e062d93`).
   - **C5**: `maybe_compact(thread_id)` catches and logs any top-level exception (`:516-525`), returning `False` so a detached background task after `process_chat_turn` commits can never crash a worker.
   - **Verification (`factory_test_gemini`)**: `pytest -q -p no:warnings tests/orchestrator/test_chat_context.py` — **11 passed** (covers C1 >200 turns, C2 token-pressure-only trigger, C3 failure backoff + lift after 4 turns, C5 never-raises guard).
+- 2026-12-06 (Codex 136fad3 review — all 8 defects fixed, rebased on `11f7a68`):
+  - **Defect 1** (`backend/app/api/chat_context.py:449-466`): enforce `estimate_tokens(candidate_text) <= MAX_COMPACT_INPUT_TOKENS` without ever slicing a turn; if the first uncovered turn cannot fit intact, record `_FAILED_AT_POSITION` backoff and return `False` without advancing `covers_through` (original transcript stays authoritative).
+  - **Defects 2–4** (`backend/app/api/chat.py:92-93`, `respond:1022-1155`): `WRITE_TOOLS = frozenset({"draft_client_email", "prepare_line_simulation"})` plus `propose_*` are never cached, never concurrent, act as ordering barriers between parallel pure-read segments (preserving block order in `results`), and clear `read_cache`/`seen_calls` after any successful write.
+  - **Defect 5** (`backend/app/api/chat.py:424-441`): `serialize_tool_result` returns `{"error": ...}` payloads directly without parsing rejected arguments, and validates `type(raw) is int` defensively.
+  - **Defect 6** (`backend/app/api/chat.py:381-425`): `_bound_oversized_item` + `_fit_whole_items` bound even an oversized first item within `MAX_TOOL_RESULT_CHARS` (projecting essential fields + `_omitted: true` + `_reason`) and mark `truncated: true` with valid JSON.
+  - **Defect 7** (`backend/app/api/chat.py:678-702`, `:745-750`): true DB-level `.offset(offset).limit(limit)` in `list_orders` and `list_audit_history` (via `risk_expression`/`order_summary` and `audit_query`) so pagination advances past 200 rows.
+  - **Defect 8** (`backend/app/api/chat.py:94-103`, `:376-378`, `:428-434`): `_tool_supports_offset` + `_next_and_hint` only emit `next: {"offset": ...}` when the tool schema accepts `offset` and `offset + len(kept) < total` with `len(kept) > 0`; otherwise `next: None` + `hint` naming the narrower tool.
+  - **Regression tests & verification (`factory_test_gemini`)**: added 7 regression tests covering all 8 defects in `backend/tests/orchestrator/test_chat_context.py:678-848`; ran `tests/orchestrator`, `tests/domain/test_chat_threads.py`, `tests/domain/test_chat_actions.py` — **141 passed, 0 failed**.
 
 ### Claude
 - 2026-12-06: gate passed; worker chats `bypassPermissions` (Morphy chat metadata). `factory_eval` created,

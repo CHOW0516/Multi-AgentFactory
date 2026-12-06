@@ -21,11 +21,11 @@ from app.api.approvals import inbox as list_approvals_inbox
 from app.api.attention import attention as list_attention_items
 from app.api.chat_context import build_history, build_server_context_block, estimate_tokens, maybe_compact
 from app.api.dashboard import kpi_tiles
-from app.api.history import history as list_history
+from app.api.history import audit_query
 from app.api.machine_ops import overview
 from app.api.master_data import list_customers, list_parts
 from app.api.materials import list_materials, purchase_requests
-from app.api.orders import list_orders
+from app.api.orders import risk_expression, summary as order_summary
 from app.api.quotations import list_quotations
 from app.api.sim_lines import prepare_scenario
 from app.core.config import settings
@@ -38,6 +38,7 @@ from app.models import (
     ActionProposal,
     ChatEntry,
     ChatThread,
+    Customer,
     Huddle,
     Machine,
     Material,
@@ -60,6 +61,8 @@ from app.schemas.api import (
     ChatRequest,
     CustomerOut,
     OrderLineOut,
+    OrderSummary,
+    Page,
     PartOut,
     PurchaseRequestOut,
     QuotationOut,
@@ -92,7 +95,18 @@ TOOL_ROW_CAPS: dict[str, int] = {
     "get_order_timeline": 30,
 }
 PAGINATED_LIST_TOOLS = frozenset(TOOL_ROW_CAPS)
-READ_ONLY_CACHE_EXCLUDED = frozenset({"draft_client_email"})
+# Tools in SPECS that create/commit DB state: never cached, never concurrent, act as ordering barriers.
+WRITE_TOOLS = frozenset({"draft_client_email", "prepare_line_simulation"})
+TOOL_TRUNCATION_HINTS: dict[str, str] = {
+    "list_machines": "Use find_factory_records(kind='machine', query=...) or get_machine_overview(machine_code=...) for a specific machine.",
+    "list_approvals": "Filter with status='waiting' or use get_order(order_id=...) for a specific order.",
+    "list_attention": "Use get_order, get_machine_overview, or list_materials(low_stock=true) for specific items.",
+    "get_order_timeline": "Use get_order(order_id=...) for current order progress and blockers.",
+    "get_huddles": "Pass order_id to get_huddles(order_id=...) to narrow to one order.",
+    "find_factory_records": "Provide a more specific query to find_factory_records.",
+    "get_schedule_proposals": "Pass order_number or machine_code to get_schedule_proposals.",
+}
+DEFAULT_TRUNCATION_HINT = "Narrow the query with filters or look up a specific record by code or ID."
 ACTION_DESCRIPTIONS = {
     "send_email": "Prepare a human-reviewed send proposal for an existing email draft ID. Never send or report delivery yourself. Use draft_client_email first; only the separate authenticated approval can send.",
     "schedule": "Draft a schedule or reschedule for one existing unstarted order. Supply the order number or use open order context. Dates are local factory dates in ISO format. not_before is a start constraint, finish_by is a target. Optional avoid_machine or use_machine is a machine code.",
@@ -370,20 +384,69 @@ def validate_tool_arguments(schema: dict, arguments, path: str = "") -> str | No
     return None
 
 
+def _tool_supports_offset(name: str) -> bool:
+    schema = TOOL_SCHEMAS.get(name)
+    return isinstance(schema, dict) and "offset" in (schema.get("properties") or {})
+
+
+def _bound_oversized_item(item, *, max_item_chars: int) -> dict:
+    """Project an oversized item down to essential fields or a compact omission envelope within max_item_chars."""
+    if isinstance(item, dict):
+        essential_keys = (
+            "id", "code", "order_number", "po_number", "part_number", "machine_code",
+            "entity", "entity_id", "action", "agent", "status", "kind", "title",
+            "name", "unit", "created_at", "at",
+        )
+        projected: dict = {}
+        for key in essential_keys:
+            if key in item and item[key] is not None:
+                val = item[key]
+                if isinstance(val, str) and len(val) > 200:
+                    val = val[:200] + "…"
+                projected[key] = val
+        projected["_omitted"] = True
+        projected["_reason"] = "Item exceeded size limit; inspect the specific record by ID or narrow the query."
+        if len(json.dumps(projected, ensure_ascii=False)) <= max_item_chars:
+            return projected
+        minimal: dict = {"_omitted": True, "_reason": "Item exceeded size limit; inspect record by ID."}
+        for key in ("id", "code", "order_number"):
+            if key in item and isinstance(item[key], str) and len(item[key]) <= 80:
+                minimal[key] = item[key]
+        return minimal
+    return {"_omitted": True, "_reason": "Item exceeded size limit; narrow the query."}
+
+
 def _fit_whole_items(items: list, *, base_payload: dict, max_chars: int) -> tuple[list, bool]:
-    """Keep whole items that fit within max_chars; never slice mid-item or mid-JSON."""
+    """Keep whole items that fit within max_chars; bound an oversized first item so JSON always stays <= max_chars."""
     kept: list = []
-    # Reserve small budget for envelope keys ("truncated", "total", "next").
-    envelope_overhead = len(json.dumps({**base_payload, "items": [], "truncated": True, "next": {"offset": 99999}}, ensure_ascii=False))
+    # Reserve budget for envelope keys ("truncated", "total", "next", "hint").
+    envelope_overhead = len(
+        json.dumps(
+            {**base_payload, "items": [], "truncated": True, "next": {"offset": 99999}, "hint": "x" * 140},
+            ensure_ascii=False,
+        )
+    )
     used = envelope_overhead
+    item_budget = max(256, max_chars - envelope_overhead)
     for item in items:
         encoded = json.dumps(item, ensure_ascii=False)
         cost = len(encoded) + (2 if kept else 0)
-        if kept and used + cost > max_chars:
+        if used + cost > max_chars:
+            if not kept:
+                kept.append(_bound_oversized_item(item, max_item_chars=item_budget))
             return kept, True
         kept.append(item)
         used += cost
     return kept, False
+
+
+def _next_and_hint(name: str, *, offset: int, kept_count: int, total: int, truncated: bool) -> tuple[dict | None, str | None]:
+    more_items = (offset + kept_count) < total
+    if more_items and kept_count > 0 and _tool_supports_offset(name):
+        return {"offset": offset + kept_count}, None
+    if truncated:
+        return None, TOOL_TRUNCATION_HINTS.get(name, DEFAULT_TRUNCATION_HINT)
+    return None, None
 
 
 def serialize_tool_result(
@@ -395,13 +458,19 @@ def serialize_tool_result(
 ) -> str:
     """Serialize tool output with whole-item caps and truncated/total/next metadata (W6)."""
     encoded = jsonable_encoder(data)
+    # Defect 5: return error payloads directly without interpreting rejected arguments.
+    if isinstance(encoded, dict) and "error" in encoded:
+        return json.dumps(encoded, ensure_ascii=False)
+
     args = arguments if isinstance(arguments, dict) else {}
-    offset = int(args.get("offset", 0) or 0)
-    requested_limit = args.get("limit")
+    raw_offset = args.get("offset")
+    offset = raw_offset if type(raw_offset) is int and raw_offset >= 0 else 0
+    raw_limit = args.get("limit")
+    requested_limit = raw_limit if type(raw_limit) is int and raw_limit > 0 else None
     row_cap = TOOL_ROW_CAPS.get(name)
     effective_limit = (
-        min(int(requested_limit), row_cap) if requested_limit is not None and row_cap is not None
-        else int(requested_limit) if requested_limit is not None
+        min(requested_limit, row_cap) if requested_limit is not None and row_cap is not None
+        else requested_limit if requested_limit is not None
         else row_cap
     )
 
@@ -410,16 +479,19 @@ def serialize_tool_result(
         total = int(encoded.get("total", len(items)))
         if effective_limit is not None and len(items) > effective_limit:
             items = items[:effective_limit]
-        base = {k: v for k, v in encoded.items() if k not in ("items", "truncated", "next")}
+        base = {k: v for k, v in encoded.items() if k not in ("items", "truncated", "next", "hint")}
         kept, char_trimmed = _fit_whole_items(items, base_payload=base, max_chars=max_chars)
         truncated = char_trimmed or (offset + len(kept) < total) or (len(kept) < len(encoded["items"]))
+        next_cursor, hint = _next_and_hint(name, offset=offset, kept_count=len(kept), total=total, truncated=truncated)
         payload = {
             **base,
             "items": kept,
             "total": total,
             "truncated": truncated,
-            "next": {"offset": offset + len(kept)} if truncated else None,
+            "next": next_cursor,
         }
+        if hint:
+            payload["hint"] = hint
         return json.dumps(payload, ensure_ascii=False)
 
     if isinstance(encoded, list):
@@ -430,12 +502,15 @@ def serialize_tool_result(
         kept, char_trimmed = _fit_whole_items(sliced, base_payload={"total": total}, max_chars=max_chars)
         truncated = char_trimmed or (offset + len(kept) < total)
         if name in PAGINATED_LIST_TOOLS or truncated or offset > 0:
+            next_cursor, hint = _next_and_hint(name, offset=offset, kept_count=len(kept), total=total, truncated=truncated)
             payload = {
                 "items": kept,
                 "total": total,
                 "truncated": truncated,
-                "next": {"offset": offset + len(kept)} if truncated else None,
+                "next": next_cursor,
             }
+            if hint:
+                payload["hint"] = hint
             return json.dumps(payload, ensure_ascii=False)
         return json.dumps(kept, ensure_ascii=False)
 
@@ -624,35 +699,33 @@ async def read_tool(name, arguments, order_id, user, app, request_id=None):
                 return rows
             if name == "list_orders":
                 offset = int(arguments.get("offset", 0) or 0)
-                limit = int(arguments.get("limit", 50) or 50)
-                if offset == 0:
-                    return await list_orders(
-                        status=arguments.get("status"),
-                        late_risk=arguments.get("late_risk"),
-                        page=1,
-                        page_size=limit,
-                        session=session,
-                        user=user,
+                limit = int(arguments.get("limit", TOOL_ROW_CAPS["list_orders"]) or TOOL_ROW_CAPS["list_orders"])
+                risk = risk_expression()
+                filters = []
+                if arguments.get("status") is not None:
+                    filters.append(Order.status == arguments["status"])
+                if arguments.get("late_risk") is not None:
+                    filters.append(risk == arguments["late_risk"])
+                total = await session.scalar(select(func.count()).select_from(Order).where(*filters)) or 0
+                rows = (
+                    await session.execute(
+                        select(Order, Customer.name, risk)
+                        .outerjoin(Customer, Customer.id == Order.customer_id)
+                        .where(*filters)
+                        .order_by(Order.created_at.desc(), Order.id)
+                        .offset(offset)
+                        .limit(limit)
                     )
-                if offset % limit == 0:
-                    return await list_orders(
-                        status=arguments.get("status"),
-                        late_risk=arguments.get("late_risk"),
-                        page=(offset // limit) + 1,
-                        page_size=limit,
-                        session=session,
-                        user=user,
-                    )
-                page_obj = await list_orders(
-                    status=arguments.get("status"),
-                    late_risk=arguments.get("late_risk"),
-                    page=1,
-                    page_size=min(200, offset + limit),
-                    session=session,
-                    user=user,
+                ).all()
+                from app.orchestrator.progress import order_progress, summarize as summarize_progress
+
+                progress = await order_progress(session, [order for order, _, _ in rows], user)
+                return Page[OrderSummary](
+                    items=[order_summary(order, cname, late, summarize_progress(progress[order.id])) for order, cname, late in rows],
+                    total=total,
+                    page=(offset // limit) + 1,
+                    page_size=limit,
                 )
-                page_obj.items = page_obj.items[offset : offset + limit]
-                return page_obj
             if name == "list_approvals":
                 return await list_approvals_inbox(
                     status=arguments.get("status", "waiting"),
@@ -695,23 +768,11 @@ async def read_tool(name, arguments, order_id, user, app, request_id=None):
                 return await list_attention_items(session=session, user=user)
             if name == "list_audit_history":
                 offset = int(arguments.get("offset", 0) or 0)
-                limit = int(arguments.get("limit", 30) or 30)
-                page_num = (offset // limit) + 1 if offset % limit == 0 else 1
-                page_size = limit if offset % limit == 0 else min(200, offset + limit)
-                page = await list_history(
-                    entity=arguments.get("entity"),
-                    start=None,
-                    end=None,
-                    q=arguments.get("q"),
-                    page=page_num,
-                    page_size=page_size,
-                    session=session,
-                    user=user,
-                )
-                items = [AuditEntryOut.model_validate(row) for row in page["items"]]
-                if offset % limit != 0:
-                    items = items[offset : offset + limit]
-                return {"total": page["total"], "items": items}
+                limit = int(arguments.get("limit", TOOL_ROW_CAPS["list_audit_history"]) or TOOL_ROW_CAPS["list_audit_history"])
+                query = audit_query(entity=arguments.get("entity"), text=arguments.get("q"))
+                total = await session.scalar(select(func.count()).select_from(query.order_by(None).subquery())) or 0
+                rows = list(await session.scalars(query.offset(offset).limit(limit)))
+                return {"total": total, "items": [AuditEntryOut.model_validate(row) for row in rows]}
             if name == "summarize_emails":
                 return await summarize_inbox(session, hours=int(arguments.get("hours", 24)))
             if name == "list_machines":
@@ -982,108 +1043,129 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal, *, 
                     tool_block["provider_extra"] = provider_extra
                 assistant.append(tool_block)
 
-            # Classify blocks: independent pure reads run concurrently; proposals/drafts stay sequential.
+            # Execute consecutive pure reads concurrently; every write (propose_*, draft_client_email,
+            # prepare_line_simulation) is an ordering barrier executed sequentially and invalidates the read cache.
             round_new_progress = False
             round_has_input_error = False
-            concurrent_tasks: dict[int, tuple[tuple, asyncio.Task]] = {}
-            inflight_reads: dict[tuple, asyncio.Task] = {}
-            precomputed: dict[int, object] = {}
+            results = []
 
-            for idx, block in enumerate(blocks):
+            def _is_pure_read_block(blk) -> tuple[bool, bool]:
+                if getattr(blk, "input_error", None):
+                    return False, False
+                is_prop_read = (
+                    blk.name == PROPOSALS_TOOL["name"]
+                    and has(user, "assistant.actions")
+                    and has(user, "schedule.view")
+                )
+                is_read = (blk.name in SPECS and blk.name not in WRITE_TOOLS) or is_prop_read
+                return is_read, is_prop_read
+
+            pos = 0
+            while pos < len(blocks):
+                is_read, _ = _is_pure_read_block(blocks[pos])
+                if is_read:
+                    # Collect contiguous pure-read segment up to the next barrier.
+                    seg_start = pos
+                    while pos < len(blocks) and _is_pure_read_block(blocks[pos])[0]:
+                        pos += 1
+                    segment = blocks[seg_start:pos]
+                    inflight_reads: dict[tuple, asyncio.Task] = {}
+                    seg_tasks: dict[int, tuple[tuple, asyncio.Task]] = {}
+                    seg_data: dict[int, object] = {}
+
+                    for seg_idx, block in enumerate(segment):
+                        canonical = _canonical_tool_args(block.input)
+                        if (block.name, canonical) not in seen_calls:
+                            round_new_progress = True
+                        _, is_prop_read = _is_pure_read_block(block)
+                        cache_key = (user.id, user.role, block.name, canonical, body.order_id)
+                        if cache_key in read_cache:
+                            seg_data[seg_idx] = read_cache[cache_key]
+                        elif cache_key in inflight_reads:
+                            seg_tasks[seg_idx] = (cache_key, inflight_reads[cache_key])
+                        else:
+                            coro = (
+                                read_schedule_proposals(block.input, body.order_id)
+                                if is_prop_read
+                                else read_tool(block.name, block.input, body.order_id, user, app, body.request_id)
+                            )
+                            task = asyncio.create_task(coro)
+                            inflight_reads[cache_key] = task
+                            seg_tasks[seg_idx] = (cache_key, task)
+
+                    if inflight_reads:
+                        await asyncio.gather(*inflight_reads.values())
+                        for seg_idx, (cache_key, task) in seg_tasks.items():
+                            data = task.result()
+                            read_cache[cache_key] = data
+                            seg_data[seg_idx] = data
+
+                    for seg_idx, block in enumerate(segment):
+                        seen_calls.add((block.name, _canonical_tool_args(block.input)))
+                        yield "tool", block.name
+                        data = seg_data[seg_idx]
+                        results.append(
+                            dict(
+                                type="tool_result",
+                                tool_use_id=block.id,
+                                content=serialize_tool_result(block.name, data, block.input),
+                                is_error=isinstance(data, dict) and "error" in data,
+                            )
+                        )
+                    continue
+
+                # Barrier block: input_error, proposal, write tool (draft_client_email, prepare_line_simulation), or unknown.
+                block = blocks[pos]
+                pos += 1
                 input_error = getattr(block, "input_error", None)
                 if input_error:
                     # W1: malformed JSON arguments must never execute the tool and count toward no-progress.
                     round_has_input_error = True
-                    precomputed[idx] = {
-                        "error": "arguments were not valid JSON; resend the call with a JSON object"
-                    }
-                    continue
-                canonical = _canonical_tool_args(block.input)
-                call_sig = (block.name, canonical)
-                if call_sig not in seen_calls:
-                    round_new_progress = True
-                is_proposal_read = (
-                    block.name == PROPOSALS_TOOL["name"]
-                    and has(user, "assistant.actions")
-                    and has(user, "schedule.view")
-                )
-                is_pure_read = (
-                    (block.name in SPECS and block.name not in READ_ONLY_CACHE_EXCLUDED)
-                    or is_proposal_read
-                )
-                if is_pure_read:
-                    cache_key = (user.id, user.role, block.name, canonical, body.order_id)
-                    if cache_key in read_cache:
-                        precomputed[idx] = read_cache[cache_key]
-                    elif cache_key in inflight_reads:
-                        concurrent_tasks[idx] = (cache_key, inflight_reads[cache_key])
-                    else:
-                        coro = (
-                            read_schedule_proposals(block.input, body.order_id)
-                            if is_proposal_read
-                            else read_tool(block.name, block.input, body.order_id, user, app, body.request_id)
-                        )
-                        task = asyncio.create_task(coro)
-                        inflight_reads[cache_key] = task
-                        concurrent_tasks[idx] = (cache_key, task)
-
-            if concurrent_tasks:
-                unique_tasks = list(inflight_reads.values())
-                await asyncio.gather(*unique_tasks)
-                for idx, (cache_key, task) in concurrent_tasks.items():
-                    data = task.result()
-                    read_cache[cache_key] = data
-                    precomputed[idx] = data
-
-            results = []
-            for idx, block in enumerate(blocks):
-                if not getattr(block, "input_error", None):
+                    data: object = {"error": "arguments were not valid JSON; resend the call with a JSON object"}
+                else:
                     canonical = _canonical_tool_args(block.input)
+                    if (block.name, canonical) not in seen_calls:
+                        round_new_progress = True
                     seen_calls.add((block.name, canonical))
-                kind = block.name.removeprefix("propose_")
-                if idx in precomputed:
-                    if block.name in SPECS or (
-                        block.name == PROPOSALS_TOOL["name"]
-                        and has(user, "assistant.actions")
-                        and has(user, "schedule.view")
-                    ):
-                        if not getattr(block, "input_error", None):
-                            yield "tool", block.name
-                    data = precomputed[idx]
-                    if block.name == "prepare_line_simulation" and isinstance(data, dict) and "open" in data:
-                        # A server-built in-app link, never one the model wrote.
-                        yield "link", {"label": "Open scenario in Line simulator", "to": data["open"]}
-                elif actions_enabled and block.name.startswith("propose_") and kind in ACTION_INPUTS:
-                    yield "tool", block.name
-                    if drafted:
-                        data = {"error": "A proposal is already prepared for this turn."}
-                    elif not isinstance(block.input, dict):
-                        data = {"error": "Invalid proposal arguments."}
-                    else:
-                        try:
-                            async with session_scope() as session:
-                                actor = await session.get(User, user.id)
-                                if actor is not None:
-                                    await load_capabilities(session, actor)
-                                if actor is None or not actor.is_active:
-                                    raise HTTPException(403, "Your account cannot draft a change")
-                                proposal = await draft(
-                                    session, actor, kind, block.input, body.order_id,
-                                    body.request_id, body.previous_proposal_id,
-                                )
-                                data = (await describe_proposal(session, proposal)).model_dump(mode="json")
-                        except (ValidationError, ValueError, HTTPException) as error:
-                            data = {"error": str(error)}
+                    kind = block.name.removeprefix("propose_")
+                    if actions_enabled and block.name.startswith("propose_") and kind in ACTION_INPUTS:
+                        yield "tool", block.name
+                        if drafted:
+                            data = {"error": "A proposal is already prepared for this turn."}
+                        elif not isinstance(block.input, dict):
+                            data = {"error": "Invalid proposal arguments."}
                         else:
-                            drafted = True
-                            # Clear per-turn read cache after a draft so subsequent reads see fresh pending state.
+                            try:
+                                async with session_scope() as session:
+                                    actor = await session.get(User, user.id)
+                                    if actor is not None:
+                                        await load_capabilities(session, actor)
+                                    if actor is None or not actor.is_active:
+                                        raise HTTPException(403, "Your account cannot draft a change")
+                                    proposal = await draft(
+                                        session, actor, kind, block.input, body.order_id,
+                                        body.request_id, body.previous_proposal_id,
+                                    )
+                                    data = (await describe_proposal(session, proposal)).model_dump(mode="json")
+                            except (ValidationError, ValueError, HTTPException) as error:
+                                data = {"error": str(error)}
+                            else:
+                                drafted = True
+                                read_cache.clear()
+                                seen_calls.clear()
+                                yield "proposal", data
+                    else:
+                        if block.name in SPECS:
+                            yield "tool", block.name
+                        data = await read_tool(block.name, block.input, body.order_id, user, app, body.request_id)
+                        succeeded = not (isinstance(data, dict) and "error" in data)
+                        if block.name in WRITE_TOOLS and succeeded:
+                            # Any successful write invalidates cached reads for subsequent reads in this turn.
                             read_cache.clear()
                             seen_calls.clear()
-                            yield "proposal", data
-                else:
-                    if block.name in SPECS:
-                        yield "tool", block.name
-                    data = await read_tool(block.name, block.input, body.order_id, user, app, body.request_id)
+                        if block.name == "prepare_line_simulation" and isinstance(data, dict) and "open" in data:
+                            # A server-built in-app link, never one the model wrote.
+                            yield "link", {"label": "Open scenario in Line simulator", "to": data["open"]}
                 results.append(
                     dict(
                         type="tool_result",

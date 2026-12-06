@@ -20,15 +20,16 @@ import uuid
 from decimal import Decimal
 from types import SimpleNamespace
 
-from sqlalchemy import update
+from sqlalchemy import func, select, update
 
 from app.api import chat, chat_context
 from app.core.config import settings
 from app.core.permissions import load_capabilities
 from app.llm.client import AiResult, ContextTooLarge, LlmUnavailable, Usage
-from app.models import ChatEntry, ChatThread, Customer, Machine, Material, Part
+from app.models import AuditLog, ChatEntry, ChatThread, Customer, Machine, Material, Order, Part, SimLine
 from app.orchestrator.chat_threads import private_thread
 from app.schemas.api import ChatRequest
+from tests.foundation.test_sim_lines import DESIGN
 
 
 # ------------------------------------------------------------------ property-style orphan invariant
@@ -673,4 +674,177 @@ async def test_concurrent_reads_and_cache_cleared_after_draft(db_session, users,
     assert read_calls.count("list_materials") == 2  # cache was cleared by the draft!
     assert any(k == "proposal" for k, _ in frames)
     assert next(d for k, d in frames if k == "stop") == "stop"
+
+
+# ------------------------------------------------------------------ Codex 136fad3 review regressions (defects 1-8)
+async def test_regression_oversized_turn_is_never_sliced_or_marked_covered(db_session, users, monkeypatch):
+    """Defect 1: oversized CJK/tail turn must not be sliced, exceed token budget, or advance covers_through."""
+    marker = "FINAL_CORRECTION_USE_QUANTITY_17"
+    turns = [("中" * 8000, "manufacturing " * 1800 + marker)] + [(f"Q{i}", f"A{i}") for i in range(4)]
+    thread, current, _ = await _seed_thread_turns(db_session, users["manager"], turns)
+    thread_id, current_id = thread.id, current.id
+    monkeypatch.setattr(settings, "ai_chat_context_mode", "budget")
+    chat_context._FAILED_AT_POSITION.clear()
+    captured: list[str] = []
+
+    async def summarize(*args, messages, **kwargs):
+        captured.append(messages[0]["content"])
+        return _ai_result(None, "", _summary_data())
+
+    monkeypatch.setattr(chat_context, "call_ai", summarize)
+    assert await chat_context.maybe_compact(thread_id) is False
+    assert captured == []  # oversized turn never sent over MAX_COMPACT_INPUT_TOKENS
+    assert thread_id in chat_context._FAILED_AT_POSITION  # backoff engaged
+    # Immediate retry respects backoff and does not call AI.
+    assert await chat_context.maybe_compact(thread_id) is False
+    assert captured == []
+
+    db_session.expire_all()
+    refreshed = await db_session.get(ChatThread, thread_id)
+    current = await db_session.get(ChatEntry, current_id)
+    assert refreshed.summary is None
+    pack = await chat_context.build_history(db_session, current, refreshed, 100_000)
+    assert 1 in pack.included_positions
+    assert marker in json.dumps(pack.messages)
+
+
+async def test_regression_scenario_writes_run_sequentially_and_succeed(db_session, users, fake_ai):
+    """Defects 2 & 3: prepare_line_simulation is a write barrier; dependent calls run sequentially in order."""
+    manager = await load_capabilities(db_session, users["manager"])
+    db_session.add(SimLine(name="Original", design=DESIGN, created_by=manager.id))
+    await db_session.commit()
+
+    fake_ai.add_response(
+        tool_uses=[
+            {
+                "id": "a",
+                "name": "prepare_line_simulation",
+                "input": {"line": "Original", "scenario_name": "A", "jobs": [{"job": "Job 1", "quantity": 200}]},
+            },
+            {
+                "id": "b",
+                "name": "prepare_line_simulation",
+                "input": {"line": "A", "scenario_name": "B", "jobs": [{"job": "Job 1", "quantity": 300}]},
+            },
+        ],
+        stop_reason="tool_use",
+    )
+    fake_ai.add_response(text="Created scenarios A and B.")
+    body = ChatRequest(message="Make A, then copy it to B", request_id=uuid.uuid4())
+    frames = [frame async for frame in chat.respond(body, manager, None, [], False, None)]
+    links = [data for kind, data in frames if kind == "link"]
+    assert len(links) == 2
+    results = fake_ai.requests[1]["messages"][-2:]
+    assert "error" not in json.loads(results[0]["content"])
+    assert "error" not in json.loads(results[1]["content"])
+    assert await db_session.scalar(select(func.count()).select_from(SimLine)) == 3
+
+
+async def test_regression_email_draft_barrier_and_cache_invalidation(db_session, users, fake_ai):
+    """Defects 3 & 4: draft_client_email acts as an ordering barrier in-round and invalidates read cache across rounds."""
+    manager = await load_capabilities(db_session, users["manager"])
+    customer = Customer(code="REV-CUST", name="Review Customer", email="buyer@rev-cust.example")
+    db_session.add(customer)
+    await db_session.flush()
+    order = Order(order_number="SO-REV-EMAIL-1", customer_id=customer.id, status="CONFIRMED")
+    db_session.add(order)
+    await db_session.commit()
+    order_id = order.id
+
+    # Same-round barrier: draft_client_email followed by list_audit_history sees the committed draft audit row.
+    fake_ai.add_response(
+        tool_uses=[
+            {"id": "d1", "name": "draft_client_email", "input": {"order_id": str(order_id)}},
+            {"id": "r1", "name": "list_audit_history", "input": {}},
+        ],
+        stop_reason="tool_use",
+    )
+    fake_ai.add_response(text="Drafted and verified.")
+    body1 = ChatRequest(message="Draft email then read history", request_id=uuid.uuid4())
+    _ = [frame async for frame in chat.respond(body1, manager, None, [], False, None)]
+    assert await db_session.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.action == "draft_email")) == 1
+    same_round_hist = json.loads(fake_ai.requests[1]["messages"][-1]["content"])
+    assert same_round_hist["total"] >= 1
+
+    # Across-round invalidation: read -> draft -> read sees the updated audit count instead of stale cache.
+    order2 = Order(order_number="SO-REV-EMAIL-2", customer_id=customer.id, status="CONFIRMED")
+    db_session.add(order2)
+    await db_session.commit()
+    fake_ai.requests.clear()
+    fake_ai.add_response(tool_uses=[{"id": "r_pre", "name": "list_audit_history", "input": {}}], stop_reason="tool_use")
+    fake_ai.add_response(
+        tool_uses=[{"id": "d2", "name": "draft_client_email", "input": {"order_id": str(order2.id)}}],
+        stop_reason="tool_use",
+    )
+    fake_ai.add_response(tool_uses=[{"id": "r_post", "name": "list_audit_history", "input": {}}], stop_reason="tool_use")
+    fake_ai.add_response(text="Updated history seen.")
+    body2 = ChatRequest(message="Read, draft, read again", request_id=uuid.uuid4())
+    _ = [frame async for frame in chat.respond(body2, manager, None, [], False, None)]
+    pre_total = json.loads(fake_ai.requests[1]["messages"][-1]["content"])["total"]
+    post_total = json.loads(fake_ai.requests[3]["messages"][-1]["content"])["total"]
+    assert post_total == pre_total + 1
+
+
+async def test_regression_bad_pagination_arg_returns_error_tool_result(db_session, users, fake_ai):
+    """Defect 5: rejected pagination arg must return an error tool_result, never raise ValueError."""
+    manager = await load_capabilities(db_session, users["manager"])
+    fake_ai.add_response(
+        tool_uses=[{"id": "bad", "name": "list_orders", "input": {"offset": "bad"}}],
+        stop_reason="tool_use",
+    )
+    fake_ai.add_response(text="Sorry, I passed a bad offset.")
+    body = ChatRequest(message="List orders", request_id=uuid.uuid4())
+    frames = [frame async for frame in chat.respond(body, manager, None, [], False, None)]
+    assert next(d for k, d in frames if k == "stop") == "stop"
+    tool_msg = fake_ai.requests[1]["messages"][-1]
+    assert "error" in json.loads(tool_msg["content"])
+
+
+async def test_regression_oversized_first_item_is_bounded_and_marked_truncated(db_session, users):
+    """Defect 6: an oversized first item must be bounded within MAX_TOOL_RESULT_CHARS with truncated=True."""
+    manager = await load_capabilities(db_session, users["manager"])
+    db_session.add(AuditLog(agent="review", action="update", entity="order", after={"notes": "x" * 100_000}))
+    await db_session.commit()
+    data = await chat.read_tool("list_audit_history", {}, None, manager, None)
+    raw = chat.serialize_tool_result("list_audit_history", data)
+    parsed = json.loads(raw)
+    assert len(raw) <= chat.MAX_TOOL_RESULT_CHARS
+    assert parsed["truncated"] is True
+    assert parsed["next"] is None
+    assert len(parsed["items"]) == 1
+    assert parsed["items"][0]["_omitted"] is True
+
+
+async def test_regression_db_offset_pagination_advances_past_200(db_session, users):
+    """Defect 7: offset pagination on list_orders and list_audit_history queries DB with OFFSET/LIMIT past 200."""
+    manager = await load_capabilities(db_session, users["manager"])
+    db_session.add_all(Order(order_number=f"REVIEW-{i:03}") for i in range(300))
+    db_session.add_all(AuditLog(agent="review", action="update", entity="order", entity_id=f"e-{i:03}") for i in range(260))
+    await db_session.commit()
+
+    order_args = {"offset": 225}
+    order_res = await chat.read_tool("list_orders", order_args, None, manager, None)
+    order_page = json.loads(chat.serialize_tool_result("list_orders", order_res, order_args))
+    assert order_page["total"] == 300
+    assert len(order_page["items"]) == 25
+    assert order_page["truncated"] is True
+    assert order_page["next"] == {"offset": 250}
+
+    audit_args = {"offset": 225}
+    audit_res = await chat.read_tool("list_audit_history", audit_args, None, manager, None)
+    audit_page = json.loads(chat.serialize_tool_result("list_audit_history", audit_res, audit_args))
+    assert audit_page["total"] == 260
+    assert len(audit_page["items"]) == 25
+    assert audit_page["truncated"] is True
+    assert audit_page["next"] == {"offset": 250}
+
+
+def test_regression_nonpaginated_tool_omits_next_and_returns_hint():
+    """Defect 8: tools without offset in their schema must not emit next:{offset}; emit truncated=True + hint."""
+    raw = chat.serialize_tool_result("list_machines", [{"code": str(i), "name": "x" * 200} for i in range(100)])
+    page = json.loads(raw)
+    assert page["truncated"] is True
+    assert page["next"] is None
+    assert "get_machine_overview" in page["hint"] or "find_factory_records" in page["hint"]
+
 
