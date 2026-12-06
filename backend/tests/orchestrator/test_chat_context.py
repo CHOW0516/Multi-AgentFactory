@@ -848,3 +848,11 @@ def test_regression_nonpaginated_tool_omits_next_and_returns_hint():
     assert "get_machine_overview" in page["hint"] or "find_factory_records" in page["hint"]
 
 
+
+
+def test_oversized_error_result_stays_within_cap():
+    from app.api.chat import MAX_TOOL_RESULT_CHARS, serialize_tool_result
+
+    text = serialize_tool_result("prepare_line_simulation", {"error": "No job named " + "x" * 20_000}, {"offset": "bad"})
+    data = json.loads(text)
+    assert len(text) <= MAX_TOOL_RESULT_CHARS and data["truncated"] is True and data["error"].startswith("No job named")

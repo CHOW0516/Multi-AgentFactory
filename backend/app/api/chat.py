@@ -460,7 +460,12 @@ def serialize_tool_result(
     encoded = jsonable_encoder(data)
     # Defect 5: return error payloads directly without interpreting rejected arguments.
     if isinstance(encoded, dict) and "error" in encoded:
-        return json.dumps(encoded, ensure_ascii=False)
+        text = json.dumps(encoded, ensure_ascii=False)
+        if len(text) <= max_chars:
+            return text
+        # Errors can echo model-supplied input; keep the message, never exceed the result cap.
+        message = str(encoded["error"])[: max_chars // 2]
+        return json.dumps({"error": message + " [error text truncated]", "truncated": True}, ensure_ascii=False)
 
     args = arguments if isinstance(arguments, dict) else {}
     raw_offset = args.get("offset")
