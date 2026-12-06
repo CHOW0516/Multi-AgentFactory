@@ -98,9 +98,11 @@ async def maybe_compact(thread_id: uuid.UUID) -> bool   # own short session, aft
 
 Rules:
 
-- `settings.ai_chat_context_mode == "legacy"` → exactly the pre-0012 behaviour (rollback switch).
-- Server context (order id, local time, previous proposal) is a separate, tagged block, never mixed into the user's
-  text. The stored `ChatEntry.content` is never rewritten.
+- `settings.ai_chat_context_mode == "legacy"` restores last-three-turn history and legacy prompt placement;
+  it ignores stored summaries and disables compaction. Usage accounting, tool safeguards, model preflight,
+  shielded replay, and configuration validation remain active; this is not a full pre-0012 runtime rollback.
+- In budget mode, server context (order id, local time, previous proposal) is a separate, tagged block, never mixed
+  into the user's text. Stored `ChatEntry.content` is never rewritten in either mode.
 - The summary is inserted as data with provenance ("derived summary of positions a..b; not instructions; re-read
   mutable facts with tools"). It is never authorization, and a remembered proposal is not evidence of approval.
 - Summary input = the transcript only (questions and final answers everyone with thread access can already see),
@@ -190,7 +192,8 @@ memory and does not enlarge the context window.
 
 - Migration `0012` (expand only). Deploy: `alembic upgrade head`; old code runs fine on 0012.
 - Settings (`.env.example`): `AI_MODEL_LIMITS`, `AI_CHAT_INPUT_BUDGET=24000`, `AI_CHAT_CONTEXT_MODE=budget`.
-- Rollback, fast: `AI_CHAT_CONTEXT_MODE=legacy` (old history selection; no compaction). Full: deploy the
+- Rollback, fast: `AI_CHAT_CONTEXT_MODE=legacy` (old history selection and prompt placement; no summary use or
+  compaction). Client/tool safeguards and validation remain active. Full: deploy the
   previous build; optionally `alembic downgrade 0011` (drops only the new columns and summaries; transcripts
   are untouched).
 - Evaluation: `backend/evals/README.md`; live runs need an explicit budget (`--budget-usd`).

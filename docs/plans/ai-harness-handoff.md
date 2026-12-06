@@ -248,6 +248,129 @@ genuine oversized-text error are preserved, rather than bypassing preflight by p
   Remaining limits: fixed attachment heuristics, the unrelated revision-event assertion above, Gemini's
   pending caller guard/history work, and worker/process-crash billing behavior. No push/merge/live DB writes.
 
+#### Pre-merge acceptance verification — `40c25c4` (2026-12-06)
+
+- Required `git merge --ff-only feature/ai-harness` completed on `feature/harness-codex`, advancing from
+  `57f34bd` to `40c25c4a4ec6a4949f7d259d555b182525449527`. Runtime verification used a tracked-file scratch
+  archive of that exact revision. No runtime changes, live provider calls, live `factory` writes, push, or deploy.
+- **Verdict: not a clean acceptance pass.** Three gaps below were reproduced. Passing probe assertions
+  explicitly record those faulty states; green test counts must not be read as satisfaction of every criterion.
+
+##### Findings, ranked by severity
+
+1. **P2 — CONFIRMED: scenario creation is not idempotent for one turn.**
+   `backend/app/api/chat.py:690` calls `prepare_scenario` without a request/effect key;
+   `backend/app/api/sim_lines.py:179-185` inserts and commits each time. Two identical model tool calls in
+   one turn create two scenario copies. Separately, interruption after the first scenario commits but before
+   the answer commits leaves the turn queued; worker recovery creates another copy for the same request ID.
+   Controls show email drafts and proposals are deduplicated, and ordinary client disconnect/replay/retry does
+   not duplicate any of the three effects because processing remains shielded. This is a simulator-sandbox
+   write, not a live factory schedule change. **Suggested fix:** persist a unique effect key using actor,
+   request ID, tool, and canonical arguments, and reuse the saved scenario on replay/recovery. Keep distinct
+   scenario operations in the same turn possible; do not restore unsafe read caching for writes.
+
+2. **P2 — CONFIRMED: post-turn summary spend is not attributable to its triggering turn.**
+   `backend/app/api/chat.py:1371` resets `current_chat_entry` before the detached task is created at `:1381`;
+   `backend/app/api/chat_context.py:478-485` calls `call_ai` without an entry ID. A real processed turn that
+   triggers compaction produces two correctly priced rows: the chat row links to the entry, the summary row
+   has `chat_entry_id=NULL`. Consequently `SUM(cost_usd) WHERE chat_entry_id=:entry` excludes the summary
+   cost caused by that turn. Global spend and daily-limit enforcement **do include** the summary, so this is
+   attribution/reporting loss, not a free-call bypass. **Suggested fix:** propagate the triggering entry ID into
+   the detached task's context or an explicit argument. Standalone compaction without a triggering turn may
+   remain unattributed, but that accounting policy must be explicit.
+
+3. **P2 — CONFIRMED, pre-existing at `4dddad3`: legacy queue admission bypasses order visibility.**
+   `backend/app/api/chat.py:1228-1232` checks only existence for a supplied order ID. A store user retaining
+   `assistant.use` but lacking both `orders.view` and `materials.view` gets 403 from the order endpoint and
+   order-bound thread creation, yet `queue_turn` accepts that existing order in the implicit legacy thread.
+   A nonexistent UUID instead yields 404. This allows an unauthorized order reference/existence oracle;
+   protected `get_order` tool data remained denied in the test. **Suggested fix:** apply the same order-context
+   authorization policy as thread creation before testing existence or storing the reference.
+
+##### Acceptance coverage
+
+| Area | Fresh evidence / limits |
+| --- | --- |
+| Authorization | Six-role dashboard tool matrix; revoked `assistant.use` on a queued private turn; revoked `orders.view` / `assistant.actions` on queued shared turns with stored summaries; all blocked before provider calls. Department change blocks old private context. Another user's proposal note never enters the prompt. Private/shared endpoint ACLs and protected order tool checks passed; queue admission gap is finding 3. |
+| Summary isolation | Four private/user/department/shared summary markers were checked against actual provider requests. Shared compaction excludes another private thread and raw details/tool blobs; its source questions/answers are visible to both authorized participants. Summaries inherit transcript visibility; this does not retroactively redact transcripts after a capability change. |
+| PO revision | The PO identity keeps the same shared thread/summary. An unreviewed revision leaves the prior order active; after review, a real `get_order` call reads the newly active revision, while the old summary remains tagged derived context. |
+| Concurrency | Two real compactions paused at the provider race on CAS: one wins, one loses, version increments once, both actual model calls get rows, immediate repeat makes no call. An added completed turn remains outside old coverage. Real turn/compaction races were tested in both commit orders: sequence, reply, summary, and version survive. Existing two-worker ordering and replay/worker exclusion tests passed. |
+| Accounting | Two chat rounds create two rows linked to the entry with the expected configured-price sum. Cached/reasoning/null/zero distinctions, missing-usage estimate charges, and preflight rejection passed the foundation tests. A summary call is logged once with purpose `summary`, and its spend blocks the next ordinary call when the daily threshold is lowered. Summary-to-turn attribution remains finding 2. |
+| Duplicate effects | Concurrent same-request queueing returns one entry; conflicting content returns 409. Three write types were paused after effect commit, then the replay was disconnected/retried: one effect and exactly two chat LLM rows remained. Proposal and email-draft worker recovery is idempotent; repeated approval sends only once through mocked Gmail. Scenario repetition/recovery remains finding 1. |
+| Migration / compatibility | Disposable database and old-code check below passed. Only legacy columns/rows are promised preserved across downgrade: 0012 summaries/usage detail are intentionally dropped and reset on re-upgrade. |
+
+##### Exact `AI_CHAT_CONTEXT_MODE=legacy` scope
+
+The switch controls context assembly and summary generation, not the entire harness. The thread key
+`private_key="legacy"` is a separate routing concept and is not enabled/disabled by this setting.
+
+| Behavior | `budget` | `legacy` |
+| --- | --- | --- |
+| Initial historical turns | Newest complete turns fitting the history allocation; configured input budget minus system/tool reserve and current text | Last three eligible turns, independent of the supplied history token allocation |
+| Stored summary inserted | Yes, when valid and fitting | No; stored value is not erased |
+| New compaction model calls / CAS writes | On pressure, with complete-turn input, bounds, backoff and CAS | Disabled by early return |
+| Post-commit background-task scheduling | Active | Still scheduled, but compaction immediately returns false |
+| Clock / previous pending proposal / saved draft context | Separate tagged server-context text block | Legacy placement in system prompt |
+| Open order context in current model user message | Separate tagged server-context block | Legacy `Order context:` prefix; stored user content is still untouched |
+| Stable system prefix | Clock/proposal context moved out | Volatile clock/proposal values remain in system prompt |
+| Usage rows, token details, latency, entry links, estimated charges | Active | Active |
+| Daily spend checks | Active, includes summary calls | Active, including earlier summary spend already recorded that day |
+| Model context preflight and output/model limits | Active | Active |
+| Chat output cap / six-round ceiling | 4000 output tokens / six rounds | Same; does not restore the old 1000-token cap |
+| Argument validation, `input_error`, opaque field round-trip | Active | Active |
+| Whole-item tool caps, paging/hints | Active | Active |
+| Read cache, independent-read concurrency, sequential write barriers | Active | Active |
+| Duplicate/no-progress detection, final `tool_choice="none"`, stop reasons and length notice | Active | Active |
+| Queue dedupe, authorization reload, row locks, ordering, shielded replay | Active | Active |
+| `AI_CHAT_INPUT_BUDGET >= 8000` startup validation | Required | Still required, despite history selection ignoring that budget |
+| 0012 columns required by the current binary | Yes | Yes; this flag does not make schema downgrade safe for the new binary |
+
+Evidence locations: `backend/app/api/chat_context.py:224`, `:393`; `backend/app/api/chat.py:920`, `:948`,
+`:969`, `:985`, `:1024`, `:1193`, `:1397`; `backend/app/core/config.py:63-64`; shared client in
+`backend/app/llm/client.py:253`, `:265`, `:282`, `:320`. The input-budget setting allocates initial history;
+it is not a hard bound on all later tool-round input. Model-context preflight is the separate final bound.
+Documentation-only correction for item 7: narrowed the formerly unqualified "exactly pre-0012" statement in
+`docs/ai-harness.md` sections 3.2/8 and made separate tagged context explicitly budget-mode behavior.
+
+##### Commands and actual results
+
+All pytest commands used contract section 5's Docker compose invocation, `factory_test_codex`, the exact
+scratch backend mount below, `MAIL_SOURCE=imap`, and `AI_API_KEY=test-key`. Providers were mocked. The legacy
+run additionally set `AI_CHAT_CONTEXT_MODE=legacy`. Passwords were read in memory and never printed.
+
+- Main fresh acceptance run: `tests/domain/test_codex_acceptance.py tests/foundation/test_llm.py tests/foundation/test_llm_harness.py tests/orchestrator/test_chat_context.py tests/orchestrator/test_chat_recovery.py tests/domain/test_chat_threads.py`
+  — **95 passed in 338.39s** (25 scratch cases and 70 existing cases).
+- Four focused follow-ups (detached summary attribution, shared transcript-only source, real PO revision,
+  identical scenario repeat) — **4 passed in 50.43s**. Attribution and scenario probes assert the reproduced
+  gap, not the desired fixed behavior.
+- Actual turn versus compaction, both commit orders — **2 passed in 47.23s**.
+- Explicit legacy environment: all `test_chat_recovery.py` cases, context-loop hardening, schema/result caps,
+  read concurrency/cache invalidation, old-history/prompt equivalence, plus the two scratch legacy/budget
+  validation cases — **13 passed in 103.48s**.
+- `tests/mail/test_outbound.py` — **9 passed in 60.82s**, mocked Gmail only (send idempotency, unknown-delivery
+  reconciliation/no automatic resend, request dedupe, recipient controls, view-permission removal).
+- Total fresh assertion executions above: **123 passed**; repeated legacy-mode cases are included in that
+  execution count. An initial 92-case development run had one scratch ORM-expiration error; it was corrected
+  before the fresh 95-case run. No product failure was hidden by that correction.
+
+Migration harness created its own uniquely named `factory_migrate_codex_<random>` database. It upgraded to
+0011, seeded old-code `llm_calls`, `chat_threads`, and `chat_entries`, then ran 0011 -> 0012 -> 0011 -> 0012.
+Seed IDs, token counts/cost, question, answer, status and thread identity survived every step. New-only detail
+columns/summaries correctly reset after downgrade/re-upgrade. Old code archived from `4dddad3` then queued
+and processed a basic chat turn on the 0012 schema using exactly one mocked model call; the extra columns
+accepted old inserts/defaults. Output markers: `MIGRATION_0011_0012_0011_0012_PRESERVED_IDS_AND_DATA_OK`,
+`OLD_4DDDAD3_CHAT_ON_0012_OK`, `ACCEPTANCE_MIGRATION_ALL_CHECKS_PASSED`, `DISPOSABLE_DATABASE_REMOVED`.
+The script asserted its disposable name and removed only that database in `finally`; live `factory` untouched.
+
+Scratch artifacts (not committed):
+`C:/Users/User/AppData/Local/Temp/maf-accept-40c25c4-d0883a6bd7a040a48c621e41689e0c83/`:
+`backend/tests/domain/test_codex_acceptance.py`, `verify_migration.py`, `old_chat_check.py`, and tracked-file
+archives of current/old backends. They can be used to promote desired-behavior regressions with the fixes;
+failure-state probes were deliberately not added to the maintained suite. Only documentation is committed.
+`git diff --check` passed. Not checked: live-model injection/usage behavior, full old-build compatibility
+beyond the requested basic chat turn, or an OS kill during a billed provider request. Worker interruption
+was reproduced by task cancellation after durable effect commit.
+
 ### Gemini
 - 2026-12-06 (item 1 — evaluation harness, commit `413ed64` on `feature/harness-gemini`, zero runtime changes):
   - **Queries / reads used**: Read `docs/ai-harness.md`, `docs/plans/ai-harness-handoff.md`, `backend/app/api/chat.py`, `backend/app/llm/client.py`, `backend/app/orchestrator/{chat_threads,chat_schedule,outbox}.py`, `backend/app/api/{action_proposals,materials}.py`, `backend/app/mail/digest.py`, `backend/app/models/{chat,inventory,orders,mail,catalog,system}.py`, `backend/app/core/{config,permissions}.py`, `backend/app/schemas/{api,actions}.py`, `backend/app/simulator/{__main__,seed,scenarios,TEST_SCENARIOS.md}`, `backend/tests/conftest.py`. Ran one read-only ORM inspection against `factory_eval` (confirmed base demo seed: 6 users, 60 `COMPLETED` orders, 30 materials, 8 idle machines, 10 customers, 40 parts, 20 quotations, 0 approvals/emails/threads/llm_calls).
