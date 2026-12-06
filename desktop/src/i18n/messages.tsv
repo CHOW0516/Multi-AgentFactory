@@ -1073,3 +1073,5 @@ Counted {time}	盘点时间：{time}	Dikira pada {time}
 Materials: {list}	物料：{list}	Bahan: {list}
 Material {code}	物料 {code}	Bahan {code}
 short	短缺	kurang
+Lookup limit reached	已达到查询次数上限	Had carian telah dicapai
+Earlier conversation summarised	较早的对话已摘要	Perbualan terdahulu telah diringkaskan

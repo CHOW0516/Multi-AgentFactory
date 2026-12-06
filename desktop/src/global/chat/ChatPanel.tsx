@@ -45,6 +45,9 @@ function ConversationTurn({ entry, onNavigate }: { entry: ChatEntry; onNavigate?
         <p key={link.to}><Link className="button button-small" to={link.to} onClick={onNavigate}>{t(link.label)}</Link>
           <span className="small muted"> {t("Simulated only: not the live schedule.")}</span></p>
       ))}
+      {entry.details?.stop === "lookup_limit" && (
+        <p className="chat-status-note small muted" role="status">{t("Lookup limit reached")}</p>
+      )}
       {entry.status === "queued" && <span className="muted">{t("Thinking…")}</span>}
       {entry.status === "failed" && <span role="status">{t("Ping could not answer. Try again.")}</span>}
       {proposal && <div className="card compact stack chat-proposal">
@@ -155,6 +158,9 @@ export function ChatPanel({ threadId, onNavigate }: { threadId: string; onNaviga
           if (log.current) olderDistance.current = log.current.scrollHeight - log.current.scrollTop;
           void messages.fetchNextPage();
         }}>{t("Load older messages")}</button>}
+      {entries.some((entry) => entry.details?.summarised) && (
+        <p className="chat-status-note chat-summary-note small muted" role="status">{t("Earlier conversation summarised")}</p>
+      )}
       {messages.isSuccess && !entries.length && <p className="muted">{t("Ask about orders, machine availability, stock, or the schedule.")}</p>}
       {entries.map((entry) => entry.kind === "turn"
         ? <ConversationTurn key={entry.id} entry={entry} onNavigate={onNavigate} />

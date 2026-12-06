@@ -473,6 +473,8 @@
 .chat-conflicts { border-inline-start: 2px solid var(--color-accent); padding-inline-start: var(--space-2); white-space: normal; }
 .chat-conflicts li { margin-block: 4px; }
 .chat-proposal { margin-top: var(--space-2); white-space: normal; }
+.chat-status-note { margin: 6px 0 0; font-size: 12px; }
+.chat-summary-note { align-self: center; margin: 0; }
 .chat-input .error-text { grid-column: 1 / -1; margin: 0; }
 .chat-input .button, .chat-older { min-height: 40px; }
 .chat-older { align-self: center; }

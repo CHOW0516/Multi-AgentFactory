@@ -176,13 +176,19 @@ async def prepare_scenario(session: AsyncSession, user: User, arguments: dict) -
         body = SimLineIn.model_validate({"name": name, "design": design})
     except ValidationError as error:
         return {"error": "The changed line is not valid: " + "; ".join(e["msg"] for e in error.errors()[:3])}
-    line = SimLine(name=body.name.strip(), design=design_json(body), created_by=user.id)
-    session.add(line)
-    await session.flush()
-    await write_audit(
-        session, user, "create", "sim_line", line.id, after={"name": line.name, "from": str(source.id), "changes": changes}
+    design = design_json(body)
+    # A repeated or replayed identical call (same turn, worker recovery) reuses the scenario instead of copying it.
+    line = await session.scalar(
+        select(SimLine).where(SimLine.created_by == user.id, SimLine.name == body.name.strip(), SimLine.design == design).limit(1)
     )
-    await session.commit()
+    if line is None:
+        line = SimLine(name=body.name.strip(), design=design, created_by=user.id)
+        session.add(line)
+        await session.flush()
+        await write_audit(
+            session, user, "create", "sim_line", line.id, after={"name": line.name, "from": str(source.id), "changes": changes}
+        )
+        await session.commit()
     return {
         "scenario_line_id": line.id,
         "name": line.name,

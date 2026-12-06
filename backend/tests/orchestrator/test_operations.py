@@ -74,18 +74,20 @@ async def test_chat_finds_machine_by_code(client, auth_headers, fake_ai, db_sess
 async def test_chat_unknown_machine_code_and_last_round(client, auth_headers, fake_ai):
     from app.api.chat import MAX_ROUNDS
 
-    for index in range(MAX_ROUNDS):
+    # The model repeats the same failing lookup; the loop must stop early and force a tool-free answer.
+    for index in range(2):
         fake_ai.add_response(
-            text="Partial answer." if index == MAX_ROUNDS - 1 else "",
-            tool_uses=[
-                {"id": f"call{index}", "name": "get_machine_overview", "input": {"machine_code": "NOPE-9"}}
-            ],
+            text="",
+            tool_uses=[{"id": f"call{index}", "name": "get_machine_overview", "input": {"machine_code": "NOPE-9"}}],
             stop_reason="tool_use",
         )
+    fake_ai.add_response(text="Partial answer.", stop_reason="end_turn")
     response = await client.post("/api/chat", headers=auth_headers("manager"), json={"message": "NOPE-9?"})
     assert "No machine with code NOPE-9" in fake_ai.requests[1]["messages"][-1]["content"]
-    assert "Do not call more tools" in json.dumps(fake_ai.requests[-1]["messages"][-1])
-    assert len(fake_ai.requests) == MAX_ROUNDS and "Partial answer." in response.text
+    # Final round forbids tools through the API, not through text impersonating the user (W7).
+    assert fake_ai.requests[-1]["tool_choice"] == "none"
+    assert "Do not call more tools" not in json.dumps(fake_ai.requests[-1]["messages"])
+    assert len(fake_ai.requests) == 3 < MAX_ROUNDS and "Partial answer." in response.text
 
 
 def test_ws_role_and_notification_recipients():

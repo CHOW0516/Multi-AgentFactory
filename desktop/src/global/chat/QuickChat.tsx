@@ -138,6 +138,7 @@ export function QuickChat({ launcher, onOpen }: {
       </div>}
       {open && !waiting && reply && <div className="ping-reply" aria-live="polite">
         {reply.answer ? <ChatMarkdown text={reply.answer} /> : null}
+        {reply.details?.stop === "lookup_limit" && <p className="chat-status-note small muted" role="status">{t("Lookup limit reached")}</p>}
         {reply.status === "failed" && <p>{t("Ping couldn’t answer. Try sending another message.")}</p>}
       </div>}
       {open && <form className="chat-input ping-quick-input" onSubmit={submit}>
