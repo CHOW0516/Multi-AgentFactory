@@ -957,6 +957,8 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal, *, 
     if actions_enabled:
         system += (
             " For an explicit supported change request, use the proposal tool to prepare a review. "
+            "Do not draft a proposal when the user is only noting constraints, sharing a status update or "
+            "correction, or previously asked to hold off — acknowledge it and wait for an explicit request to draft. "
             "You may draft one proposal in a turn. Ask a focused question if an identifier or required value is missing. "
             "Report what would change and any unmet constraint. Refer to the Review proposal button after drafting. "
             "Never report a draft as applied. For a request to approve in chat, direct them to the review screen."

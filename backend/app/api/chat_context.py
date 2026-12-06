@@ -29,7 +29,8 @@ MESSAGE_OVERHEAD_TOKENS = 8
 COMPACT_KEEP_RECENT = 4
 COMPACT_TRIGGER_RATIO = 0.5
 MAX_COMPACT_INPUT_TOKENS = 12_000
-SUMMARY_MAX_TOKENS = 1000
+# Reasoning tokens share max_tokens (matches CHAT_MAX_TOKENS); output is billed only as used.
+SUMMARY_MAX_TOKENS = 4000
 # shortcut: in-process failure backoff resets on worker restart; persist on thread metadata if multi-worker retries become a cost issue.
 _FAILED_AT_POSITION: dict[uuid.UUID, int] = {}
 SUMMARY_ACK_TEXT = (

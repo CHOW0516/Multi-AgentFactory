@@ -44,6 +44,7 @@ REQUIRED_CATEGORIES = {
 
 def test_database_safety_guard():
     assert ensure_safe_database("postgresql+asyncpg://factory:pw@postgres:5432/factory_eval") == "factory_eval"
+    assert ensure_safe_database("postgresql+asyncpg://factory:pw@postgres:5432/factory_accept") == "factory_accept"
     assert ensure_safe_database("postgresql+asyncpg://factory:pw@postgres:5432/factory_test_gemini") == "factory_test_gemini"
     with pytest.raises(SystemExit):
         ensure_safe_database("postgresql+asyncpg://factory:pw@postgres:5432/factory")

@@ -848,6 +848,23 @@ def test_regression_nonpaginated_tool_omits_next_and_returns_hint():
     assert "get_machine_overview" in page["hint"] or "find_factory_records" in page["hint"]
 
 
+async def test_system_prompt_instructs_no_unrequested_proposal_on_updates_or_holdoff(db_session, users, fake_ai):
+    """Acceptance item 4: system prompt explicitly tells the model not to draft on status updates/corrections/hold-offs."""
+    manager = await load_capabilities(db_session, users["manager"])
+    fake_ai.add_response(text="Noted, waiting for your go-ahead to draft.")
+    body = ChatRequest(
+        message="Correction on SO-1: avoid LATHE-02 instead.",
+        request_id=uuid.uuid4(),
+    )
+    frames = [frame async for frame in chat.respond(body, manager, None, [], True, None)]
+    assert not any(kind == "proposal" for kind, _ in frames)
+    sys_prompt = fake_ai.requests[-1]["messages"][0]["content"]
+    assert "Do not draft a proposal when the user is only noting constraints" in sys_prompt
+    assert "wait for an explicit request to draft" in sys_prompt
+
+
+def test_summary_max_tokens_accounts_for_reasoning_budget():
+    assert chat_context.SUMMARY_MAX_TOKENS >= 4000
 
 
 def test_oversized_error_result_stays_within_cap():

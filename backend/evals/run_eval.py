@@ -71,10 +71,10 @@ def database_name_from_url(url: str) -> str:
 
 def ensure_safe_database(url: str | None = None) -> str:
     db_name = database_name_from_url(url or settings.database_url)
-    if not db_name or db_name == "factory" or not any(tag in db_name.lower() for tag in ("eval", "test")):
+    if not db_name or db_name == "factory" or not any(tag in db_name.lower() for tag in ("eval", "test", "accept")):
         raise SystemExit(
             f"Refusing to run evals against database '{db_name or '(empty)'}'. "
-            "Set DATABASE_URL to 'factory_eval' (or a test database); never target live 'factory'."
+            "Set DATABASE_URL to 'factory_eval', 'factory_accept', or a test database; never target live 'factory'."
         )
     return db_name
 
