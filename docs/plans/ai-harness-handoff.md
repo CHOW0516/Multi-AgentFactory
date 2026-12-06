@@ -504,3 +504,22 @@ Tests (integration, d54415d lineage): backend foundation + chat + orchestrator 2
 (`test_ownership_script.py`, identical on main); evals 6 passed; context tests 19 passed; desktop chat 17 passed,
 full desktop suite passes file-serially (parallel run times out on this machine, same on unchanged files).
 Codex re-review: 8/8 findings fixed; finding 9 (uncapped error payload) fixed in d93761d.
+
+### Claude — pre-merge acceptance integration (2026-12-06)
+
+Merged `feature/harness-gemini` (71f4db5: `SUMMARY_MAX_TOKENS` 1000→4000 after a live `length` truncation,
+t11/t12 no-unrequested-proposal prompt rule, `evals/acceptance_compaction.py`) and `feature/harness-codex`
+(22c77f0: acceptance report, legacy-mode scope). Fixed Codex's three confirmed findings in 4089deb:
+identical `prepare_line_simulation` calls (repeat or replay) reuse the user's identical scenario; detached
+summary calls inherit the triggering turn's `chat_entry_id`; queued turns check `orders.view` before order
+existence (403 for any ID). Regression tests added for all three.
+
+| Check | Result |
+|---|---|
+| Live eval, 20 tasks × 3 trials, 4089deb | 60/60, $0.5839, 0 duplicates, t11/t12 6/6 |
+| Live compaction (Gemini, `factory_accept`) | 2 compactions, 8/8 facts survive, restart and failure recovery pass, $0.1843 |
+| Backend suite, 4089deb | 475 passed, 12 failed, 5 skipped; the 12 are identical to unchanged main (4dddad3) under the same conditions |
+| Evals unit tests | 6 passed |
+| Migration 0012 round-trip, old code on 0012 (Codex, disposable DB) | pass |
+
+Total live spend: $3.20 of the approved $5 (`factory_eval` $3.0173, `factory_accept` $0.1843, probe $0.001).
