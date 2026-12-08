@@ -329,6 +329,31 @@ class Reconciliation:
     mismatches: list[QuotationMismatch]
 
 
+BLOCKING_HINTS = {
+    "Customer could not be matched": "add the customer under Master data, or type its exact name or code",
+    "Part could not be uniquely matched": "add the part under Master data, or type a known part number",
+    "An ISO delivery date is required": "type the date as YYYY-MM-DD",
+}
+
+
+def field_title(name: str) -> str:
+    """'lines[0].part_number' -> 'Line 1 part number'; 'customer_name' -> 'Customer name'."""
+    match = LINE_FIELD.fullmatch(name)
+    if match:
+        return f"Line {int(match[1]) + 1} {match[2].replace('_', ' ')}"
+    return {"po_number": "PO number", "po_revision": "PO revision"}.get(name) or name.replace("_", " ").capitalize()
+
+
+def explain_blocking(blocking: list[str]) -> list[str]:
+    """Turn reconcile's 'field: reason' entries into sentences a sales user can act on."""
+    explained = []
+    for entry in blocking:
+        name, _, reason = entry.partition(": ")
+        hint = BLOCKING_HINTS.get(reason)
+        explained.append(f"{field_title(name)}: {reason}" + (f" ({hint})" if hint else ""))
+    return explained
+
+
 async def reconcile(
     session: AsyncSession, order: Order, fields: list[ExtractedField], *, review: bool = False
 ) -> Reconciliation:

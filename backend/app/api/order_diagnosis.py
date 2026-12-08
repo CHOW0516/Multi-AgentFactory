@@ -1,0 +1,124 @@
+"""Read-only answer to "why is this order stuck?" for the Ping chat assistant."""
+
+from datetime import UTC, datetime
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.agents.order.events import OUTBOX
+from app.agents.order.extraction import explain_blocking, field_title, reconcile
+from app.api.orders import field_rows, review_audit
+from app.core.db import get_session_factory
+from app.core.permissions import has
+from app.models import CLOSED_ORDER_STATES, AuditLog, Order, WorkflowRun
+
+# Confirm works with these left empty. Keep in step with OPTIONAL_FIELDS in the desktop FieldCheck.
+OPTIONAL_FIELDS = {"po_revision", "notes", "delivery_address"}
+PRICE_FIELDS = ("unit_price",)
+
+
+async def diagnose_order(session: AsyncSession, order: Order, user) -> dict:
+    """Read-only. The Confirm dry run happens in a separate session that is rolled back."""
+    now = datetime.now(UTC)
+    run = await session.scalar(
+        select(WorkflowRun).where(WorkflowRun.order_id == order.id).order_by(WorkflowRun.created_at.desc()).limit(1)
+    )
+    since = await session.scalar(
+        select(AuditLog.created_at)
+        .where(AuditLog.action == "state_changed", AuditLog.entity == "order", AuditLog.entity_id == str(order.id))
+        .order_by(AuditLog.created_at.desc())
+        .limit(1)
+    )
+    undelivered_events = list(
+        await session.scalars(
+            select(AuditLog.after).where(
+                AuditLog.entity == OUTBOX, AuditLog.action == "pending", AuditLog.entity_id == str(order.id)
+            )
+        )
+    )
+    problems: list[str] = []
+    result: dict = {
+        "order_id": str(order.id),
+        "order_number": order.order_number,
+        "status": order.status,
+        "in_status_since": since.isoformat() if since else None,
+    }
+
+    if run is None:
+        if order.status not in CLOSED_ORDER_STATES:
+            problems.append("No background workflow exists for this order, so the agents will never move it on.")
+    else:
+        task = (run.attempts or {}).get("task")
+        result["workflow_state"] = run.state
+        if run.state != order.status:
+            problems.append(
+                f"The order shows {order.status} but the background workflow is at {run.state}. "
+                "Events for this order are ignored until the two agree."
+            )
+        if task:
+            waiting = {"agent": task.get("agent"), "action": task.get("action"), "attempt": task.get("attempt")}
+            result["waiting_on_agent"] = waiting
+            if run.next_timeout_at and run.next_timeout_at < now:
+                problems.append(
+                    f"The {waiting['agent']} agent has not answered '{waiting['action']}' since its deadline "
+                    f"{run.next_timeout_at.isoformat()}. Check that the agent workers are running."
+                )
+        if run.last_error:
+            result["last_error"] = run.last_error
+            if order.status == "FAILED":
+                problems.append(f"The workflow failed: {run.last_error}. A manager can retry it on the order page.")
+    if undelivered_events:
+        problems.append(
+            f"{len(undelivered_events)} event(s) for this order were saved but not delivered to the agents "
+            "(message broker or orchestrator may be down)."
+        )
+
+    if order.status == "NEEDS_FIELD_CHECK":
+        rows = await field_rows(session, order.id)
+        show_prices = has(user, "prices.view")
+        result["flagged_fields"] = [
+            {
+                "field": field_title(row.field_name),
+                **(
+                    {"value": row.corrected_value if row.corrected_value is not None else row.value}
+                    if show_prices or not row.field_name.endswith(PRICE_FIELDS)
+                    else {}
+                ),
+                "confidence": float(row.confidence),
+                "reason": row.check_reason,
+                "optional": row.field_name in OPTIONAL_FIELDS,
+            }
+            for row in rows
+            if row.needs_check
+        ]
+        confirmed = await review_audit(session, order.id)
+        if confirmed is not None:
+            problems.append(
+                f"Fields were already confirmed at {confirmed.created_at.isoformat()}, but the order did not "
+                "move on. The orchestrator worker probably missed the event."
+            )
+            result["confirm_check"] = "already confirmed"
+        else:
+            blocking = await confirm_blockers(order.id)
+            result["confirm_would_fail_because"] = blocking
+            result["confirm_check"] = (
+                "Confirm fields will fail until these are fixed." if blocking
+                else "Confirm fields will work now. Empty optional fields are fine."
+            )
+            if blocking:
+                problems.append("Confirm fields is blocked: " + "; ".join(blocking))
+
+    result["problems"] = problems
+    return result
+
+
+async def confirm_blockers(order_id) -> list[str]:
+    """Dry run of the Confirm fields button: what would block it, in plain words.
+    Runs in its own session and always rolls back, because reconcile writes to the order in memory."""
+    async with get_session_factory()() as session:
+        try:
+            order = await session.get(Order, order_id)
+            reconciled = await reconcile(session, order, await field_rows(session, order_id), review=True)
+            return explain_blocking(reconciled.blocking)
+        finally:
+            await session.rollback()

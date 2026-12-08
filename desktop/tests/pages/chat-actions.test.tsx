@@ -81,3 +81,29 @@ it("saves Bahasa Melayu without changing the independent chat language preferenc
   expect(screen.getByLabelText("Bahasa balasan sembang")).toHaveValue("auto");
   expect(document.documentElement.lang).toBe("ms");
 });
+
+// Registered at load time: the shared page mocks load on the first request and the first matching route wins.
+const plan: ActionProposal = {
+  ...base, id: "plan-1", kind: "approve_plan", target_label: "SO-2026-0042",
+  change: { approval_type: "order", option_type: "delay", recommended: true, finish_date: "2026-12-20", due_date: "2026-12-18", overtime_hours: "0", other_options: [] },
+};
+let planState: ActionProposal = plan;
+registerMock("GET", "/chat/threads/plan-thread/messages", () => ({ entries: [{
+  id: "plan-turn", kind: "turn", status: "complete", position: 1, reply_position: 2,
+  created_at: base.created_at, finished_at: base.created_at, author: "Manager", author_id: base.requester_id,
+  order_id: null, content: "approve SO-2026-0042", answer: "Tap Apply to approve.", details: null, proposal: planState,
+}], before: null }));
+const planDecision = vi.fn(() => {
+  planState = { ...plan, status: "applied" };
+  return planState;
+});
+registerMock("POST", "/action-proposals/plan-1/decision", planDecision);
+
+it("applies a Ping approve-plan card with one tap in the chat", async () => {
+  logInAs("manager");
+  renderPage(<ChatPanel threadId="plan-thread" />);
+  await userEvent.click(await screen.findByTestId("chat-proposal-apply"));
+  expect(planDecision).toHaveBeenCalledWith(expect.objectContaining({ body: { decision: "approve" } }));
+  expect(await screen.findByRole("link", { name: "Review proposal" })).toBeInTheDocument();
+  expect(screen.queryByTestId("chat-proposal-apply")).not.toBeInTheDocument();
+});

@@ -715,6 +715,7 @@ Fri	周五	Jum
 Sat	周六	Sab
 Sun	周日	Aha
 get_order	查询订单	Semak pesanan
+diagnose_order	诊断订单	Diagnosis pesanan
 get_order_timeline	查看订单时间线	Lihat garis masa pesanan
 get_material_status	检查物料状态	Semak status bahan
 get_schedule	查看排程	Lihat jadual
@@ -1075,3 +1076,12 @@ Material {code}	物料 {code}	Bahan {code}
 short	短缺	kurang
 Lookup limit reached	已达到查询次数上限	Had carian telah dicapai
 Earlier conversation summarised	较早的对话已摘要	Perbualan terdahulu telah diringkaskan
+Optional. Leave empty if the PO has none.	可选。PO 上没有时请留空。	Pilihan. Biarkan kosong jika PO tiada.
+Apply	应用	Guna
+Confirm PO fields	确认 PO 字段	Sahkan medan PO
+Approve plan	批准计划	Luluskan pelan
+recommended	推荐	disyorkan
+Due date	交期	Tarikh akhir
+Confirms the PO fields as they are now. The order then moves on to the material check.	按当前内容确认 PO 字段，订单随后进入物料检查。	Mengesahkan medan PO seperti sekarang. Pesanan kemudian beralih ke semakan bahan.
+propose_confirm_fields	拟定字段确认	Draf pengesahan medan
+propose_approve_plan	拟定计划批准	Draf kelulusan pelan

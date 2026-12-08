@@ -61,6 +61,18 @@ function ProposalChanges({ proposal }: { proposal: ActionProposal }) {
       {change.note && <p>{change.note}</p>}
     </div>;
   }
+  if (proposal.kind === "confirm_fields") {
+    return <p>{t("Confirms the PO fields as they are now. The order then moves on to the material check.")}</p>;
+  }
+  if (proposal.kind === "approve_plan") {
+    const { change } = proposal;
+    return <dl className="row">
+      <div><dt>{t("Option")}</dt><dd>{stateLabel(change.option_type)}{change.recommended ? ` (${t("recommended")})` : ""}</dd></div>
+      <div><dt>{t("Expected finish")}</dt><dd>{formatDate(change.finish_date)}</dd></div>
+      <div><dt>{t("Due date")}</dt><dd>{formatDate(change.due_date)}</dd></div>
+      <div><dt>{t("Overtime")}</dt><dd>{formatNumber(change.overtime_hours, 2)} h</dd></div>
+    </dl>;
+  }
   if (proposal.kind === "send_email") {
     const { change } = proposal;
     return <div className="stack">
@@ -93,13 +105,12 @@ function ProposalChanges({ proposal }: { proposal: ActionProposal }) {
   </div>;
 }
 
-function ProposalDetail({ proposal, onBack }: { proposal: ActionProposal; onBack(): void }) {
-  const t = useText();
+/** Approve or reject a chat proposal, then refresh every view it can change. */
+export function useDecideProposal(proposalId: string, onDone?: () => void) {
   const cache = useQueryClient();
   const account = useChatAccount();
-  const [confirm, setConfirm] = useState(false);
-  const decide = useMutation({
-    mutationFn: (decision: "approve" | "reject") => apiFetch<ActionProposal>(`/action-proposals/${proposal.id}/decision`, {
+  return useMutation({
+    mutationFn: (decision: "approve" | "reject") => apiFetch<ActionProposal>(`/action-proposals/${proposalId}/decision`, {
       method: "POST", body: { decision },
     }),
     onSuccess: (updated) => {
@@ -109,9 +120,15 @@ function ProposalDetail({ proposal, onBack }: { proposal: ActionProposal; onBack
       for (const area of ["schedule", "orders", "approvals", "materials", "machines", "p5"]) {
         void cache.invalidateQueries({ queryKey: [area] });
       }
-      setConfirm(false);
+      onDone?.();
     },
   });
+}
+
+function ProposalDetail({ proposal, onBack }: { proposal: ActionProposal; onBack(): void }) {
+  const t = useText();
+  const [confirm, setConfirm] = useState(false);
+  const decide = useDecideProposal(proposal.id, () => setConfirm(false));
   const isEmail = proposal.kind === "send_email";
   const emailOutcome = isEmail && proposal.status === "applied" ? (proposal.result?.status ?? "unknown") : null;
   return <section className="card compact stack">

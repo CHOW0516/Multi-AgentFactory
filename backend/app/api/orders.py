@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.material.service import material_status
 from app.agents.order.events import flush_events, stage_event
-from app.agents.order.extraction import link_previous, reconcile
+from app.agents.order.extraction import explain_blocking, link_previous, reconcile
 from app.agents.order.intake import MAX_DOCUMENT_BYTES, Attachment, document_path, store_documents
 from app.api.master_data import get_or_404
 from app.core.audit import write_audit
@@ -280,12 +280,8 @@ async def patch_fields(
     return rows
 
 
-@router.post("/orders/{order_id}/fields/confirm", response_model=OrderSummary)
-async def confirm_fields(
-    order_id: UUID,
-    session: AsyncSession = Depends(get_session),
-    user: User = Depends(require("orders.review")),
-):
+async def confirm_field_review(session: AsyncSession, order_id: UUID, user: User) -> Order:
+    """Confirm the field check without committing (used by the button and by Ping's confirm card)."""
     order = await session.get(Order, order_id, with_for_update={"key_share": True})
     if order is None:
         raise HTTPException(404, "Order not found")
@@ -295,7 +291,7 @@ async def confirm_fields(
         rows = await field_rows(session, order_id)
         reconciled = await reconcile(session, order, rows, review=True)
         if reconciled.blocking:
-            raise HTTPException(422, reconciled.blocking)
+            raise HTTPException(422, "Cannot confirm yet. " + "; ".join(explain_blocking(reconciled.blocking)))
         lines = {
             row.line_number: row
             for row in await session.scalars(select(OrderLine).where(OrderLine.order_id == order_id))
@@ -320,6 +316,16 @@ async def confirm_fields(
             None,
             {"field_ids": [str(row.id) for row in rows]},
         )
+    return order
+
+
+@router.post("/orders/{order_id}/fields/confirm", response_model=OrderSummary)
+async def confirm_fields(
+    order_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("orders.review")),
+):
+    order = await confirm_field_review(session, order_id, user)
     customer = await session.get(Customer, order.customer_id) if order.customer_id else None
     await session.commit()
     await flush_events(order_id, retry=True)
