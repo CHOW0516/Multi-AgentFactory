@@ -1075,3 +1075,36 @@ Material {code}	物料 {code}	Bahan {code}
 short	短缺	kurang
 Lookup limit reached	已达到查询次数上限	Had carian telah dicapai
 Earlier conversation summarised	较早的对话已摘要	Perbualan terdahulu telah diringkaskan
+Designing (DFM)	可制造性设计（DFM）	Reka bentuk (DFM)
+Manufacturing steps	制造步骤	Langkah pembuatan
+Tooling or fixtures	工装或夹具	Peralatan atau lekapan
+Critical tolerances	关键公差	Toleransi kritikal
+Finishes	表面处理	Kemasan
+Inspection requirements	检验要求	Keperluan pemeriksaan
+Missing information	缺失信息	Maklumat yang belum lengkap
+Changes requiring customer approval	需要客户批准的变更	Perubahan yang memerlukan kelulusan pelanggan
+I reviewed the drawings and specifications	我已审核图纸和规格	Saya telah menyemak lukisan dan spesifikasi
+Missing information has been resolved	已补齐缺失信息	Maklumat yang belum lengkap telah dilengkapkan
+Customer approval has been recorded	已记录客户批准	Kelulusan pelanggan telah direkodkan
+Schedule routing	排程工艺路线	Laluan kerja untuk jadual
+Part and step	零件和工序	Alat ganti dan langkah
+Setup (minutes)	准备时间（分钟）	Persediaan (minit)
+Cycle (seconds per part)	周期（秒/件）	Kitaran (saat seunit)
+Material list	物料清单	Senarai bahan
+Grade	等级	Gred
+Size	尺寸	Saiz
+DFM draft saved.	已保存 DFM 草稿.	Draf DFM disimpan.
+Complete DFM	完成 DFM	Lengkapkan DFM
+No DFM record for this order.	此订单没有 DFM 记录.	Tiada rekod DFM untuk pesanan ini.
+DFM needed?	需要 DFM 吗？	Perlu DFM?
+Your choice takes effect after the PO fields are confirmed.	采购订单字段确认后，该选择才会生效。	Pilihan anda digunakan selepas medan pesanan belian disahkan.
+DFM not needed.	无需 DFM。	DFM tidak diperlukan.
+Drawings	图纸	Lukisan
+Upload drawing	上传图纸	Muat naik lukisan
+No drawings attached.	未附图纸。	Tiada lukisan dilampirkan.
+Save draft	保存草稿	Simpan draf
+Add step	添加工序	Tambah langkah
+Remove step	移除工序	Alih keluar langkah
+Choose an inventory material	选择库存物料	Pilih bahan inventori
+Add material	添加物料	Tambah bahan
+Remove material	移除物料	Alih keluar bahan

@@ -24,7 +24,9 @@ from app.models import (
     StockHold,
     StockMovement,
     SupplierItem,
+    WorkflowRun,
 )
+from app.orchestrator.design import approved_design, design_for_order, design_requirements
 from app.schemas.api import MaterialNeed, MaterialStatusOut
 from app.schemas.contracts import CheckAndHoldResult, CreatePurchaseRequestsResult, RecheckResult, Shortage
 
@@ -89,6 +91,8 @@ async def requirements(session: AsyncSession, items: list[tuple[UUID, Decimal]])
 
 
 async def order_requirements(session: AsyncSession, order_id: UUID) -> dict[UUID, Decimal]:
+    if design := await design_for_order(session, order_id):
+        return design_requirements(design)
     rows = await session.scalars(select(OrderLine).where(OrderLine.order_id == order_id))
     items = []
     for row in rows:
@@ -314,7 +318,11 @@ async def confirm_holds(session: AsyncSession, order_id: UUID) -> None:
     if not check.valid:
         raise ValueError("; ".join(check.changes))
     # Recheck preserves expiry/shortage validation; reserve restored stock under the same material locks.
-    await check_and_hold(session, order_id)
+    refreshed = await check_and_hold(session, order_id)
+    if refreshed.shortages:
+        run = await session.scalar(select(WorkflowRun).where(WorkflowRun.order_id == order_id))
+        if run and (approved_design(run) or (run.attempts or {}).get("dfm_needed") is False):
+            raise ValueError("Required materials are no longer fully available.")
     for hold in await order_holds(session, order_id):
         if hold.hold_type == "temporary":
             hold.hold_type, hold.expires_at = "firm", None
@@ -482,6 +490,9 @@ async def material_statuses(session, order_ids, now=None):
     for order_id, material_id, quantity in rows:
         if quantity > 0:
             required[order_id][material_id] = quantity.quantize(Decimal('0.001'), rounding=ROUND_CEILING)
+    for run in await session.scalars(select(WorkflowRun).where(WorkflowRun.order_id.in_(order_ids))):
+        if design := approved_design(run):
+            required[run.order_id] = design_requirements(design)
     ids = {key for needs in required.values() for key in needs}
     materials = list(await session.scalars(select(Material).where(Material.id.in_(ids)).order_by(Material.code)))
     stock = dict((await session.execute(select(StockMovement.material_id, func.sum(StockMovement.quantity))

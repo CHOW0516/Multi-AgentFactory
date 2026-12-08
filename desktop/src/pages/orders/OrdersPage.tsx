@@ -16,9 +16,9 @@ import { UploadPoDrawer } from "./UploadPoDrawer";
 import { useText } from "../../i18n/locale";
 
 export const ORDER_STATES: OrderState[] = [
-  "RECEIVED", "EXTRACTED", "NEEDS_FIELD_CHECK", "VERIFIED", "MATERIAL_CHECKED", "PLANNED", "WAITING_APPROVAL",
+  "RECEIVED", "EXTRACTED", "NEEDS_FIELD_CHECK", "DESIGNING", "VERIFIED", "MATERIALS_WAITING", "MATERIAL_CHECKED", "PLANNED", "WAITING_APPROVAL",
   "RECHECKING", "CONFIRMED", "REPLY_DRAFTED", "CUSTOMER_REPLIED", "IN_PRODUCTION", "COMPLETED", "REJECTED",
-  "DECLINED", "REPLAN_NEEDED", "FAILED", "WAITING_CUSTOMER", "CANCELLED", "SENDER_REVIEW",
+  "DECLINED", "REPLAN_NEEDED", "SCHEDULE_BLOCKED", "FAILED", "WAITING_CUSTOMER", "CANCELLED", "SENDER_REVIEW",
 ];
 
 interface OrderFilters { status: string; customerId: string; dueBefore: string; lateRiskOnly: boolean; search: string }

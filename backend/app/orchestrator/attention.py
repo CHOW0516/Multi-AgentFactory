@@ -27,7 +27,9 @@ from .outbox import notify, notify_once
 BRIEFING_HOUR = 8  # local time
 WAITING_CUSTOMER_DAYS = 2
 # Orders in these states are covered by another item (approval, failure) or have no plan yet.
-NOT_PLANNED_STATES = ("RECEIVED", "EXTRACTED", "NEEDS_FIELD_CHECK", "SENDER_REVIEW", "VERIFIED")
+NOT_PLANNED_STATES = (
+    "RECEIVED", "EXTRACTED", "NEEDS_FIELD_CHECK", "SENDER_REVIEW", "DESIGNING", "VERIFIED", "MATERIALS_WAITING",
+)
 # Order states that wait for a person, with the sentence and button for each.
 PERSON_STEPS = {
     "NEEDS_FIELD_CHECK": ("Check the fields read from the PO", "Check fields"),

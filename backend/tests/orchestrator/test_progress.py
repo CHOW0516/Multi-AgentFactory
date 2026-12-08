@@ -21,7 +21,7 @@ FIXTURES = Path(__file__).parent / "fixtures" / "order_progress"
 def test_fixture_shape(path):
     data = json.loads(path.read_text())
     output = OrderProgress.model_validate(data["progress"]).model_dump(mode="json")
-    assert output.keys() == data["progress"].keys()
+    assert output.keys() == data["progress"].keys() | {"dfm_needed"}
     for actual, expected in zip(output["stages"], data["progress"]["stages"], strict=True):
         assert actual.keys() == expected.keys()
     assert StageSummary.model_validate(data["stage"]).model_dump().keys() == data["stage"].keys()
@@ -57,7 +57,7 @@ async def test_projection_queries_are_bounded(db_session):
         for progress in result.values():
             assert progress.current_stage == "schedule"
             assert progress.task.action == "lock_plan"
-            assert progress.stages[3].state == "not_required"
+            assert next(stage for stage in progress.stages if stage.key == "simulation").state == "not_required"
             assert summarize(progress).state == "active"
     assert counts[0] == counts[1] and max(counts) <= 20, counts
 
@@ -222,7 +222,7 @@ async def test_produced_progress_matches_fixture_scenario_and_shape(path, db_ses
     progress = project(fact, now)
     progress.actions = await actions_for(db_session, fact, users["manager"], progress)
     actual = progress.model_dump(mode="json")
-    assert actual.keys() == expected.keys()
+    assert actual.keys() == expected.keys() | {"dfm_needed"}
     assert actual["current_stage"] == expected["current_stage"] and actual["outcome"] == expected["outcome"]
     assert actual["history_available"] == expected["history_available"]
     assert actual["consistent"] == expected["consistent"]
@@ -264,15 +264,19 @@ async def test_produced_progress_matches_fixture_scenario_and_shape(path, db_ses
         ("EXTRACTED", None, "po_review", None),
         ("SENDER_REVIEW", None, "po_review", None),
         ("NEEDS_FIELD_CHECK", None, "po_review", None),
+        ("DESIGNING", None, "designing", None),
         ("VERIFIED", "check_and_hold", "materials", None),
+        ("VERIFIED", "confirm_holds", "materials", None),
+        ("MATERIALS_WAITING", "create_purchase_requests", "materials", None),
         ("MATERIAL_CHECKED", "plan_order", "schedule", None),
         ("PLANNED", None, "schedule", None),
-        ("RECHECKING", "recheck_holds", "materials", None),
-        ("RECHECKING", "confirm_holds", "materials", None),
-        ("RECHECKING", "create_purchase_requests", "materials", None),
+        ("RECHECKING", "recheck_holds", "schedule", None),
+        ("RECHECKING", "confirm_holds", "schedule", None),
+        ("RECHECKING", "create_purchase_requests", "schedule", None),
         ("RECHECKING", "recheck_plan", "schedule", None),
         ("REPLAN_NEEDED", "release_plan", "schedule", None),
-        ("REPLAN_NEEDED", "release_holds", "materials", None),
+        ("REPLAN_NEEDED", "check_and_hold", "schedule", None),
+        ("SCHEDULE_BLOCKED", None, "schedule", None),
         ("WAITING_CUSTOMER", None, "schedule", None),
         ("CONFIRMED", "draft_customer_reply", "schedule", None),
         ("REPLY_DRAFTED", None, "schedule", None),
@@ -310,7 +314,8 @@ def test_stage_mapping_normal_revisits_customer_and_terminal(state, action, stag
         )
     progress = project(fact, now)
     assert progress.current_stage == stage and progress.outcome == outcome
-    assert progress.stages[3].state == "not_required" and not progress.history_available
+    assert next(stage for stage in progress.stages if stage.key == "simulation").state == "not_required"
+    assert not progress.history_available
 
 
 async def test_real_count_window_and_history_revisits(db_session):
@@ -382,11 +387,12 @@ async def test_real_count_window_and_history_revisits(db_session):
         )
     await db_session.commit()
     progress = (await order_progress(db_session, [order]))[order.id]
-    assert progress.stages[4].state == "active" and "7 / 10" in progress.stages[4].summary
-    assert progress.stages[1].visits == 2 and progress.stages[2].visits == 2 and progress.history_available
+    stages = {stage.key: stage for stage in progress.stages}
+    assert stages["production"].state == "active" and "7 / 10" in stages["production"].summary
+    assert stages["materials"].visits == 1 and stages["schedule"].visits == 1 and progress.history_available
     # Machine state/connectivity is not queried as production evidence.
     other_progress = (await order_progress(db_session, [other]))[other.id]
-    assert other_progress.stages[4].state == "pending"
+    assert next(stage for stage in other_progress.stages if stage.key == "production").state == "pending"
 
 
 async def test_overdue_and_inconsistent_runs_are_explicit(db_session, client, auth_headers):
@@ -431,8 +437,8 @@ def test_list_summary_shows_current_stage_blocker_once():
         return OrderProgress.model_validate(json.loads((FIXTURES / f"{name}.json").read_text())["progress"])
 
     restored = summarize(load("stock_restored_no_options"))
-    assert restored.blocker == "This approval has no plan options, so it cannot be approved."  # schedule's own
+    assert restored.blocker == "Stock was restored after this plan was made. Re-plan to use it."
     waiting = load("plan_review_waiting")
-    waiting.stages[2].summary = waiting.blockers[0].message  # label equal to the only blocker
+    next(stage for stage in waiting.stages if stage.key == "schedule").summary = waiting.blockers[0].message
     assert summarize(waiting).blocker is None
     assert summarize(load("completed")).label == "Completed"

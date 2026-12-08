@@ -3,7 +3,8 @@ import { statusColor } from "../theme/theme-store";
 import { stateLabel } from "./format";
 
 const NEEDS_ACTION: OrderState[] = [
-  "NEEDS_FIELD_CHECK", "WAITING_APPROVAL", "REPLAN_NEEDED", "REPLY_DRAFTED", "WAITING_CUSTOMER", "SENDER_REVIEW",
+  "NEEDS_FIELD_CHECK", "DESIGNING", "WAITING_APPROVAL", "REPLAN_NEEDED", "SCHEDULE_BLOCKED",
+  "REPLY_DRAFTED", "WAITING_CUSTOMER", "SENDER_REVIEW",
 ];
 const PROBLEM: OrderState[] = ["FAILED", "REJECTED", "DECLINED", "CANCELLED"];
 const FINISHED: OrderState[] = ["COMPLETED", "CUSTOMER_REPLIED"];

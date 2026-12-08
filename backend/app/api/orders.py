@@ -1,7 +1,9 @@
 """Order intake, field review, and approval-pack reads."""
 
+import asyncio
 from datetime import UTC, date, datetime
-from uuid import UUID
+from pathlib import Path
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
@@ -13,12 +15,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agents.material.service import material_status
 from app.agents.order.events import flush_events, stage_event
 from app.agents.order.extraction import link_previous, reconcile
-from app.agents.order.intake import MAX_DOCUMENT_BYTES, Attachment, document_path, store_documents
+from app.agents.order.intake import (
+    DOCUMENT_TYPES,
+    MAX_DOCUMENT_BYTES,
+    Attachment,
+    document_path,
+    store_documents,
+    write_attachment,
+)
 from app.api.master_data import get_or_404
 from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import get_session
 from app.core.permissions import has, require, require_all
+from app.mail.content import signature_ok
 from app.models import (
     CLOSED_ORDER_STATES,
     AuditLog,
@@ -33,6 +43,7 @@ from app.models import (
     WorkflowRun,
 )
 from app.orchestrator import workflow
+from app.orchestrator.design import DesignPlan, SaveDesign, read_design, save_design
 from app.orchestrator.progress import LABELS, OUTCOMES, STATE_STAGE, order_progress, summarize
 from app.schemas.api import (
     CustomerMessageOut,
@@ -192,6 +203,10 @@ async def download_document(
     document = (
         await session.get(SourceDocument, order.source_document_id) if order.source_document_id else None
     )
+    return document_response(document)
+
+
+def document_response(document):
     if document is None:
         raise HTTPException(404, "Order document not found")
     try:
@@ -203,6 +218,99 @@ async def download_document(
     return FileResponse(
         path, media_type=document.mime_type, filename=document.file_name, content_disposition_type="inline"
     )
+
+
+class OrderAttachment(BaseModel):
+    id: UUID
+    name: str
+    mime_type: str
+
+
+async def related_documents(session, order_id, *, include_email, document_id=None):
+    order = await get_or_404(session, Order, order_id)
+    source = (
+        await session.get(SourceDocument, order.source_document_id)
+        if include_email and order.source_document_id else None
+    )
+    run = await workflow.find_run(session, order_id)
+    identifiers = (run.attempts or {}).get("design_documents", []) if run else []
+    belongs = SourceDocument.id.in_([UUID(identifier) for identifier in identifiers])
+    if source and source.email_message_id and source.email_from:
+        belongs = or_(belongs, and_(
+            SourceDocument.email_message_id == source.email_message_id,
+            SourceDocument.email_from == source.email_from,
+            SourceDocument.id != source.id,
+        ))
+    query = select(SourceDocument).where(belongs)
+    if document_id:
+        query = query.where(SourceDocument.id == document_id)
+    return list(await session.scalars(query.order_by(SourceDocument.file_name, SourceDocument.id)))
+
+
+@router.get("/orders/{order_id}/design/drawings", response_model=list[OrderAttachment])
+async def order_attachments(
+    order_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("orders.view")),
+):
+    return [
+        OrderAttachment(id=row.id, name=row.file_name, mime_type=row.mime_type)
+        for row in await related_documents(session, order_id, include_email=has(user, "prices.view"))
+    ]
+
+
+@router.get("/orders/{order_id}/design/drawings/{document_id}")
+async def download_order_attachment(
+    order_id: UUID,
+    document_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("orders.view")),
+):
+    documents = await related_documents(
+        session, order_id, include_email=has(user, "prices.view"), document_id=document_id,
+    )
+    return document_response(documents[0] if documents else None)
+
+
+@router.post("/orders/{order_id}/design/drawings", response_model=OrderAttachment, status_code=201)
+async def upload_drawing(
+    order_id: UUID,
+    file: UploadFile,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("master_data.manage", "approvals.decide")),
+):
+    try:
+        name = Path((file.filename or "").replace("\\", "/")).name
+        attachment = Attachment(name, await file.read(MAX_DOCUMENT_BYTES + 1))
+    finally:
+        await file.close()
+    if (
+        attachment.suffix not in {".pdf", ".png", ".jpg", ".jpeg"}
+        or not 0 < len(attachment.content) <= MAX_DOCUMENT_BYTES
+        or len(name) > 300
+        or not await asyncio.to_thread(signature_ok, attachment)
+    ):
+        raise HTTPException(422, "Upload a valid PDF, PNG, or JPEG drawing up to 20 MB.")
+    order, run = await locked_run(session, order_id)
+    if order.status != "DESIGNING" or run.state != "DESIGNING":
+        raise HTTPException(409, "Drawings can be uploaded while the order is in Designing (DFM).")
+    identifier = uuid4()
+    stored = f"{identifier.hex}{attachment.suffix}"
+    path = document_path(stored)
+    await asyncio.to_thread(write_attachment, path, attachment.content)
+    try:
+        session.add(SourceDocument(
+            id=identifier, file_path=stored, file_name=name, mime_type=DOCUMENT_TYPES[attachment.suffix],
+            uploaded_by=user.id,
+        ))
+        workflow.update(run, design_documents=[*(run.attempts or {}).get("design_documents", []), identifier])
+        await write_audit(session, user, "upload_drawing", "orders", order.id,
+                          after={"document_id": str(identifier), "file_name": name})
+        await session.commit()
+    except Exception:
+        await asyncio.to_thread(path.unlink, missing_ok=True)
+        raise
+    return OrderAttachment(id=identifier, name=name, mime_type=DOCUMENT_TYPES[attachment.suffix])
 
 
 async def field_rows(session: AsyncSession, order_id: UUID) -> list[ExtractedField]:
@@ -329,6 +437,73 @@ async def confirm_fields(
         and order.status not in CLOSED
     )
     return summary(order, customer.name if customer else None, late)
+
+
+class DfmChoice(BaseModel):
+    needed: bool
+
+
+@router.post("/orders/{order_id}/dfm-needed", response_model=OrderSummary)
+async def choose_dfm(
+    order_id: UUID,
+    body: DfmChoice,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("orders.review", "approvals.decide")),
+):
+    order, run = await locked_run(session, order_id)
+    before = (run.attempts or {}).get("dfm_needed")
+    if order.status not in ("EXTRACTED", "NEEDS_FIELD_CHECK") or order.status != run.state:
+        if before is body.needed:
+            return summary(order, None, False)
+        raise HTTPException(409, "DFM can be chosen after extraction and before the order leaves PO review.")
+    if before is not body.needed:
+        workflow.update(run, dfm_needed=body.needed)
+        await write_audit(session, user, "dfm_choice", "orders", order.id,
+                          before={"needed": before}, after={"needed": body.needed})
+    await workflow.advance_po_review(session, order, run)
+    await session.commit()
+    return summary(order, None, False)
+
+
+@router.get("/orders/{order_id}/design", response_model=DesignPlan | None)
+async def get_design(
+    order_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("orders.view")),
+):
+    order = await session.get(Order, order_id)
+    if order is None:
+        raise HTTPException(404, "Order not found")
+    return await read_design(session, order, await workflow.find_run(session, order_id))
+
+
+@router.patch("/orders/{order_id}/design", response_model=DesignPlan)
+async def update_design(
+    order_id: UUID,
+    body: SaveDesign,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("master_data.manage", "approvals.decide")),
+):
+    order, run = await locked_run(session, order_id)
+    result = await save_design(session, order, run, body, user)
+    await session.commit()
+    return result
+
+
+@router.post("/orders/{order_id}/schedule-replan", response_model=OrderSummary)
+async def retry_schedule(
+    order_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("approvals.decide")),
+):
+    order, run = await locked_run(session, order_id)
+    if order.status != "SCHEDULE_BLOCKED" or run.state != "SCHEDULE_BLOCKED":
+        raise HTTPException(409, "This order does not have a blocked schedule.")
+    workflow.update(run, changes=(run.attempts or {}).get("schedule_blockers"), schedule_blockers=[])
+    await workflow.release(session, order, run, "replan")
+    await write_audit(session, user, "replan", "orders", order.id)
+    await session.commit()
+    return summary(order, None, False)
 
 
 @router.get("/orders/{order_id}/plan-options", response_model=list[PlanOptionOut])

@@ -17,6 +17,14 @@
     "updated_at": "2026-12-02T05:00:00Z"
    },
    {
+    "key": "designing",
+    "agent": "planning",
+    "state": "not_required",
+    "summary": "No DFM record for this order.",
+    "visits": 0,
+    "updated_at": null
+   },
+   {
     "key": "materials",
     "agent": "material",
     "state": "done",
@@ -52,7 +60,7 @@
   "blockers": [
    {
     "code": "stock_restored_plan_outdated",
-    "stage": "materials",
+    "stage": "schedule",
     "message": "Stock was restored after this plan was made. Re-plan to use it.",
     "owner": "person",
     "evidence": {

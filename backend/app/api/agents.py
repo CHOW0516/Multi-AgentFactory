@@ -13,7 +13,7 @@ from app.core.db import get_session
 from app.core.permissions import has, require
 from app.messaging.describe import describe_message, lookup_names, message_template
 from app.models import AgentMessage, AuditLog, LlmCall, Order, SourceDocument, User
-from app.orchestrator.progress import stage_for
+from app.orchestrator.progress import stage_for, task_stage
 from app.schemas.api import AgentMessageOut, AgentSummary, Page, TimelineEntry
 
 router = APIRouter(tags=["agents"])
@@ -271,7 +271,10 @@ async def timeline(order_id: uuid.UUID, session=Depends(get_session), user=Depen
         .outerjoin(User)
         .where(AuditLog.entity.in_(("order", "orders")), AuditLog.entity_id == str(order_id))
     )
+    history = []
     for entry, name in audits:
+        if entry.action == "state_changed" and (entry.after or {}).get("state"):
+            history.append((entry.created_at, entry.after["state"]))
         if entry.action == "state_changed" or entry.user_id:
             detail = {"before": entry.before, "after": entry.after}
             if not has(user, "prices.view") and entry.action != "state_changed":
@@ -287,14 +290,20 @@ async def timeline(order_id: uuid.UUID, session=Depends(get_session), user=Depen
                     actor=name or entry.agent,
                 )
             )
-    messages = list(await session.scalars(select(AgentMessage).where(AgentMessage.order_id == order_id)))
+    messages = list(await session.scalars(select(AgentMessage).where(AgentMessage.order_id == order_id)
+                                         .order_by(AgentMessage.sent_at, AgentMessage.id)))
     names = await lookup_names(session, messages)
+    history.sort(key=lambda item: item[0])
+    history_index, state = 0, None
     for message in messages:
+        while history_index < len(history) and history[history_index][0] <= message.sent_at:
+            state = history[history_index][1]
+            history_index += 1
         shown = show_message(message, user, names)
         entries.append(
             TimelineEntry(
                 at=message.sent_at,
-                stage=stage_for(action=message.action, agent=message.from_agent),
+                stage=task_stage(state, {"action": message.action, "agent": message.from_agent}),
                 kind="agent_message",
                 title=shown.summary,
                 detail=shown.model_dump(mode="json"),
