@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.material.service import material_status
 from app.agents.order.events import flush_events, stage_event
-from app.agents.order.extraction import link_previous, reconcile
+from app.agents.order.extraction import explain_blocking, link_previous, reconcile
 from app.agents.order.intake import MAX_DOCUMENT_BYTES, Attachment, document_path, store_documents
 from app.api.master_data import get_or_404
 from app.core.audit import write_audit
@@ -295,7 +295,7 @@ async def confirm_fields(
         rows = await field_rows(session, order_id)
         reconciled = await reconcile(session, order, rows, review=True)
         if reconciled.blocking:
-            raise HTTPException(422, reconciled.blocking)
+            raise HTTPException(422, "Cannot confirm yet. " + "; ".join(explain_blocking(reconciled.blocking)))
         lines = {
             row.line_number: row
             for row in await session.scalars(select(OrderLine).where(OrderLine.order_id == order_id))

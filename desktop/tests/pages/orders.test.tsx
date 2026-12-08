@@ -27,6 +27,17 @@ describe("field check", () => {
     expect(onConfirm).toHaveBeenCalledWith([{ field_id: dueField?.id, corrected_value: "2026-05-12" }]);
   });
 
+  it("shows the confirm error next to the button", () => {
+    render(<FieldCheck fields={fields} editable onConfirm={() => {}} error="Cannot confirm yet. Customer name: Customer could not be matched" />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not save the field check: Cannot confirm yet. Customer name");
+  });
+
+  it("marks an empty PO revision as optional", () => {
+    const withRevision = [...fields, { ...fields[0], id: "po-revision", field_name: "po_revision", value: null, confidence: "0", needs_check: true, check_reason: "Low extraction confidence" }];
+    render(<FieldCheck fields={withRevision} editable onConfirm={() => {}} />);
+    expect(screen.getByText("Optional. Leave empty if the PO has none.")).toBeInTheDocument();
+  });
+
   it("is read-only outside field-check mode", () => {
     render(<FieldCheck fields={fields} editable={false} />);
     expect(screen.queryAllByRole("textbox")).toHaveLength(0);

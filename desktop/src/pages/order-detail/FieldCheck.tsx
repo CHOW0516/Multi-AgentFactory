@@ -10,11 +10,14 @@ const FIELD_LABELS: Record<string, string> = {
   delivery_address: "Delivery address", po_revision: "PO revision",
 };
 const fieldLabel = (fieldName: string) => FIELD_LABELS[fieldName] ?? nameLabel(fieldName);
+// Confirm works with these left empty (many POs have no revision or notes).
+const OPTIONAL_FIELDS = new Set(["po_revision", "notes", "delivery_address"]);
 
-export function FieldCheck({ fields, editable, saving, onConfirm, userName }: {
+export function FieldCheck({ fields, editable, saving, error, onConfirm, userName }: {
   fields: ExtractedFieldOut[];
   editable: boolean;
   saving?: boolean;
+  error?: string | null;
   onConfirm?: (corrections: FieldCorrection[]) => void;
   userName?: (userId: string | null) => string | undefined;
 }) {
@@ -45,6 +48,9 @@ export function FieldCheck({ fields, editable, saving, onConfirm, userName }: {
                 <td>
                   {fieldLabel(field.field_name)}
                   {field.check_reason ? <div className="corrected-note">{field.check_reason}</div> : null}
+                  {editable && field.needs_check && OPTIONAL_FIELDS.has(field.field_name) ? (
+                    <div className="corrected-note">{t("Optional. Leave empty if the PO has none.")}</div>
+                  ) : null}
                 </td>
                 <td>
                   {editable && field.needs_check ? (
@@ -64,11 +70,14 @@ export function FieldCheck({ fields, editable, saving, onConfirm, userName }: {
         </tbody>
       </table>
       {editable ? (
-        <div className="dialog-footer">
-          <button type="button" className="button button-primary" data-testid="field-check-confirm" disabled={saving} onClick={confirm}>
-            {saving ? t("Saving…") : t("Confirm fields")}
-          </button>
-        </div>
+        <>
+          {error ? <p className="error-text" role="alert">{t("Could not save the field check:")} {error}</p> : null}
+          <div className="dialog-footer">
+            <button type="button" className="button button-primary" data-testid="field-check-confirm" disabled={saving} onClick={confirm}>
+              {saving ? t("Saving…") : t("Confirm fields")}
+            </button>
+          </div>
+        </>
       ) : null}
     </div>
   );
