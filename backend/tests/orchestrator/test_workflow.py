@@ -72,7 +72,12 @@ async def state(session, order):
 
 
 async def plan(session, broker, order, **kwargs):
+    if await state(session, order) == "EXTRACTED":
+        # This helper exercises existing scheduling for orders without a DFM plan.
+        await workflow.check_material(session, order, await workflow.find_run(session, order.id))
+        await session.commit()
     await answer(broker, "check_and_hold", material_result(), order.id)
+    await answer(broker, "confirm_holds", {}, order.id)
     option = PlanOption(
         order_id=order.id, option_type="delay", finish_date=date(2026, 12, 2), is_recommended=True, **kwargs
     )
@@ -105,7 +110,7 @@ async def test_happy_path_and_duplicate_result(db_session, fake_broker, client, 
     await receive(order)
     first = await answer(fake_broker, "extract_document", extraction(order))
     await handle(first)
-    assert await state(db_session, order) == "VERIFIED"
+    assert await state(db_session, order) == "EXTRACTED"
     approval, option = await plan(db_session, fake_broker, order)
     assert await state(db_session, order) == "WAITING_APPROVAL"
     notice = await db_session.scalar(select(Notification).where(Notification.kind == 'approval_created'))
@@ -144,7 +149,7 @@ async def test_field_correction(db_session, fake_broker):
     await workflow.tick()
     assert not tasks(fake_broker, "check_and_hold")
     await event("order.fields_corrected", order)
-    assert await state(db_session, order) == "VERIFIED"
+    assert await state(db_session, order) == "EXTRACTED"
 
 
 @pytest.mark.parametrize("reason", ["replan", "counter_offer", "decline"])
@@ -156,7 +161,8 @@ async def test_rejections(reason, db_session, fake_broker, client, auth_headers)
     response = await decision(client, headers, approval, decision="reject", reject_reason=reason)
     assert response.status_code == 200, response.text
     if reason != "counter_offer":
-        await answer(fake_broker, "release_holds", {})
+        if reason == "decline":
+            await answer(fake_broker, "release_holds", {})
         await answer(fake_broker, "release_plan", {})
     if reason == "replan":
         assert await state(db_session, order) == "REPLAN_NEEDED"
@@ -181,14 +187,17 @@ async def test_rejections(reason, db_session, fake_broker, client, auth_headers)
         assert tasks(fake_broker, "recheck_holds")
 
 
-async def test_invalid_recheck_replans(db_session, fake_broker, client, auth_headers):
+async def test_invalid_recheck_blocks_until_schedule_replan(db_session, fake_broker, client, auth_headers):
     order = await make_order(db_session)
     approval, _ = await pending(db_session, fake_broker, order)
     assert (await decision(client, auth_headers("manager"), approval, decision="approve")).status_code == 200
     await answer(fake_broker, "recheck_holds", {"valid": False, "changes": ["Hold expired"]})
     await answer(fake_broker, "recheck_plan", {"valid": True, "changes": []})
-    assert await state(db_session, order) == "REPLAN_NEEDED"
-    await answer(fake_broker, "release_holds", {})
+    assert await state(db_session, order) == "SCHEDULE_BLOCKED"
+    await workflow.tick()
+    assert not tasks(fake_broker, "release_holds")
+    response = await client.post(f"/api/orders/{order.id}/schedule-replan", headers=auth_headers("manager"))
+    assert response.status_code == 200, response.text
     await answer(fake_broker, "release_plan", {})
     replacement, _ = await plan(db_session, fake_broker, order)
     assert replacement.id != approval.id and replacement.what_changed == ["Hold expired"]

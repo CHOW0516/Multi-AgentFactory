@@ -1037,7 +1037,6 @@ Order stage updated: {stage} is now {state}.	订单阶段已更新：{stage} 现
 {count} status updates ({last})	{count} 次状态更新（{last}）	{count} kemas kini status ({last})
 {count} status updates ({first} → {last})	{count} 次状态更新（{first} → {last}）	{count} kemas kini status ({first} → {last})
 {count} repeated updates from {actor}: {title}	来自 {actor} 的 {count} 条重复更新：{title}	{count} kemas kini berulang daripada {actor}: {title}
-Confirm	确认	Sahkan
 Review plan	审核计划	Semak pelan
 Approve recommended plan	批准推荐计划	Luluskan pelan disyorkan
 Re-plan with current stock	使用当前库存重新排程	Rancang semula dengan stok semasa
@@ -1055,7 +1054,6 @@ Planning tool · no live queue or process	规划工具 · 无实时队列或进�
 Open Line simulator	打开产线仿真器	Buka Simulator barisan
 Ownership	归属关系	Pemilikan
 Click to inspect	点击查看详情	Klik untuk memeriksa
-Unknown	未知	Tidak diketahui
 Freshness	数据时间	Kesegaran
 Errors today	今日失败	Ralat hari ini
 No recent activity	暂无近期活动	Tiada aktiviti terkini
@@ -1076,6 +1074,38 @@ Material {code}	物料 {code}	Bahan {code}
 short	短缺	kurang
 Lookup limit reached	已达到查询次数上限	Had carian telah dicapai
 Earlier conversation summarised	较早的对话已摘要	Perbualan terdahulu telah diringkaskan
+Designing (DFM)	可制造性设计（DFM）	Reka bentuk (DFM)
+Manufacturing steps	制造步骤	Langkah pembuatan
+Tooling or fixtures	工装或夹具	Peralatan atau lekapan
+Critical tolerances	关键公差	Toleransi kritikal
+Finishes	表面处理	Kemasan
+Inspection requirements	检验要求	Keperluan pemeriksaan
+Missing information	缺失信息	Maklumat yang belum lengkap
+Changes requiring customer approval	需要客户批准的变更	Perubahan yang memerlukan kelulusan pelanggan
+I reviewed the drawings and specifications	我已审核图纸和规格	Saya telah menyemak lukisan dan spesifikasi
+Missing information has been resolved	已补齐缺失信息	Maklumat yang belum lengkap telah dilengkapkan
+Customer approval has been recorded	已记录客户批准	Kelulusan pelanggan telah direkodkan
+Schedule routing	排程工艺路线	Laluan kerja untuk jadual
+Part and step	零件和工序	Alat ganti dan langkah
+Setup (minutes)	准备时间（分钟）	Persediaan (minit)
+Cycle (seconds per part)	周期（秒/件）	Kitaran (saat seunit)
+Material list	物料清单	Senarai bahan
+Grade	等级	Gred
+DFM draft saved.	已保存 DFM 草稿.	Draf DFM disimpan.
+Complete DFM	完成 DFM	Lengkapkan DFM
+No DFM record for this order.	此订单没有 DFM 记录.	Tiada rekod DFM untuk pesanan ini.
+DFM needed?	需要 DFM 吗？	Perlu DFM?
+Your choice takes effect after the PO fields are confirmed.	采购订单字段确认后，该选择才会生效。	Pilihan anda digunakan selepas medan pesanan belian disahkan.
+DFM not needed.	无需 DFM。	DFM tidak diperlukan.
+Drawings	图纸	Lukisan
+Upload drawing	上传图纸	Muat naik lukisan
+No drawings attached.	未附图纸。	Tiada lukisan dilampirkan.
+Save draft	保存草稿	Simpan draf
+Add step	添加工序	Tambah langkah
+Remove step	移除工序	Alih keluar langkah
+Choose an inventory material	选择库存物料	Pilih bahan inventori
+Add material	添加物料	Tambah bahan
+Remove material	移除物料	Alih keluar bahan
 Optional. Leave empty if the PO has none.	可选。PO 上没有时请留空。	Pilihan. Biarkan kosong jika PO tiada.
 Apply	应用	Guna
 Confirm PO fields	确认 PO 字段	Sahkan medan PO

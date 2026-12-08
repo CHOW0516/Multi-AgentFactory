@@ -118,9 +118,13 @@ async def load_scenario(
     actual_now = datetime.now(UTC)
     now = actual_now.replace(second=0, microsecond=0) + timedelta(minutes=1)
     routes: dict[UUID, list[Routing]] = defaultdict(list)
-    for row in await session.scalars(
+    from app.orchestrator.design import design_for_order, design_routes
+
+    design = await design_for_order(session, order.id) if order else None
+    routing = design_routes(design) if design else await session.scalars(
         select(Routing).where(Routing.part_id.in_({item[0] for item in items})).order_by(Routing.step_number)
-    ):
+    )
+    for row in routing:
         if row.setup_minutes < 0 or row.cycle_seconds_per_part < 0:
             raise ValueError("Routings require non-negative setup and cycle times")
         routes[row.part_id].append(row)
@@ -312,7 +316,7 @@ async def plan_order(
     )
     candidates, reasons = await asyncio.to_thread(propose, scenario)
 
-    needed = await requirements(session, items)
+    needed = await order_requirements(session, order_id)
     materials = list(
         await session.scalars(select(Material).where(Material.id.in_(needed)).order_by(Material.code))
     )

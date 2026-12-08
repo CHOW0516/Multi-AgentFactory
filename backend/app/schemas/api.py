@@ -772,13 +772,15 @@ class CustomerReplyHandleIn(BaseModel):
     action: Literal["accept", "reject", "ignore"]
 
 # Order progress is a read projection of the existing workflow and resource records.
-StageKey = Literal["po_review", "materials", "schedule", "simulation", "production"]
+StageKey = Literal["po_review", "designing", "materials", "schedule", "simulation", "production"]
 StageState = Literal["pending", "active", "done", "waiting", "blocked", "failed", "not_required"]
 BlockerCode = Literal[
     "sender_review", "fields_need_review", "material_shortage", "material_arrival_unknown", "hold_expired",
     "reservation_incomplete", "stock_restored_plan_outdated", "no_plan_options", "plan_review_waiting",
     "replanning", "customer_answer_waiting", "customer_reply_needs_review", "reply_draft_unsent",
     "background_processing", "worker_timeout", "workflow_failed", "workflow_inconsistent",
+    "design_review", "schedule_prerequisite",
+    "dfm_choice_required",
 ]
 ActionCode = Literal[
     "release_intake", "review_fields", "open_plan_review", "approve_plan", "replan", "counter_offer",
@@ -836,6 +838,7 @@ class OrderProgress(ApiModel):
     history_available: bool
     consistent: bool
     data_as_of: datetime
+    dfm_needed: bool | None = None
 
 
 class StageSummary(ApiModel):

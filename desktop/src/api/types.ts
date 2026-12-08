@@ -13,9 +13,9 @@ export type AssignableRole = Exclude<Role, "qc">;
 export type Capability = string;
 export type MachineStatus = "running" | "idle" | "setup" | "down" | "maintenance";
 export type OrderState =
-  | "RECEIVED" | "EXTRACTED" | "NEEDS_FIELD_CHECK" | "VERIFIED" | "MATERIAL_CHECKED" | "PLANNED"
+  | "RECEIVED" | "EXTRACTED" | "NEEDS_FIELD_CHECK" | "DESIGNING" | "VERIFIED" | "MATERIALS_WAITING" | "MATERIAL_CHECKED" | "PLANNED"
   | "WAITING_APPROVAL" | "RECHECKING" | "CONFIRMED" | "REPLY_DRAFTED" | "CUSTOMER_REPLIED"
-  | "IN_PRODUCTION" | "COMPLETED" | "REJECTED" | "DECLINED" | "REPLAN_NEEDED" | "FAILED"
+  | "IN_PRODUCTION" | "COMPLETED" | "REJECTED" | "DECLINED" | "REPLAN_NEEDED" | "SCHEDULE_BLOCKED" | "FAILED"
   | "WAITING_CUSTOMER" | "CANCELLED" | "SENDER_REVIEW";
 export type AgentName =
   | "orchestrator" | "order" | "material" | "planning" | "quality" | "plc" | "monitoring" | "maintenance" | "simulator" | "api";
@@ -169,10 +169,41 @@ export interface GoogleMailDesktop {
 declare global { interface Window { factoryGoogleMail?: GoogleMailDesktop } }
 
 // ---- Order progress (CONTRACT-FU.md) ----
-export type StageKey = "po_review" | "materials" | "schedule" | "simulation" | "production";
+export type StageKey = "po_review" | "designing" | "materials" | "schedule" | "simulation" | "production";
+export interface DesignMaterial {
+  material_id: Uuid;
+  code: string;
+  unit: string;
+  grade: string;
+  size: string;
+  quantity: string;
+}
+
+export interface DesignPlan {
+  manufacturing_steps: string;
+  tooling: string;
+  tolerances: string;
+  finishes: string;
+  inspection: string;
+  missing_information: string;
+  proposed_changes: string;
+  missing_resolved: boolean;
+  customer_approved: boolean;
+  drawings_reviewed: boolean;
+  materials: DesignMaterial[];
+  routes: {
+    part_id: Uuid;
+    part_number: string;
+    step_number: number;
+    machine_type: string;
+    setup_minutes: number;
+    cycle_seconds_per_part: string;
+  }[];
+}
 export type StageState = "pending" | "active" | "done" | "waiting" | "blocked" | "failed" | "not_required";
 export type StageAgent = "order" | "material" | "planning" | "simulator" | "plc";
 export type BlockerCode =
+  | "design_review" | "schedule_prerequisite" | "dfm_choice_required"
   | "sender_review" | "fields_need_review" | "material_shortage" | "material_arrival_unknown" | "hold_expired"
   | "reservation_incomplete" | "stock_restored_plan_outdated" | "no_plan_options" | "plan_review_waiting"
   | "replanning" | "customer_answer_waiting" | "customer_reply_needs_review" | "reply_draft_unsent"
@@ -222,6 +253,7 @@ export interface ActionOut {
 }
 
 export interface OrderProgress {
+  dfm_needed?: boolean | null;
   current_stage: StageKey | null;
   outcome: null | "completed" | "cancelled" | "rejected" | "declined" | "failed";
   stages: StageOut[];

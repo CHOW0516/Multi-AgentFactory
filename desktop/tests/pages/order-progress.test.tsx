@@ -14,6 +14,9 @@ import { logInAs, renderPage } from "./helpers";
 
 vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-api")).mockedClient(importOriginal));
 
+const replanSpy = vi.fn(() => ({ status: "decided" }));
+registerMock("POST", "/approvals/22222222-2222-2222-2222-222222222222/decision", replanSpy);
+
 function LocationBadge() {
   const location = useLocation();
   return <span data-testid="loc">{location.pathname}{location.search}</span>;
@@ -60,11 +63,11 @@ describe("OrderProgress across all 7 contract fixtures", () => {
     const fixture = PROGRESS_FIXTURES[name];
     renderPage(<OrderProgress order={order} progress={fixture.progress} timeline={[]} />);
 
-    // Always 5 stage tabs in fixed order
+    // All stages appear in workflow order.
     const tabs = screen.getAllByRole("tab");
-    expect(tabs).toHaveLength(5);
+    expect(tabs).toHaveLength(6);
     expect(tabs.map((tab) => tab.getAttribute("data-stage-key"))).toEqual([
-      "po_review", "materials", "schedule", "simulation", "production",
+      "po_review", "designing", "materials", "schedule", "simulation", "production",
     ]);
 
     // Simulation is strictly "Optional · not run" for not_required (never Done/Skipped)
@@ -145,6 +148,68 @@ describe("OrderProgress across all 7 contract fixtures", () => {
     expect(screen.getByRole("tablist", { name: "Order stages" })).toHaveAttribute("aria-orientation", "vertical");
   });
 
+  it("opens Designing when the Yes handoff finishes", async () => {
+    logInAs("manager");
+    const base = makeOrder("plan_review_waiting");
+    const order = { ...base, id: "dfm-handoff-demo", status: "NEEDS_FIELD_CHECK" as const };
+    const pending = { ...base.progress!, current_stage: "po_review" as const };
+    const choose = vi.fn(() => ({ status: "NEEDS_FIELD_CHECK" }));
+    registerMock("POST", `/orders/${order.id}/dfm-needed`, choose);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const screenFor = (progress: NonNullable<OrderDetail["progress"]>, status: OrderDetail["status"]) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <OrderProgress order={{ ...order, status }} progress={progress} timeline={[]} />
+          <LocationBadge />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(screenFor(pending, order.status));
+    await userEvent.click(within(screen.getByRole("group", { name: "DFM needed?" })).getByRole("button", { name: "Yes" }));
+    await waitFor(() => expect(choose).toHaveBeenCalledWith(expect.objectContaining({ body: { needed: true } })));
+    expect(screen.getByTestId("stage-tab-po_review")).toHaveAttribute("aria-selected", "true");
+
+    rerender(screenFor({ ...pending, current_stage: "designing", dfm_needed: true }, "DESIGNING"));
+    await waitFor(() => expect(screen.getByTestId("stage-tab-designing")).toHaveAttribute("aria-selected", "true"));
+    expect(screen.getByTestId("loc")).toHaveTextContent("stage=designing");
+  });
+
+  it("saves a DFM review with material quantities and reviewed drawings", async () => {
+    logInAs("manager");
+    const order = makeOrder("plan_review_waiting");
+    order.status = "DESIGNING";
+    const progress = {
+      ...order.progress!, current_stage: "designing" as const,
+      stages: order.progress!.stages.map((stage) => stage.key === "designing" ? { ...stage, state: "waiting" as const } : stage),
+    };
+    const plan = {
+      manufacturing_steps: "Mill and deburr", tooling: "Soft jaws", tolerances: "±0.02 mm",
+      finishes: "Deburr", inspection: "Check every part", missing_information: "", proposed_changes: "",
+      missing_resolved: false, customer_approved: false, drawings_reviewed: false, routes: [],
+      materials: [{ material_id: "sample", code: "AL-01", unit: "kg", grade: "6061", size: "25 mm", quantity: "10" }],
+    };
+    const save = vi.fn(() => plan);
+    registerMock("PATCH", `/orders/${order.id}/design`, save);
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+    client.setQueryData(["orders", order.id, "design"], plan);
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter><OrderProgress order={order} progress={progress} timeline={[]} /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByLabelText("Upload drawing")).toBeInTheDocument();
+    await userEvent.click(await screen.findByLabelText("I reviewed the drawings and specifications"));
+    fireEvent.change(screen.getByLabelText("AL-01 Quantity"), { target: { value: "12" } });
+    await userEvent.click(screen.getByRole("button", { name: "Complete DFM" }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({
+      body: expect.objectContaining({
+        complete: true, drawings_reviewed: true,
+        materials: [expect.objectContaining({ material_id: "sample", quantity: "12" })],
+      }),
+    })));
+  });
+
   it("shows background task with attempt/deadline and No decision needed on rechecking_background", () => {
     logInAs("manager");
     const order = makeOrder("rechecking_background");
@@ -159,8 +224,7 @@ describe("OrderProgress across all 7 contract fixtures", () => {
   it("opens reason dialog for needs_reason actions and sends comment/reason to existing endpoint", async () => {
     logInAs("manager");
     const order = makeOrder("stock_restored_no_options");
-    const replanSpy = vi.fn(() => ({ status: "decided" }));
-    registerMock("POST", "/approvals/22222222-2222-2222-2222-222222222222/decision", replanSpy);
+    replanSpy.mockClear();
     renderPage(<OrderProgress order={order} progress={order.progress!} timeline={[]} />);
 
     // No approve button when server did not list approve_plan

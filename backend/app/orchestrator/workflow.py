@@ -113,6 +113,30 @@ async def check_material(session, order, run, state="VERIFIED"):
     order_task(run, "material", "check_and_hold")
 
 
+async def advance_po_review(session, order, run, *, review_complete=False):
+    if review_complete:
+        update(run, po_review_complete=True)
+    meta = run.attempts or {}
+    if not meta.get("po_review_complete"):
+        return
+    if meta.get("dfm_needed") is True:
+        await transition(session, order, run, "DESIGNING")
+    elif meta.get("dfm_needed") is False:
+        await check_material(session, order, run)
+
+
+async def plan_schedule(session, order, run, ready_date):
+    update(run, schedule_blockers=[])
+    await transition(session, order, run, "MATERIAL_CHECKED" if run.state == "VERIFIED" else "REPLAN_NEEDED")
+    order_task(run, "planning", "plan_order", material_ready_date=ready_date)
+
+
+async def block_schedule(session, order, run, changes):
+    await cancel_approval(session, order.id)
+    update(run, schedule_blockers=changes)
+    await transition(session, order, run, "SCHEDULE_BLOCKED")
+
+
 async def cancel_approval(session, order_id):
     rows = await session.scalars(
         select(Approval).where(Approval.order_id == order_id, Approval.status == "waiting")
@@ -150,7 +174,10 @@ async def release(session, order, run, purpose):
     await cancel_approval(session, order.id)
     await transition(session, order, run, "DECLINED" if purpose == "decline" else "REPLAN_NEEDED")
     update(run, release_purpose=purpose)
-    order_task(run, "material", "release_holds")
+    if purpose == "replan":
+        order_task(run, "planning", "release_plan")
+    else:
+        order_task(run, "material", "release_holds")
 
 
 async def fail(session, order, run, error):
@@ -259,10 +286,17 @@ async def apply_result(session, order, run, action, data):
                 link=f"/orders/{order.id}",
             )
         else:
-            await check_material(session, order, run)
+            await advance_po_review(session, order, run, review_complete=True)
     elif action == "check_and_hold":
-        await transition(session, order, run, "MATERIAL_CHECKED")
-        order_task(run, "planning", "plan_order", material_ready_date=data["material_ready_date"])
+        if data["shortages"] or not data["material_ready_date"]:
+            if run.state == "REPLAN_NEEDED":
+                await block_schedule(session, order, run, ["Required materials are no longer fully available."])
+            else:
+                await transition(session, order, run, "MATERIALS_WAITING")
+                order_task(run, "material", "create_purchase_requests")
+        else:
+            update(run, material_ready_date=data["material_ready_date"])
+            order_task(run, "material", "confirm_holds")
     elif action == "plan_order":
         await transition(session, order, run, "PLANNED")
         await create_approval(
@@ -281,20 +315,29 @@ async def apply_result(session, order, run, action, data):
             if selected:
                 order_task(run, "planning", "recheck_plan", plan_option_id=selected)
             else:
-                update(run, changes=changes + ['The selected plan was lost; prepare a new plan.'])
-                await release(session, order, run, 'replan')
+                await block_schedule(session, order, run, changes + ["The selected plan is missing."])
         elif invalid:
-            update(run, changes=changes or ["The material hold or schedule is no longer valid."])
-            await release(session, order, run, "replan")
+            await block_schedule(session, order, run, changes or ["The material hold or schedule is no longer valid."])
         else:
             order_task(run, "material", "confirm_holds")
     elif action == "confirm_holds":
-        order_task(run, "planning", "lock_plan", plan_option_id=selected)
+        if run.state in ("VERIFIED", "REPLAN_NEEDED"):
+            await plan_schedule(session, order, run, meta["material_ready_date"])
+        else:
+            order_task(run, "planning", "lock_plan", plan_option_id=selected)
     elif action == "lock_plan":
-        order_task(run, "material", "create_purchase_requests")
+        if meta.get("approved_design") or meta.get("dfm_needed") is False:
+            await transition(session, order, run, "CONFIRMED")
+            order_task(run, "order", "draft_customer_reply", plan_option_id=selected)
+        else:
+            # Finish the existing procurement handoff for orders already on legacy plans.
+            order_task(run, "material", "create_purchase_requests")
     elif action == "create_purchase_requests":
-        await transition(session, order, run, "CONFIRMED")
-        order_task(run, "order", "draft_customer_reply", plan_option_id=selected)
+        if run.state == "MATERIALS_WAITING":
+            run.next_timeout_at = datetime.now(UTC) + timedelta(seconds=15)
+        else:
+            await transition(session, order, run, "CONFIRMED")
+            order_task(run, "order", "draft_customer_reply", plan_option_id=selected)
     elif action == "draft_customer_reply":
         if meta.get("counter_offer"):
             await transition(session, order, run, "WAITING_CUSTOMER")
@@ -312,7 +355,8 @@ async def apply_result(session, order, run, action, data):
     elif action == "release_plan":
         purpose = meta["release_purpose"]
         if purpose == "replan":
-            await check_material(session, order, run, "REPLAN_NEEDED")
+            # Revisions retain their allocation and remain in Schedule.
+            order_task(run, "material", "check_and_hold")
         elif purpose == "decline":
             order_task(run, "order", "draft_customer_reply", plan_option_id=None)
         else:
@@ -414,7 +458,9 @@ async def handle_order_message(message):
         elif run is None:
             return
         elif message.action == "event.order.fields_corrected" and run.state == "NEEDS_FIELD_CHECK":
-            await check_material(session, order, run)
+            # Do not keep offering the existing field review once Sales confirmed it.
+            await transition(session, order, run, "EXTRACTED")
+            await advance_po_review(session, order, run, review_complete=True)
         elif message.action == "event.order.behind_schedule":
             if (run.attempts or {}).get("last_delay_event") != str(message.message_id):
                 update(run, last_delay_event=message.message_id)
@@ -504,6 +550,16 @@ async def reminders(session, approval, order, now):
 async def production_progress(session, order, run, now):
     if order.status == "CUSTOMER_REPLIED" and run.state == "REPLY_DRAFTED":
         await transition(session, order, run, "CUSTOMER_REPLIED")
+    meta = run.attempts or {}
+    if meta.get("approved_design") or meta.get("dfm_needed") is False:
+        if run.state == "REPLY_DRAFTED":
+            return
+        if run.state == "CUSTOMER_REPLIED":
+            from app.agents.material.service import material_status
+
+            stock = await material_status(session, order.id)
+            if any(row.short or row.held < row.needed for row in stock.needs):
+                return
     slots = list(
         await session.scalars(
             select(ScheduleSlot)
@@ -625,7 +681,8 @@ async def tick(now=None):
                 select(WorkflowRun.order_id).where(
                     WorkflowRun.attempts["task"].as_string().is_not(None)
                     | WorkflowRun.state.in_(
-                        ("WAITING_APPROVAL", "REPLY_DRAFTED", "CUSTOMER_REPLIED", "IN_PRODUCTION", "RECHECKING")
+                        ("MATERIALS_WAITING", "WAITING_APPROVAL", "REPLY_DRAFTED", "CUSTOMER_REPLIED",
+                         "IN_PRODUCTION", "RECHECKING")
                     )
                 )
             )
@@ -642,6 +699,14 @@ async def tick(now=None):
                 await dispatch(session, order, run, now)
             elif run.state == "RECHECKING":
                 await recover_orphan(session, order, run, now)
+            elif run.state == "MATERIALS_WAITING" and (run.next_timeout_at is None or run.next_timeout_at <= now):
+                from app.agents.material.service import material_status
+
+                stock = await material_status(session, order.id)
+                if all(not row.short for row in stock.needs):
+                    await check_material(session, order, run)
+                else:
+                    run.next_timeout_at = now + timedelta(seconds=15)
             elif run.state == "WAITING_APPROVAL":
                 identifier = (run.attempts or {}).get("approval_id")
                 approval = await session.get(Approval, uuid.UUID(identifier)) if identifier else None

@@ -11,14 +11,17 @@ import { AgentBadge } from "../../components/AgentBadge";
 import { useChatPanel } from "../../components/chat-store";
 import { Dialog } from "../../components/Dialog";
 import { formatDateTime, nameLabel } from "../../components/format";
+import { useCan } from "../../components/roles";
 import { useText } from "../../i18n/locale";
 import { Icon } from "../../shell/icons";
 import { Timeline } from "./Timeline";
+import { DesignReview } from "./DesignReview";
 
-export const STAGE_KEYS: StageKey[] = ["po_review", "materials", "schedule", "simulation", "production"];
+export const STAGE_KEYS: StageKey[] = ["po_review", "designing", "materials", "schedule", "simulation", "production"];
 
 export const STAGE_LABELS: Record<StageKey, string> = {
   po_review: "PO review",
+  designing: "Designing (DFM)",
   materials: "Materials",
   schedule: "Schedule",
   simulation: "Simulation",
@@ -42,6 +45,12 @@ export const STAGE_STATE_LABELS: Record<StageState, string> = {
   failed: "Failed",
   not_required: "Optional · not run",
 };
+
+function stageStateLabel(stage: StageOut): string {
+  return stage.key === "designing" && stage.state === "not_required"
+    ? stage.summary
+    : STAGE_STATE_LABELS[stage.state];
+}
 
 export const STAGE_STATE_ICONS: Record<StageState, string> = {
   pending: "stage-pending",
@@ -189,6 +198,7 @@ export function OrderProgress({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const openChat = useChatPanel((state) => state.openChat);
+  const canChooseDfm = useCan("orders.review", "approvals.decide");
   const [searchParams, setSearchParams] = useSearchParams();
   const isNarrow = useNarrowViewport();
 
@@ -199,6 +209,7 @@ export function OrderProgress({
   const [reasonAction, setReasonAction] = useState<ActionOut | null>(null);
   const [reasonText, setReasonText] = useState("");
   const tabRefs = useRef<Partial<Record<StageKey, HTMLButtonElement | null>>>({});
+  const previousCurrentStage = useRef(progress.current_stage);
 
   // Sync if URL ?stage= changes externally (e.g. redirect or notification click)
   useEffect(() => {
@@ -206,6 +217,20 @@ export function OrderProgress({
       setSelected(urlStage);
     }
   }, [urlStage, selected]);
+
+  useEffect(() => {
+    const next = progress.current_stage;
+    if (previousCurrentStage.current === "po_review" && selected === "po_review"
+        && progress.dfm_needed != null && (next === "designing" || next === "materials")) {
+      setSelected(next);
+      setSearchParams((params) => {
+        const changed = new URLSearchParams(params);
+        changed.set("stage", next);
+        return changed;
+      }, { replace: true });
+    }
+    previousCurrentStage.current = next;
+  }, [progress.current_stage, progress.dfm_needed, selected, setSearchParams]);
 
   // Track real per-stage state transitions for subtle motion (never on mount or unchanged poll)
   const prevStatesRef = useRef<Partial<Record<StageKey, StageState>> | null>(null);
@@ -257,6 +282,10 @@ export function OrderProgress({
       void queryClient.invalidateQueries({ queryKey: ["approvals"] });
       void queryClient.invalidateQueries({ queryKey: ["attention"] });
     },
+  });
+  const chooseDfm = useMutation({
+    mutationFn: (needed: boolean) => apiFetch(`/orders/${order.id}/dfm-needed`, { method: "POST", body: { needed } }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["orders"] }),
   });
 
   function selectStage(key: StageKey) {
@@ -320,7 +349,8 @@ export function OrderProgress({
   const otherActionStages = [...new Set(
     progress.actions.filter((action) => action.stage !== inspected.key).map((action) => action.stage),
   )];
-  const showTask = Boolean(progress.task && (inspected.key === progress.current_stage || progress.task.agent === inspected.agent));
+  const showTask = Boolean(progress.task && inspected.key !== "designing"
+    && (inspected.key === progress.current_stage || progress.task.agent === inspected.agent));
   const stageTimelineCount = timeline.filter((entry) => entry.stage === inspected.key).length;
   const showPersonHint = inspected.state !== "waiting" && stageBlockers.some((blocker) => blocker.owner === "person");
 
@@ -389,7 +419,7 @@ export function OrderProgress({
               <span className="stage-tab-agent">{t(STAGE_AGENT_NAMES[stage.agent])}</span>
               <span className="stage-state-pill">
                 <Icon name={STAGE_STATE_ICONS[stage.state]} size={14} />
-                <span>{t(STAGE_STATE_LABELS[stage.state])}</span>
+                <span>{t(stageStateLabel(stage))}</span>
               </span>
             </button>
           );
@@ -410,7 +440,7 @@ export function OrderProgress({
             <div className="stage-panel-meta">
               <span className="stage-state-pill" data-stage-state={inspected.state}>
                 <Icon name={STAGE_STATE_ICONS[inspected.state]} size={14} />
-                <span>{t(STAGE_STATE_LABELS[inspected.state])}</span>
+                <span>{t(stageStateLabel(inspected))}</span>
               </span>
               <span>
                 {t("Responsible")}: <AgentBadge agent={inspected.agent} />
@@ -427,6 +457,26 @@ export function OrderProgress({
         </div>
 
         <p className="stage-panel-summary">{defaultStageExplanation(inspected, progress.history_available, t)}</p>
+
+        {inspected.key === "po_review" && canChooseDfm && ["EXTRACTED", "NEEDS_FIELD_CHECK"].includes(order.status) ? (
+          <div className="stack">
+            <strong>{t("DFM needed?")}</strong>
+            {order.status === "NEEDS_FIELD_CHECK" ? <span className="muted">
+              {t("Your choice takes effect after the PO fields are confirmed.")}
+            </span> : null}
+            <div className="row" role="group" aria-label={t("DFM needed?")}>
+              <button type="button" className={progress.dfm_needed === true ? "button button-primary" : "button"} aria-pressed={progress.dfm_needed === true}
+                disabled={chooseDfm.isPending} onClick={() => chooseDfm.mutate(true)}>{t("Yes")}</button>
+              <button type="button" className={progress.dfm_needed === false ? "button button-primary" : "button"} aria-pressed={progress.dfm_needed === false}
+                disabled={chooseDfm.isPending} onClick={() => chooseDfm.mutate(false)}>{t("No")}</button>
+            </div>
+            {chooseDfm.isError ? <p className="error-text" role="alert">{chooseDfm.error.message}</p> : null}
+          </div>
+        ) : null}
+
+        {inspected.key === "designing" && inspected.state !== "not_required" ? (
+          <DesignReview orderId={order.id} lines={order.lines} active={order.status === "DESIGNING"} />
+        ) : null}
 
         {showTask && progress.task ? (
           <div className="stage-task-box" data-overdue={progress.task.overdue || undefined} data-testid="stage-task">

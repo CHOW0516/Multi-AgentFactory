@@ -72,3 +72,30 @@ def test_explain_blocking_names_line_fields():
         "Line 2 part number: Part could not be uniquely matched "
         "(add the part under Master data, or type a known part number)"
     ]
+
+
+async def test_diagnose_reports_dfm_choice_designing_and_schedule_blocked(db_session, users):
+    from app.models import WorkflowRun
+
+    order = Order(order_number="SO-DIAG-DFM-1", status="EXTRACTED")
+    db_session.add(order)
+    await db_session.flush()
+    run = WorkflowRun(order_id=order.id, state="EXTRACTED", attempts={"po_review_complete": True})
+    db_session.add(run)
+    await db_session.commit()
+
+    dfm_wait = await read_tool("diagnose_order", {"order_id": str(order.id)}, None, users["sales"], None)
+    assert any("Designing (DFM) is needed" in problem for problem in dfm_wait["problems"])
+
+    order.status = run.state = "DESIGNING"
+    run.attempts = {"po_review_complete": True, "dfm_needed": True, "design_draft": {"missing_information": "Need hole tolerance"}}
+    await db_session.commit()
+    designing = await read_tool("diagnose_order", {"order_id": str(order.id)}, None, users["sales"], None)
+    assert any("missing design information" in problem for problem in designing["problems"])
+
+    order.status = run.state = "SCHEDULE_BLOCKED"
+    run.attempts = {"schedule_blockers": ["Required materials are no longer fully available."]}
+    await db_session.commit()
+    blocked = await read_tool("diagnose_order", {"order_id": str(order.id)}, None, users["sales"], None)
+    assert blocked["schedule_blockers"] == ["Required materials are no longer fully available."]
+    assert any("Schedule is blocked" in problem for problem in blocked["problems"])

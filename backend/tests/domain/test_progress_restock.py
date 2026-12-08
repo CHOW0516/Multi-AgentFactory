@@ -78,7 +78,7 @@ async def test_restored_stock_notifies_once_and_requires_replan(
     assert response.status_code == 200, response.text
     run = await workflow.find_run(db_session, order.id)
     await db_session.refresh(run)
-    assert run.attempts["task"]["action"] == "release_holds"
+    assert run.attempts["task"]["action"] == "release_plan"
     response = await client.post(
         "/api/cycle-counts",
         headers=auth_headers("manager"),

@@ -6,7 +6,7 @@
   "data_as_of": "2026-12-02T05:13:40Z",
   "task": null,
   "outcome": "failed",
-  "current_stage": "materials",
+  "current_stage": "schedule",
   "stages": [
    {
     "key": "po_review",
@@ -17,18 +17,26 @@
     "updated_at": "2026-12-02T05:00:00Z"
    },
    {
+    "key": "designing",
+    "agent": "planning",
+    "state": "not_required",
+    "summary": "No DFM record for this order.",
+    "visits": 0,
+    "updated_at": null
+   },
+   {
     "key": "materials",
     "agent": "material",
-    "state": "failed",
-    "summary": "recheck_holds timed out after 3 attempts",
+    "state": "done",
+    "summary": "",
     "visits": 1,
     "updated_at": "2026-12-02T05:00:00Z"
    },
    {
     "key": "schedule",
     "agent": "planning",
-    "state": "done",
-    "summary": "",
+    "state": "failed",
+    "summary": "recheck_holds timed out after 3 attempts",
     "visits": 1,
     "updated_at": "2026-12-02T05:00:00Z"
    },
@@ -52,7 +60,7 @@
   "blockers": [
    {
     "code": "workflow_failed",
-    "stage": "materials",
+    "stage": "schedule",
     "message": "The material agent did not answer after 3 attempts.",
     "owner": "system",
     "evidence": {
@@ -63,7 +71,7 @@
   "actions": [
    {
     "code": "retry",
-    "stage": "materials",
+    "stage": "schedule",
     "label": "Retry the failed step",
     "method": "POST",
     "path": "/orders/11111111-1111-1111-1111-111111111111/retry",
@@ -74,7 +82,7 @@
    },
    {
     "code": "cancel",
-    "stage": "materials",
+    "stage": "schedule",
     "label": "Cancel order",
     "method": "POST",
     "path": "/orders/11111111-1111-1111-1111-111111111111/cancel",
@@ -86,7 +94,7 @@
   ]
  },
  "stage": {
-  "current_stage": "materials",
+  "current_stage": "schedule",
   "state": "failed",
   "label": "",
   "blocker": "The material agent did not answer after 3 attempts."

@@ -26,21 +26,24 @@ from app.schemas.api import BlockerOut, MaterialStatusOut, OrderProgress, StageO
 
 from .read_models import material_statuses
 
-STAGES = ("po_review", "materials", "schedule", "simulation", "production")
-AGENTS = ("order", "material", "planning", "simulator", "plc")
-LABELS = dict(zip(STAGES, ("PO review", "Materials", "Schedule", "Simulation", "Production"), strict=True))
+STAGES = ("po_review", "designing", "materials", "schedule", "simulation", "production")
+AGENTS = ("order", "planning", "material", "planning", "simulator", "plc")
+LABELS = dict(zip(STAGES, ("PO review", "Designing (DFM)", "Materials", "Schedule", "Simulation", "Production"), strict=True))
 STATE_STAGE = {
     "RECEIVED": "po_review",
     "EXTRACTED": "po_review",
     "SENDER_REVIEW": "po_review",
     "NEEDS_FIELD_CHECK": "po_review",
+    "DESIGNING": "designing",
     "VERIFIED": "materials",
+    "MATERIALS_WAITING": "materials",
     "MATERIAL_CHECKED": "schedule",
     "PLANNED": "schedule",
     "WAITING_APPROVAL": "schedule",
     "WAITING_CUSTOMER": "schedule",
-    "RECHECKING": "materials",
+    "RECHECKING": "schedule",
     "REPLAN_NEEDED": "schedule",
+    "SCHEDULE_BLOCKED": "schedule",
     "CONFIRMED": "schedule",
     "REPLY_DRAFTED": "schedule",
     "CUSTOMER_REPLIED": "production",
@@ -50,10 +53,10 @@ STATE_STAGE = {
 TASK_STAGES = {
     "extract_document": "po_review",
     "check_and_hold": "materials",
-    "recheck_holds": "materials",
-    "confirm_holds": "materials",
+    "recheck_holds": "schedule",
+    "confirm_holds": "schedule",
     "release_holds": "materials",
-    "create_purchase_requests": "materials",
+    "create_purchase_requests": "schedule",
     "plan_order": "schedule",
     "recheck_plan": "schedule",
     "lock_plan": "schedule",
@@ -66,6 +69,10 @@ TASK_STAGES.update(
         "confirm_fields": "po_review",
         "correct": "po_review",
         "release_intake": "po_review",
+        "complete_design": "designing",
+        "upload_drawing": "designing",
+        "dfm_choice": "po_review",
+        "replan": "schedule",
         "approval_decision": "schedule",
         "approval_question": "schedule",
         "customer_answer": "schedule",
@@ -108,6 +115,13 @@ def stage_for(*, state=None, action=None, agent=None):
             "plc": "production",
         }.get(agent)
     )
+
+
+def task_stage(state, task):
+    stage = STATE_STAGE.get(state)
+    if stage in ("materials", "schedule", "production"):
+        return stage
+    return stage_for(state=state, action=task.get("action"), agent=task.get("agent"))
 
 
 @dataclass
@@ -264,10 +278,10 @@ def project(fact, now=None):
     failed = meta.get("failed_task") or {}
     outcome = OUTCOMES.get(order.status)
     current = (
-        stage_for(action=failed.get("action"), state=meta.get("failed_from"))
+        task_stage(meta.get("failed_from"), failed)
         if outcome == "failed"
         else (
-            stage_for(action=task.get("action"), agent=task.get("agent"))
+            task_stage(order.status, task)
             or STATE_STAGE.get(order.status)
             or "schedule"
         )
@@ -293,9 +307,7 @@ def project(fact, now=None):
                 stages[key].updated_at = entry.created_at
                 stages[key].state, stages[key].summary = "done", "Completed"
                 previous_stage = key
-    reached = STAGES.index(current) if current else 4 if outcome == "completed" else -1
-    if meta.get("selected_option") and current == "materials":
-        reached = max(reached, 2)
+    reached = STAGES.index(current) if current else -1
     for index, key in enumerate(STAGES):
         if key == "simulation":
             continue
@@ -306,6 +318,11 @@ def project(fact, now=None):
             stages[key].state, stages[key].summary = "active", LABELS[key]
             stages[key].visits = max(stages[key].visits, 1)
             stages[key].updated_at = stages[key].updated_at or order.updated_at
+    if stages["designing"].state == "done" and not meta.get("approved_design"):
+        stages["designing"].state = "not_required"
+        stages["designing"].summary = (
+            "DFM not needed." if meta.get("dfm_needed") is False else "No DFM record for this order."
+        )
     blockers = []
 
     def block(code, key, message, owner="person", evidence=None, state="blocked"):
@@ -315,26 +332,28 @@ def project(fact, now=None):
         stages[key].state, stages[key].summary = state, message
 
     active = outcome is None
-    material_needs = fact.material.needs if current != "production" else []
+    material_stage = current if current in ("schedule", "production") else "materials"
+    check_production_stock = order.status == "CUSTOMER_REPLIED" and bool(meta.get("approved_design"))
+    material_needs = fact.material.needs if current in ("materials", "schedule") or check_production_stock else []
     if active:
         for need in material_needs:
             if need.short:
                 block(
                     "material_shortage",
-                    "materials",
+                    material_stage,
                     f"{need.material_code}: short {need.short.normalize():f} {need.unit}.",
                     evidence={"material": need.material_code, "short": str(need.short), "unit": need.unit},
                 )
                 if need.arrives is None:
                     block(
                         "material_arrival_unknown",
-                        "materials",
+                        material_stage,
                         f"{need.material_code}: arrival date unknown.",
                     )
             elif need.held < need.needed:
                 block(
                     "reservation_incomplete",
-                    "materials",
+                    material_stage,
                     f"{need.material_code}: stock is sufficient but not fully reserved.",
                     owner="system",
                     evidence={"needed": str(need.needed), "held": str(need.held)},
@@ -344,12 +363,12 @@ def project(fact, now=None):
             for hold in fact.holds
             if hold.hold_type == "firm" or hold.expires_at and hold.expires_at > now
         }
-        if current != "production" and set(map(str, fact.check.get("hold_ids", []))) - active_ids:
-            block("hold_expired", "materials", "Material holds expired or were released.", "system")
-        if fact.restored and current != "production":
+        if material_needs and set(map(str, fact.check.get("hold_ids", []))) - active_ids:
+            block("hold_expired", material_stage, "Material holds expired or were released.", "system")
+        if fact.restored and current == "schedule":
             block(
                 "stock_restored_plan_outdated",
-                "materials",
+                "schedule",
                 "Stock was restored after this plan was made. Re-plan to use it.",
                 evidence={"materials": [need.material_code for need in fact.restored]},
             )
@@ -359,6 +378,16 @@ def project(fact, now=None):
             block(
                 "fields_need_review", "po_review", "Check and confirm the extracted fields.", state="waiting"
             )
+        elif order.status == "EXTRACTED" and meta.get("po_review_complete") and meta.get("dfm_needed") is None:
+            block("dfm_choice_required", "po_review", "Choose whether DFM is needed.", state="waiting")
+        elif order.status == "DESIGNING":
+            draft = meta.get("design_draft") or {}
+            message = "Review the drawings and complete the manufacturing plan and material list."
+            if draft.get("missing_information") and not draft.get("missing_resolved"):
+                message = "Resolve the missing design information."
+            elif draft.get("proposed_changes") and not draft.get("customer_approved"):
+                message = "Record customer approval for the proposed design changes."
+            block("design_review", "designing", message, state="waiting")
         if fact.approval and not task:
             if not fact.options:
                 block(
@@ -385,6 +414,9 @@ def project(fact, now=None):
                 "system",
                 state="active",
             )
+        if order.status == "SCHEDULE_BLOCKED":
+            block("schedule_prerequisite", "schedule",
+                  " ".join(meta.get("schedule_blockers") or ["Review the schedule prerequisites."]))
         if order.status == "WAITING_CUSTOMER":
             block("customer_answer_waiting", "schedule", "Waiting for the customer answer.", state="waiting")
         if fact.replies:
@@ -441,7 +473,7 @@ def project(fact, now=None):
             state="blocked" if overdue else "active",
         )
     production = [(slot, count) for slot, count in fact.slots if slot.status == "done" or count is not None]
-    if production and not outcome:
+    if production and not outcome and not any(item.stage == "production" for item in blockers):
         stages["production"].state = (
             "done"
             if all(
@@ -467,6 +499,7 @@ def project(fact, now=None):
         history_available=bool(history),
         consistent=consistent,
         data_as_of=now,
+        dfm_needed=meta.get("dfm_needed"),
     )
 
 
@@ -561,6 +594,8 @@ async def actions_for(session, fact, user, progress):
                 link=base + "?stage=po_review",
             )
         row = fact.approval
+        if order.status == "SCHEDULE_BLOCKED" and has(user, "approvals.decide"):
+            add("replan", "Re-plan", base + "/schedule-replan", key="schedule")
         if (
             row
             and run
@@ -723,7 +758,7 @@ async def notify_restored_stock(session, material_id):
     facts = await load_facts(session, orders)
     recipients = await users_with(session, "approvals.decide") if facts else []
     for fact in facts.values():
-        if not fact.restored:
+        if not fact.restored or fact.order.status in ("VERIFIED", "MATERIALS_WAITING"):
             continue
         approvers = list(recipients)
         if fact.approval and fact.approval.escalated_at and fact.approval.approver_id:

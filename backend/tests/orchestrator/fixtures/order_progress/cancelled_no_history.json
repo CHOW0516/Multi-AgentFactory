@@ -17,6 +17,14 @@
     "updated_at": "2026-12-02T05:00:00Z"
    },
    {
+    "key": "designing",
+    "agent": "planning",
+    "state": "pending",
+    "summary": "",
+    "visits": 0,
+    "updated_at": null
+   },
+   {
     "key": "materials",
     "agent": "material",
     "state": "pending",

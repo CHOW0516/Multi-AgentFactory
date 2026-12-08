@@ -271,6 +271,7 @@ export function mockProgressForOrder(order: OrderDetail): { progress: OrderProgr
         data_as_of: PROGRESS_FIXTURES.plan_review_waiting.progress.data_as_of, task: null,
         stages: [
           { key: "po_review", agent: "order", state: "waiting", summary: "2 fields need a check", visits: 1, updated_at: order.created_at },
+          { key: "designing", agent: "planning", state: "pending", summary: "", visits: 0, updated_at: null },
           { key: "materials", agent: "material", state: "pending", summary: "", visits: 0, updated_at: null },
           { key: "schedule", agent: "planning", state: "pending", summary: "", visits: 0, updated_at: null },
           { key: "simulation", agent: "simulator", state: "not_required", summary: "Optional · not run", visits: 0, updated_at: null },
@@ -292,6 +293,7 @@ export function mockProgressForOrder(order: OrderDetail): { progress: OrderProgr
         data_as_of: PROGRESS_FIXTURES.plan_review_waiting.progress.data_as_of, task: null,
         stages: [
           { key: "po_review", agent: "order", state: "done", summary: "Fields confirmed", visits: 1, updated_at: order.created_at },
+          { key: "designing", agent: "planning", state: "not_required", summary: "No DFM record for this order.", visits: 0, updated_at: null },
           { key: "materials", agent: "material", state: "done", summary: "Material held", visits: 1, updated_at: order.created_at },
           { key: "schedule", agent: "planning", state: "waiting", summary: "Counter-offer sent to customer", visits: 1, updated_at: order.created_at },
           { key: "simulation", agent: "simulator", state: "not_required", summary: "Optional · not run", visits: 0, updated_at: null },
@@ -319,6 +321,7 @@ export function mockProgressForOrder(order: OrderDetail): { progress: OrderProgr
         data_as_of: PROGRESS_FIXTURES.plan_review_waiting.progress.data_as_of, task: null,
         stages: [
           { key: "po_review", agent: "order", state: order.status === "SENDER_REVIEW" ? "waiting" : "active", summary: "", visits: 1, updated_at: order.created_at },
+          { key: "designing", agent: "planning", state: "pending", summary: "", visits: 0, updated_at: null },
           { key: "materials", agent: "material", state: "pending", summary: "", visits: 0, updated_at: null },
           { key: "schedule", agent: "planning", state: "pending", summary: "", visits: 0, updated_at: null },
           { key: "simulation", agent: "simulator", state: "not_required", summary: "Optional · not run", visits: 0, updated_at: null },
@@ -339,6 +342,7 @@ export function mockProgressForOrder(order: OrderDetail): { progress: OrderProgr
         data_as_of: PROGRESS_FIXTURES.plan_review_waiting.progress.data_as_of, task: null,
         stages: [
           { key: "po_review", agent: "order", state: "done", summary: "Fields confirmed", visits: 1, updated_at: order.created_at },
+          { key: "designing", agent: "planning", state: "not_required", summary: "No DFM record for this order.", visits: 0, updated_at: null },
           { key: "materials", agent: "material", state: order.status === "VERIFIED" ? "active" : "done", summary: "", visits: 1, updated_at: order.created_at },
           { key: "schedule", agent: "planning", state: order.status === "MATERIAL_CHECKED" ? "active" : "pending", summary: "", visits: order.status === "MATERIAL_CHECKED" ? 1 : 0, updated_at: order.status === "MATERIAL_CHECKED" ? order.created_at : null },
           { key: "simulation", agent: "simulator", state: "not_required", summary: "Optional · not run", visits: 0, updated_at: null },

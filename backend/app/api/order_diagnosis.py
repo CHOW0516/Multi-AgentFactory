@@ -67,6 +67,21 @@ async def diagnose_order(session: AsyncSession, order: Order, user) -> dict:
             result["last_error"] = run.last_error
             if order.status == "FAILED":
                 problems.append(f"The workflow failed: {run.last_error}. A manager can retry it on the order page.")
+        meta = run.attempts or {}
+        if order.status == "EXTRACTED" and meta.get("po_review_complete") and meta.get("dfm_needed") is None:
+            problems.append("PO fields are confirmed; waiting for a choice on whether Designing (DFM) is needed.")
+        elif order.status == "DESIGNING":
+            draft = meta.get("design_draft") or {}
+            if draft.get("missing_information") and not draft.get("missing_resolved"):
+                problems.append("Waiting in Designing (DFM): resolve the missing design information.")
+            elif draft.get("proposed_changes") and not draft.get("customer_approved"):
+                problems.append("Waiting in Designing (DFM): record customer approval for the proposed design changes.")
+            else:
+                problems.append("Waiting in Designing (DFM): review the drawings and complete the manufacturing plan and material list.")
+        elif order.status == "SCHEDULE_BLOCKED":
+            blockers = meta.get("schedule_blockers") or ["Review the schedule prerequisites."]
+            result["schedule_blockers"] = blockers
+            problems.append("Schedule is blocked: " + "; ".join(blockers))
     if undelivered_events:
         problems.append(
             f"{len(undelivered_events)} event(s) for this order were saved but not delivered to the agents "

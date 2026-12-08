@@ -16,6 +16,7 @@ from app.core.audit import write_audit
 from app.core.config import settings
 from app.models import Approval, Machine, OrderLine, PlanOption, Routing, ScheduleSlot
 from app.orchestrator import workflow
+from app.orchestrator.design import approved_design
 
 BOOKED_STATES = {"CONFIRMED", "REPLY_DRAFTED", "CUSTOMER_REPLIED"}
 
@@ -52,7 +53,13 @@ async def inputs_for_schedule(session, order):
     ).all()
     requirements = await order_requirements(session, order.id)
     materials = await forecast(session, requirements, order_id=order.id, now=now)
-    routes = (
+    design = approved_design(run)
+    if design and any(row.short or row.held < row.needed for row in materials.needs):
+        raise ValueError("Required materials must be available and allocated before revising the schedule.")
+    routes = [
+        [row["part_id"], row["step_number"], row["machine_type"], row["setup_minutes"], row["cycle_seconds_per_part"]]
+        for row in design["routes"]
+    ] if design else (
         await session.execute(
             select(
                 Routing.part_id,

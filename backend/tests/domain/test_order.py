@@ -99,7 +99,8 @@ async def test_confidence_quotation_and_revised_po(catalog, make_order, fake_ai,
     assert {row.field for row in result.quotation_mismatches} == {"lines[0].quantity", "lines[0].unit_price"}
     saved = await db_session.get(Order, order.id)
     assert saved.previous_order_id == original.id
-    assert len(fake_broker.published_to("event.order.revised")) == 1
+    # A revision with flagged fields must wait for Sales to confirm the review.
+    assert not fake_broker.published_to("event.order.revised")
 
 
 async def test_sales_can_correct_an_unmatched_part(
