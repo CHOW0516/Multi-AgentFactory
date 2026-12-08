@@ -280,12 +280,8 @@ async def patch_fields(
     return rows
 
 
-@router.post("/orders/{order_id}/fields/confirm", response_model=OrderSummary)
-async def confirm_fields(
-    order_id: UUID,
-    session: AsyncSession = Depends(get_session),
-    user: User = Depends(require("orders.review")),
-):
+async def confirm_field_review(session: AsyncSession, order_id: UUID, user: User) -> Order:
+    """Confirm the field check without committing (used by the button and by Ping's confirm card)."""
     order = await session.get(Order, order_id, with_for_update={"key_share": True})
     if order is None:
         raise HTTPException(404, "Order not found")
@@ -320,6 +316,16 @@ async def confirm_fields(
             None,
             {"field_ids": [str(row.id) for row in rows]},
         )
+    return order
+
+
+@router.post("/orders/{order_id}/fields/confirm", response_model=OrderSummary)
+async def confirm_fields(
+    order_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("orders.review")),
+):
+    order = await confirm_field_review(session, order_id, user)
     customer = await session.get(Customer, order.customer_id) if order.customer_id else None
     await session.commit()
     await flush_events(order_id, retry=True)

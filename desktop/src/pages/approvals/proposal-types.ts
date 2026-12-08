@@ -1,4 +1,6 @@
-export type ProposalKind = "schedule" | "machine_status" | "breakdown" | "stock_count" | "send_email";
+export type ProposalKind = "schedule" | "machine_status" | "breakdown" | "stock_count" | "send_email" | "confirm_fields" | "approve_plan";
+/** Kinds that Ping's chat card can apply with one tap. */
+export const oneTapKinds: ProposalKind[] = ["confirm_fields", "approve_plan"];
 export type ProposalStatus = "pending" | "applied" | "rejected" | "stale" | "superseded";
 export type EmailDeliveryStatus = "draft" | "approved" | "sending" | "sent" | "failed" | "unknown";
 
@@ -31,6 +33,16 @@ interface ChangeByKind {
   machine_status: { before: string; after: string; bookings: Booking[] };
   breakdown: { before: string; after: string; expected_hours: number | null; note: string | null; bookings: Booking[] };
   stock_count: { before: string; after: string; unit: string; adjustment: string; note: string | null };
+  confirm_fields: { status_before: string };
+  approve_plan: {
+    approval_type: string;
+    option_type: string;
+    recommended: boolean;
+    finish_date: string;
+    due_date: string | null;
+    overtime_hours: string;
+    other_options: { option_type: string; finish_date: string }[];
+  };
   send_email: {
     outbound_id: string;
     recipient: string;
@@ -62,6 +74,8 @@ export const proposalLabels: Record<ProposalKind, string> = {
   breakdown: "Breakdown report",
   stock_count: "Physical stock count",
   send_email: "Send client email",
+  confirm_fields: "Confirm PO fields",
+  approve_plan: "Approve plan",
 };
 
 export const proposalStatuses: Record<ProposalStatus, string> = {

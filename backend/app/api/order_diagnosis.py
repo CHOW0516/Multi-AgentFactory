@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agents.order.events import OUTBOX
 from app.agents.order.extraction import explain_blocking, field_title, reconcile
 from app.api.orders import field_rows, review_audit
+from app.core.db import get_session_factory
 from app.core.permissions import has
 from app.models import CLOSED_ORDER_STATES, AuditLog, Order, WorkflowRun
 
@@ -17,7 +18,7 @@ PRICE_FIELDS = ("unit_price",)
 
 
 async def diagnose_order(session: AsyncSession, order: Order, user) -> dict:
-    """Never changes data: the Confirm dry run is rolled back before returning."""
+    """Read-only. The Confirm dry run happens in a separate session that is rolled back."""
     now = datetime.now(UTC)
     run = await session.scalar(
         select(WorkflowRun).where(WorkflowRun.order_id == order.id).order_by(WorkflowRun.created_at.desc()).limit(1)
@@ -98,9 +99,7 @@ async def diagnose_order(session: AsyncSession, order: Order, user) -> dict:
             )
             result["confirm_check"] = "already confirmed"
         else:
-            # Dry run of the Confirm button. reconcile writes to the order in memory, so roll back below.
-            reconciled = await reconcile(session, order, rows, review=True)
-            blocking = explain_blocking(reconciled.blocking)
+            blocking = await confirm_blockers(order.id)
             result["confirm_would_fail_because"] = blocking
             result["confirm_check"] = (
                 "Confirm fields will fail until these are fixed." if blocking
@@ -110,5 +109,16 @@ async def diagnose_order(session: AsyncSession, order: Order, user) -> dict:
                 problems.append("Confirm fields is blocked: " + "; ".join(blocking))
 
     result["problems"] = problems
-    await session.rollback()
     return result
+
+
+async def confirm_blockers(order_id) -> list[str]:
+    """Dry run of the Confirm fields button: what would block it, in plain words.
+    Runs in its own session and always rolls back, because reconcile writes to the order in memory."""
+    async with get_session_factory()() as session:
+        try:
+            order = await session.get(Order, order_id)
+            reconciled = await reconcile(session, order, await field_rows(session, order_id), review=True)
+            return explain_blocking(reconciled.blocking)
+        finally:
+            await session.rollback()

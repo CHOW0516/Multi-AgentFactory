@@ -7,7 +7,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.api import MachineStatus
 
-ActionKind = Literal["schedule", "machine_status", "breakdown", "stock_count", "send_email"]
+ActionKind = Literal[
+    "schedule", "machine_status", "breakdown", "stock_count", "send_email", "confirm_fields", "approve_plan"
+]
 
 
 class ActionInput(BaseModel):
@@ -48,12 +50,24 @@ class SendEmailInput(ActionInput):
     outbound_id: UUID
 
 
+class ConfirmFieldsInput(ActionInput):
+    order_number: str | None = Field(default=None, min_length=1, max_length=80)
+
+
+class ApprovePlanInput(ActionInput):
+    order_number: str | None = Field(default=None, min_length=1, max_length=80)
+    # Leave empty for the recommended option.
+    option_type: Literal["as_requested", "delay", "split", "overtime", "move_other_order", "cheaper_energy"] | None = None
+
+
 ACTION_INPUTS = {
     "send_email": SendEmailInput,
     "schedule": ScheduleInput,
     "machine_status": MachineChange,
     "breakdown": BreakdownInput,
     "stock_count": StockCountInput,
+    "confirm_fields": ConfirmFieldsInput,
+    "approve_plan": ApprovePlanInput,
 }
 
 
