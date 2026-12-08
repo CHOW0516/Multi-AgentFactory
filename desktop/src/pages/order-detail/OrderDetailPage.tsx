@@ -113,8 +113,6 @@ export function OrderDetailPage() {
               />
             ) : null}
 
-            {confirmFields.isError ? <p className="error-text" role="alert">{t("Could not save the field check:")} {String(confirmFields.error.message)}</p> : null}
-
             <div className="split-view">
               <section className="card compact" aria-label={t("Purchase order document")}>
                 <h2 className="section-title">{t("Purchase order")}</h2>
@@ -125,6 +123,7 @@ export function OrderDetailPage() {
                 <QueryState query={fieldsQuery}>
                   {(fields) => (
                     <FieldCheck fields={fields} editable={needsFieldCheck && canCheckFields} saving={confirmFields.isPending}
+                      error={confirmFields.isError ? String(confirmFields.error.message) : null}
                       onConfirm={(corrections) => confirmFields.mutate(corrections)} userName={userName} />
                   )}
                 </QueryState>

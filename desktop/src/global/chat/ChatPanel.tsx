@@ -6,7 +6,8 @@ import { useChatPanel } from "../../components/chat-store";
 import { formatDate, formatDateTime } from "../../components/format";
 import { useText } from "../../i18n/locale";
 import { ProposalConflicts } from "../../pages/approvals/ProposalConflicts";
-import { proposalLabels, proposalStatusLabel } from "../../pages/approvals/proposal-types";
+import { oneTapKinds, proposalLabels, proposalStatusLabel } from "../../pages/approvals/proposal-types";
+import { useDecideProposal } from "../../pages/approvals/ChatProposals";
 import { useAuthStore } from "../../shell/auth-store";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { messagesKey, postChatMessage, threadsKey, useChatAccount, useChatMessages, type ChatEntry } from "./threads";
@@ -26,6 +27,19 @@ function PurchaseOrderUpdate({ entry, onNavigate }: { entry: ChatEntry; onNaviga
       <time dateTime={entry.created_at}>{formatDateTime(entry.created_at)}</time>
     </div>
   </article>;
+}
+
+function OneTapActions({ proposalId }: { proposalId: string }) {
+  const t = useText();
+  const decide = useDecideProposal(proposalId);
+  return <>
+    {decide.isError && <p className="error-text" role="alert">{decide.error.message}</p>}
+    <div className="row">
+      <button type="button" className="button" disabled={decide.isPending} onClick={() => decide.mutate("reject")}>{t("Reject proposal")}</button>
+      <button type="button" className="button button-primary" data-testid="chat-proposal-apply" disabled={decide.isPending}
+        onClick={() => decide.mutate("approve")}>{decide.isPending ? t("Saving…") : t("Apply")}</button>
+    </div>
+  </>;
 }
 
 function ConversationTurn({ entry, onNavigate }: { entry: ChatEntry; onNavigate?: () => void }) {
@@ -54,7 +68,10 @@ function ConversationTurn({ entry, onNavigate }: { entry: ChatEntry; onNavigate?
         <strong>{t(proposalLabels[proposal.kind])} · {proposal.target_label}</strong>
         <span className="badge">{t(proposalStatusLabel(proposal))}</span>
         <ProposalConflicts proposal={proposal} />
-        <Link className="button" to={`/approvals?proposal=${proposal.id}`} onClick={onNavigate}>{t("Review proposal")}</Link>
+        {proposal.status === "pending" && oneTapKinds.includes(proposal.kind)
+          ? <OneTapActions proposalId={proposal.id} />
+          : <Link className="button" to={`/approvals?proposal=${proposal.id}`} onClick={onNavigate}>{t("Review proposal")}</Link>}
+        {proposal.status === "stale" && proposal.result?.reason && <p className="error-text" role="alert">{proposal.result.reason}</p>}
       </div>}
     </article>
   </>;

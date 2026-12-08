@@ -174,10 +174,8 @@ async def pack(approval_id: uuid.UUID, session=Depends(get_session), user=Depend
     )
 
 
-@router.post("/approvals/{approval_id}/decision")
-async def decide(
-    approval_id: uuid.UUID, body: ApprovalDecisionIn, session=Depends(get_session), user=Depends(current_user)
-):
+async def decide_approval(session, approval_id: uuid.UUID, body: ApprovalDecisionIn, user) -> dict:
+    """Record a decision without committing (used by the approval page and by Ping's approve card)."""
     initial, _, _ = await get_row(session, approval_id)
     order = await lock_order(session, initial.order_id)
     await session.refresh(initial)
@@ -195,7 +193,6 @@ async def decide(
             order.id,
             after={"approval_id": str(approval_id), "comment": body.comment},
         )
-        await session.commit()
         return {"status": "waiting", "order_id": order.id}
     if body.decision == "reject" and not body.reject_reason:
         raise HTTPException(422, "Rejection requires a reason")
@@ -238,5 +235,13 @@ async def decide(
         },
     )
     await apply_decision(session, order, run, initial)
-    await session.commit()
     return {"status": "decided", "order_id": order.id, "state": run.state}
+
+
+@router.post("/approvals/{approval_id}/decision")
+async def decide(
+    approval_id: uuid.UUID, body: ApprovalDecisionIn, session=Depends(get_session), user=Depends(current_user)
+):
+    result = await decide_approval(session, approval_id, body, user)
+    await session.commit()
+    return result

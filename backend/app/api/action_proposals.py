@@ -10,14 +10,20 @@ from sqlalchemy import func, or_, select, text
 
 from app.agents.material.service import ZERO, balances
 from app.agents.monitoring import apply_reading
+from app.agents.order.events import flush_events
 from app.agents.planning.service import serialize_writes
+from app.api.approvals import allowed as approval_allowed
+from app.api.approvals import decide_approval, options_for
 from app.api.materials import lock_material, record_cycle_count
+from app.api.order_diagnosis import confirm_blockers
+from app.api.orders import confirm_field_review
 from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import get_session
 from app.core.permissions import has, require
 from app.models import (
     ActionProposal,
+    Approval,
     Machine,
     MachineEvent,
     MaintenanceEvent,
@@ -28,8 +34,9 @@ from app.models import (
 )
 from app.orchestrator.chat_schedule import apply_schedule, preview_schedule
 from app.orchestrator.outbox import emit
+from app.orchestrator.workflow import find_run
 from app.schemas.actions import ACTION_INPUTS, ProposalDecision, ProposalOut, ScheduleConflict
-from app.schemas.api import CycleCountIn
+from app.schemas.api import ApprovalDecisionIn, CycleCountIn
 from app.schemas.contracts import MachineRaw
 
 router = APIRouter(tags=["chat proposals"])
@@ -127,6 +134,8 @@ KIND_CAPABILITY = {
     "machine_status": "machines.report",
     "breakdown": "machines.report",
     "stock_count": "materials.count",
+    "confirm_fields": "orders.review",
+    "approve_plan": "approvals.decide",
 }
 
 
@@ -188,6 +197,21 @@ async def draft(session, user, kind, arguments, order_id, request_id, previous_i
         change = {"outbound_id": str(email.id), "recipient": email.recipient, "subject": email.subject,
                   "body": email.body, "document_ids": email.document_ids,
                   "delivery_policy": "At-most-once automatically. Unknown delivery is reconciled, never automatically resent."}
+    elif kind in ("confirm_fields", "approve_plan"):
+        order = (
+            await by_code(session, Order, Order.order_number, request.order_number)
+            if request.order_number
+            else await session.get(Order, order_id)
+            if order_id
+            else None
+        )
+        if order is None:
+            raise ValueError("Open an order or provide its order number.")
+        target, label = order.id, order.order_number
+        if kind == "confirm_fields":
+            baseline, change = await preview_confirm_fields(order)
+        else:
+            baseline, change = await preview_approve_plan(session, user, order, request.option_type)
     elif kind == "schedule":
         order = (
             await by_code(session, Order, Order.order_number, request.order_number)
@@ -252,9 +276,74 @@ async def draft(session, user, kind, arguments, order_id, request_id, previous_i
     return proposal
 
 
+async def preview_confirm_fields(order):
+    if order.status != "NEEDS_FIELD_CHECK":
+        raise ValueError(f"{order.order_number} is not waiting for a field check (it is {order.status}).")
+    blocking = await confirm_blockers(order.id)
+    if blocking:
+        raise ValueError("Confirm fields would fail: " + "; ".join(blocking))
+    return {"status": order.status}, {"status_before": order.status}
+
+
+async def waiting_approval(session, order_id):
+    return await session.scalar(
+        select(Approval)
+        .where(Approval.order_id == order_id, Approval.status == "waiting")
+        .order_by(Approval.created_at.desc())
+        .limit(1)
+    )
+
+
+async def preview_approve_plan(session, user, order, option_type):
+    approval = await waiting_approval(session, order.id)
+    if approval is None:
+        raise ValueError(f"{order.order_number} has no plan waiting for approval.")
+    if not await approval_allowed(session, user, approval):
+        raise HTTPException(403, "Your department cannot decide approvals")
+    options = await options_for(session, approval, await find_run(session, order.id))
+    if option_type:
+        option = next((choice for choice in options if choice.option_type == option_type), None)
+    else:
+        option = next((choice for choice in options if choice.is_recommended), None)
+    if option is None:
+        raise ValueError(
+            "Choose one of these options: "
+            + ", ".join(f"{choice.option_type} (finish {choice.finish_date})" for choice in options)
+        )
+    baseline = {"approval_id": str(approval.id), "option_id": str(option.id)}
+    change = {
+        "approval_type": approval.approval_type,
+        "option_type": option.option_type,
+        "recommended": option.is_recommended,
+        "finish_date": option.finish_date.isoformat(),
+        "due_date": order.due_date.isoformat() if order.due_date else None,
+        "overtime_hours": str(option.overtime_hours),
+        "other_options": [
+            {"option_type": choice.option_type, "finish_date": choice.finish_date.isoformat()}
+            for choice in options
+            if choice.id != option.id
+        ],
+    }
+    return baseline, change
+
+
 async def apply_proposal(session, proposal, user):
     if proposal.kind == "schedule":
         return await apply_schedule(session, proposal, user)
+    if proposal.kind == "confirm_fields":
+        order = await session.get(Order, proposal.target_id)
+        if order is None or order.status != proposal.baseline["status"]:
+            raise ValueError("The order changed after the preview.")
+        await confirm_field_review(session, order.id, user)
+        return {"order_id": str(order.id)}
+    if proposal.kind == "approve_plan":
+        approval = await waiting_approval(session, proposal.target_id)
+        if approval is None or str(approval.id) != proposal.baseline["approval_id"]:
+            raise ValueError("The plan approval changed after the preview.")
+        return jsonable_encoder(await decide_approval(
+            session, approval.id,
+            ApprovalDecisionIn(decision="approve", chosen_option_id=UUID(proposal.baseline["option_id"])), user,
+        ))
     change = proposal.change
     if proposal.kind == "stock_count":
         material = await lock_material(session, proposal.target_id)
@@ -387,4 +476,6 @@ async def decide(
     )
     emit(session, "event.chat.proposal_changed", {"proposal_id": proposal.id, "kind": proposal.kind})
     await session.commit()
+    if proposal.kind == "confirm_fields" and proposal.status == "applied":
+        await flush_events(proposal.target_id, retry=True)
     return proposal
