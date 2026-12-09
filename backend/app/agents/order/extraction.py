@@ -21,7 +21,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.order.events import flush_events, stage_event
-from app.agents.order.intake import document_path
+from app.agents.order.intake import address_of, document_path, sender_customer_ids
 from app.api.settings import effective_settings
 from app.core.audit import write_audit
 from app.core.config import settings
@@ -276,6 +276,58 @@ async def match_customer(session: AsyncSession, value: str | None) -> Customer |
         if matches:
             return matches[0] if len(matches) == 1 else None
     return None
+
+
+def new_customer_code(name: str, taken: set[str]) -> str:
+    """'ACME QA Sdn Bhd' -> 'ACMEQASDNB' (unique, upper case, at most 30 characters)."""
+    base = re.sub(r"[^A-Z0-9]", "", name.upper())[:10] or "CUSTOMER"
+    code, number = base, 2
+    while code in taken:
+        code, number = f"{base}-{number}", number + 1
+    return code
+
+
+async def customer_from_sender(session: AsyncSession, document: SourceDocument, rows: list[ExtractedField]) -> None:
+    """Email POs only (the sender was already trusted or accepted by sales). When the PO's customer name
+    is not in master data, use the one customer the sender's email belongs to, or add the customer."""
+    row = next((item for item in rows if item.field_name == "customer_name"), None)
+    if row is None or not document.email_from:
+        return
+    name = (row.value or "").strip()
+    if name and await match_customer(session, name):
+        return
+    address = address_of(document.email_from)
+    # Two POs from the same new sender at once must not add the customer twice.
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": f"customer.new:{address}"}
+    )
+    known = await sender_customer_ids(session, document.email_from)
+    if len(known) == 1:
+        customer = await session.get(Customer, known[0])
+        row.corrected_value = customer.code
+        note = f"Matched by sender email to customer {customer.code}"
+    elif known or not name or len(name) > 200 or "@" not in address:
+        return  # several customers share the sender, or nothing to name it by: sales decides
+    elif await session.scalar(
+        select(Customer.id).where(func.lower(func.trim(Customer.name)) == name.lower()).limit(1)
+    ):
+        return  # the name fits several customers already: sales picks one
+    else:
+        taken = set(await session.scalars(select(Customer.code)))
+        delivery = next((item.value for item in rows if item.field_name == "delivery_address"), None)
+        customer = Customer(
+            code=new_customer_code(name, taken), name=name, email=address[:200],
+            address=(delivery or "").strip()[:500] or None,
+        )
+        session.add(customer)
+        await session.flush()
+        await write_audit(
+            session, "order", "create", "customers", customer.id, None,
+            {"code": customer.code, "name": customer.name, "email": customer.email, "source": "po_email"},
+        )
+        note = f"New customer {customer.code} added from this email. Check the details in Master data"
+    row.needs_check = True
+    row.check_reason = "; ".join(filter(None, [note, row.check_reason]))[:200]
 
 
 async def match_part(
@@ -654,6 +706,7 @@ async def extract_document(document_id: UUID) -> ExtractDocumentResult:
             rows = field_rows(order.id, extraction)
             check_against_document(rows, blocks)
             check_email_conflicts(rows, email_extraction, document.email_body or "", comparison_failed)
+            await customer_from_sender(session, document, rows)
             reconciled = await reconcile(session, order, rows)
             session.add_all(rows + reconciled.lines)
             await link_previous(session, order, rows, has_mismatches=bool(reconciled.mismatches))
