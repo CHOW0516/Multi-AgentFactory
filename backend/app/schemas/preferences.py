@@ -13,6 +13,7 @@ class Preferences(BaseModel):
     theme: Literal["light", "dark"] = "light"
     popups: bool = True
     show_ping_mascot: bool = True
+    all_alerts: bool = True  # admins only: also get every department's alerts
 
 
 class PreferencesPatch(BaseModel):
@@ -23,6 +24,7 @@ class PreferencesPatch(BaseModel):
     theme: Literal["light", "dark"] | None = None
     popups: bool | None = None
     show_ping_mascot: bool | None = None
+    all_alerts: bool | None = None
 
 
 class ApprovalPolicyPatch(BaseModel):

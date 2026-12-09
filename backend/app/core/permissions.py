@@ -180,3 +180,11 @@ async def users_with(session: AsyncSession, capability: str, *, include_admins: 
     if include_admins:
         granted = granted | (User.role == "admin")
     return list(await session.scalars(select(User).where(User.is_active, granted).order_by(User.name)))
+
+
+async def alert_users(session: AsyncSession, capability: str) -> list[User]:
+    """Who gets a department's alerts: its users, plus admins who keep "All department alerts" on (default)."""
+    department = await users_with(session, capability, include_admins=False)
+    admins = await session.scalars(select(User).where(User.is_active, User.role == "admin").order_by(User.name))
+    opted_in = [admin for admin in admins if (admin.preferences or {}).get("all_alerts", True)]
+    return department + [admin for admin in opted_in if admin not in department]

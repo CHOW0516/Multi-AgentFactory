@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from app.agents.monitoring.energy import energy_alerts
 from app.core.config import settings
 from app.core.db import session_scope
-from app.core.permissions import users_with
+from app.core.permissions import alert_users, users_with
 from app.models import (
     CLOSED_ORDER_STATES,
     Approval,
@@ -239,7 +239,7 @@ async def send_morning_briefing(now=None):
         )
         notify(
             session,
-            await users_with(session, "dashboards.view", include_admins=False),
+            await alert_users(session, "dashboards.view"),
             "morning_briefing",
             "Morning briefing",
             briefing_text(items),

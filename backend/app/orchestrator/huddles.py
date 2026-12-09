@@ -23,7 +23,7 @@ from sqlalchemy import select
 from app.api.settings import effective_settings
 from app.core.config import settings
 from app.core.db import session_scope
-from app.core.permissions import users_with
+from app.core.permissions import alert_users
 from app.llm.client import call_ai
 from app.messaging import publish_task
 from app.models import Huddle, Machine, Order, PlanOption
@@ -288,7 +288,7 @@ async def decide(session, huddle: Huddle, now: datetime) -> None:
     huddle.finished_at = now
     notify(
         session,
-        await users_with(session, "agent_map.view", include_admins=False),
+        await alert_users(session, "agent_map.view"),
         "huddle_done",
         f"Agents met: {huddle.reason}",
         huddle.summary,
