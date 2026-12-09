@@ -293,7 +293,7 @@ async def customer_from_sender(session: AsyncSession, document: SourceDocument, 
     row = next((item for item in rows if item.field_name == "customer_name"), None)
     if row is None or not document.email_from:
         return
-    name = (row.value or "").strip()
+    name = (row.corrected_value if row.corrected_value is not None else row.value or "").strip()
     if name and await match_customer(session, name):
         return
     address = address_of(document.email_from)
@@ -328,6 +328,18 @@ async def customer_from_sender(session: AsyncSession, document: SourceDocument, 
         note = f"New customer {customer.code} added from this email. Check the details in Master data"
     row.needs_check = True
     row.check_reason = "; ".join(filter(None, [note, row.check_reason]))[:200]
+
+
+async def add_customer_for_review(order_id: UUID) -> None:
+    """For orders read before customers were added automatically: run the same step when sales confirms.
+    Commits on its own, so the new customer stays even if Confirm is still blocked (for example by a part)."""
+    async with session_scope() as session:
+        order = await session.get(Order, order_id)
+        document = await session.get(SourceDocument, order.source_document_id) if order and order.source_document_id else None
+        if document is None or not document.email_from:
+            return
+        rows = list(await session.scalars(select(ExtractedField).where(ExtractedField.order_id == order_id)))
+        await customer_from_sender(session, document, rows)
 
 
 async def match_part(

@@ -6,11 +6,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.order.events import OUTBOX
-from app.agents.order.extraction import explain_blocking, field_title, reconcile
+from app.agents.order.extraction import customer_from_sender, explain_blocking, field_title, reconcile
 from app.api.orders import field_rows, review_audit
 from app.core.db import get_session_factory
 from app.core.permissions import has
-from app.models import CLOSED_ORDER_STATES, AuditLog, Order, WorkflowRun
+from app.models import CLOSED_ORDER_STATES, AuditLog, Order, SourceDocument, WorkflowRun
 
 # Confirm works with these left empty. Keep in step with OPTIONAL_FIELDS in the desktop FieldCheck.
 OPTIONAL_FIELDS = {"po_revision", "notes", "delivery_address"}
@@ -133,7 +133,11 @@ async def confirm_blockers(order_id) -> list[str]:
     async with get_session_factory()() as session:
         try:
             order = await session.get(Order, order_id)
-            reconciled = await reconcile(session, order, await field_rows(session, order_id), review=True)
+            rows = await field_rows(session, order_id)
+            document = await session.get(SourceDocument, order.source_document_id) if order.source_document_id else None
+            if document is not None:
+                await customer_from_sender(session, document, rows)  # Confirm adds the customer first
+            reconciled = await reconcile(session, order, rows, review=True)
             return explain_blocking(reconciled.blocking)
         finally:
             await session.rollback()

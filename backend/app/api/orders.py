@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.material.service import material_status
 from app.agents.order.events import flush_events, stage_event
-from app.agents.order.extraction import explain_blocking, link_previous, reconcile
+from app.agents.order.extraction import add_customer_for_review, explain_blocking, link_previous, reconcile
 from app.agents.order.intake import (
     DOCUMENT_TYPES,
     MAX_DOCUMENT_BYTES,
@@ -396,6 +396,7 @@ async def confirm_field_review(session: AsyncSession, order_id: UUID, user: User
     prior = await review_audit(session, order_id)
     if not prior:
         await review_order(session, order_id)
+        await add_customer_for_review(order_id)
         rows = await field_rows(session, order_id)
         reconciled = await reconcile(session, order, rows, review=True)
         if reconciled.blocking:
