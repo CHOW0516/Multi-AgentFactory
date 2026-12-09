@@ -5,7 +5,7 @@ import { useAuthStore } from "../shell/auth-store";
 import { useThemeStore, type ThemeName } from "../theme/theme-store";
 import { useLocale, type ChatLanguage, type Language } from "./locale";
 
-export interface Preferences { language: Language; chat_language: ChatLanguage; theme: ThemeName; popups: boolean; show_ping_mascot: boolean }
+export interface Preferences { language: Language; chat_language: ChatLanguage; theme: ThemeName; popups: boolean; show_ping_mascot: boolean; all_alerts?: boolean }
 
 export function preferenceKey(userId: string | undefined) {
   return ["preferences", userId];

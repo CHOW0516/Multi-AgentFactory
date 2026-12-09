@@ -27,6 +27,7 @@ ALERT_AGENTS = {
     "reply_drafted": "order",
     "sender_review": "order",
     "po_receipt": "order",
+    "purchase_drafted": "material",
     "workflow_failed": "orchestrator",
     "huddle_done": "orchestrator",
     "customer_reply": "order",
@@ -57,11 +58,11 @@ NOTICE_TITLES = (
     "{machine} uses {percent}% more power than normal", "{machine} is switched on {condition}",
     "Customer replied about {order}: {verdict}", "Could not read a PO email from {sender}",
     "PO email from an unknown sender: {sender}", "Agents met: {reason}",
-    "Purchase order received for {order}",
+    "Purchase order received for {order}", "Purchase requests drafted for {order}",
     "{order}: {step}", "{machine} is {status}",
 )
 NOTICE_DETAILS = (
-    "Waiting {hours} h.",
+    "Waiting {hours} h.", "{count} material(s) to order from the supplier.",
     "It was {status} on {date} and is not finished.",
     "Planned to finish on {finish}, but {status} on {date}.",
     "Estimated delay is {minutes} minutes. The planner is checking whether any due date is at risk.",

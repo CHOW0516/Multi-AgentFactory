@@ -18,6 +18,7 @@ function PreferencesForm({ preferences }: { preferences: Preferences }) {
   const [values, setValues] = useState(preferences);
   const prevPrefs = useRef(preferences);
   const userId = useAuthStore((state) => state.user?.id);
+  const isAdmin = useAuthStore((state) => state.user?.role === "admin");
   const cache = useQueryClient();
   const t = useText();
   useEffect(() => {
@@ -65,6 +66,8 @@ function PreferencesForm({ preferences }: { preferences: Preferences }) {
       <div className="stack" style={{ gap: "var(--space-2)", justifyContent: "center" }}>
         <label className="row"><input type="checkbox" checked={values.popups}
           onChange={(event) => setValues({ ...values, popups: event.target.checked })} />{t("Show notification popups")}</label>
+        {isAdmin && <label className="row"><input type="checkbox" checked={values.all_alerts ?? true} data-testid="pref-all-alerts"
+          onChange={(event) => setValues({ ...values, all_alerts: event.target.checked })} />{t("All department alerts (POs, reviews, approvals, purchases)")}</label>}
         <label className="row"><input type="checkbox" checked={values.show_ping_mascot ?? true} data-testid="pref-show-ping-mascot"
           disabled={save.isPending}
           onChange={(event) => {

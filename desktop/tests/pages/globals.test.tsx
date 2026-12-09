@@ -239,6 +239,28 @@ describe("notifications", () => {
     expect(notify).toHaveBeenCalledWith("Approval needed: SO-9", "Plan ready");
   });
 
+  it("keeps a toast that needs action until it is closed", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = logInAs("manager");
+      vi.spyOn(desktop, "notify").mockResolvedValue();
+      renderPage(<NotificationsGlobal />);
+      await waitFor(() => expect(screen.getByRole("button", { name: /Notifications/ })).toBeInTheDocument());
+      const event = notificationEvent([user.id]);
+      act(() => emitMockEvent({ ...event, data: { ...event.data, actionable: true } }));
+      act(() => emitMockEvent({ ...event, data: { ...event.data, title: "Just so you know", actionable: false } }));
+      expect(await screen.findByText("Just so you know")).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(7000); });
+      expect(screen.queryByText("Just so you know")).not.toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent("Approval needed: SO-9");
+      expect(screen.getByRole("button", { name: "Review" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("ignores notifications meant for someone else", () => {
     expect(isForUser(notificationEvent(["someone-else"]), "me")).toBe(false);
     expect(isForUser(notificationEvent([]), "me")).toBe(true);

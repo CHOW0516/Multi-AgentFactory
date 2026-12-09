@@ -7,7 +7,7 @@ from sqlalchemy import or_, select
 
 from app.core.config import settings
 from app.core.db import session_scope
-from app.core.permissions import users_with
+from app.core.permissions import alert_users, users_with
 from app.messaging import publish_task
 from app.models import AgentMessage, AuditLog, Machine, MaintenanceEvent, WorkflowRun
 from app.schemas.contracts import MachineUnavailable, ReplanForMachineResult
@@ -42,7 +42,7 @@ async def enqueue(message):
             )
             notify(
                 session,
-                await users_with(session, "schedule.view", include_admins=False),
+                await alert_users(session, "schedule.view"),
                 "machine_unavailable",
                 f"{machine.code} is unavailable",
                 data.reason,
@@ -192,7 +192,7 @@ async def finish(message):
         if job.after.get("late_order_id") and not options:
             notify(
                 session,
-                await users_with(session, "schedule.view", include_admins=False),
+                await alert_users(session, "schedule.view"),
                 "late_job_absorbed",
                 "Late job: due dates still hold",
                 job.after["reason"] + " Every affected order can still meet its due date.",

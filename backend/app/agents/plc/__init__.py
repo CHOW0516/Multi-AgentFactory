@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from app.agents.monitoring import slot_for
 from app.core.db import session_scope
-from app.core.permissions import users_with
+from app.core.permissions import alert_users
 from app.models import Machine
 from app.models.factory import MachineTelemetryHealth, PlcJobCounter
 from app.orchestrator.outbox import emit, notify_once
@@ -39,7 +39,7 @@ async def alert(session, machine, state, since, body, *, severity="warning"):
     # One card per machine, state and start time: repeated polls of the same condition add nothing.
     await notify_once(
         session,
-        await users_with(session, "floor.view", include_admins=False),
+        await alert_users(session, "floor.view"),
         "plc_telemetry",
         f"{machine.code}: telemetry {state}",
         body,

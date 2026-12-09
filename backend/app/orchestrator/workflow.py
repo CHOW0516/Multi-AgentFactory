@@ -10,7 +10,7 @@ from app.api.settings import effective_settings
 from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import session_scope
-from app.core.permissions import users_with
+from app.core.permissions import alert_users, users_with
 from app.messaging import publish_task
 from app.models import (
     CLOSED_ORDER_STATES,
@@ -26,7 +26,7 @@ from app.models import (
 from app.schemas.contracts import ACTIONS, EVENTS
 
 from .cleanup import release_order_resources
-from .outbox import emit, notify
+from .outbox import emit, notify, notify_once
 
 # Orders that are being made or are finished. A revised or duplicate PO never releases these
 # automatically; sales and the manager decide.
@@ -204,7 +204,7 @@ async def cancel(session, order, run, reason):
     await transition(session, order, run, "CANCELLED")
     notify(
         session,
-        await users_with(session, "orders.view", include_admins=False),
+        await alert_users(session, "orders.view"),
         "order_cancelled",
         f"{order.order_number} was cancelled",
         reason,
@@ -280,7 +280,7 @@ async def apply_result(session, order, run, action, data):
             await transition(session, order, run, "NEEDS_FIELD_CHECK")
             notify(
                 session,
-                await users_with(session, "orders.review", include_admins=False),
+                await alert_users(session, "orders.review"),
                 "field_check",
                 f"Review fields for {order.order_number}",
                 link=f"/orders/{order.id}",
@@ -333,6 +333,18 @@ async def apply_result(session, order, run, action, data):
             # Finish the existing procurement handoff for orders already on legacy plans.
             order_task(run, "material", "create_purchase_requests")
     elif action == "create_purchase_requests":
+        if data["purchase_request_ids"]:
+            # This step repeats while materials wait, so announce each order's drafts once.
+            await notify_once(
+                session,
+                await alert_users(session, "materials.view"),
+                "purchase_drafted",
+                f"Purchase requests drafted for {order.order_number}",
+                f"{len(data['purchase_request_ids'])} material(s) to order from the supplier.",
+                "/materials",
+                dedupe_key=f"purchase_drafted:{order.id}",
+                actionable=True,
+            )
         if run.state == "MATERIALS_WAITING":
             run.next_timeout_at = datetime.now(UTC) + timedelta(seconds=15)
         else:
@@ -345,7 +357,7 @@ async def apply_result(session, order, run, action, data):
             await transition(session, order, run, "REPLY_DRAFTED")
         notify(
             session,
-            await users_with(session, "orders.review", include_admins=False),
+            await alert_users(session, "orders.review"),
             "reply_drafted",
             f"Reply ready for {order.order_number}",
             link=f"/orders/{order.id}",
@@ -466,7 +478,7 @@ async def handle_order_message(message):
                 update(run, last_delay_event=message.message_id)
                 notify(
                     session,
-                    await users_with(session, "schedule.view", include_admins=False),
+                    await alert_users(session, "schedule.view"),
                     "behind_schedule",
                     f"{order.order_number} is behind schedule",
                     f"Estimated delay is {data.minutes_behind} minutes. "
@@ -521,7 +533,7 @@ async def reminders(session, approval, order, now):
     if not approval.reminded_at and elapsed >= timedelta(hours=thresholds["approval_reminder_hours"]):
         approval.reminded_at = now
         recipients = (
-            [primary] if primary and primary.is_active else await users_with(session, "approvals.decide", include_admins=False)
+            [primary] if primary and primary.is_active else await alert_users(session, "approvals.decide")
         )
         notify(
             session,

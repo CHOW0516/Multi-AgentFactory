@@ -6,7 +6,7 @@ from sqlalchemy import or_, select
 
 from app.api.settings import effective_settings
 from app.core.db import session_scope
-from app.core.permissions import can, users_with
+from app.core.permissions import alert_users, can
 from app.models import ActionProposal, User
 from app.orchestrator.outbox import notify
 
@@ -37,7 +37,7 @@ async def advance(now=None):
                 recipients = (
                     [primary]
                     if primary and await can(session, primary, "assistant.actions")
-                    else await users_with(session, "assistant.actions", include_admins=False)
+                    else await alert_users(session, "assistant.actions")
                 )
                 notify(session, recipients, "approval_reminder", f"Chat proposal pending for {row.target_label}", link=link)
                 row.reminded_at = now
@@ -46,7 +46,7 @@ async def advance(now=None):
                 recipients = (
                     [backup]
                     if backup and await can(session, backup, "assistant.actions")
-                    else await users_with(session, "assistant.actions", include_admins=False)
+                    else await alert_users(session, "assistant.actions")
                 )
                 notify(session, recipients, "approval_escalated", f"Chat proposal needs backup review for {row.target_label}", link=link)
                 row.escalated_at = now

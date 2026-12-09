@@ -1115,3 +1115,7 @@ Due date	交期	Tarikh akhir
 Confirms the PO fields as they are now. The order then moves on to the material check.	按当前内容确认 PO 字段，订单随后进入物料检查。	Mengesahkan medan PO seperti sekarang. Pesanan kemudian beralih ke semakan bahan.
 propose_confirm_fields	拟定字段确认	Draf pengesahan medan
 propose_approve_plan	拟定计划批准	Draf kelulusan pelan
+Review	查看	Semak
+All department alerts (POs, reviews, approvals, purchases)	所有部门提醒（PO、审核、审批、采购）	Semua amaran jabatan (PO, semakan, kelulusan, pembelian)
+Purchase requests drafted for {order}	已为 {order} 草拟采购申请	Permintaan pembelian didrafkan untuk {order}
+{count} material(s) to order from the supplier.	需向供应商订购 {count} 种物料。	{count} bahan perlu dipesan daripada pembekal.

@@ -14,7 +14,7 @@ from sqlalchemy import select, text
 
 from app.agents.order.intake import Attachment, EmailMetadata, sender_customer_ids
 from app.core.db import session_scope
-from app.core.permissions import users_with
+from app.core.permissions import alert_users
 from app.llm.client import call_ai
 from app.models import CustomerMessage, CustomerReply, Order
 from app.orchestrator.outbox import notify
@@ -156,7 +156,7 @@ async def capture(email: EmailMetadata, attachments: list[Attachment]) -> bool:
         )
         notify(
             session,
-            await users_with(session, "orders.review", include_admins=False),
+            await alert_users(session, "orders.review"),
             "customer_reply",
             f"Customer replied about {order.order_number}: {VERDICT_WORDS[verdict]}",
             (f'"{quote}" ' if quote else "") + "Confirm or ignore it on the order page.",

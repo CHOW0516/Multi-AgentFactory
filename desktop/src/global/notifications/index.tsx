@@ -14,8 +14,9 @@ import { Icon } from "../../shell/icons";
 import { usePreferences } from "../../i18n/preferences";
 import { useText } from "../../i18n/locale";
 
-interface Toast extends NoticeTemplates { id: number; title: string; body: string | null; link: string | null; agent?: string | null }
+interface Toast extends NoticeTemplates { id: number; title: string; body: string | null; link: string | null; agent?: string | null; actionable?: boolean }
 const TOAST_MILLISECONDS = 6000;
+const MAX_TOASTS = 5;
 
 /** A live notification is for this user when it names them, or names nobody (everyone). */
 export function isForUser(event: LiveEvent<"notification">, userId: string | undefined): boolean {
@@ -47,8 +48,9 @@ export default function NotificationsGlobal() {
     void queryClient.invalidateQueries({ queryKey: ["notifications"] });
     if (!popups) return;
     const toast: Toast = { ...event.data, id: Date.now() + Math.random() };
-    setToasts((current) => [...current.slice(-2), toast]);
-    setTimeout(() => setToasts((current) => current.filter((item) => item.id !== toast.id)), TOAST_MILLISECONDS);
+    setToasts((current) => [...current.slice(-(MAX_TOASTS - 1)), toast]);
+    // A toast that asks someone to act stays until it is opened or closed.
+    if (!toast.actionable) setTimeout(() => dismiss(toast.id), TOAST_MILLISECONDS);
     void desktop.notify(
       toast.message_template ? messageText(toast.message_template) : t(toast.title),
       toast.detail_template ? messageText(toast.detail_template) : t(toast.body ?? ""),
@@ -64,6 +66,10 @@ export default function NotificationsGlobal() {
     document.addEventListener("keydown", close);
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
   }, [open]);
+
+  function dismiss(toastId: number) {
+    setToasts((current) => current.filter((item) => item.id !== toastId));
+  }
 
   function openNotification(notification: NotificationOut) {
     if (!notification.read_at) markRead.mutate(notification.id);
@@ -96,11 +102,13 @@ export default function NotificationsGlobal() {
       ) : null}
       <div className="toast-stack" aria-live="polite">
         {toasts.map((toast) => (
-          <div key={toast.id} className="card toast" role="status">
-            <div className="notification-title"><strong>{toast.message_template ? messageText(toast.message_template) : t(toast.title)}</strong><AgentBadge agent={toast.agent} link={false} /></div>
+          <div key={toast.id} className={toast.actionable ? "card toast toast-action" : "card toast"} role={toast.actionable ? "alert" : "status"}>
+            <div className="notification-title"><strong>{toast.message_template ? messageText(toast.message_template) : t(toast.title)}</strong><AgentBadge agent={toast.agent} link={false} />
+              <button type="button" className="link-button small" aria-label={t("Close")} onClick={() => dismiss(toast.id)}>×</button></div>
             {toast.body ? <span className="small muted">{toast.detail_template ? messageText(toast.detail_template) : t(toast.body)}</span> : null}
             {toast.link ? (
-              <div><button type="button" className="link-button small" onClick={() => { navigate(toast.link as string); setToasts((current) => current.filter((item) => item.id !== toast.id)); }}>{t("Open")}</button></div>
+              <div><button type="button" className={toast.actionable ? "button button-primary button-small" : "link-button small"}
+                onClick={() => { navigate(toast.link as string); dismiss(toast.id); }}>{t(toast.actionable ? "Review" : "Open")}</button></div>
             ) : null}
           </div>
         ))}

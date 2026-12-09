@@ -122,7 +122,7 @@ export interface LiveEventDataMap {
   chat_thread_changed: { thread_id: Uuid };
   chat_proposal_changed: { proposal_id: Uuid };
   permissions_changed: { role: string };
-  notification: NoticeTemplates & { user_ids: Uuid[]; kind: string; title: string; body: string | null; link: string | null; agent?: AgentName | null };
+  notification: NoticeTemplates & { user_ids: Uuid[]; kind: string; title: string; body: string | null; link: string | null; agent?: AgentName | null; actionable?: boolean };
 }
 export type LiveEventType = keyof LiveEventDataMap;
 export interface LiveEvent<T extends LiveEventType = LiveEventType> { type: T; data: LiveEventDataMap[T]; at: IsoDateTime }
