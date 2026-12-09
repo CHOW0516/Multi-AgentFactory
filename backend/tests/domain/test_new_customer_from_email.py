@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 
 from app.agents.order.extraction import extract_document, new_customer_code
 from app.agents.order.intake import Attachment, EmailMetadata, store_documents
-from app.models import Customer, ExtractedField, Order
+from app.models import Customer, ExtractedField, Order, SourceDocument
 from tests.domain.test_order import FILES, extraction
 
 
@@ -87,3 +87,22 @@ def test_new_customer_code_is_unique():
     assert new_customer_code("ACME QA Sdn Bhd", set()) == "ACMEQASDNB"
     assert new_customer_code("Acme", {"ACME", "ACME-2"}) == "ACME-3"
     assert new_customer_code("株式会社", set()) == "CUSTOMER"
+
+
+async def test_confirm_adds_the_customer_for_an_order_read_before_the_update(
+    catalog, fake_ai, db_session, client, auth_headers
+):
+    # Read without the new step (an upload), then give it a sender like an older email order.
+    order, _, _ = await read_po(fake_ai, db_session, extraction(customer="Old Buyer Bhd"))
+    document = await db_session.get(SourceDocument, order.source_document_id)
+    document.email_from = "Old Buyer <buyer@oldbuyer.example>"
+    order.status = "NEEDS_FIELD_CHECK"
+    order_id = order.id
+    await db_session.commit()
+
+    response = await client.post(f"/api/orders/{order_id}/fields/confirm", headers=auth_headers("sales"))
+    # The new customer has no parts yet, so Confirm still stops at the part, but no longer at the customer.
+    assert response.status_code == 422
+    assert "Customer" not in response.json()["detail"] and "part number" in response.json()["detail"]
+    customer = await db_session.scalar(select(Customer).where(Customer.name == "Old Buyer Bhd"))
+    assert customer is not None and customer.email == "buyer@oldbuyer.example"  # kept despite the 422
