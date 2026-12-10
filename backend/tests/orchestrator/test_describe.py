@@ -59,6 +59,7 @@ def test_missing_details_and_unknown_actions_still_read_well():
 
 def test_alert_agents():
     assert alert_agent("machine_unavailable") == "maintenance"
+    assert alert_agent("plc_telemetry") == "plc"
     assert alert_agent("unknown_kind") is None
     assert alert_agent(None) is None
     assert set(ALERT_AGENTS.values()) <= {
@@ -67,6 +68,7 @@ def test_alert_agents():
         "material",
         "planning",
         "quality",
+        "plc",
         "monitoring",
         "maintenance",
     }

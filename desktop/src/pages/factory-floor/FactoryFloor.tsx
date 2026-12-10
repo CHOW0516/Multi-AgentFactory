@@ -103,7 +103,10 @@ export function FactoryFloor() {
 
   useDemoEvents();
   const floorRefresh = useMemo(() => createRefresher(client, floorKey), [client]);
-  useEffect(() => floorRefresh.stop, [floorRefresh]);
+  const rawRefreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const selectedRef = useRef<string | null>(selected);
+  selectedRef.current = selected;
+  useEffect(() => () => { floorRefresh.stop(); clearTimeout(rawRefreshTimer.current); }, [floorRefresh]);
   useLiveEvents(["machine_status_changed"], (event) => {
     const change = event.data as LiveEventDataMap["machine_status_changed"];
     client.setQueryData<FloorOut>(floorKey, (previous) => withMachineStatus(previous, change.machine_id, change.status));
@@ -117,6 +120,13 @@ export function FactoryFloor() {
     const message = event.data as LiveEventDataMap["agent_message"];
     const destination = issueDestination(message, machines);
     if (destination) setArrival({ id: message.message_id, x: destination.floor_x, y: destination.floor_y });
+    if (message.action === "event.machine.raw" && message.payload?.kind !== "power") {
+      clearTimeout(rawRefreshTimer.current);
+      rawRefreshTimer.current = setTimeout(() => {
+        floorRefresh.request();
+        if (selectedRef.current) void client.invalidateQueries({ queryKey: overviewKey(selectedRef.current) });
+      }, 350);
+    }
   });
 
   if (editing && role === "admin") {

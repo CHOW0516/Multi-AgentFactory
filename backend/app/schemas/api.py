@@ -657,15 +657,6 @@ class JobRef(ApiModel):
     quantity: Decimal
 
 
-class MachineOverview(ApiModel):
-    machine: MachineOut
-    current_job: JobRef | None
-    next_jobs: list[JobRef]
-    utilisation_today: float
-    recent_events: list[MachineEventOut]
-    maintenance_history: list[MaintenanceWindowOut]
-
-
 class MachineTelemetry(ApiModel):
     """Where a machine's data comes from and whether it is fresh. Separate from machine status:
     a lost connection is "disconnected", never a breakdown."""
@@ -673,6 +664,16 @@ class MachineTelemetry(ApiModel):
     source: Literal["simulator", "plc", "manual"]
     state: Literal["live", "stale", "disconnected", "none"]
     last_ok_at: datetime | None
+
+
+class MachineOverview(ApiModel):
+    machine: MachineOut
+    telemetry: MachineTelemetry | None = None
+    current_job: JobRef | None
+    next_jobs: list[JobRef]
+    utilisation_today: float
+    recent_events: list[MachineEventOut]
+    maintenance_history: list[MaintenanceWindowOut]
 
 
 class FloorMachine(ApiModel):

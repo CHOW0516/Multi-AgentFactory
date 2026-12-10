@@ -1,6 +1,6 @@
 # Connect OpenPLC to Factory Commit
 
-This guide connects an existing **OpenPLC Runtime v4.4.0 on Windows** to the Factory Commit demo. The independent **Eight Machine Demo** program feeds run state, faults, heartbeats, and simulated part counts to all eight seeded machines. Use a simulator instance and keep its Modbus listener local.
+This guide connects an existing **OpenPLC Runtime v4.4.0 on Windows** to the Factory Commit demo. The independent **Eight Machine Demo** program models all eight seeded machines as operator-operated press-to-stroke stations (`Force True` on `start_*` counts `+1` part, sets the machine `Running`, and returns to `Idle` automatically after 2 minutes without a new stroke; `Release Force` snaps `start_*` back to `FALSE` with zero extra count, plus per-machine Fault/E-stop inputs and live heartbeats). Use a simulator instance and keep its Modbus listener local.
 
 The Editor manages the runtime over HTTPS on port `8443`. The app reads Modbus TCP on port `1502` using unit ID `1` and function code `03` (read holding registers). The Docker adapter reaches the Windows host at `host.docker.internal:1502`.
 
@@ -97,24 +97,27 @@ npm.cmd run dev:web
 ```
 
 1. Open the URL printed by Vite, sign in with your factory app account, and open **Factory Floor**.
-2. Select a machine and watch its status and **Recent events**. The machines have different idle and run cycles. If you inspect the authenticated `/api/floor` response in your browser’s Network panel, all eight should report `telemetry.source: plc` and `telemetry.state: live`.
-3. Select **LASER-01** and check **Maintenance history**. The demo raises a short fault on this machine approximately once per minute and then recovers.
-4. To verify **Parts recorded**, use a machine with an active scheduled job. The adapter establishes a baseline for that job before adding new simulated parts.
+2. All eight machines start **Idle** with live heartbeats (`telemetry.source: plc` and `telemetry.state: live` in `/api/floor` or via Ping's PLC status).
+3. In OpenPLC Editor, open the **`main`** Ladder Diagram, start the **Debugger** (live monitor), and trigger strokes directly on the Ladder Diagram:
+   - **One press = one stroke (`Force True` -> `Release Force`):** right-click a machine's Start contact (e.g., `start_lathe_01`) → **Force True** to count **+1 part**, turn the `running_lathe_01` coil green (`Running` on Factory Floor), and reset the **2-minute (120 s) inactivity timer**. Then right-click → **Release Force** (it automatically snaps back to `FALSE` within 0.2 s with **zero extra count**, ready for the next `Force True`). Clicking **Force False** also never adds a count.
+   - **Auto-idle after 2 minutes stopped:** if the operator stops stroking for 2 minutes (120 s), the machine automatically returns to **Idle** (`running_lathe_01` turns off) without losing its count.
+   - **Trigger a fault / E-stop:** right-click a machine's Fault contact (e.g., `fault_laser_01`) → **Force True** (sets machine `down` immediately and ignores strokes); right-click → **Release Force** (or **Force False**) to snap back to `FALSE` and recover to `Idle`.
+4. To verify **Parts recorded** on an order, use a machine with an active locked scheduled job. The adapter establishes a baseline for that job before adding new strokes.
 
 On a disposable demo, you can stop the OpenPLC program while leaving the adapter running. The app should report a disconnected or stale PLC feed and keep displaying the last known machine status. Start the same program again and verify that the feeds recover.
 
-## Machine and register map
+## Machine, input, and register map
 
-| Channel | Machine | Modbus start address (zero-based) |
-| ---: | --- | ---: |
-| 0 | LATHE-01 | 0 |
-| 1 | LATHE-02 | 8 |
-| 2 | MILL-01 | 16 |
-| 3 | MILL-02 | 24 |
-| 4 | LASER-01 | 32 |
-| 5 | BRAKE-01 | 40 |
-| 6 | QC-01 | 48 |
-| 7 | PACK-01 | 56 |
+| Channel | Machine | Start button | Fault / E-stop | Modbus start address (zero-based) |
+| ---: | --- | --- | --- | ---: |
+| 0 | LATHE-01 | `start_lathe_01` | `fault_lathe_01` | 0 |
+| 1 | LATHE-02 | `start_lathe_02` | `fault_lathe_02` | 8 |
+| 2 | MILL-01 | `start_mill_01` | `fault_mill_01` | 16 |
+| 3 | MILL-02 | `start_mill_02` | `fault_mill_02` | 24 |
+| 4 | LASER-01 | `start_laser_01` | `fault_laser_01` | 32 |
+| 5 | BRAKE-01 | `start_brake_01` | `fault_brake_01` | 40 |
+| 6 | QC-01 | `start_qc_01` | `fault_qc_01` | 48 |
+| 7 | PACK-01 | `start_pack_01` | `fault_pack_01` | 56 |
 
 The program uses `%QW0` through `%QW63`. Each block begins with the run flag, fault flag, heartbeat, and signature (`19782`). The part count high and low words come next, followed by a reserved zero and the channel ID. The adapter verifies the signature and channel ID before accepting readings.
 

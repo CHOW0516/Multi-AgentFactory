@@ -9,6 +9,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 
 from app.agents.monitoring.energy import energy_alerts
+from app.agents.plc import telemetry
+from app.agents.plc.modbus import PlcSettings
 from app.core.config import settings
 from app.core.db import session_scope
 from app.core.permissions import alert_users, users_with
@@ -21,6 +23,7 @@ from app.models import (
     Order,
     ScheduleSlot,
 )
+from app.models.factory import MachineTelemetryHealth
 
 from .outbox import notify, notify_once
 
@@ -187,6 +190,42 @@ async def attention_items(session, now=None) -> list[dict]:
             )
         )
 
+    plc_machines = list(
+        await session.scalars(
+            select(Machine).where(Machine.data_source == "plc").order_by(Machine.code)
+        )
+    )
+    if plc_machines:
+        plc_ids = [machine.id for machine in plc_machines]
+        health_map = {
+            row.machine_id: row
+            for row in await session.scalars(
+                select(MachineTelemetryHealth).where(MachineTelemetryHealth.machine_id.in_(plc_ids))
+            )
+        }
+        stale_seconds = PlcSettings().heartbeat_seconds
+        for machine in plc_machines:
+            health = health_map.get(machine.id)
+            state = telemetry(health, machine.data_source, now, stale_seconds)["state"]
+            if state == "disconnected":
+                detail = "PLC connection lost; displayed status is the last known value, not a breakdown."
+                if health and health.last_error:
+                    detail += f" Last error: {health.last_error}."
+                items.append(
+                    item("high", "plc_telemetry", f"{machine.code}: telemetry disconnected", detail, "/", "Open floor")
+                )
+            elif state == "stale":
+                items.append(
+                    item(
+                        "medium",
+                        "plc_telemetry",
+                        f"{machine.code}: telemetry stale",
+                        "PLC heartbeat stopped updating; displayed status may be out of date (not a breakdown).",
+                        "/",
+                        "Open floor",
+                    )
+                )
+
     items.extend(await energy_alerts(session, now))
 
     items.sort(key=lambda entry: entry["severity"] != "high")
@@ -200,6 +239,7 @@ def briefing_text(items) -> str:
     labels = [
         ("order_at_risk", "order(s) at risk"),
         ("machine_down", "machine(s) down"),
+        ("plc_telemetry", "machine(s) with PLC telemetry issues"),
         ("approval_waiting", "approval(s) waiting"),
         ("material_short", "order(s) short of material"),
         ("person_needed", "order(s) waiting for a person"),

@@ -170,8 +170,11 @@ async def overview(machine_id: uuid.UUID, session=Depends(get_session), user=Dep
             .limit(25)
         )
     )
+    health = await session.get(MachineTelemetryHealth, machine.id)
+    stale_seconds = PlcSettings().heartbeat_seconds
     return MachineOverview(
         machine=machine,
+        telemetry=telemetry(health, machine.data_source, now, stale_seconds),
         current_job=current,
         next_jobs=future,
         utilisation_today=await utilisation(session, machine.id, local_start(now), now),
