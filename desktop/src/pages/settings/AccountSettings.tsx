@@ -76,6 +76,8 @@ function PreferencesForm({ preferences }: { preferences: Preferences }) {
             save.mutate({ show_ping_mascot: next });
           }} />{t("Show Ping mascot")}</label>
         <small className="muted">{t("Ping stays available in the top bar (Ctrl+Shift+A).")}</small>
+        <label className="row"><input type="checkbox" checked={values.ping_guide ?? true} data-testid="pref-ping-guide"
+          onChange={(event) => setValues({ ...values, ping_guide: event.target.checked })} />{t("Problem spots glow and Ping's badge shakes")}</label>
       </div>
     </div>
     <div className="row">

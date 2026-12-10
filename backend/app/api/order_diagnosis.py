@@ -124,11 +124,23 @@ async def diagnose_order(session: AsyncSession, order: Order, user) -> dict:
                 problems.append("Confirm fields is blocked: " + "; ".join(blocking))
 
     result["problems"] = problems
+    from app.api.guide import guides_for
+
+    guides = await guides_for(session, [order])
+    if guides:
+        guide = guides[0]
+        result["fix"] = {"problem": guide.title, "what_to_do": guide.fix, "show_me_link": guide.link,
+                         "steps": [step.text for step in guide.steps]}
     return result
 
 
 async def confirm_blockers(order_id) -> list[str]:
-    """Dry run of the Confirm fields button: what would block it, in plain words.
+    """Dry run of the Confirm fields button: what would block it, in plain words."""
+    return explain_blocking(await confirm_blocking_entries(order_id))
+
+
+async def confirm_blocking_entries(order_id) -> list[str]:
+    """Dry run of the Confirm fields button: reconcile's raw 'field: reason' entries.
     Runs in its own session and always rolls back, because reconcile writes to the order in memory."""
     async with get_session_factory()() as session:
         try:
@@ -138,6 +150,6 @@ async def confirm_blockers(order_id) -> list[str]:
             if document is not None:
                 await customer_from_sender(session, document, rows)  # Confirm adds the customer first
             reconciled = await reconcile(session, order, rows, review=True)
-            return explain_blocking(reconciled.blocking)
+            return list(reconciled.blocking)
         finally:
             await session.rollback()

@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { Link } from "react-router-dom";
+import { useGuide, useGuideEffects, useProblems } from "../guide/guide-store";
 import { useText } from "../../i18n/locale";
 import { DurianPrincess, sendNodDuration } from "./DurianPrincess";
 import { ChatMarkdown } from "./ChatMarkdown";
@@ -31,7 +32,13 @@ export function QuickChat({ launcher, onOpen }: {
   const composing = useRef(false);
   const threadId = useRef<string | null>(null);
   const attempt = useRef<{ request_id: string; message: string } | null>(null);
-  const ping = pingPosition(position, viewport);
+  const guideAt = useGuide((state) => state.mascotAt);
+  const guideGaze = useGuide((state) => state.gaze);
+  const pingPrompt = useGuide((state) => state.pingPrompt);
+  const takePingPrompt = useGuide((state) => state.takePingPrompt);
+  const problems = useProblems().data ?? [];
+  const effects = useGuideEffects();
+  const ping = pingPosition(guideAt ?? position, viewport);
   const placement = placeComposer(ping, viewport, composerHeight);
   const messages = useChatMessages(chat?.id ?? null);
   const reply = messages.data?.pages.flatMap((page) => page.entries).find((entry) => entry.id === chat?.turn);
@@ -58,6 +65,16 @@ export function QuickChat({ launcher, onOpen }: {
   }, [showPanel]);
 
   useEffect(() => { if (open) composer.current?.focus(); }, [open]);
+
+  // "Ask Ping to do it" from the guide: open the composer with the question ready to send.
+  useEffect(() => {
+    if (!pingPrompt) return;
+    const prompt = takePingPrompt();
+    if (!prompt) return;
+    onOpen();
+    setOpen(true);
+    setInput(prompt);
+  }, [pingPrompt, takePingPrompt, onOpen]);
 
   function movePing(point: Point, dropped: boolean) {
     const next = pingPosition(point, viewportSize());
@@ -113,11 +130,15 @@ export function QuickChat({ launcher, onOpen }: {
     }
   }
 
-  return <div className="ping-launcher-area" style={{ left: ping.x, top: ping.y }}
+  const areaClass = "ping-launcher-area" + (guideAt ? " ping-guiding" : "") + (problems.length && effects && !guideAt ? " ping-alert" : "");
+  return <div className={areaClass} style={{ left: ping.x, top: ping.y }}
     data-tooltip-side={ping.y < 42 ? "below" : "above"}
     data-tooltip-align={ping.x < 32 ? "left" : viewport.width - ping.x < pingWidth + 32 ? "right" : undefined}>
-    <DurianPrincess launcher={launcher} expanded={open} listenDirection={open && input.trim() ? composerGaze[placement.side] : undefined}
+    <DurianPrincess launcher={launcher} expanded={open}
+      listenDirection={guideGaze ?? (open && input.trim() ? composerGaze[placement.side] : undefined)}
       sending={sending} onActivate={activate} onMove={movePing} />
+    {problems.length > 0 && !guideAt ? <span className="ping-badge" data-testid="ping-badge"
+      aria-label={t("{count} orders need you", { count: problems.length })}>{problems.length}</span> : null}
     {showPanel && <section id="ping-quick-chat" ref={panel} className="ping-quick-chat" aria-label={t("Chat with Ping")}
       style={{ left: placement.x, top: placement.y, width: placement.width }} data-side={placement.side}
       onKeyDown={(event) => {
@@ -130,6 +151,14 @@ export function QuickChat({ launcher, onOpen }: {
         <h2>{t("Chat with Ping")}</h2>
         <button className="icon-button" type="button" onClick={dismiss} aria-label={t("Close composer")}>×</button>
       </div>}
+      {open && problems.length > 0 && <div className="ping-needs-you" data-testid="ping-needs-you">
+        <strong>{t("Needs you")}</strong>
+        <ul>{problems.slice(0, 3).map((problem) => <li key={problem.order_id}>
+          <span><b>{problem.order_number}</b> · {t(problem.title)}</span>
+          <Link className="button button-primary button-small" to={problem.link} onClick={dismiss}>{t("Fix it")}</Link>
+        </li>)}</ul>
+        {problems.length > 3 && <span className="small muted">{t("and {count} more", { count: problems.length - 3 })}</span>}
+      </div>}
       {waiting && !readFailed && <div className="ping-reply ping-typing" role="status">
         <span>{t("Ping is typing…")}</span><span className="ping-dots" aria-hidden="true"><i /><i /><i /></span>
       </div>}
@@ -137,7 +166,7 @@ export function QuickChat({ launcher, onOpen }: {
         {t("Could not load Ping’s reply.")} <button className="button" type="button" onClick={() => void messages.refetch()}>{t("Retry")}</button>
       </div>}
       {open && !waiting && reply && <div className="ping-reply" aria-live="polite">
-        {reply.answer ? <ChatMarkdown text={reply.answer} /> : null}
+        {reply.answer ? <ChatMarkdown text={reply.answer} onNavigate={dismiss} /> : null}
         {reply.details?.stop === "lookup_limit" && <p className="chat-status-note small muted" role="status">{t("Lookup limit reached")}</p>}
         {reply.status === "failed" && <p>{t("Ping couldn’t answer. Try sending another message.")}</p>}
       </div>}

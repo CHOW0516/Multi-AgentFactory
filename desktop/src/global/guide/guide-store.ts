@@ -1,0 +1,78 @@
+// Ping's guide: which order problem is being walked through, the current step, and where the mascot stands.
+import { useQuery } from "@tanstack/react-query";
+import { create } from "zustand";
+import { apiFetch } from "../../api/client";
+import { usePreferences } from "../../i18n/preferences";
+import type { Point } from "../chat/ping-placement";
+
+export interface GuideStep { path: string; text: string; target: string | null; ping_prompt: string | null }
+export interface OrderGuide {
+  order_id: string;
+  order_number: string;
+  code: string;
+  title: string;
+  fix: string;
+  capability: string;
+  owner: "person" | "system";
+  steps: GuideStep[];
+  glow: string[];
+  link: string;
+}
+export type Gaze = "left" | "right" | "up" | "down";
+
+interface GuideState {
+  guide: OrderGuide | null;
+  index: number;
+  mascotAt: Point | null;
+  gaze: Gaze | null;
+  pingPrompt: string | null;
+  start(guide: OrderGuide): void;
+  next(): void;
+  back(): void;
+  stop(): void;
+  placeMascot(point: Point | null, gaze: Gaze | null): void;
+  askPing(prompt: string): void;
+  takePingPrompt(): string | null;
+}
+
+export const useGuide = create<GuideState>((set, get) => ({
+  guide: null,
+  index: 0,
+  mascotAt: null,
+  gaze: null,
+  pingPrompt: null,
+  start: (guide) => set({ guide: guide.steps.length ? guide : null, index: 0 }),
+  next: () => {
+    const { guide, index } = get();
+    if (!guide || index >= guide.steps.length - 1) set({ guide: null, index: 0, mascotAt: null, gaze: null });
+    else set({ index: index + 1 });
+  },
+  back: () => set((state) => ({ index: Math.max(0, state.index - 1) })),
+  stop: () => set({ guide: null, index: 0, mascotAt: null, gaze: null }),
+  placeMascot: (point, gaze) => set({ mascotAt: point, gaze }),
+  askPing: (prompt) => set({ pingPrompt: prompt, guide: null, index: 0, mascotAt: null, gaze: null }),
+  takePingPrompt: () => {
+    const prompt = get().pingPrompt;
+    if (prompt) set({ pingPrompt: null });
+    return prompt;
+  },
+}));
+
+/** The element a guide step or glow points at. */
+export function findSpot(target: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[data-guide="${target.replace(/["\\]/g, "\\$&")}"]`);
+}
+
+/** Orders stuck on something this user can fix (Ping's badge and "Needs you" list). */
+export function useProblems() {
+  return useQuery({
+    queryKey: ["guide", "problems"],
+    queryFn: ({ signal }) => apiFetch<OrderGuide[]>("/guide/problems", { signal }),
+    refetchInterval: 60_000,
+  });
+}
+
+/** Glow and badge shake, unless the user turned them off. */
+export function useGuideEffects() {
+  return usePreferences().data?.ping_guide ?? true;
+}

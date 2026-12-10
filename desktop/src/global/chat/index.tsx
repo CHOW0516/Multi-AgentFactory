@@ -28,6 +28,7 @@ import {
 } from "./AssistantFeed";
 import { ChatPanel } from "./ChatPanel";
 import { QuickChat } from "./QuickChat";
+import { GuideOverlay } from "../guide/GuideOverlay";
 import { useChatAccount, useChatLiveUpdates, useCreateThread, useThreads } from "./threads";
 import "./chat.css";
 
@@ -686,6 +687,7 @@ function AssistantWorkspace() {
       ) : null}
 
       {showMascot ? createPortal(<QuickChat launcher={pingLauncherRef} onOpen={handlePingOpen} />, document.body) : null}
+      <GuideOverlay />
     </>
   );
 }

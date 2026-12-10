@@ -228,7 +228,7 @@ function DesignForm({ orderId, initial, lines, editable }: {
       {save.isSuccess && !save.variables ? <p role="status">{t("DFM draft saved.")}</p> : null}
       {editable ? <div className="row">
         <button type="button" className="button" disabled={save.isPending} onClick={() => save.mutate(false)}>{t("Save draft")}</button>
-        <button type="button" className="button button-primary" disabled={save.isPending} onClick={() => save.mutate(true)}>{t("Complete DFM")}</button>
+        <button type="button" className="button button-primary" data-guide="design-complete" disabled={save.isPending} onClick={() => save.mutate(true)}>{t("Complete DFM")}</button>
       </div> : null}
     </div>
   );

@@ -15,6 +15,7 @@ import { QueryState } from "../../components/QueryState";
 import { useCan, useCanSeePrices } from "../../components/roles";
 import { OrderStatusBadge } from "../../components/StatusBadge";
 import { FieldCheck } from "./FieldCheck";
+import { OrderGuideBanner } from "./OrderGuideBanner";
 import { OrderActions } from "./OrderActions";
 import { OrderProgress } from "./OrderProgress";
 import { SchedulePlanReview } from "./SchedulePlanReview";
@@ -92,6 +93,7 @@ export function OrderDetailPage() {
                 {!order.progress ? <OrderActions order={order} /> : null}
                 <button type="button" className="button" onClick={() => openChat({ id: order.id })}>{t("Ask Ping")}</button>
               </>} />
+            <OrderGuideBanner orderId={order.id} />
 
             {order.progress ? (
               <OrderProgress
