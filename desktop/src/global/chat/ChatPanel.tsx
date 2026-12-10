@@ -7,7 +7,7 @@ import { formatDate, formatDateTime } from "../../components/format";
 import { useText } from "../../i18n/locale";
 import { ProposalConflicts } from "../../pages/approvals/ProposalConflicts";
 import { oneTapKinds, proposalLabels, proposalStatusLabel } from "../../pages/approvals/proposal-types";
-import { useDecideProposal } from "../../pages/approvals/ChatProposals";
+import { ProposalChanges, useDecideProposal } from "../../pages/approvals/ChatProposals";
 import { useAuthStore } from "../../shell/auth-store";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { messagesKey, postChatMessage, threadsKey, useChatAccount, useChatMessages, type ChatEntry } from "./threads";
@@ -68,6 +68,7 @@ function ConversationTurn({ entry, onNavigate }: { entry: ChatEntry; onNavigate?
         <strong>{t(proposalLabels[proposal.kind])} · {proposal.target_label}</strong>
         <span className="badge">{t(proposalStatusLabel(proposal))}</span>
         <ProposalConflicts proposal={proposal} />
+        {proposal.kind === "add_part" && proposal.status === "pending" && <ProposalChanges proposal={proposal} />}
         {proposal.status === "pending" && oneTapKinds.includes(proposal.kind)
           ? <OneTapActions proposalId={proposal.id} />
           : <Link className="button" to={`/approvals?proposal=${proposal.id}`} onClick={onNavigate}>{t("Review proposal")}</Link>}

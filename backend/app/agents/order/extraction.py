@@ -395,7 +395,7 @@ class Reconciliation:
 
 BLOCKING_HINTS = {
     "Customer could not be matched": "add the customer under Master data, or type its exact name or code",
-    "Part could not be uniquely matched": "add the part under Master data, or type a known part number",
+    "Part could not be uniquely matched": "add the part under Master data or ask Ping to add it, or type a known part number",
     "An ISO delivery date is required": "type the date as YYYY-MM-DD",
 }
 
