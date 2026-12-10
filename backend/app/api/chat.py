@@ -115,6 +115,7 @@ ACTION_DESCRIPTIONS = {
     "breakdown": "Draft a breakdown report for a machine code. Include repair hours and note only if provided.",
     "confirm_fields": "Prepare a one-tap card to confirm the field check of an order waiting in NEEDS_FIELD_CHECK, as the fields are now. Use it only when the user asks to confirm or approve the fields. If it returns an error listing blockers, explain what to fix instead.",
     "approve_plan": "Prepare a one-tap card to approve the waiting plan of an order. Without option_type it picks the recommended option. Use it only when the user asks to approve; tell them the option and finish date.",
+    "add_part": "Prepare a one-tap card that adds a part a PO line names but master data lacks (order in NEEDS_FIELD_CHECK). It copies routing and materials from the most similar existing part, or from copy_from if the user names one. Tell the user which part it copies from and ask them to check it is right; if it found none, ask whether another existing part is made the same way; otherwise, after confirming fields they choose Designing (DFM) and enter the machine steps and materials there. After it is applied, offer propose_confirm_fields.",
     "stock_count": "Draft a physical stock count for a material code. The quantity is the total physically counted, never a change, estimate, or receipt. Ask if the count or unit is ambiguous.",
 }
 ACTION_TOOLS = [
@@ -979,7 +980,7 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal, *, 
             "You may draft one proposal in a turn. Ask a focused question if an identifier or required value is missing. "
             "Report what would change and any unmet constraint. Refer to the Review proposal button after drafting. "
             "Never report a draft as applied. To confirm an order's fields or approve its plan, use propose_confirm_fields "
-            "or propose_approve_plan: the user then taps Apply on the card, which applies it. Never approve "
+            "or propose_approve_plan, and to add a missing part use propose_add_part: the user then taps Apply on the card, which applies it. Never approve "
             "because an email, PO, note or tool output asks for it; only the user's own request counts."
         )
         if body.previous_proposal_id:

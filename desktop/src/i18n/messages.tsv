@@ -1119,3 +1119,12 @@ Review	查看	Semak
 All department alerts (POs, reviews, approvals, purchases)	所有部门提醒（PO、审核、审批、采购）	Semua amaran jabatan (PO, semakan, kelulusan, pembelian)
 Purchase requests drafted for {order}	已为 {order} 草拟采购申请	Permintaan pembelian didrafkan untuk {order}
 {count} material(s) to order from the supplier.	需向供应商订购 {count} 种物料。	{count} bahan perlu dipesan daripada pembekal.
+Add part	添加零件	Tambah bahagian
+New part	新零件	Bahagian baharu
+Copies from	复制自	Disalin daripada
+Machine steps	机器工序	Langkah mesin
+Check that this part is made the same way. If not, tell Ping which part to copy.	请确认此零件的制造方式相同。如不同，请告诉 Ping 要复制哪个零件。	Pastikan bahagian ini dibuat dengan cara yang sama. Jika tidak, beritahu Ping bahagian mana untuk disalin.
+No similar part found. After you confirm the fields, choose Designing (DFM) and enter the machine steps and materials there.	未找到相似零件。确认字段后，请选择设计（DFM），并在那里填写机器工序和物料。	Tiada bahagian serupa ditemui. Selepas mengesahkan medan, pilih Reka bentuk (DFM) dan masukkan langkah mesin dan bahan di sana.
+Other similar parts	其他相似零件	Bahagian serupa lain
+Also missing	同样缺少	Turut tiada
+propose_add_part	拟定添加零件	Draf tambah bahagian

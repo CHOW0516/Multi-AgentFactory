@@ -70,7 +70,7 @@ async def test_diagnose_needs_order_access(catalog, fake_ai, db_session, users):
 def test_explain_blocking_names_line_fields():
     assert explain_blocking(["lines[1].part_number: Part could not be uniquely matched"]) == [
         "Line 2 part number: Part could not be uniquely matched "
-        "(add the part under Master data, or type a known part number)"
+        "(add the part under Master data or ask Ping to add it, or type a known part number)"
     ]
 
 

@@ -12,6 +12,7 @@ from app.agents.material.service import ZERO, balances
 from app.agents.monitoring import apply_reading
 from app.agents.order.events import flush_events
 from app.agents.planning.service import serialize_writes
+from app.api.add_part import apply_add_part, preview_add_part
 from app.api.approvals import allowed as approval_allowed
 from app.api.approvals import decide_approval, options_for
 from app.api.materials import lock_material, record_cycle_count
@@ -136,6 +137,7 @@ KIND_CAPABILITY = {
     "stock_count": "materials.count",
     "confirm_fields": "orders.review",
     "approve_plan": "approvals.decide",
+    "add_part": "master_data.manage",
 }
 
 
@@ -197,7 +199,7 @@ async def draft(session, user, kind, arguments, order_id, request_id, previous_i
         change = {"outbound_id": str(email.id), "recipient": email.recipient, "subject": email.subject,
                   "body": email.body, "document_ids": email.document_ids,
                   "delivery_policy": "At-most-once automatically. Unknown delivery is reconciled, never automatically resent."}
-    elif kind in ("confirm_fields", "approve_plan"):
+    elif kind in ("confirm_fields", "approve_plan", "add_part"):
         order = (
             await by_code(session, Order, Order.order_number, request.order_number)
             if request.order_number
@@ -210,6 +212,8 @@ async def draft(session, user, kind, arguments, order_id, request_id, previous_i
         target, label = order.id, order.order_number
         if kind == "confirm_fields":
             baseline, change = await preview_confirm_fields(order)
+        elif kind == "add_part":
+            baseline, change = await preview_add_part(session, order, request)
         else:
             baseline, change = await preview_approve_plan(session, user, order, request.option_type)
     elif kind == "schedule":
@@ -336,6 +340,8 @@ async def apply_proposal(session, proposal, user):
             raise ValueError("The order changed after the preview.")
         await confirm_field_review(session, order.id, user)
         return {"order_id": str(order.id)}
+    if proposal.kind == "add_part":
+        return await apply_add_part(session, proposal, user)
     if proposal.kind == "approve_plan":
         approval = await waiting_approval(session, proposal.target_id)
         if approval is None or str(approval.id) != proposal.baseline["approval_id"]:
