@@ -107,4 +107,29 @@ describe("factory floor live refresh", () => {
     await new Promise((resolve) => setTimeout(resolve, FLOOR_REFRESH_MS + 100));
     expect(floorRequests).toBe(3);
   });
+
+  it("refreshes the floor after a PLC raw count event even without a status change", async () => {
+    render(<QueryClientProvider client={client}><MemoryRouter><FactoryFloor /></MemoryRouter></QueryClientProvider>);
+    await screen.findByRole("button", { name: /CNC Lathe 1, Running/ });
+    const machine = floor.machines.find((item) => item.code === "LATHE-01")!;
+    expect(floorRequests).toBe(1);
+    act(() => emitMockEvent({
+      type: "agent_message",
+      at,
+      data: {
+        message_id: "00000000-0000-4000-8000-000000000099",
+        correlation_id: "00000000-0000-4000-8000-000000000098",
+        order_id: null,
+        type: "event",
+        from_agent: "plc",
+        to_agent: null,
+        action: "event.machine.raw",
+        status: "ok",
+        payload: { machine_id: machine.id, kind: "count", value: "102", at },
+        sent_at: at,
+      },
+    } as never));
+    await waitFor(() => expect(floorRequests).toBe(2), { timeout: 2000 });
+    await act(async () => { release.splice(0).forEach((resolve) => resolve()); });
+  });
 });

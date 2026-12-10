@@ -15,6 +15,8 @@ from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import aliased
 
 from app.agents.monitoring.energy import daily_energy, energy_alerts, tariff_for
+from app.agents.plc import telemetry as plc_telemetry
+from app.agents.plc.modbus import PlcSettings
 from app.api.action_proposals import can_review, describe_proposal, draft
 from app.api.agents import timeline
 from app.api.approvals import inbox as list_approvals_inbox
@@ -26,7 +28,9 @@ from app.api.machine_ops import overview
 from app.api.master_data import list_customers, list_parts
 from app.api.materials import list_materials, purchase_requests
 from app.api.order_diagnosis import diagnose_order
-from app.api.orders import risk_expression, summary as order_summary
+from app.api.orders import risk_expression
+from app.api.orders import summary as order_summary
+from app.api.plc_status import plc_status
 from app.api.quotations import list_quotations
 from app.api.sim_lines import prepare_scenario
 from app.core.config import settings
@@ -48,6 +52,7 @@ from app.models import (
     ScheduleSlot,
     User,
 )
+from app.models.factory import MachineTelemetryHealth
 from app.orchestrator.chat_threads import (
     active_po_order,
     get_thread,
@@ -100,6 +105,7 @@ PAGINATED_LIST_TOOLS = frozenset(TOOL_ROW_CAPS)
 WRITE_TOOLS = frozenset({"draft_client_email", "prepare_line_simulation"})
 TOOL_TRUNCATION_HINTS: dict[str, str] = {
     "list_machines": "Use find_factory_records(kind='machine', query=...) or get_machine_overview(machine_code=...) for a specific machine.",
+    "get_plc_status": "Pass machine_code or machine_id to get_plc_status for one specific machine.",
     "list_approvals": "Filter with status='waiting' or use get_order(order_id=...) for a specific order.",
     "list_attention": "Use get_order, get_machine_overview, or list_materials(low_stock=true) for specific items.",
     "get_order_timeline": "Use get_order(order_id=...) for current order progress and blockers.",
@@ -194,7 +200,7 @@ SPECS = {
         },
         ["part_id", "quantity", "due_date"],
     ),
-    "list_machines": ("List every machine with its code, name, type and current status.", {}, []),
+    "list_machines": ("List every machine with its code, name, type, current status, data source, and PLC telemetry state.", {}, []),
     "list_materials": (
         "List materials with code, name, unit, stock, held, available, minimum stock and warnings. "
         "Optionally filter by q (code/name), unit, or low_stock, and paginate with offset/limit.",
@@ -272,7 +278,15 @@ SPECS = {
         ["line"],
     ),
     "get_machine_overview": (
-        "Read one machine's status, jobs and recent events. Give its code (for example QC-02) or its ID.",
+        "Read one machine's status, telemetry health, jobs and recent events. Give its code (for example QC-02) or its ID.",
+        {"machine_code": {"type": "string"}, "machine_id": UUID},
+        [],
+    ),
+    "get_plc_status": (
+        "Read complete live PLC telemetry from persisted records: per-machine connection state (live/stale/disconnected/none), "
+        "heartbeats, last reading times, errors, consecutive failures, active job PLC part counters/anomalies, open breakdowns, "
+        "recent events, and (when permitted) PLC adapter activity and outbox status. Omit arguments for all PLC machines, or "
+        "pass machine_code or machine_id for one machine. Read-only.",
         {"machine_code": {"type": "string"}, "machine_id": UUID},
         [],
     ),
@@ -618,6 +632,7 @@ TOOL_CAPABILITY = {
     "list_audit_history": ("history.view",),
     "summarize_emails": ("email.view",),
     "get_machine_overview": ("floor.view",),
+    "get_plc_status": ("floor.view",),
     "get_kpis": ("dashboards.view",),
     "get_huddles": ("agent_map.view",),
     "energy_summary": ("floor.view",),
@@ -734,7 +749,8 @@ async def read_tool(name, arguments, order_id, user, app, request_id=None):
                         .limit(limit)
                     )
                 ).all()
-                from app.orchestrator.progress import order_progress, summarize as summarize_progress
+                from app.orchestrator.progress import order_progress
+                from app.orchestrator.progress import summarize as summarize_progress
 
                 progress = await order_progress(session, [order for order, _, _ in rows], user)
                 return Page[OrderSummary](
@@ -793,7 +809,20 @@ async def read_tool(name, arguments, order_id, user, app, request_id=None):
             if name == "summarize_emails":
                 return await summarize_inbox(session, hours=int(arguments.get("hours", 24)))
             if name == "list_machines":
-                machines = await session.scalars(select(Machine).order_by(Machine.code))
+                now = datetime.now(UTC)
+                machines = list(await session.scalars(select(Machine).order_by(Machine.code)))
+                ids = [machine.id for machine in machines]
+                health_map = (
+                    {
+                        row.machine_id: row
+                        for row in await session.scalars(
+                            select(MachineTelemetryHealth).where(MachineTelemetryHealth.machine_id.in_(ids))
+                        )
+                    }
+                    if ids
+                    else {}
+                )
+                stale_seconds = PlcSettings().heartbeat_seconds
                 return [
                     {
                         "id": machine.id,
@@ -801,9 +830,20 @@ async def read_tool(name, arguments, order_id, user, app, request_id=None):
                         "name": machine.name,
                         "type": machine.machine_type,
                         "status": machine.status,
+                        "data_source": machine.data_source,
+                        "telemetry": plc_telemetry(
+                            health_map.get(machine.id), machine.data_source, now, stale_seconds
+                        ),
                     }
                     for machine in machines
                 ]
+            if name == "get_plc_status":
+                return await plc_status(
+                    session,
+                    user,
+                    machine_code=arguments.get("machine_code"),
+                    machine_id=arguments.get("machine_id"),
+                )
             if name == "get_machine_overview":
                 if "machine_id" in arguments:
                     machine_id = uuid.UUID(arguments["machine_id"])
@@ -951,7 +991,10 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal, *, 
         "The answer may appear in a compact chat window: start with a one-line summary, then use short "
         "bullet points or a small Markdown table (at most 4 short columns). Do not repeat codes inside names. "
         "Machines are named by code, such as QC-02: use list_machines or get_machine_overview with "
-        "machine_code. Use find_factory_records when a user gives a name or partial identifier. "
+        "machine_code. For PLC status, heartbeats, connection errors, PLC part counters, or PLC adapter "
+        "activity, call get_plc_status and answer directly for what the user asked. Treat stale or "
+        "disconnected PLC telemetry as a connection or feed issue, never as a machine breakdown. "
+        "Use find_factory_records when a user gives a name or partial identifier. "
         "Call only the tools the question needs. For an order, get_order includes authoritative progress. "
         "Describe only listed blockers/actions from progress; never name roles or actions not listed in actions. "
         "A task or background_processing is background work, not a request for another approval or release. "

@@ -91,7 +91,7 @@ export interface QcRecordIn { order_id: Uuid; check_name: string; result: "pass"
 export interface QcRecordOut { id: Uuid; order_id: Uuid; check_name: string; result: "pass" | "fail"; measured_value: string | null; inspector_id: Uuid | null; note: string | null; created_at: IsoDateTime }
 export interface MachineEventOut { id: Uuid; event_type: string; value: string; happened_at: IsoDateTime }
 export interface JobRef { order_id: Uuid; order_number: string; start_at: IsoDateTime; end_at: IsoDateTime; quantity: DecimalString }
-export interface MachineOverview { machine: MachineOut; current_job: JobRef | null; next_jobs: JobRef[]; utilisation_today: number; recent_events: MachineEventOut[]; maintenance_history: MaintenanceWindowOut[] }
+export interface MachineOverview { machine: MachineOut; telemetry?: MachineTelemetry | null; current_job: JobRef | null; next_jobs: JobRef[]; utilisation_today: number; recent_events: MachineEventOut[]; maintenance_history: MaintenanceWindowOut[] }
 export interface MachineTelemetry { source: "simulator" | "plc" | "manual"; state: "live" | "stale" | "disconnected" | "none"; last_ok_at: IsoDateTime | null }
 export interface FloorMachine { telemetry?: MachineTelemetry | null; id: Uuid; code: string; name: string; machine_type: string; status: MachineStatus; floor_x: number; floor_y: number; rotation?: number; current_order_number: string | null; part_count: number; utilisation_today: number }
 export interface FloorOut { machines: FloorMachine[]; orders_in_production: number; pending_approvals: number; layout?: FloorLayout }
