@@ -174,7 +174,7 @@ SPECS = {
     "diagnose_order": (
         "Explain why an order is stuck or not moving: its state and how long, the background workflow, "
         "which agent it waits on, flagged fields with reasons, and a dry run of the Confirm fields button "
-        "that lists exactly what would block it. Read-only.",
+        "that lists exactly what would block it, plus the fix with a show_me_link. Read-only.",
         {"order_id": UUID},
         [],
     ),
@@ -960,7 +960,11 @@ async def respond(body, user, app, history, actions_enabled, saved_proposal, *, 
         "When a user says an order is stuck, a button does nothing, or asks why an order is not moving, call "
         "diagnose_order first (find the order with find_factory_records if needed) and report its problems "
         "and confirm_would_fail_because in plain words, with the field to fix and how. Say clearly when an "
-        "empty field is optional and is not the cause."
+        "empty field is optional and is not the cause. "
+        "When diagnose_order returns fix, answer short and in this shape: one sentence for the problem, then the "
+        "numbered steps to fix it, then the link exactly as [Show me where](show_me_link) so the user can press it "
+        "and Ping walks them to the spot. If a step can be done with one of your proposal tools (add a part, confirm "
+        "fields, approve a plan), offer to prepare that card."
     )
     factory_now = datetime.now(ZoneInfo(settings.app_timezone))
     if legacy_mode:

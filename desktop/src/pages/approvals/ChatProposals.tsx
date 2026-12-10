@@ -137,7 +137,7 @@ export function useDecideProposal(proposalId: string, onDone?: () => void) {
       cache.setQueryData([...proposalsKey, updated.id], updated);
       void cache.invalidateQueries({ queryKey: proposalsKey, exact: true });
       void cache.invalidateQueries({ queryKey: messagesKey(account) });
-      for (const area of ["schedule", "orders", "approvals", "materials", "machines", "p5"]) {
+      for (const area of ["schedule", "orders", "approvals", "materials", "machines", "p5", "guide"]) {
         void cache.invalidateQueries({ queryKey: [area] });
       }
       onDone?.();

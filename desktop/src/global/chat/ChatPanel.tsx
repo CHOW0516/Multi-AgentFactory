@@ -54,7 +54,7 @@ function ConversationTurn({ entry, onNavigate }: { entry: ChatEntry; onNavigate?
     </article>
     <article className={`chat-bubble chat-reply${entry.status === "failed" ? " chat-failed" : ""}`}>
       {entry.finished_at && <small><time dateTime={entry.finished_at}>{formatDateTime(entry.finished_at)}</time></small>}
-      {entry.answer && <ChatMarkdown text={entry.answer} />}
+      {entry.answer && <ChatMarkdown text={entry.answer} onNavigate={onNavigate} />}
       {(entry.details?.links ?? []).filter((link) => link.to.startsWith("/line-simulator?")).map((link) => (
         <p key={link.to}><Link className="button button-small" to={link.to} onClick={onNavigate}>{t(link.label)}</Link>
           <span className="small muted"> {t("Simulated only: not the live schedule.")}</span></p>

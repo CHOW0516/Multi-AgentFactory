@@ -1,6 +1,8 @@
 // Shows the orchestrator's Markdown reply as formatted text: headings, paragraphs, bullet and numbered lists,
-// tables, **bold**, *italic* and `code`. Builds React elements only (no HTML injection).
-import type { ReactNode } from "react";
+// tables, **bold**, *italic*, `code` and in-app links [Show me where](/orders/...), which show as buttons.
+// Builds React elements only (no HTML injection).
+import { createContext, useContext, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { MachineStatusBadge } from "../../components/StatusBadge";
 import type { MachineStatus } from "../../api/types";
 
@@ -68,17 +70,29 @@ export function parseBlocks(text: string): Block[] {
   return blocks;
 }
 
-/** **bold**, *italic* and `code`. Anything else stays plain text. */
+const NavigateContext = createContext<(() => void) | undefined>(undefined);
+
+/** A link inside the app (path starting with one /) becomes a button; anything else stays text. */
+function ChatLink({ label, to }: { label: string; to: string }) {
+  const onNavigate = useContext(NavigateContext);
+  return <Link className="button button-small chat-link" to={to} onClick={onNavigate}>{label}</Link>;
+}
+
+const IN_APP_LINK = /^\[([^\]]+)\]\((\/(?!\/)[^)\s]*)\)$/;
+
+/** **bold**, *italic*, `code` and in-app links. Anything else stays plain text. */
 function renderInline(text: string): ReactNode[] {
   const parts: ReactNode[] = [];
-  const pattern = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*)/g;
+  const pattern = /(\[[^\]]+\]\(\/(?!\/)[^)\s]*\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*)/g;
   let last = 0;
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(text)) !== null) {
     if (match.index > last) parts.push(text.slice(last, match.index));
     const token = match[0];
     const key = `${match.index}`;
-    if (token.startsWith("**")) parts.push(<strong key={key}>{token.slice(2, -2)}</strong>);
+    const link = IN_APP_LINK.exec(token);
+    if (link) parts.push(<ChatLink key={key} label={link[1]} to={link[2]} />);
+    else if (token.startsWith("**")) parts.push(<strong key={key}>{token.slice(2, -2)}</strong>);
     else if (token.startsWith("`")) parts.push(<code key={key}>{token.slice(1, -1)}</code>);
     else parts.push(<em key={key}>{token.slice(1, -1)}</em>);
     last = match.index + token.length;
@@ -87,8 +101,9 @@ function renderInline(text: string): ReactNode[] {
   return parts;
 }
 
-export function ChatMarkdown({ text }: { text: string }) {
+export function ChatMarkdown({ text, onNavigate }: { text: string; onNavigate?: () => void }) {
   return (
+    <NavigateContext.Provider value={onNavigate}>
     <div className="chat-markdown">
       {parseBlocks(text).map((block, blockIndex) => {
         switch (block.kind) {
@@ -118,5 +133,6 @@ export function ChatMarkdown({ text }: { text: string }) {
         }
       })}
     </div>
+    </NavigateContext.Provider>
   );
 }

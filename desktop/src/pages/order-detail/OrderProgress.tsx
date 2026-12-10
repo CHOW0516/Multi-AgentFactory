@@ -464,7 +464,7 @@ export function OrderProgress({
             {order.status === "NEEDS_FIELD_CHECK" ? <span className="muted">
               {t("Your choice takes effect after the PO fields are confirmed.")}
             </span> : null}
-            <div className="row" role="group" aria-label={t("DFM needed?")}>
+            <div className="row" role="group" aria-label={t("DFM needed?")} data-guide="dfm-choice">
               <button type="button" className={progress.dfm_needed === true ? "button button-primary" : "button"} aria-pressed={progress.dfm_needed === true}
                 disabled={chooseDfm.isPending} onClick={() => chooseDfm.mutate(true)}>{t("Yes")}</button>
               <button type="button" className={progress.dfm_needed === false ? "button button-primary" : "button"} aria-pressed={progress.dfm_needed === false}
@@ -557,6 +557,7 @@ export function OrderProgress({
                   type="button"
                   className={`button${primary ? " button-primary" : danger ? " button-danger" : ""}`}
                   data-testid={`progress-action-${action.code}`}
+                  data-guide={`action:${action.code}`}
                   disabled={runAction.isPending}
                   onClick={() => triggerAction(action)}
                 >
