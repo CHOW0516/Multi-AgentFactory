@@ -46,6 +46,7 @@ export default function NotificationsGlobal() {
   useLiveEvents(["notification"], (event) => {
     if (!isForUser(event, userId)) return;
     void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+    void queryClient.invalidateQueries({ queryKey: ["guide"] });
     if (!popups) return;
     const toast: Toast = { ...event.data, id: Date.now() + Math.random() };
     setToasts((current) => [...current.slice(-(MAX_TOASTS - 1)), toast]);
@@ -108,7 +109,7 @@ export default function NotificationsGlobal() {
             {toast.body ? <span className="small muted">{toast.detail_template ? messageText(toast.detail_template) : t(toast.body)}</span> : null}
             {toast.link ? (
               <div><button type="button" className={toast.actionable ? "button button-primary button-small" : "link-button small"}
-                onClick={() => { navigate(toast.link as string); dismiss(toast.id); }}>{t(toast.actionable ? "Review" : "Open")}</button></div>
+                onClick={() => { navigate(toast.link as string); dismiss(toast.id); }}>{t(toast.link.includes("guide=1") ? "Fix it" : toast.actionable ? "Review" : "Open")}</button></div>
             ) : null}
           </div>
         ))}

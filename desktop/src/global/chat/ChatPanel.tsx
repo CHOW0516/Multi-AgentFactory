@@ -7,7 +7,7 @@ import { formatDate, formatDateTime } from "../../components/format";
 import { useText } from "../../i18n/locale";
 import { ProposalConflicts } from "../../pages/approvals/ProposalConflicts";
 import { oneTapKinds, proposalLabels, proposalStatusLabel } from "../../pages/approvals/proposal-types";
-import { useDecideProposal } from "../../pages/approvals/ChatProposals";
+import { ProposalChanges, useDecideProposal } from "../../pages/approvals/ChatProposals";
 import { useAuthStore } from "../../shell/auth-store";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { messagesKey, postChatMessage, threadsKey, useChatAccount, useChatMessages, type ChatEntry } from "./threads";
@@ -54,7 +54,7 @@ function ConversationTurn({ entry, onNavigate }: { entry: ChatEntry; onNavigate?
     </article>
     <article className={`chat-bubble chat-reply${entry.status === "failed" ? " chat-failed" : ""}`}>
       {entry.finished_at && <small><time dateTime={entry.finished_at}>{formatDateTime(entry.finished_at)}</time></small>}
-      {entry.answer && <ChatMarkdown text={entry.answer} />}
+      {entry.answer && <ChatMarkdown text={entry.answer} onNavigate={onNavigate} />}
       {(entry.details?.links ?? []).filter((link) => link.to.startsWith("/line-simulator?")).map((link) => (
         <p key={link.to}><Link className="button button-small" to={link.to} onClick={onNavigate}>{t(link.label)}</Link>
           <span className="small muted"> {t("Simulated only: not the live schedule.")}</span></p>
@@ -68,6 +68,7 @@ function ConversationTurn({ entry, onNavigate }: { entry: ChatEntry; onNavigate?
         <strong>{t(proposalLabels[proposal.kind])} · {proposal.target_label}</strong>
         <span className="badge">{t(proposalStatusLabel(proposal))}</span>
         <ProposalConflicts proposal={proposal} />
+        {proposal.kind === "add_part" && proposal.status === "pending" && <ProposalChanges proposal={proposal} />}
         {proposal.status === "pending" && oneTapKinds.includes(proposal.kind)
           ? <OneTapActions proposalId={proposal.id} />
           : <Link className="button" to={`/approvals?proposal=${proposal.id}`} onClick={onNavigate}>{t("Review proposal")}</Link>}

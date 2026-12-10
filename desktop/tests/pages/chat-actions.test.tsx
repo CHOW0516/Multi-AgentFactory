@@ -107,3 +107,30 @@ it("applies a Ping approve-plan card with one tap in the chat", async () => {
   expect(await screen.findByRole("link", { name: "Review proposal" })).toBeInTheDocument();
   expect(screen.queryByTestId("chat-proposal-apply")).not.toBeInTheDocument();
 });
+
+const partCard: ActionProposal = {
+  ...base, id: "part-1", kind: "add_part", target_label: "SO-2026-0043",
+  change: {
+    line: 1, part_number: "CORAL-1154", revision: "D", customer: "CORAL",
+    copy_from: {
+      part_number: "CORAL-1153", revision: "C",
+      routing: [{ step_number: 1, machine_type: "cnc_mill", setup_minutes: 30, cycle_seconds_per_part: "90" }],
+      materials: [{ code: "AL-01", unit: "kg", quantity_per_part: "0.5", scrap_rate: "0" }],
+    },
+    alternatives: [], other_missing: [],
+  },
+};
+registerMock("GET", "/chat/threads/part-thread/messages", () => ({ entries: [{
+  id: "part-turn", kind: "turn", status: "complete", position: 1, reply_position: 2,
+  created_at: base.created_at, finished_at: base.created_at, author: "Admin", author_id: base.requester_id,
+  order_id: null, content: "add it into master data", answer: "Tap Apply to add the part.", details: null, proposal: partCard,
+}], before: null }));
+
+it("shows which part an add-part card copies from, with one-tap Apply", async () => {
+  logInAs("admin");
+  renderPage(<ChatPanel threadId="part-thread" />);
+  expect(await screen.findByText("CORAL-1154 rev D")).toBeInTheDocument();
+  expect(screen.getByText("CORAL-1153 rev C")).toBeInTheDocument();
+  expect(screen.getByText(/AL-01 0\.5/)).toBeInTheDocument();
+  expect(screen.getByTestId("chat-proposal-apply")).toBeInTheDocument();
+});

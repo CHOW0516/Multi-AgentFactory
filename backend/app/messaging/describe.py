@@ -29,6 +29,7 @@ ALERT_AGENTS = {
     "po_receipt": "order",
     "purchase_drafted": "material",
     "plc_telemetry": "plc",
+    "order_stuck": "orchestrator",
     "workflow_failed": "orchestrator",
     "huddle_done": "orchestrator",
     "customer_reply": "order",
@@ -61,7 +62,7 @@ NOTICE_TITLES = (
     "PO email from an unknown sender: {sender}", "Agents met: {reason}",
     "Purchase order received for {order}", "Purchase requests drafted for {order}",
     "{machine}: telemetry {state}",
-    "{order}: {step}", "{machine} is {status}",
+    "{order} needs you: {problem}", "{order}: {step}", "{machine} is {status}",
 )
 NOTICE_DETAILS = (
     "Waiting {hours} h.", "{count} material(s) to order from the supplier.",

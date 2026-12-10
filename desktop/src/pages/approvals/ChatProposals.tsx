@@ -25,7 +25,7 @@ function Slots({ slots, timeZone }: { slots: ProposedSlot[]; timeZone: string })
   </table></div>;
 }
 
-function ProposalChanges({ proposal }: { proposal: ActionProposal }) {
+export function ProposalChanges({ proposal }: { proposal: ActionProposal }) {
   const t = useText();
   if (proposal.kind === "schedule") {
     const { change } = proposal;
@@ -63,6 +63,26 @@ function ProposalChanges({ proposal }: { proposal: ActionProposal }) {
   }
   if (proposal.kind === "confirm_fields") {
     return <p>{t("Confirms the PO fields as they are now. The order then moves on to the material check.")}</p>;
+  }
+  if (proposal.kind === "add_part") {
+    const { change } = proposal;
+    const source = change.copy_from;
+    return <div className="stack">
+      <dl className="row">
+        <div><dt>{t("New part")}</dt><dd>{change.part_number} rev {change.revision}</dd></div>
+        <div><dt>{t("Customer")}</dt><dd>{change.customer}</dd></div>
+        <div><dt>{t("Copies from")}</dt><dd>{source ? `${source.part_number} rev ${source.revision}` : t("None")}</dd></div>
+      </dl>
+      {source ? <>
+        <p className="small">{t("Machine steps")}: {source.routing.map((step) => `${step.step_number}. ${stateLabel(step.machine_type)}`).join(", ")}</p>
+        <p className="small">{t("Materials")}: {source.materials.length
+          ? source.materials.map((line) => `${line.code} ${formatNumber(line.quantity_per_part, 3)} ${line.unit}`).join(", ")
+          : t("None")}</p>
+        <p className="small muted">{t("Check that this part is made the same way. If not, tell Ping which part to copy.")}</p>
+      </> : <p role="status" className="banner">{t("No similar part found. After you confirm the fields, choose Designing (DFM) and enter the machine steps and materials there.")}</p>}
+      {change.alternatives.length > 0 && <p className="small muted">{t("Other similar parts")}: {change.alternatives.join(", ")}</p>}
+      {change.other_missing.length > 0 && <p className="small muted">{t("Also missing")}: {change.other_missing.join(", ")}</p>}
+    </div>;
   }
   if (proposal.kind === "approve_plan") {
     const { change } = proposal;
@@ -117,7 +137,7 @@ export function useDecideProposal(proposalId: string, onDone?: () => void) {
       cache.setQueryData([...proposalsKey, updated.id], updated);
       void cache.invalidateQueries({ queryKey: proposalsKey, exact: true });
       void cache.invalidateQueries({ queryKey: messagesKey(account) });
-      for (const area of ["schedule", "orders", "approvals", "materials", "machines", "p5"]) {
+      for (const area of ["schedule", "orders", "approvals", "materials", "machines", "p5", "guide"]) {
         void cache.invalidateQueries({ queryKey: [area] });
       }
       onDone?.();

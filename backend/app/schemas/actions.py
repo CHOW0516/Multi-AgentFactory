@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.schemas.api import MachineStatus
 
 ActionKind = Literal[
-    "schedule", "machine_status", "breakdown", "stock_count", "send_email", "confirm_fields", "approve_plan"
+    "schedule", "machine_status", "breakdown", "stock_count", "send_email", "confirm_fields", "approve_plan", "add_part"
 ]
 
 
@@ -60,6 +60,15 @@ class ApprovePlanInput(ActionInput):
     option_type: Literal["as_requested", "delay", "split", "overtime", "move_other_order", "cheaper_energy"] | None = None
 
 
+class AddPartInput(ActionInput):
+    order_number: str | None = Field(default=None, min_length=1, max_length=80)
+    # PO line number (1 = first line). Leave empty for the first line whose part is missing.
+    line: int | None = Field(default=None, ge=1, le=500)
+    # Existing part to copy routing and materials from. Leave empty to use the most similar part.
+    copy_from: str | None = Field(default=None, min_length=1, max_length=60)
+    copy_from_revision: str | None = Field(default=None, min_length=1, max_length=10)
+
+
 ACTION_INPUTS = {
     "send_email": SendEmailInput,
     "schedule": ScheduleInput,
@@ -68,6 +77,7 @@ ACTION_INPUTS = {
     "stock_count": StockCountInput,
     "confirm_fields": ConfirmFieldsInput,
     "approve_plan": ApprovePlanInput,
+    "add_part": AddPartInput,
 }
 
 

@@ -44,7 +44,7 @@ export function FieldCheck({ fields, editable, saving, error, onConfirm, userNam
             const confidence = Number(field.confidence);
             const shownValue = field.corrected_value ?? field.value ?? "";
             return (
-              <tr key={field.id} className={field.needs_check ? "flagged" : undefined}>
+              <tr key={field.id} className={field.needs_check ? "flagged" : undefined} data-guide={`field:${field.field_name}`}>
                 <td>
                   {fieldLabel(field.field_name)}
                   {field.check_reason ? <div className="corrected-note">{field.check_reason}</div> : null}
@@ -73,7 +73,7 @@ export function FieldCheck({ fields, editable, saving, error, onConfirm, userNam
         <>
           {error ? <p className="error-text" role="alert">{t("Could not save the field check:")} {error}</p> : null}
           <div className="dialog-footer">
-            <button type="button" className="button button-primary" data-testid="field-check-confirm" disabled={saving} onClick={confirm}>
+            <button type="button" className="button button-primary" data-testid="field-check-confirm" data-guide="field-check-confirm" disabled={saving} onClick={confirm}>
               {saving ? t("Saving…") : t("Confirm fields")}
             </button>
           </div>
