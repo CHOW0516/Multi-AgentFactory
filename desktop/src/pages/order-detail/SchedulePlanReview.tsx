@@ -10,6 +10,7 @@ import { formatDate, formatDateTime, formatNumber, nameLabel, timeSince } from "
 import { MiniGantt } from "../../components/MiniGantt";
 import { QueryState } from "../../components/QueryState";
 import { useText } from "../../i18n/locale";
+import { Icon } from "../../shell/icons";
 import { OPTION_TITLES, packGantt, RecommendedPlanSummary } from "../approval-detail/ApprovalPackView";
 import { RejectDialog, type RejectReason } from "../approval-detail/RejectDialog";
 
@@ -61,7 +62,7 @@ export function SchedulePlanReview({
   const hasAnyDecision = canApprove || canCounterOffer || canReplan || canDecline || canAsk;
 
   return (
-    <section className="card compact stack" aria-label={t("Plan review")} data-testid="schedule-plan-review">
+    <section className="flat-review stack" aria-label={t("Plan review")} data-testid="schedule-plan-review">
       <div className="row" style={{ justifyContent: "space-between" }}>
         <h4 className="section-title" style={{ margin: 0 }}>{t("Plan review")}</h4>
         <button type="button" className="button button-small" onClick={onClose}>{t("Close plan review")}</button>
@@ -94,7 +95,7 @@ export function SchedulePlanReview({
               ) : null}
 
               <div className="grid-2">
-                <section className="card compact" aria-label={t("Quotation comparison")}>
+                <section className="flat-well" aria-label={t("Quotation comparison")}>
                   <h5 className="section-title">{t("PO vs quotation")}</h5>
                   {pack.quotation_comparison.length === 0 ? (
                     <p className="muted small">{t("No quotation found for this order.")}</p>
@@ -106,21 +107,30 @@ export function SchedulePlanReview({
                           <tr key={row.field}>
                             <td>{row.field}</td>
                             <td className={row.matches ? undefined : "mismatch"}>{row.po_value ?? "—"}</td>
-                            <td>{row.quote_value ?? "—"}{row.matches ? "" : " ⚠"}</td>
+                            <td>
+                              <span className="inline-icon">
+                                <span>{row.quote_value ?? "—"}</span>
+                                {!row.matches ? <span className="inline-icon-warn"><Icon name="warning" size={13} /></span> : null}
+                              </span>
+                            </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   )}
                 </section>
-                <section className="card compact" aria-label={t("Material")}>
+                <section className="flat-well" aria-label={t("Material")}>
                   <h5 className="section-title">
                     {t("Material")}{" "}
                     {pack.material.material_ready_date ? (
                       <span className="muted small">{t("· ready")} {formatDate(pack.material.material_ready_date)}</span>
                     ) : null}
                   </h5>
-                  {pack.material.data_warnings.map((warning) => <p key={warning} className="error-text">⚠ {warning}</p>)}
+                  {pack.material.data_warnings.map((warning) => (
+                    <p key={warning} className="error-text inline-icon">
+                      <Icon name="warning" size={13} /><span>{warning}</span>
+                    </p>
+                  ))}
                   <table className="field-table">
                     <thead>
                       <tr>
@@ -136,7 +146,7 @@ export function SchedulePlanReview({
                     <tbody>
                       {pack.material.needs.map((need) => (
                         <tr key={need.material_id}>
-                          <td data-tooltip={need.material_name}>{need.material_code}</td>
+                          <td data-tooltip={need.material_name} className="mono">{need.material_code}</td>
                           <td className="align-right">{formatNumber(need.needed)} {need.unit}</td>
                           <td className="align-right">{formatNumber(need.available)}</td>
                           <td className="align-right">{formatNumber(need.held)}</td>
@@ -153,20 +163,20 @@ export function SchedulePlanReview({
                 </section>
               </div>
 
-              <section className="card compact" aria-label={t("Recommended plan")}>
+              <section className="flat-well" aria-label={t("Recommended plan")}>
                 <h5 className="section-title">{t("Recommended plan")}</h5>
                 <RecommendedPlanSummary option={recommended} huddlePick={huddle?.picks[pack.order_id]} />
               </section>
 
               {huddle ? (
-                <section className="card compact" aria-label={t("Agent huddle")}>
+                <section className="huddle-callout" aria-label={t("Agent huddle")}>
                   <h5 className="section-title">{t("Agent huddle")}</h5>
                   <HuddleCard huddle={huddle} orderId={pack.order_id} optionName={optionName} />
                 </section>
               ) : null}
 
               <div className="grid-2">
-                <section className="card compact" aria-label={t("Schedule impact")}>
+                <section className="flat-well" aria-label={t("Schedule impact")}>
                   <h5 className="section-title">{t("Schedule impact")}</h5>
                   {gantt ? (
                     <MiniGantt {...gantt} ariaLabel={t("This order and the orders that move")} />
@@ -178,7 +188,7 @@ export function SchedulePlanReview({
                     <span><i className="gantt-moved" /> {t("Other orders")}</span>
                   </div>
                 </section>
-                <section className="card compact" aria-label={t("Customer message")}>
+                <section className="flat-well" aria-label={t("Customer message")}>
                   <h5 className="section-title">{t("Draft customer message")}</h5>
                   {pack.customer_message ? (
                     <>

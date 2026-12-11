@@ -1,60 +1,91 @@
-/* Design tokens. Light is the default; dark via [data-theme="dark"] on <html>. Use these variables everywhere. */
+/* Precision Industrial Slate & Cobalt design tokens.
+ * Light is the default; dark via [data-theme="dark"] on <html>. Use semantic tokens everywhere. */
 :root,
 :root[data-theme="light"] {
   color-scheme: light;
-  --color-bg: #eef3fb;
+  --color-bg: #f4f6f9;
   --color-surface: #ffffff;
-  --color-surface-muted: #f2f6fd;
-  --color-border: #dbe5f3;
-  --color-text: #142440;
-  --color-text-muted: #536781;
-  --color-accent: #2558d4;
-  --color-accent-soft: #e5edff;
-  --color-overlay: #fbfdfff5;
-  --color-danger: #c4382f;
-  --color-focus: #2558d4;
-  --scrollbar-thumb: #7186a6;
-  --status-running: #2e9d57;
-  --status-idle: #8b9097;
-  --status-setup: #d39a1c;
-  --status-down: #d23c33;
-  --status-maintenance: #3778d6;
-  --shadow-card: 0 2px 6px #15377309, 0 10px 28px #2446780c;
+  --color-surface-muted: #eef2f6;
+  --color-surface-hover: #e5ecf6;
+  --color-border: #e2e8f0;
+  --color-border-strong: #cbd5e1;
+  --color-text: #0f172a;
+  --color-text-muted: #52627a;
+  --color-accent: #1d4ed8;
+  --color-accent-soft: #eff6ff;
+  --color-accent-border: rgba(29, 78, 216, 0.28);
+  --color-overlay: rgba(255, 255, 255, 0.94);
+  --color-success: #15803d;
+  --color-success-soft: #ecfdf3;
+  --color-success-border: rgba(21, 128, 61, 0.28);
+  --color-warning: #b45309;
+  --color-warning-soft: #fffbeb;
+  --color-warning-border: rgba(180, 83, 9, 0.30);
+  --color-danger: #dc2626;
+  --color-danger-soft: #fef2f2;
+  --color-danger-border: rgba(220, 38, 38, 0.28);
+  --color-agent: #0f766e;
+  --color-agent-soft: #f0fdfa;
+  --color-agent-border: rgba(15, 118, 110, 0.30);
+  --color-focus: #1d4ed8;
+  --scrollbar-thumb: #94a3b8;
+  --status-running: #16a34a;
+  --status-idle: #64748b;
+  --status-setup: #d97706;
+  --status-down: #dc2626;
+  --status-maintenance: #2563eb;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+  --shadow-float: 0 10px 28px rgba(15, 23, 42, 0.10), 0 2px 6px rgba(15, 23, 42, 0.05);
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-bg: #111b2c;
-  --color-surface: #1a283e;
-  --color-surface-muted: #23344e;
-  --color-border: #314562;
-  --color-text: #e8f0ff;
-  --color-text-muted: #aebed7;
-  --color-accent: #9abaff;
-  --color-accent-soft: #263d68;
-  --color-overlay: #1a283ef5;
-  --color-danger: #ef6b62;
-  --color-focus: #7d9cf0;
-  --scrollbar-thumb: #637c9f;
-  --status-running: #4cc27a;
-  --status-idle: #8d939a;
-  --status-setup: #e6b440;
-  --status-down: #f0635a;
-  --status-maintenance: #64a0f2;
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --color-bg: #0b111c;
+  --color-surface: #121b2b;
+  --color-surface-muted: #182336;
+  --color-surface-hover: #1e2c44;
+  --color-border: #223047;
+  --color-border-strong: #334766;
+  --color-text: #f1f5f9;
+  --color-text-muted: #94a3b8;
+  --color-accent: #60a5fa;
+  --color-accent-soft: rgba(59, 130, 246, 0.16);
+  --color-accent-border: rgba(96, 165, 250, 0.34);
+  --color-overlay: rgba(18, 27, 43, 0.94);
+  --color-success: #34d399;
+  --color-success-soft: rgba(52, 211, 153, 0.14);
+  --color-success-border: rgba(52, 211, 153, 0.32);
+  --color-warning: #fbbf24;
+  --color-warning-soft: rgba(251, 191, 36, 0.14);
+  --color-warning-border: rgba(251, 191, 36, 0.34);
+  --color-danger: #f87171;
+  --color-danger-soft: rgba(248, 113, 113, 0.15);
+  --color-danger-border: rgba(248, 113, 113, 0.34);
+  --color-agent: #2dd4bf;
+  --color-agent-soft: rgba(45, 212, 191, 0.14);
+  --color-agent-border: rgba(45, 212, 191, 0.34);
+  --color-focus: #60a5fa;
+  --scrollbar-thumb: #475d7d;
+  --status-running: #34d399;
+  --status-idle: #94a3b8;
+  --status-setup: #fbbf24;
+  --status-down: #f87171;
+  --status-maintenance: #60a5fa;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.55);
 }
 
 :root {
-  --radius: 13px;
+  --radius: 12px;
   --radius-small: 8px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
-  --space-5: 24px;
+  --space-5: 22px;
   --space-6: 32px;
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Menlo, monospace;
-  --sidebar-width: 215px;
-  --topbar-height: 61px;
+  --sidebar-width: 224px;
+  --topbar-height: 54px;
 }

@@ -20,9 +20,7 @@
 .agent-bay-external { stroke-dasharray: 5 4; stroke-opacity: .65; fill: color-mix(in srgb, var(--color-text-muted) 6%, transparent); }
 .agent-bay-label {
   fill: var(--color-text-muted);
-  font: 650 8.5px var(--font-mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: 620 9px var(--font-mono);
   pointer-events: none;
 }
 [data-bay-active] .agent-bay-label { fill: var(--color-accent); }
@@ -66,13 +64,13 @@
   border-top: 1px dashed var(--color-border);
 }
 
-/* Persistent, hoverable non-modal preview card */
+/* Persistent, hoverable non-modal preview card — positioned top-right clear of bottom replay & legend */
 .agent-preview-card {
   position: absolute;
-  left: var(--floor-inset);
-  bottom: calc(var(--floor-inset) + 132px);
+  top: var(--floor-inset);
+  right: calc(var(--floor-inset) + 52px);
   z-index: 4;
-  width: min(332px, calc(100% - var(--floor-inset) * 2));
+  width: min(332px, calc(100% - var(--floor-inset) * 2 - 52px));
   padding: 12px 14px;
   display: flex;
   flex-direction: column;
@@ -132,7 +130,7 @@
   .agent-workspace .floor-roster { width: min(260px, 65%); }
   .agent-workspace[data-inspecting] .agent-replay { display: none; }
   .agent-replay .p5-replay { flex-wrap: wrap; }
-  .agent-preview-card { bottom: calc(var(--floor-inset) + 60px); }
+  .agent-preview-card { top: auto; right: auto; left: var(--floor-inset); bottom: calc(var(--floor-inset) + 60px); width: min(332px, calc(100% - var(--floor-inset) * 2)); }
 }
 .p5-message-action { margin: 4px 0; font-size: 12px; color: var(--color-text-muted); }
 .huddle-replay { margin-top: 10px; }

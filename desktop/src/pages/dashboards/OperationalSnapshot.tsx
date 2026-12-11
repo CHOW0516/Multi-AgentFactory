@@ -1,4 +1,4 @@
-// Real-data operational snapshot cards above historical charts (docs/plans/dashboard-audit.md).
+// Real-data operational snapshot cards (docs/plans/dashboard-audit.md).
 // Every card is gated by department capability and reads only existing REST endpoints.
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -15,10 +15,11 @@ import { useCan } from "../../components/roles";
 import { OrderStatusBadge } from "../../components/StatusBadge";
 import { useText } from "../../i18n/locale";
 import { Icon } from "../../shell/icons";
+import { statusColor } from "../../theme/theme-store";
 import { sortApprovals } from "../approvals/ApprovalsPage";
 import { proposalLabels, type ActionProposal } from "../approvals/proposal-types";
 
-const CLOSED_ORDER_STATES = new Set<OrderState>(["COMPLETED", "CANCELLED", "REJECTED", "DECLINED", "NOT_PO"]);
+const CLOSED_ORDER_STATES = new Set<OrderState>(["COMPLETED", "CANCELLED", "REJECTED", "DECLINED"]);
 const INTAKE_ATTENTION_STATES = new Set<OrderState>([
   "RECEIVED", "EXTRACTED", "SENDER_REVIEW", "NEEDS_FIELD_CHECK",
   "FAILED", "REPLY_DRAFTED", "CUSTOMER_REPLIED", "WAITING_CUSTOMER",
@@ -59,49 +60,88 @@ function MachineAvailabilityCard() {
           const telemetryIssues = machines.filter(
             (m) => m.telemetry?.state === "stale" || m.telemetry?.state === "disconnected",
           );
+          const total = machines.length || 1;
           return (
             <div className="ops-card-body">
+              {/* Segmented fleet health bar */}
+              <div className="kpi-seg-bar" aria-hidden="true">
+                {MACHINE_STATUSES.map((status) => {
+                  const count = counts.get(status) ?? 0;
+                  if (!count) return null;
+                  return (
+                    <span
+                      key={status}
+                      style={{ width: `${(count / total) * 100}%`, background: statusColor(status) }}
+                    />
+                  );
+                })}
+              </div>
               <div className="ops-status-pills">
                 {MACHINE_STATUSES.map((status) => {
                   const count = counts.get(status) ?? 0;
                   if (count === 0 && status !== "running" && status !== "down") return null;
+                  const toneClass = status === "down" && count > 0
+                    ? "badge-problem"
+                    : status === "running" && count > 0
+                      ? "badge-ok"
+                      : status === "setup" && count > 0
+                        ? "badge-warn"
+                        : "";
                   return (
-                    <span key={status} className={`badge ${status === "down" && count > 0 ? "badge-problem" : status === "running" && count > 0 ? "badge-ok" : ""}`}>
+                    <span key={status} className={`badge ${toneClass}`}>
                       {count} {t(stateLabel(status))}
                     </span>
                   );
                 })}
               </div>
-              {downOrMaint.length > 0 && (
-                <ul className="ops-list">
-                  {downOrMaint.slice(0, 4).map((machine) => (
-                    <li key={machine.id}>
-                      <span className={`badge ${machine.status === "down" ? "badge-problem" : "badge-action"}`}>{t(stateLabel(machine.status))}</span>
-                      <span className="ops-row-main">
-                        <strong>{machine.code}</strong>
-                        {machine.current_order_number ? <small>{machine.current_order_number}</small> : null}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {telemetryIssues.length > 0 && (
-                <ul className="ops-list">
-                  {telemetryIssues.slice(0, 4).map((machine) => (
-                    <li key={`tel-${machine.id}`}>
-                      <span className="badge badge-action">
-                        {machine.telemetry?.state === "disconnected" ? t("Telemetry disconnected") : t("Telemetry stale")}
-                      </span>
-                      <span className="ops-row-main">
-                        <strong>{machine.code}</strong>
-                        <small>{t("Signal issue — not a breakdown")}</small>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+
+              {/* Unified Live Fleet & PLC Matrix (zero machine duplication) */}
+              <div className="fleet-matrix">
+                {machines.slice(0, 8).map((machine) => {
+                  const hasTelemetryIssue = machine.telemetry?.state === "stale" || machine.telemetry?.state === "disconnected";
+                  const statusTone = machine.status === "down"
+                    ? "badge-problem"
+                    : machine.status === "maintenance" || machine.status === "setup"
+                      ? "badge-warn"
+                      : machine.status === "running"
+                        ? "badge-ok"
+                        : "";
+                  return (
+                    <Link
+                      key={machine.id}
+                      className="fleet-tile"
+                      to={`/?machine=${encodeURIComponent(machine.code)}`}
+                      data-status={machine.status}
+                    >
+                      <div className="fleet-tile-head">
+                        <span className="fleet-tile-left">
+                          <span className="status-dot" style={{ background: statusColor(machine.status) }} aria-hidden="true" />
+                          <strong className="fleet-tile-code">{machine.code}</strong>
+                        </span>
+                        <span className="fleet-tile-right">{Math.round((machine.utilisation_today ?? 0) * 100)}%</span>
+                      </div>
+                      <div className="fleet-tile-sub">
+                        {hasTelemetryIssue ? (
+                          <>
+                            <span className="badge badge-warn">
+                              {machine.telemetry?.state === "disconnected" ? t("Telemetry disconnected") : t("Telemetry stale")}
+                            </span>
+                            <small>{t("Signal issue — not a breakdown")}</small>
+                          </>
+                        ) : (
+                          <>
+                            <span className={`badge ${statusTone}`}>{t(stateLabel(machine.status))}</span>
+                            <small>{machine.current_order_number ?? machine.name}</small>
+                          </>
+                        )}
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+
               {downOrMaint.length === 0 && telemetryIssues.length === 0 && (
-                <p className="muted small">{t("All machines available with healthy signals.")}</p>
+                <p className="muted small" style={{ margin: 0 }}>{t("All machines available with healthy signals.")}</p>
               )}
             </div>
           );
@@ -138,12 +178,12 @@ function DeliveryRiskCard({ ordersQuery }: { ordersQuery: ReturnType<typeof useO
                 const overdue = Boolean(target && target < today);
                 return (
                   <li key={order.id}>
-                    <span className={`badge ${overdue ? "badge-problem" : "badge-action"}`}>
+                    <span className={`badge ${overdue ? "badge-problem" : "badge-warn"}`}>
                       {overdue ? t("Overdue") : t("At risk")}
                     </span>
                     <span className="ops-row-main">
-                      <Link className="ops-row-link" to={`/orders/${order.id}`}><strong>{order.order_number}</strong></Link>
-                      <small>{order.customer_name ?? t("Customer")} · {t("Due")} {formatDate(target)}</small>
+                      <Link className="ops-row-link mono" to={`/orders/${order.id}`}><strong>{order.order_number}</strong></Link>
+                      <small>{order.customer_name ?? t("Customer")} — {t("Due")} {formatDate(target)}</small>
                     </span>
                     <OrderStatusBadge state={order.status} />
                   </li>
@@ -184,7 +224,7 @@ function ClientRequestsCard({ ordersQuery }: { ordersQuery: ReturnType<typeof us
             <ul className="ops-list">
               {replyItems.slice(0, 3).map((item) => (
                 <li key={`reply-${item.kind}-${item.link}-${item.title}`}>
-                  <span className={`badge ${item.severity === "high" ? "badge-problem" : "badge-action"}`}>
+                  <span className={`badge ${item.severity === "high" ? "badge-problem" : "badge-warn"}`}>
                     {item.kind === "customer_replied" ? t("Reply") : t("Waiting")}
                   </span>
                   <span className="ops-row-main">
@@ -197,8 +237,8 @@ function ClientRequestsCard({ ordersQuery }: { ordersQuery: ReturnType<typeof us
                 <li key={order.id}>
                   <OrderStatusBadge state={order.status} />
                   <span className="ops-row-main">
-                    <Link className="ops-row-link" to={`/orders/${order.id}`}><strong>{order.order_number}</strong></Link>
-                    <small>{order.customer_name ?? t("Customer")}{order.due_date ? ` · ${t("Due")} ${formatDate(order.due_date)}` : ""}</small>
+                    <Link className="ops-row-link mono" to={`/orders/${order.id}`}><strong>{order.order_number}</strong></Link>
+                    <small>{order.customer_name ?? t("Customer")}{order.due_date ? ` — ${t("Due")} ${formatDate(order.due_date)}` : ""}</small>
                   </span>
                 </li>
               ))}
@@ -241,35 +281,47 @@ function MaterialShortagesCard() {
         <p className="empty-state">{t("No material shortages or open purchase requests.")}</p>
       ) : (
         <ul className="ops-list">
-          {lowStock.slice(0, 4).map((mat) => (
-            <li key={mat.id}>
-              <span className="badge badge-problem">{t("Low stock")}</span>
-              <span className="ops-row-main">
-                <strong>{mat.code}</strong>
-                <small>
-                  {formatNumber(mat.available)} / {formatNumber(mat.min_stock)} {mat.unit}
-                  {mat.warnings.length > 0 ? ` · ⚠ ${t("Stale count")}` : ""}
-                </small>
-              </span>
-            </li>
-          ))}
+          {lowStock.slice(0, 4).map((mat) => {
+            const avail = Math.max(0, Number(mat.available));
+            const min = Math.max(1, Number(mat.min_stock));
+            const pct = Math.min(100, Math.round((avail / min) * 100));
+            return (
+              <li key={mat.id}>
+                <span className="badge badge-problem">{t("Low stock")}</span>
+                <span className="ops-row-main">
+                  <Link className="ops-row-link mono" to={`/materials/${mat.id}`}><strong>{mat.code}</strong></Link>
+                  <small className="inline-icon">
+                    <span>{formatNumber(mat.available)} / {formatNumber(mat.min_stock)} {mat.unit}</span>
+                    {mat.warnings.length > 0 ? (
+                      <span className="inline-icon inline-icon-warn">
+                        <Icon name="warning" size={12} /> {t("Stale count")}
+                      </span>
+                    ) : null}
+                  </small>
+                  <div className="stock-gauge-track" aria-hidden="true" style={{ marginTop: 3 }}>
+                    <div className="stock-gauge-fill" data-low="true" style={{ width: `${Math.max(4, pct)}%` }} />
+                  </div>
+                </span>
+              </li>
+            );
+          })}
           {openPrs.slice(0, 4).map((pr) => {
             const mat = byId.get(pr.material_id);
             return (
               <li key={pr.id}>
                 <span className="badge badge-action">{t("PR")} · {t(pr.status)}</span>
                 <span className="ops-row-main">
-                  <strong>{mat?.code ?? t("Material")}</strong>
-                  <small>{formatNumber(pr.quantity)} {mat?.unit ?? ""} · {t("Needed")} {formatDate(pr.needed_by)}</small>
+                  <strong className="mono">{mat?.code ?? t("Material")}</strong>
+                  <small>{formatNumber(pr.quantity)} {mat?.unit ?? ""} — {t("Needed")} {formatDate(pr.needed_by)}</small>
                 </span>
               </li>
             );
           })}
           {lowStock.length === 0 && openPrs.length === 0 && staleCounts.slice(0, 3).map((mat) => (
             <li key={`warn-${mat.id}`}>
-              <span className="badge badge-action">{t("Stale count")}</span>
+              <span className="badge badge-warn">{t("Stale count")}</span>
               <span className="ops-row-main">
-                <strong>{mat.code}</strong>
+                <strong className="mono">{mat.code}</strong>
                 <small>{mat.warnings[0]}</small>
               </span>
             </li>
@@ -318,21 +370,21 @@ function PendingApprovalsCard({ canSeeApprovals, canSeeProposals }: { canSeeAppr
         <ul className="ops-list">
           {approvals.slice(0, 4).map((item) => (
             <li key={item.id}>
-              <span className={`badge ${item.reminded ? "badge-problem" : "badge-action"}`}>
+              <span className={`badge ${item.reminded ? "badge-problem" : "badge-warn"}`}>
                 {item.approval_type === "replan" ? t("Re-plan") : t("Approval")}
               </span>
               <span className="ops-row-main">
-                <Link className="ops-row-link" to={`/orders/${item.order_id}?stage=schedule`}><strong>{item.order_number}</strong></Link>
+                <Link className="ops-row-link mono" to={`/orders/${item.order_id}?stage=schedule`}><strong>{item.order_number}</strong></Link>
                 <small>
-                  {item.customer_name ?? t("Customer")} · {t("Waiting")} {timeSince(item.waiting_since)}
-                  {item.reminded ? ` · ${t("Overdue reminder")}` : ""}
+                  {item.customer_name ?? t("Customer")} — {t("Waiting")} {timeSince(item.waiting_since)}
+                  {item.reminded ? ` (${t("Overdue reminder")})` : ""}
                 </small>
               </span>
             </li>
           ))}
           {proposals.slice(0, 4).map((proposal) => (
             <li key={proposal.id}>
-              <span className={`badge ${proposal.conflicts?.length ? "badge-problem" : "badge-action"}`}>
+              <span className={`badge ${proposal.conflicts?.length ? "badge-problem" : "badge-agent"}`}>
                 {t(proposalLabels[proposal.kind])}
               </span>
               <span className="ops-row-main">
@@ -398,7 +450,7 @@ function ScheduleBottlenecksCard() {
     return [...totals.values()].sort((a, b) => b.hours - a.hours).slice(0, 6);
   }, [scheduleQuery.data, machinesQuery.data, window.startMs, window.endMs]);
 
-  const maxHours = ranked[0]?.hours ?? 1;
+  const maxHours = Math.max(1, ranked[0]?.hours ?? 1);
 
   return (
     <section className="card compact ops-card" aria-labelledby="ops-bottlenecks-heading" data-testid="ops-bottlenecks">
@@ -412,21 +464,29 @@ function ScheduleBottlenecksCard() {
         <p className="empty-state">{t("No jobs scheduled in the next 7 days.")}</p>
       ) : (
         <ul className="ops-list ops-bars">
-          {ranked.map((row) => (
-            <li key={row.code}>
-              <div className="ops-bar-head">
-                <strong>{row.code}</strong>
-                <span className="small muted">
-                  {formatNumber(row.hours, 1)} h
-                  {row.overtime > 0 ? ` (${formatNumber(row.overtime, 1)} h ${t("OT")})` : ""}
-                  {row.hasMaintenance ? ` · ${t("Maintenance")}` : ""}
-                </span>
-              </div>
-              <div className="ops-bar-track" aria-hidden="true">
-                <div className="ops-bar-fill" style={{ width: `${Math.max(6, Math.round((row.hours / maxHours) * 100))}%` }} />
-              </div>
-            </li>
-          ))}
+          {ranked.map((row) => {
+            const regularHours = Math.max(0, row.hours - row.overtime);
+            const regularPct = Math.round((regularHours / maxHours) * 100);
+            const otPct = Math.round((row.overtime / maxHours) * 100);
+            const maintPct = row.hasMaintenance ? 10 : 0;
+            return (
+              <li key={row.code}>
+                <div className="ops-bar-head">
+                  <strong>{row.code}</strong>
+                  <span className="small muted">
+                    {formatNumber(row.hours, 1)} h
+                    {row.overtime > 0 ? ` (${formatNumber(row.overtime, 1)} h ${t("OT")})` : ""}
+                    {row.hasMaintenance ? ` — ${t("Maintenance")}` : ""}
+                  </span>
+                </div>
+                <div className="ops-bar-track" aria-hidden="true">
+                  {regularPct > 0 ? <div className="ops-bar-fill" style={{ width: `${Math.max(4, regularPct)}%` }} /> : null}
+                  {otPct > 0 ? <div className="ops-bar-ot" style={{ width: `${Math.max(4, otPct)}%` }} /> : null}
+                  {maintPct > 0 ? <div className="ops-bar-maint" style={{ width: `${maintPct}%` }} /> : null}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>
@@ -460,7 +520,7 @@ export function OperationalSnapshot() {
   return (
     <section className="dashboard-section" aria-labelledby="ops-snapshot-heading" data-testid="operational-snapshot">
       <header className="dashboard-section-heading">
-        <span className="section-symbol"><Icon name="factory" size={18} /></span>
+        <span className="section-symbol"><Icon name="factory" size={17} /></span>
         <div>
           <h2 id="ops-snapshot-heading">{t("Live operational snapshot")}</h2>
           <p>{t("Current shop-floor state, at-risk deliveries, shortages, queues and 7-day load.")}</p>

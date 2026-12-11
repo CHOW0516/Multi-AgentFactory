@@ -9,6 +9,7 @@ import { MiniGantt, type GanttBar } from "../../components/MiniGantt";
 import { Money } from "../../components/Money";
 import { PdfViewer } from "../../components/PdfViewer";
 import { useText } from "../../i18n/locale";
+import { Icon } from "../../shell/icons";
 import { FieldCheck } from "../order-detail/FieldCheck";
 import { RejectDialog, type RejectReason } from "./RejectDialog";
 
@@ -130,7 +131,12 @@ export function ApprovalPackView({ pack, machines, userName, handlers, huddle }:
                   <tr key={row.field}>
                     <td>{row.field}</td>
                     <td className={row.matches ? undefined : "mismatch"}>{row.po_value ?? "—"}</td>
-                    <td>{row.quote_value ?? "—"}{row.matches ? "" : " ⚠"}</td>
+                    <td>
+                      <span className="inline-icon">
+                        <span>{row.quote_value ?? "—"}</span>
+                        {!row.matches ? <span className="inline-icon-warn"><Icon name="warning" size={13} /></span> : null}
+                      </span>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -139,7 +145,11 @@ export function ApprovalPackView({ pack, machines, userName, handlers, huddle }:
         </section>
         <section className="card compact" aria-label={t("Material")}>
           <h2 className="section-title">{t("Material")} {pack.material.material_ready_date ? <span className="muted small">{t("· ready")} {formatDate(pack.material.material_ready_date)}</span> : null}</h2>
-          {pack.material.data_warnings.map((warning) => <p key={warning} className="error-text">⚠ {warning}</p>)}
+          {pack.material.data_warnings.map((warning) => (
+            <p key={warning} className="error-text inline-icon">
+              <Icon name="warning" size={13} /><span>{warning}</span>
+            </p>
+          ))}
           <table className="field-table">
             <thead><tr><th>{t("Material")}</th><th className="align-right">{t("Needed")}</th><th className="align-right">{t("Available")}</th><th className="align-right">{t("Held")}</th><th className="align-right">{t("Short")}</th><th>{t("Arrives")}</th><th>{t("Counted")}</th></tr></thead>
             <tbody>

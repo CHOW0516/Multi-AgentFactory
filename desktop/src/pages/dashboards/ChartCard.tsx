@@ -1,8 +1,10 @@
-// One dashboard chart: thin bars or 2px lines, recessive grid, hover tooltip, legend for 2+ series,
-// and a table view (so no value depends on colour alone).
+// Dashboard chart with headline summary readout, target reference lines, hover tooltip, legend, and table toggle.
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from "recharts";
+import {
+  Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine,
+  ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps,
+} from "recharts";
 import type { ChartOut } from "../../api/types";
 import { fetchOrNull } from "../../components/api-helpers";
 import { formatNumber } from "../../components/format";
@@ -25,6 +27,34 @@ export function chartRows(chart: ChartOut): Record<string, string | number>[] {
     }
   }
   return [...rows.values()];
+}
+
+function summarizeChart(definition: ChartDefinition, chart: ChartOut | null | undefined) {
+  if (!chart?.series.length) return null;
+  if (definition.name === "energy_daily") {
+    let total = 0;
+    let idle = 0;
+    for (const s of chart.series) {
+      const sum = s.points.reduce((acc, [, v]) => acc + Number(v || 0), 0);
+      total += sum;
+      if (/no job|idle/i.test(s.name)) idle += sum;
+    }
+    const idlePct = total > 0 ? Math.round((idle / total) * 100) : 0;
+    return {
+      headline: `${formatNumber(total, 0)} kWh`,
+      badge: idlePct > 0 ? `${idlePct}% idle waste` : null,
+      badgeClass: idlePct >= 10 ? "badge-problem" : "badge-warn",
+    };
+  }
+  const primary = chart.series[0];
+  if (!primary?.points.length) return null;
+  const values = primary.points.map(([, v]) => Number(v || 0));
+  const avg = values.reduce((a, b) => a + b, 0) / values.length;
+  return {
+    headline: `${formatNumber(avg, definition.unit === "" ? 1 : 1)}${definition.unit ? ` ${definition.unit}` : ""}`,
+    badge: definition.name === "on_time_delivery" ? "Target 95%" : null,
+    badgeClass: avg >= 95 ? "badge-ok" : "badge-warn",
+  };
 }
 
 function ChartTooltip({ active, payload, label, unit }: Partial<TooltipContentProps<number, string>> & { unit: string }) {
@@ -51,11 +81,21 @@ export function ChartCard({ definition, range }: { definition: ChartDefinition; 
   const chart = chartQuery.data;
   const rows = chart ? chartRows(chart) : [];
   const seriesNames = chart?.series.map((series) => series.name) ?? [];
+  const summary = rows.length > 0 ? summarizeChart(definition, chart) : null;
+  const stackEnergy = definition.name === "energy_daily";
 
   return (
     <section className="card compact chart-card" aria-label={definition.title}>
       <header>
-        <h2>{definition.title}</h2>
+        <div>
+          <h2>{t(definition.title)}</h2>
+          {summary ? (
+            <div className="chart-header-meta">
+              <span>{definition.name === "energy_daily" ? t("Total") : t("Avg")}: <strong>{summary.headline}</strong></span>
+              {summary.badge ? <span className={`badge ${summary.badgeClass}`}>{t(summary.badge)}</span> : null}
+            </div>
+          ) : null}
+        </div>
         {rows.length > 0 ? (
           <button type="button" className="link-button small" onClick={() => setShowTable(!showTable)} aria-pressed={showTable}>
             {showTable ? t("Show chart") : t("Show table")}
@@ -63,42 +103,74 @@ export function ChartCard({ definition, range }: { definition: ChartDefinition; 
         ) : null}
       </header>
       {seriesNames.length > 1 ? (
-        <div className="chart-legend">{seriesNames.map((name, index) => <span key={name}><i style={{ background: SERIES_COLORS[index] }} />{name}</span>)}</div>
+        <div className="chart-legend">
+          {seriesNames.map((name, index) => (
+            <span key={name}><i style={{ background: SERIES_COLORS[index % SERIES_COLORS.length] }} />{name}</span>
+          ))}
+        </div>
       ) : null}
       {chartQuery.isPending ? <LoadingSkeleton rows={5} /> : null}
       {chartQuery.isError ? <ErrorState error={chartQuery.error} onRetry={() => void chartQuery.refetch()} /> : null}
       {chartQuery.isSuccess && rows.length === 0 ? <p className="empty-state">{t("No data for this period.")}</p> : null}
       {rows.length > 0 && showTable ? (
         <table className="field-table">
-          <thead><tr><th>{definition.kind === "bar" && definition.name === "machine_utilisation" ? t("Machine") : t("Period")}</th>
-            {seriesNames.map((name) => <th key={name} className="align-right">{name} ({definition.unit})</th>)}</tr></thead>
-          <tbody>{rows.map((row) => (
-            <tr key={String(row.label)}><td>{row.label}</td>{seriesNames.map((name) => <td key={name} className="align-right">{formatNumber(row[name] as number, 1)}</td>)}</tr>
-          ))}</tbody>
+          <thead>
+            <tr>
+              <th>{definition.kind === "bar" && definition.name === "machine_utilisation" ? t("Machine") : t("Period")}</th>
+              {seriesNames.map((name) => <th key={name} className="align-right">{name} {definition.unit ? `(${definition.unit})` : ""}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={String(row.label)}>
+                <td>{row.label}</td>
+                {seriesNames.map((name) => <td key={name} className="align-right">{formatNumber(row[name] as number, 1)}</td>)}
+              </tr>
+            ))}
+          </tbody>
         </table>
       ) : null}
       {rows.length > 0 && !showTable ? (
         <div className="chart-area">
           <ResponsiveContainer width="100%" height="100%">
             {definition.kind === "line" ? (
-              <LineChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: -12 }}>
-                <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
+              <LineChart data={rows} margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
+                <CartesianGrid vertical={false} stroke="var(--chart-grid)" strokeDasharray="3 3" />
                 <XAxis dataKey="label" tick={axisStyle} tickLine={false} axisLine={{ stroke: "var(--chart-grid)" }} />
                 <YAxis tick={axisStyle} tickLine={false} axisLine={false} width={44} allowDecimals={definition.unit !== ""} />
                 <Tooltip content={<ChartTooltip unit={definition.unit} />} cursor={{ stroke: "var(--color-text-muted)", strokeWidth: 1 }} />
+                {definition.name === "on_time_delivery" ? (
+                  <ReferenceLine y={95} stroke="var(--color-warning)" strokeDasharray="4 4" strokeWidth={1.25} />
+                ) : null}
                 {seriesNames.map((name, index) => (
-                  <Line key={name} type="monotone" dataKey={name} stroke={SERIES_COLORS[index]} strokeWidth={2}
-                    dot={false} activeDot={{ r: 4, stroke: "var(--color-surface)", strokeWidth: 2 }} isAnimationActive={false} />
+                  <Line
+                    key={name}
+                    type="monotone"
+                    dataKey={name}
+                    stroke={SERIES_COLORS[index % SERIES_COLORS.length]}
+                    strokeWidth={2.2}
+                    dot={false}
+                    activeDot={{ r: 4, stroke: "var(--color-surface)", strokeWidth: 2 }}
+                    isAnimationActive={false}
+                  />
                 ))}
               </LineChart>
             ) : (
-              <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: -12 }} barGap={2}>
-                <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
+              <BarChart data={rows} margin={{ top: 8, right: 12, bottom: 0, left: -12 }} barGap={2}>
+                <CartesianGrid vertical={false} stroke="var(--chart-grid)" strokeDasharray="3 3" />
                 <XAxis dataKey="label" tick={axisStyle} tickLine={false} axisLine={{ stroke: "var(--chart-grid)" }} />
                 <YAxis tick={axisStyle} tickLine={false} axisLine={false} width={44} allowDecimals={definition.unit !== ""} />
                 <Tooltip content={<ChartTooltip unit={definition.unit} />} cursor={{ fill: "var(--color-surface-muted)" }} />
                 {seriesNames.map((name, index) => (
-                  <Bar key={name} dataKey={name} fill={SERIES_COLORS[index]} radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+                  <Bar
+                    key={name}
+                    dataKey={name}
+                    stackId={stackEnergy ? "energy" : undefined}
+                    fill={SERIES_COLORS[index % SERIES_COLORS.length]}
+                    radius={stackEnergy ? [2, 2, 0, 0] : [4, 4, 0, 0]}
+                    maxBarSize={28}
+                    isAnimationActive={false}
+                  />
                 ))}
               </BarChart>
             )}
