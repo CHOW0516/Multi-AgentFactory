@@ -48,6 +48,7 @@ from app.orchestrator.design import (
     DesignPlan,
     SaveDesign,
     drawing_documents,
+    find_reusable_designs,
     read_design,
     record_design_handoff,
     reusable_plan,
@@ -57,6 +58,7 @@ from app.orchestrator.design import (
 from app.orchestrator.progress import LABELS, OUTCOMES, STATE_STAGE, order_progress, summarize
 from app.schemas.api import (
     CustomerMessageOut,
+    DesignMatch,
     ExtractedFieldOut,
     FieldCorrection,
     MaterialStatusOut,
@@ -459,9 +461,25 @@ class DesignReuseDecision(BaseModel):
     source_order_id: UUID | None = None
 
 
-def offered_design(meta, drawing_id, source_order_id):
-    return next((item for item in meta.get("reuse_candidates", [])
+async def offered_design(session, order, meta, drawing_id, source_order_id):
+    if not drawing_id or not source_order_id:
+        return None
+    candidates = meta.get("reuse_candidates") or await find_reusable_designs(session, order)
+    return next((item for item in candidates
                  if item["drawing_id"] == str(drawing_id) and item["source_order_id"] == str(source_order_id)), None)
+
+
+@router.get("/orders/{order_id}/design/reuse/matches", response_model=list[DesignMatch])
+async def previous_design_matches(
+    order_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("orders.review", "approvals.decide", "master_data.manage")),
+):
+    order = await get_or_404(session, Order, order_id)
+    run = await workflow.find_run(session, order_id)
+    if not run or order.status != "DESIGNING" or run.state != "DESIGNING":
+        return []
+    return await find_reusable_designs(session, order)
 
 
 @router.get("/orders/{order_id}/design/reuse/drawing")
@@ -474,7 +492,9 @@ async def preview_design_reuse(
 ):
     order = await get_or_404(session, Order, order_id)
     run = await workflow.find_run(session, order_id)
-    candidate = offered_design(run.attempts or {}, drawing_id, source_order_id) if run and order.status == "DESIGNING" else None
+    if not run or order.status != "DESIGNING" or run.state != "DESIGNING":
+        return document_response(None)
+    candidate = await offered_design(session, order, run.attempts or {}, drawing_id, source_order_id)
     resolved = await reusable_plan(session, order, candidate) if candidate else None
     return document_response(resolved[1] if resolved else None)
 
@@ -489,18 +509,20 @@ async def decide_design_reuse(
     order, run = await locked_run(session, order_id)
     meta = run.attempts or {}
     decision = body.model_dump(mode="json")
-    if meta.get("reuse_decision") == decision:
-        return summary(order, None, False)
     selection = meta.get("reuse_selection")
-    if order.status != "DESIGNING" or run.state != order.status or not (meta.get("reuse_candidates") or selection):
+    completed_reuse = (meta.get("design_record") or {}).get("method") == "reused_design"
+    if meta.get("reuse_decision") == decision and (not body.reuse or selection or completed_reuse):
+        return summary(order, None, False)
+    if order.status != "DESIGNING" or run.state != order.status or not (body.reuse or meta.get("reuse_candidates") or selection):
         raise HTTPException(409, "This order is no longer waiting for a design reuse decision.")
-    candidate = offered_design(meta, body.drawing_id, body.source_order_id)
+    candidate = await offered_design(session, order, meta, body.drawing_id, body.source_order_id)
     if body.reuse and not candidate:
         raise HTTPException(409, "Select the exact drawing and source order from the available matches.")
     resolved = await reusable_plan(session, order, candidate) if body.reuse else None
     run.next_timeout_at = None
+    previous_draft = None if selection else meta.get("design_draft")
     workflow.update(run, reuse_decision=decision, reuse_candidates=[], reuse_selection=candidate if resolved else None,
-                    design_draft=resolved[0] if resolved else None, reuse_unverified=body.reuse and not resolved)
+                    design_draft=resolved[0] if resolved else previous_draft, reuse_unverified=body.reuse and not resolved)
     if resolved:
         await write_audit(session, user, "select_design_reuse", "orders", order.id, after=candidate)
     else:

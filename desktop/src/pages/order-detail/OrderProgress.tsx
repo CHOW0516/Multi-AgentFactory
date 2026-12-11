@@ -452,7 +452,8 @@ export function OrderProgress({
           </div>
         </div>
 
-        <p className="stage-panel-summary">{defaultStageExplanation(inspected, progress.history_available, t)}</p>
+        {!(inspected.key === "designing" && order.status === "DESIGNING") &&
+          <p className="stage-panel-summary">{defaultStageExplanation(inspected, progress.history_available, t)}</p>}
 
         {inspected.key === "designing" && (inspected.state !== "not_required" || inspected.summary === "Existing design reused.") ? (
           <DesignReview orderId={order.id} lines={order.lines} active={order.status === "DESIGNING"}

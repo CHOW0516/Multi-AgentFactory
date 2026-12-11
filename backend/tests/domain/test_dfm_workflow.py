@@ -199,6 +199,23 @@ async def test_dfm_stock_gate_and_schedule_reply(
     assert declined_record["design_method"] == "new_dfm"
     assert declined_record["drawing_id"] == new_file.json()["id"] and declined_record["source_order_id"] is None
 
+    reopened = await draft_order("PO-REOPEN-DFM")
+    reopen_path = f"/api/orders/{reopened.id}"
+    assert (await client.post(reopen_path + "/design/reuse", headers=manager, json=decision | {"reuse": False})).status_code == 200
+    draft = proposal | {"drawing_id": None, "drawing_revision": "", "tooling": "Keep this draft", "complete": False}
+    assert (await client.patch(reopen_path + "/design", headers=planner, json=draft)).status_code == 200
+    recovered = await client.get(reopen_path + "/design/reuse/matches", headers=manager)
+    assert recovered.status_code == 200 and match in recovered.json()
+    assert (await client.get(reopen_path + "/design/reuse/drawing", headers=manager, params=identity)).content == sample
+    assert (await client.get(reopen_path + "/design", headers=manager)).json()["tooling"] == "Keep this draft"
+    assert (await master("PO-REOPEN-DFM"))["design_method"] == "new_dfm_pending"
+    assert (await client.post(reopen_path + "/design/reuse", headers=manager, json=decision)).status_code == 200
+    assert (await client.post(reopen_path + "/design/reuse/complete", headers=manager)).json()["status"] == "VERIFIED"
+    reopened_record = await master("PO-REOPEN-DFM")
+    assert reopened_record["design_method"] == "reused_design"
+    assert (reopened_record["drawing_id"], reopened_record["drawing_revision"]) == (match["drawing_id"], "A")
+    assert (await client.get(reopen_path + "/design/reuse/matches", headers=manager)).json() == []
+
     offered = await draft_order("PO-DRAWING-REMOVED")
     offered_path = f"/api/orders/{offered.id}"
     matches = (await client.get(offered_path, headers=manager)).json()["progress"]["design_matches"]

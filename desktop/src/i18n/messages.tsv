@@ -1242,3 +1242,17 @@ What needs you today	今天需要你处理的事项	Perkara yang perlu anda urus
 Start here. Each item has one button that takes you to the fix.	从这里开始。每一项都有一个按钮带你去处理。	Mula di sini. Setiap item ada satu butang yang membawa anda ke pembetulan.
 Reports and charts	报告和图表	Laporan dan carta
 Trends over time: delivery, machines, energy and AI. Not needed for today's work.	长期趋势：交付、机器、能源和 AI。今天的工作不需要看。	Trend dari masa ke masa: penghantaran, mesin, tenaga dan AI. Tidak diperlukan untuk kerja hari ini.
+Previous drawings	以往图纸	Lukisan terdahulu
+Reuse design	复用设计	Guna semula reka bentuk
+Preview	预览	Pratonton
+Preview {drawing}	预览 {drawing}	Pratonton {drawing}
+Preview drawing	预览图纸	Pratonton lukisan
+Drawing	图纸	Lukisan
+Drawing selected	已选择图纸	Lukisan dipilih
+Select for review	选作审核图纸	Pilih untuk semakan
+DFM details	DFM 详情	Butiran DFM
+Proposed changes	拟议变更	Cadangan perubahan
+Routing	工艺路线	Haluan proses
+Match PO review revision {revision}.	请与采购订单审核中确认的版本 {revision} 一致。	Padankan semakan {revision} yang disahkan dalam semakan PO.
+Enter the revision shown on the drawing.	输入图纸上标注的版本。	Masukkan semakan yang tertera pada lukisan.
+Back to previous designs	返回以往设计	Kembali ke reka bentuk terdahulu

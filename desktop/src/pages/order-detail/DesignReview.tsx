@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { apiFetch } from "../../api/client";
 import type { DesignMatch, DesignPlan, MachineOut, MaterialOut, OrderLineOut } from "../../api/types";
 import { useCan } from "../../components/roles";
@@ -15,13 +15,7 @@ const notes = [
   ["finishes", "Finishes"],
   ["inspection", "Inspection requirements"],
   ["missing_information", "Missing information"],
-  ["proposed_changes", "Changes requiring customer approval"],
-] as const;
-
-const checks = [
-  ["drawings_reviewed", "I reviewed the drawings and specifications"],
-  ["missing_resolved", "Missing information has been resolved"],
-  ["customer_approved", "Customer approval has been recorded"],
+  ["proposed_changes", "Proposed changes"],
 ] as const;
 
 const GRADES = ["A", "B", "C"];
@@ -53,50 +47,68 @@ function matchKey(match: DesignMatch): string {
   return `${match.source_order_id}:${match.drawing_id}`;
 }
 
-function PreviousDfm({ orderId, matches, canDecide }: { orderId: string; matches: DesignMatch[]; canDecide: boolean }) {
+function PreviousDfm({ orderId, matches, canDecide, onStartNew, onDecision }: {
+  orderId: string; matches: DesignMatch[]; canDecide: boolean; onStartNew?: () => void; onDecision?: () => void;
+}) {
   const t = useText();
   const client = useQueryClient();
-  const [selected, setSelected] = useState(matchKey(matches[0]));
-  const match = matches.find((item) => matchKey(item) === selected) ?? matches[0];
-  const details = { drawing_id: match.drawing_id, source_order_id: match.source_order_id };
-  const query = new URLSearchParams(details);
+  const choiceId = useId();
+  const [selected, setSelected] = useState<string | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const chosen = matches.length === 1 ? matches[0] : matches.find((item) => matchKey(item) === selected);
+  const preview = matches.find((item) => matchKey(item) === previewId);
   const decide = useMutation({
-    mutationFn: (reuse: boolean) => apiFetch(`/orders/${orderId}/design/reuse`, {
-      method: "POST", body: { reuse, ...details },
-    }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ["orders"] }),
+    mutationFn: (reuse: boolean) => {
+      const match = chosen ?? matches[0];
+      return apiFetch(`/orders/${orderId}/design/reuse`, {
+        method: "POST", body: { reuse, drawing_id: match.drawing_id, source_order_id: match.source_order_id },
+      });
+    },
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: ["orders"] });
+      onDecision?.();
+    },
   });
   return <section className="stack" aria-label={t("Previous DFM")}>
-    <h4>{t("Previous DFM")}</h4>
-    {matches.length > 1 ? <label className="field">
-      {t("Select a previous drawing")}
-      <Select value={matchKey(match)} onChange={(event) => setSelected(event.target.value)} disabled={decide.isPending}>
-        {matches.map((item) => <option key={matchKey(item)} value={matchKey(item)}>
-          {item.file_name} · {t("Recorded revision")} {item.revision} · {item.source_order_number}
-        </option>)}
-      </Select>
-    </label> : null}
-    <div><strong>{t("Previous drawing")}</strong> {match.file_name}</div>
-    <div><strong>{t("Recorded revision")}</strong> {match.revision}</div>
-    <div><strong>{t("Source order")}</strong> {match.source_order_number}</div>
-    <PdfViewer path={`/orders/${orderId}/design/reuse/drawing?${query}`} title={match.file_name} />
-    {canDecide ? <div className="stack">
-      <strong>{t("Use this existing design?")}</strong>
-      <div className="row" role="group" aria-label={t("Use this existing design?")} data-guide="dfm-choice">
-        <button type="button" className="button button-primary" disabled={decide.isPending} onClick={() => decide.mutate(true)}>
-          {t("Use existing design")}
+    <ul className="dfm-matches" aria-label={t("Previous drawings")}>
+      {matches.map((item) => {
+        const key = matchKey(item);
+        const description = <span className="dfm-match-text">
+          <strong>{item.file_name}</strong>
+          <span className="small muted">{t("Revision {revision}", { revision: item.revision })} · {item.source_order_number}</span>
+        </span>;
+        return <li className="dfm-match" key={key} data-selected={chosen === item || undefined}>
+          {canDecide && matches.length > 1 ? <label className="dfm-match-choice">
+            <input type="radio" name={choiceId} checked={chosen === item} disabled={decide.isPending}
+              onChange={() => setSelected(key)} />
+            {description}
+          </label> : description}
+          <button type="button" className="button button-small" aria-expanded={previewId === key}
+            aria-label={t("Preview {drawing}", { drawing: item.file_name })}
+            onClick={() => setPreviewId(previewId === key ? null : key)}>{t("Preview")}</button>
+        </li>;
+      })}
+    </ul>
+    {preview && <PdfViewer title={preview.file_name} path={`/orders/${orderId}/design/reuse/drawing?${new URLSearchParams({
+      drawing_id: preview.drawing_id, source_order_id: preview.source_order_id,
+    })}`} />}
+    {canDecide ? <>
+      <div className="row" role="group" aria-label={t("Previous DFM")} data-guide="dfm-choice">
+        <button type="button" className="button button-primary" disabled={!chosen || decide.isPending} onClick={() => decide.mutate(true)}>
+          {t("Reuse design")}
         </button>
-        <button type="button" className="button" disabled={decide.isPending} onClick={() => decide.mutate(false)}>
+        <button type="button" className="button" disabled={decide.isPending}
+          onClick={() => onStartNew ? onStartNew() : decide.mutate(false)}>
           {t("Start new DFM")}
         </button>
       </div>
       {decide.isError ? <p className="error-text" role="alert">{decide.error.message}</p> : null}
-    </div> : null}
+    </> : null}
   </section>;
 }
 
-function Drawings({ orderId, editable, reviewedId, onReview }: {
-  orderId: string; editable: boolean; reviewedId?: string | null; onReview: (id: string) => void;
+function Drawings({ orderId, editable, reviewedId, onReview, children }: {
+  orderId: string; editable: boolean; reviewedId?: string | null; onReview: (id: string) => void; children: ReactNode;
 }) {
   const t = useText();
   const client = useQueryClient();
@@ -117,8 +129,8 @@ function Drawings({ orderId, editable, reviewedId, onReview }: {
     },
   });
   return (
-    <section className="stack" aria-label={t("Drawings")}>
-      <h4>{t("Drawings")}</h4>
+    <section className="stack dfm-drawing" aria-label={t("Drawing")}>
+      <h4>{t("Drawing")}</h4>
       {editable ? <label className="stack">
         {t("Upload drawing")}
         <input type="file" accept=".pdf,.png,.jpg,.jpeg" disabled={upload.isPending}
@@ -133,15 +145,21 @@ function Drawings({ orderId, editable, reviewedId, onReview }: {
         if (!files.length) return <p className="muted">{t("No drawings attached.")}</p>;
         const file = files.find((item) => item.id === selected) ?? files[0];
         return <>
-          <Select aria-label={t("Drawings")} value={file.id} onChange={(event) => setSelected(event.target.value)}>
-            {files.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </Select>
-          <PdfViewer path={`${path}/${file.id}`} title={file.name} />
-          {editable ? <button className="button" type="button" disabled={reviewedId === file.id} onClick={() => onReview(file.id)}>
-            {t(reviewedId === file.id ? "Selected drawing for DFM" : "Select as reviewed drawing")}
-          </button> : null}
+          <div className="dfm-drawing-controls">
+            {files.length > 1 ? <Select aria-label={t("Drawing")} value={file.id} onChange={(event) => setSelected(event.target.value)}>
+              {files.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </Select> : <strong className="dfm-match-text">{file.name}</strong>}
+            {editable ? <button className="button button-small" type="button" disabled={reviewedId === file.id} onClick={() => onReview(file.id)}>
+              {t(reviewedId === file.id ? "Drawing selected" : "Select for review")}
+            </button> : null}
+          </div>
+          <details>
+            <summary>{t("Preview drawing")}</summary>
+            <PdfViewer path={`${path}/${file.id}`} title={file.name} />
+          </details>
         </>;
       }}</QueryState>
+      {children}
     </section>
   );
 }
@@ -211,29 +229,59 @@ function DesignForm({ orderId, initial, lines, editable }: {
     setMaterialId("");
   }
   const record = editable ? plan : initial;
+  const revisionHintId = useId();
+  const revisions = [...new Set(lines.map((line) => line.revision_text?.trim().toUpperCase())
+    .filter((revision): revision is string => Boolean(revision)))];
+  const problems = save.isError ? problemList(save.error.message) : null;
+  const draftStatus = autosave.isPending || (save.isPending && !save.variables) ? t("Saving draft…")
+    : autosave.isError && !(save.isSuccess && !save.variables) ? t("Draft not saved: {error}", { error: autosave.error.message })
+    : autosave.isSuccess || (save.isSuccess && !save.variables) ? t("Draft saved") : "";
+
+  function check(key: "drawings_reviewed" | "missing_resolved" | "customer_approved", label: string) {
+    return <label className="dfm-check">
+      <input type="checkbox" checked={record[key]} disabled={!editable}
+        onChange={(event) => setPlan({ ...plan, [key]: event.target.checked })} />
+      {t(label)}
+    </label>;
+  }
+
   return (
     <div className="stack">
       <Drawings orderId={orderId} editable={editable} reviewedId={record.drawing_id}
         onReview={(drawing_id) => setPlan((current) => current.drawing_id === drawing_id ? current : ({
           ...current, drawing_id, drawing_revision: "", drawings_reviewed: false,
-        }))} />
-      <label className="stack">
-        {t("Recorded revision")}
-        <input value={record.drawing_revision ?? ""} readOnly={!editable} maxLength={200}
-          onChange={(event) => setPlan({ ...plan, drawing_revision: event.target.value })} />
-      </label>
+        }))}>
+        <div className="dfm-review-fields">
+          <label className="field">
+            {t("Revision")}
+            <input value={record.drawing_revision ?? ""} readOnly={!editable} maxLength={200}
+              aria-describedby={editable ? revisionHintId : undefined}
+              onChange={(event) => setPlan({ ...plan, drawing_revision: event.target.value })} />
+          </label>
+          {check("drawings_reviewed", "I reviewed the drawings and specifications")}
+          {editable && <small className="muted dfm-revision-hint" id={revisionHintId}>
+            {revisions.length === 1
+              ? t("Match PO review revision {revision}.", { revision: revisions[0] })
+              : t("Enter the revision shown on the drawing.")}
+          </small>}
+        </div>
+      </Drawings>
       <div className="grid-2">
         {notes.map(([key, label]) => (
-          <label className="stack" key={key}>
-            <span>{t(label)}</span>
-            <textarea value={record[key]} rows={2} readOnly={!editable} maxLength={4000}
-              onChange={(event) => setPlan({ ...plan, [key]: event.target.value })} />
-          </label>
+          <div className="dfm-note" key={key}>
+            <label className="field">
+              <span>{t(label)}</span>
+              <textarea value={record[key]} rows={2} readOnly={!editable} maxLength={4000}
+                onChange={(event) => setPlan({ ...plan, [key]: event.target.value })} />
+            </label>
+            {key === "missing_information" && check("missing_resolved", "Missing information has been resolved")}
+            {key === "proposed_changes" && check("customer_approved", "Customer approval has been recorded")}
+          </div>
         ))}
       </div>
       <div className="stack">
-        <strong>{t("Schedule routing")}</strong>
-        <div className="table-scroll">
+        <strong>{t("Routing")}</strong>
+        <div className="table-scroll dfm-table-scroll">
           <table className="field-table">
             <thead><tr>
               <th>{t("Part and step")}</th><th>{t("Machine type")}</th>
@@ -285,8 +333,8 @@ function DesignForm({ orderId, initial, lines, editable }: {
         </div> : null}
       </div>
       <div className="stack">
-        <strong>{t("Material list")}</strong>
-        <div className="table-scroll">
+        <strong>{t("Materials")}</strong>
+        <div className="table-scroll dfm-table-scroll">
           <table className="field-table">
             <thead><tr>
               <th>{t("Material")}</th><th>{t("Grade")}</th><th>{t("Size")}</th><th>{t("Quantity")}</th>
@@ -348,27 +396,15 @@ function DesignForm({ orderId, initial, lines, editable }: {
           <button type="button" className="button" disabled={!materialId} onClick={addMaterial}>{t("Add material")}</button>
         </div> : null}
       </div>
-      {checks.map(([key, label]) => (
-        <label className="row" key={key}>
-          <input type="checkbox" checked={record[key]} disabled={!editable}
-            onChange={(event) => setPlan({ ...plan, [key]: event.target.checked })} />
-          {t(label)}
-        </label>
-      ))}
-      {save.isError ? (problemList(save.error.message) ? (
-        <div role="alert" className="error-text" data-testid="dfm-problems">
-          <strong>{t("Before completing DFM:")}</strong>
-          <ul>{problemList(save.error.message)!.map((problem) => <li key={problem}>{problem}</li>)}</ul>
-        </div>
+      {save.isError ? (problems ? (
+        <ul role="alert" className="error-text dfm-problems" data-testid="dfm-problems">
+          {problems.map((problem) => <li key={problem}>{problem}</li>)}
+        </ul>
       ) : <p role="alert" className="error-text">{save.error.message}</p>) : null}
-      {save.isSuccess && !save.variables ? <p role="status">{t("DFM draft saved.")}</p> : null}
-      {editable ? <p className="small muted" role="status" data-testid="dfm-autosave">
-        {autosave.isPending ? t("Saving draft…") : autosave.isError ? t("Draft not saved: {error}", { error: autosave.error.message })
-          : autosave.isSuccess ? t("Draft saved") : ""}
-      </p> : null}
       {editable ? <div className="row">
         <button type="button" className="button" disabled={save.isPending} onClick={() => save.mutate(false)}>{t("Save draft")}</button>
-        <button type="button" className="button button-primary" data-guide="design-complete" disabled={save.isPending} onClick={() => save.mutate(true)}>{t("Complete DFM")}</button>
+        <button type="button" className="button button-primary" data-guide="design-complete" disabled={save.isPending} onClick={() => save.mutate(true)}>{t("Continue to Materials")}</button>
+        <span className="small muted" role="status" data-testid="dfm-autosave">{draftStatus}</span>
       </div> : null}
     </div>
   );
@@ -382,8 +418,14 @@ export function DesignReview({ orderId, lines, active, matches, selection }: {
   const canApprove = useCan("approvals.decide");
   const canDecide = useCan("orders.review", "approvals.decide", "master_data.manage");
   const client = useQueryClient();
+  const [showPrevious, setShowPrevious] = useState(false);
   const editable = active && !selection && (canPlan || canApprove);
   const baseKey = ["orders", orderId, "design"];
+  const previous = useQuery({
+    queryKey: ["orders", orderId, "previous-designs"],
+    queryFn: () => apiFetch<DesignMatch[]>(`/orders/${orderId}/design/reuse/matches`),
+    enabled: active && canDecide && !matches.length,
+  });
   const query = useQuery({
     queryKey: selection ? [...baseKey, matchKey(selection)] : baseKey,
     queryFn: () => apiFetch<DesignPlan | null>(`/orders/${orderId}/design`),
@@ -396,19 +438,32 @@ export function DesignReview({ orderId, lines, active, matches, selection }: {
     onSuccess: () => client.invalidateQueries({ queryKey: ["orders"] }),
   });
   if (matches.length) return <PreviousDfm orderId={orderId} matches={matches} canDecide={canDecide} />;
-  return <QueryState query={query}>{(plan) => plan ? (
-    <section className="stack" aria-label={t("DFM form")}>
-      <h4>{t("DFM form")}</h4>
-      <DesignForm key={selection ? matchKey(selection) : orderId} orderId={orderId} lines={lines} initial={plan} editable={editable} />
-      {selection && canDecide ? <div className="stack">
-        <div className="row">
-          <button type="button" className="button button-primary" data-guide="design-complete"
-            disabled={finishReuse.isPending} onClick={() => finishReuse.mutate(true)}>{t("Continue to Materials")}</button>
-          <button type="button" className="button" disabled={finishReuse.isPending}
-            onClick={() => finishReuse.mutate(false)}>{t("Start new DFM")}</button>
-        </div>
-        {finishReuse.isError ? <p className="error-text" role="alert">{finishReuse.error.message}</p> : null}
-      </div> : null}
-    </section>
-  ) : <p className="muted">{t("No DFM record for this order.")}</p>}</QueryState>;
+  const savedMatches = active && canDecide ? previous.data ?? [] : [];
+  const reviewingPrevious = showPrevious && savedMatches.length > 0;
+  return <>
+    {reviewingPrevious && <PreviousDfm orderId={orderId} matches={savedMatches} canDecide
+      onStartNew={selection ? undefined : () => setShowPrevious(false)}
+      onDecision={() => setShowPrevious(false)} />}
+    <div hidden={reviewingPrevious}>
+      <QueryState query={query}>{(plan) => plan ? (
+        <section className="stack" aria-label={t("DFM details")}>
+          {savedMatches.length > 0 && <div className="row">
+            <button type="button" className="button button-small" onClick={() => setShowPrevious(true)}>
+              {t("Back to previous designs")}
+            </button>
+          </div>}
+          <DesignForm key={selection ? matchKey(selection) : orderId} orderId={orderId} lines={lines} initial={plan} editable={editable} />
+          {selection && canDecide ? <div className="stack">
+            <div className="row">
+              <button type="button" className="button button-primary" data-guide="design-complete"
+                disabled={finishReuse.isPending} onClick={() => finishReuse.mutate(true)}>{t("Continue to Materials")}</button>
+              <button type="button" className="button" disabled={finishReuse.isPending}
+                onClick={() => finishReuse.mutate(false)}>{t("Start new DFM")}</button>
+            </div>
+            {finishReuse.isError ? <p className="error-text" role="alert">{finishReuse.error.message}</p> : null}
+          </div> : null}
+        </section>
+      ) : <p className="muted">{t("No DFM record for this order.")}</p>}</QueryState>
+    </div>
+  </>;
 }

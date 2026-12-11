@@ -149,7 +149,7 @@ describe("OrderProgress across all 7 contract fixtures", () => {
     expect(screen.getByRole("tablist", { name: "Order stages" })).toHaveAttribute("aria-orientation", "vertical");
   });
 
-  it("opens Previous DFM after PO review and pre-fills the review of the exact selected drawing", async () => {
+  it("can return to matching drawings after starting a new DFM and reuse the exact selected drawing", async () => {
     logInAs("manager");
     const base = makeOrder("plan_review_waiting");
     const order = { ...base, id: "dfm-handoff-demo", status: "EXTRACTED" as const };
@@ -171,21 +171,42 @@ describe("OrderProgress across all 7 contract fixtures", () => {
       </QueryClientProvider>
     );
     const { rerender } = render(screenFor(pending, order.status));
-    expect(screen.queryByRole("group", { name: "Use this existing design?" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Previous DFM" })).not.toBeInTheDocument();
     rerender(screenFor({ ...pending, current_stage: "designing", design_matches: [first, second] }, "DESIGNING"));
-    expect(await screen.findByRole("region", { name: "Previous DFM" })).toBeInTheDocument();
+    const previous = within(await screen.findByRole("region", { name: "Previous DFM" }));
     expect(screen.getByTestId("loc")).toHaveTextContent("stage=designing");
-    await userEvent.selectOptions(screen.getByLabelText("Select a previous drawing"), "source-2:drawing-2");
-    const question = screen.getByRole("group", { name: "Use this existing design?" });
-    expect(screen.getByText("Recorded revision").parentElement).toHaveTextContent("Recorded revision B");
-    expect(screen.getByText("Previous drawing").parentElement).toHaveTextContent("second.pdf");
-    expect(screen.getByText("Recorded revision").compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const use = within(question).getByRole("button", { name: "Use existing design" });
-    await userEvent.click(use);
+    const firstChoice = previous.getByRole("radio", { name: /first\.pdf.*Revision A/ });
+    const secondChoice = previous.getByRole("radio", { name: /second\.pdf.*Revision B/ });
+    const use = previous.getByRole("button", { name: "Reuse design" });
+    expect(use).toBeDisabled();
+    await userEvent.click(previous.getByRole("button", { name: "Preview second.pdf" }));
+    expect(previous.getByTitle("second.pdf")).toBeInTheDocument();
+    expect(use).toBeDisabled();
+    await userEvent.click(secondChoice);
+    expect(firstChoice).not.toBeChecked();
+    expect(secondChoice).toBeChecked();
+    await userEvent.click(previous.getByRole("button", { name: "Start new DFM" }));
+    await waitFor(() => expect(choose).toHaveBeenCalledWith(expect.objectContaining({ body: expect.objectContaining({ reuse: false }) })));
+    client.setQueryData(["orders", order.id, "design"], {
+      manufacturing_steps: "", tooling: "Draft retained", tolerances: "", finishes: "", inspection: "",
+      missing_information: "", proposed_changes: "", materials: [], routes: [], drawings_reviewed: false,
+      missing_resolved: false, customer_approved: false,
+    });
+    client.setQueryData(["orders", order.id, "previous-designs"], [first, second]);
+    rerender(screenFor({ ...pending, current_stage: "designing", design_matches: [] }, "DESIGNING"));
+    await userEvent.click(await screen.findByRole("button", { name: "Back to previous designs" }));
+    const reopened = within(await screen.findByRole("region", { name: "Previous DFM" }));
+    await userEvent.click(reopened.getByRole("button", { name: "Start new DFM" }));
+    expect(screen.getByLabelText("Tooling or fixtures")).toHaveValue("Draft retained");
+    expect(choose).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("button", { name: "Back to previous designs" }));
+    const restored = within(await screen.findByRole("region", { name: "Previous DFM" }));
+    await userEvent.click(restored.getByRole("radio", { name: /second\.pdf.*Revision B/ }));
+    await userEvent.click(restored.getByRole("button", { name: "Reuse design" }));
     await waitFor(() => expect(choose).toHaveBeenCalledWith(expect.objectContaining({
       body: { reuse: true, drawing_id: "drawing-2", source_order_id: "source-2" },
     })));
-    await waitFor(() => expect(use).toBeEnabled());
+    await waitFor(() => expect(choose).toHaveBeenCalledTimes(2));
     client.setQueryData(["orders", order.id, "design", "source-2:drawing-2"], {
       manufacturing_steps: "Mill and deburr", tooling: "Soft jaws", tolerances: "", finishes: "", inspection: "",
       missing_information: "", proposed_changes: "", materials: [], routes: [],
@@ -193,8 +214,8 @@ describe("OrderProgress across all 7 contract fixtures", () => {
       missing_resolved: false, customer_approved: false,
     });
     rerender(screenFor({ ...pending, current_stage: "designing", design_matches: [], design_selection: second }, "DESIGNING"));
-    expect(await screen.findByRole("region", { name: "DFM form" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Recorded revision")).toHaveValue("B");
+    expect(await screen.findByRole("region", { name: "DFM details" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Revision")).toHaveValue("B");
     expect(screen.getByLabelText("Tooling or fixtures")).toHaveValue("Soft jaws");
     expect(complete).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Continue to Materials" }));
@@ -228,7 +249,7 @@ describe("OrderProgress across all 7 contract fixtures", () => {
     expect(screen.getByLabelText("Upload drawing")).toBeInTheDocument();
     await userEvent.click(await screen.findByLabelText("I reviewed the drawings and specifications"));
     fireEvent.change(screen.getByLabelText("AL-01 Quantity"), { target: { value: "12" } });
-    await userEvent.click(screen.getByRole("button", { name: "Complete DFM" }));
+    await userEvent.click(screen.getByRole("button", { name: "Continue to Materials" }));
     await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({
       body: expect.objectContaining({
         complete: true, drawings_reviewed: true,

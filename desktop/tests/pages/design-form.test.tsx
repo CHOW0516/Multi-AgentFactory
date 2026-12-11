@@ -41,7 +41,7 @@ it("keeps size box positions", () => {
   expect(sizeParts("100 × 50 × 10")).toEqual(["100", "50", "10"]);
 });
 
-it("offers machine types and grades, saves drafts by itself and lists what blocks Complete DFM", async () => {
+it("offers machine types and grades, saves drafts by itself and lists what blocks the Materials handoff", async () => {
   logInAs("planner");
   renderPage(<DesignReview orderId="d1" lines={[]} active matches={[]} />);
   const machine = await screen.findByLabelText("CORAL-1154 1 Machine type");
@@ -55,7 +55,7 @@ it("offers machine types and grades, saves drafts by itself and lists what block
   expect((saved.mock.calls.at(-1)![0] as DesignPlan).materials[0].size).toBe("100 x  x 10");
   expect(await screen.findByText("Draft saved")).toBeInTheDocument();
 
-  await userEvent.click(screen.getByRole("button", { name: "Complete DFM" }));
+  await userEvent.click(screen.getByRole("button", { name: "Continue to Materials" }));
   const problems = await screen.findByTestId("dfm-problems");
   expect(problems.querySelectorAll("li")).toHaveLength(2);
   expect(problems).toHaveTextContent("fill in Tooling or fixtures");
