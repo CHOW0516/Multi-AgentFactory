@@ -97,3 +97,24 @@ async def test_add_part_card_goes_stale_if_part_added_elsewhere(catalog, fake_ai
     await db_session.commit()
     stale = (await decide(client, admin, proposal["id"])).json()
     assert stale["status"] == "stale" and "already in master data" in stale["result"]["reason"]
+
+
+async def test_add_part_card_adds_a_new_revision_of_a_known_part(catalog, fake_ai, db_session, client, auth_headers):
+    # Master data has PX-14 rev A; the PO asks for rev C. Rev C counts as missing and copies rev A's recipe.
+    from tests.domain.test_order import field
+
+    await give_recipe(db_session, catalog)
+    new_revision = extraction()
+    new_revision["lines"][0]["revision"] = field("C")
+    order = await field_check_order(fake_ai, db_session, new_revision)
+    admin = auth_headers("admin")
+
+    proposal = proposal_of(await ask(client, fake_ai, admin, "add_part", {}, order_id=str(order.id)))
+    change = proposal["change"]
+    assert change["part_number"] == "PX-14" and change["revision"] == "C"
+    assert (change["copy_from"]["part_number"], change["copy_from"]["revision"]) == ("PX-14", "A")
+    assert (await decide(client, admin, proposal["id"])).json()["status"] == "applied"
+    assert await db_session.scalar(select(Part.id).where(Part.part_number == "PX-14", Part.revision == "C"))
+
+    confirm = proposal_of(await ask(client, fake_ai, admin, "confirm_fields", {}, order_id=str(order.id)))
+    assert (await decide(client, admin, confirm["id"])).json()["status"] == "applied"

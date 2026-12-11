@@ -84,8 +84,9 @@ async def test_diagnose_reports_dfm_choice_designing_and_schedule_blocked(db_ses
     db_session.add(run)
     await db_session.commit()
 
-    dfm_wait = await read_tool("diagnose_order", {"order_id": str(order.id)}, None, users["sales"], None)
-    assert any("Designing (DFM) is needed" in problem for problem in dfm_wait["problems"])
+    # There is no "is DFM needed?" choice any more (PR 40), so a confirmed PO is not reported as waiting for one.
+    confirmed = await read_tool("diagnose_order", {"order_id": str(order.id)}, None, users["sales"], None)
+    assert not any("Designing (DFM) is needed" in problem for problem in confirmed["problems"])
 
     order.status = run.state = "DESIGNING"
     run.attempts = {"po_review_complete": True, "dfm_needed": True, "design_draft": {"missing_information": "Need hole tolerance"}}
