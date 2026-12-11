@@ -86,6 +86,20 @@ export function SchedulePage() {
   });
   const machineTypes = [...new Set((machinesQuery.data ?? []).map((machine) => machine.machine_type))].sort();
   const bookings = useMemo(() => scheduleQuery.data ? collectBookings(scheduleQuery.data) : [], [scheduleQuery.data]);
+  const daySummary = useMemo(() => {
+    let jobs = 0;
+    let overtime = 0;
+    let downtime = 0;
+    for (const b of bookings) {
+      if ("slot" in b) {
+        jobs++;
+        if (b.slot.is_overtime) overtime++;
+      } else {
+        downtime++;
+      }
+    }
+    return { jobs, overtime, downtime };
+  }, [bookings]);
 
   function selectDay(day: string) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day))) return;
@@ -127,6 +141,13 @@ export function SchedulePage() {
       </div>
       <div className="schedule-legend" aria-label={t("Booking statuses")}>
         {Object.entries(bookingLabels).map(([tone, label]) => <span key={tone} data-tone={tone}><i />{label}</span>)}
+        {scheduleQuery.data ? (
+          <span className="schedule-day-stats">
+            <span className="badge">{daySummary.jobs} {t("jobs")}</span>
+            {daySummary.overtime > 0 ? <span className="badge badge-warn">{daySummary.overtime} {t("OT")}</span> : null}
+            {daySummary.downtime > 0 ? <span className="badge badge-problem">{daySummary.downtime} {t("downtime")}</span> : null}
+          </span>
+        ) : null}
       </div>
       {end <= start ? <EmptyState>{t("This date has no local hours in the factory time zone.")}</EmptyState> : (
         <QueryState query={machinesQuery}>

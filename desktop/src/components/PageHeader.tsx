@@ -15,8 +15,8 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
       <div className="page-header-main">
         {name && <span className="page-symbol"><Icon name={pageIcons[name]} size={22} /></span>}
         <div>
-        <h1>{t(title)}</h1>
-        {subtitle ? <p className="muted">{typeof subtitle === "string" ? t(subtitle) : subtitle}</p> : null}
+          <h1>{t(title)}</h1>
+          {subtitle ? <div className="page-header-subtitle muted">{typeof subtitle === "string" ? t(subtitle) : subtitle}</div> : null}
         </div>
       </div>
       {actions ? <div className="page-actions">{actions}</div> : null}

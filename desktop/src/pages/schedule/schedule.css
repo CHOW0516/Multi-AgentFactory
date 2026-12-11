@@ -23,8 +23,9 @@
 .schedule-zone { display: inline-flex; gap: 5px; align-items: center; color: var(--color-text-muted); font-size: 12px; }
 .schedule-legend {
   display: flex; align-items: center; flex-wrap: wrap; gap: 5px 13px;
-  padding: 1px 14px 10px; color: var(--color-text-muted); font-size: 11px;
+  padding: 1px 14px 10px; color: var(--color-text-muted); font-size: 11.5px;
 }
+.schedule-day-stats { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .schedule-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .schedule-legend i { width: 9px; height: 9px; border-radius: 3px; background: var(--booking-accent); }
 

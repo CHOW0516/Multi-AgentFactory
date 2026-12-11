@@ -74,26 +74,41 @@ export function OrdersPage() {
   const customersQuery = useQuery({ queryKey: ["customers"], queryFn: () => apiFetch<CustomerOut[] | Page<CustomerOut>>("/customers") });
   const customers = Array.isArray(customersQuery.data) ? customersQuery.data : customersQuery.data?.items ?? [];
 
+  const allItems = ordersQuery.data?.items ?? [];
+  const counts = useMemo(() => {
+    let waiting = 0;
+    let late = 0;
+    let inProd = 0;
+    let done = 0;
+    for (const order of allItems) {
+      if (order.stage?.state === "waiting") waiting++;
+      if (order.late_risk) late++;
+      if (order.status === "IN_PRODUCTION") inProd++;
+      if (order.status === "COMPLETED") done++;
+    }
+    return { total: allItems.length, waiting, late, inProd, done };
+  }, [allItems]);
+
   const rows = useMemo(() => {
     const searchText = filters.search.trim().toLowerCase();
-    let items = ordersQuery.data?.items ?? [];
+    let items = allItems;
     if (needsDecisionOnly) {
       items = items.filter((order) => order.stage?.state === "waiting");
     }
     if (!searchText) return items;
     return items.filter((order) => [order.order_number, order.po_number, order.customer_name]
       .some((value) => value?.toLowerCase().includes(searchText)));
-  }, [ordersQuery.data, filters.search, needsDecisionOnly]);
+  }, [allItems, filters.search, needsDecisionOnly]);
 
   const columns: Column<OrderSummary>[] = [
-    { key: "order", header: "Order", render: (order) => <strong>{order.order_number}</strong>, sortValue: (order) => order.order_number },
-    { key: "po", header: "Customer PO", render: (order) => order.po_number ?? "—" },
+    { key: "order", header: "Order", render: (order) => <strong className="mono">{order.order_number}</strong>, sortValue: (order) => order.order_number },
+    { key: "po", header: "Customer PO", render: (order) => <span className="mono">{order.po_number ?? "—"}</span> },
     { key: "customer", header: "Customer", render: (order) => order.customer_name ?? "—", sortValue: (order) => order.customer_name ?? "" },
     { key: "stage", header: "Stage", render: (order) => <CompactStageCell order={order} />, sortValue: (order) => order.stage?.current_stage ?? "" },
     { key: "status", header: "Status", render: (order) => <OrderStatusBadge state={order.status} />, sortValue: (order) => ORDER_STATES.indexOf(order.status) },
     { key: "due", header: "Due", render: (order) => formatDate(order.due_date), sortValue: (order) => order.due_date ?? "9999" },
     { key: "promised", header: "Promised", render: (order) => formatDate(order.promised_date) },
-    { key: "risk", header: "Late risk", render: (order) => (order.late_risk ? <span className="badge badge-problem">{t("At risk")}</span> : "—") },
+    { key: "risk", header: "Late risk", render: (order) => (order.late_risk ? <span className="badge badge-problem">{t("At risk")}</span> : <span className="muted">—</span>) },
   ];
 
   const update = (change: Partial<OrderFilters>) => setFilters((current) => ({ ...current, ...change }));
@@ -105,6 +120,37 @@ export function OrdersPage() {
     setSearchParams(next, { replace: true });
   };
 
+  const activeSegment = needsDecisionOnly
+    ? "decision"
+    : filters.lateRiskOnly
+      ? "risk"
+      : filters.status === "IN_PRODUCTION"
+        ? "production"
+        : filters.status === "COMPLETED"
+          ? "completed"
+          : !filters.status
+            ? "all"
+            : "custom";
+
+  function applySegment(segment: "all" | "decision" | "risk" | "production" | "completed") {
+    if (segment === "all") {
+      toggleNeedsDecision(false);
+      update({ status: "", lateRiskOnly: false });
+    } else if (segment === "decision") {
+      toggleNeedsDecision(true);
+      update({ status: "", lateRiskOnly: false });
+    } else if (segment === "risk") {
+      toggleNeedsDecision(false);
+      update({ status: "", lateRiskOnly: true });
+    } else if (segment === "production") {
+      toggleNeedsDecision(false);
+      update({ status: "IN_PRODUCTION", lateRiskOnly: false });
+    } else if (segment === "completed") {
+      toggleNeedsDecision(false);
+      update({ status: "COMPLETED", lateRiskOnly: false });
+    }
+  }
+
   return (
     <div>
       <PageHeader title={t("Orders")} subtitle={t("{count} orders", { count: needsDecisionOnly ? rows.length : (ordersQuery.data?.total ?? "…") })}
@@ -114,6 +160,23 @@ export function OrdersPage() {
           ) : null}
           {canUpload ? <button type="button" className="button button-primary" onClick={() => setUploadOpen(true)}>{t("Upload PO")}</button> : null}
         </>} />
+      <div className="segment-bar" role="group" aria-label={t("Quick order views")}>
+        <button type="button" className="segment-pill" aria-pressed={activeSegment === "all"} onClick={() => applySegment("all")}>
+          {t("All")} <span className="segment-pill-count">{counts.total}</span>
+        </button>
+        <button type="button" className="segment-pill" aria-pressed={activeSegment === "decision"} onClick={() => applySegment("decision")}>
+          {t("Needs decision")} <span className="segment-pill-count">{counts.waiting}</span>
+        </button>
+        <button type="button" className="segment-pill" aria-pressed={activeSegment === "risk"} onClick={() => applySegment("risk")}>
+          {t("Late risk")} <span className="segment-pill-count">{counts.late}</span>
+        </button>
+        <button type="button" className="segment-pill" aria-pressed={activeSegment === "production"} onClick={() => applySegment("production")}>
+          {t("In production")} <span className="segment-pill-count">{counts.inProd}</span>
+        </button>
+        <button type="button" className="segment-pill" aria-pressed={activeSegment === "completed"} onClick={() => applySegment("completed")}>
+          {t("Completed")} <span className="segment-pill-count">{counts.done}</span>
+        </button>
+      </div>
       <div className="filter-bar" role="search">
         <div className="field">
           <label htmlFor="order-search">{t("Search")}</label>

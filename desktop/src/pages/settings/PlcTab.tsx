@@ -24,26 +24,15 @@ function TelemetryBadge({ machine }: { machine: PlcAdminMachine }) {
       : state === "stale" ? t("Stale")
       : state === "disconnected" ? t("Offline")
       : t("Waiting");
-  const pillStyle =
-    state === "live" ? { color: "#059669", background: "rgba(16, 185, 129, .14)", borderColor: "rgba(16, 185, 129, .35)" }
-      : state === "stale" ? { color: "#b45309", background: "rgba(245, 158, 11, .16)", borderColor: "rgba(245, 158, 11, .45)" }
-      : state === "disconnected" ? { color: "#dc2626", background: "rgba(239, 68, 68, .16)", borderColor: "rgba(239, 68, 68, .45)" }
-      : { color: "var(--color-text-muted)", background: "var(--color-surface-muted)", borderColor: "var(--color-border)" };
   return (
     <div>
-      <span
-        data-testid={`plc-state-${machine.code}`}
-        style={{
-          display: "inline-block", fontSize: 11, fontWeight: 700, padding: "2px 7px",
-          borderRadius: 999, border: "1px solid transparent", ...pillStyle,
-        }}
-      >
+      <span className="plc-pill" data-plc-state={state} data-testid={`plc-state-${machine.code}`}>
         {label}
       </span>
       {machine.telemetry.last_error ? (
         <div className="small error-text">{machine.telemetry.last_error}</div>
       ) : machine.telemetry.heartbeat_value !== null ? (
-        <div className="small muted">HB #{machine.telemetry.heartbeat_value}</div>
+        <div className="small muted mono">HB #{machine.telemetry.heartbeat_value}</div>
       ) : null}
     </div>
   );
@@ -155,29 +144,29 @@ export function PlcTab() {
         </div>
 
         {data ? (
-          <div className="grid-3" style={{ gap: 10 }}>
-            <div className="card compact" style={{ margin: 0 }}>
+          <div className="plc-kpi-strip">
+            <div className="plc-kpi-item">
               <div className="small muted">{t("PLC feeds")}</div>
-              <div>
+              <div className="mono" style={{ marginTop: 3 }}>
                 <strong>{data.summary.live}</strong> {t("live")} · <strong>{data.summary.stale}</strong> {t("stale")} · <strong>{data.summary.disconnected}</strong> {t("offline")}
               </div>
-              <div className="small muted">
+              <div className="small muted" style={{ marginTop: 2 }}>
                 {data.summary.plc_machines} PLC / {data.summary.simulator_machines} {t("simulator")} / {data.summary.manual_machines} {t("manual")}
               </div>
             </div>
-            <div className="card compact" style={{ margin: 0 }}>
+            <div className="plc-kpi-item">
               <div className="small muted">{t("PLC adapter")}</div>
-              <div><strong>{data.adapter.events_today}</strong> {t("events today")}</div>
-              <div className="small muted">
+              <div className="mono" style={{ marginTop: 3 }}><strong>{data.adapter.events_today}</strong> {t("events today")}</div>
+              <div className="small muted" style={{ marginTop: 2 }}>
                 {data.adapter.last_seen ? `${t("Last seen")} ${formatDateTime(data.adapter.last_seen)}` : t("No PLC messages yet")}
               </div>
             </div>
-            <div className="card compact" style={{ margin: 0 }}>
+            <div className="plc-kpi-item">
               <div className="small muted">{t("Adapter outbox")}</div>
-              <div>
+              <div className="mono" style={{ marginTop: 3 }}>
                 <strong>{data.adapter.pending_outbox}</strong> {t("pending")} · <strong>{data.adapter.rejected_outbox}</strong> {t("rejected")}
               </div>
-              <div className="small muted">{t("Read-only FC03 (%QW0–%QW63)")}</div>
+              <div className="small muted" style={{ marginTop: 2 }}>{t("Read-only FC03 (%QW0–%QW63)")}</div>
             </div>
           </div>
         ) : null}

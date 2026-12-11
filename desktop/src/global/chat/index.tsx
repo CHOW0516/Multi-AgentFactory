@@ -660,8 +660,9 @@ function AssistantWorkspace() {
       >
         <span className="assistant-ai-badge" data-state={orbState} aria-hidden="true">
           {isPulsing ? <span key={pulseKey} className="assistant-orb-pulse" /> : null}
-          <Icon name="sparkles" size={14} />
+          <Icon name="sparkles" size={13} />
         </span>
+        <span className="assistant-pill-label" aria-hidden="true">{t("Ask Ping")}</span>
         <span className="assistant-ai-bars" data-state={orbState} aria-hidden="true">
           <i /><i /><i />
         </span>
