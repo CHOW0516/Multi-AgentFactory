@@ -9,6 +9,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { QueryState } from "../../components/QueryState";
 import { useCanSeePrices } from "../../components/roles";
 import { ChartCard, type ChartDefinition } from "./ChartCard";
+import { AiImpactCard } from "./AiImpactCard";
 import { NeedsAttention } from "./NeedsAttention";
 import { OperationalSnapshot } from "./OperationalSnapshot";
 import { Icon } from "../../shell/icons";
@@ -53,6 +54,7 @@ export function DashboardsPage() {
       <PageHeader title={t("Dashboards")} subtitle={t("How orders, machines and agents are doing.")} />
       <NeedsAttention />
       <OperationalSnapshot />
+      <AiImpactCard />
       <div className="filter-bar dashboard-range" role="group" aria-label={t("Date range")}>
         <div className="field"><label htmlFor="dashboard-from">{t("From")}</label>
           <DatePicker id="dashboard-from" value={range.from} max={range.to} required onChange={(from) => setRange({ ...range, from })} /></div>

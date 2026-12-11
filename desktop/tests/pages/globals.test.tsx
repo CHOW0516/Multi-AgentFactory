@@ -14,10 +14,13 @@ import LiveRefresh, { queryKeysFor } from "../../src/global/live-refresh";
 import NotificationsGlobal, { isForUser } from "../../src/global/notifications";
 import { QuotationsPage } from "../../src/pages/quotations/QuotationsPage";
 import { desktop } from "../../src/shell/desktop-bridge";
+import { notifications as mockNotifications } from "../../src/components/mock-data";
 import { logInAs, renderPage } from "./helpers";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-api")).mockedClient(importOriginal));
+
+const INITIAL_READ_AT = mockNotifications.map((item) => item.read_at);
 
 function setViewport(width: number, height = 800) {
   Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: width });
@@ -39,6 +42,7 @@ function mockReducedMotion(matches: boolean) {
 }
 
 beforeEach(() => {
+  mockNotifications.forEach((item, index) => { item.read_at = INITIAL_READ_AT[index] ?? null; });
   localStorage.clear();
   setViewport(1280, 800);
   mockReducedMotion(false);

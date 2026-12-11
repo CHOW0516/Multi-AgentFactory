@@ -37,13 +37,14 @@ def telemetry(health, source, now, stale_seconds=5):
 
 async def alert(session, machine, state, since, body, *, severity="warning"):
     # One card per machine, state and start time: repeated polls of the same condition add nothing.
+    link = f"/?machine={machine.code}&guide=1" if state in ("stale", "disconnected") else f"/?machine={machine.code}"
     await notify_once(
         session,
         await alert_users(session, "floor.view"),
         "plc_telemetry",
         f"{machine.code}: telemetry {state}",
         body,
-        "/",
+        link,
         dedupe_key=f"plc:{machine.id}:{state}:{since.isoformat()}",
         severity=severity,
         actionable=state != "live",
@@ -73,8 +74,10 @@ def advance_counter(row, raw, max_step):
     return delta > 0, False
 
 
-def stage(session, machine_id, kind, value, at, key):
-    raw = MachineRaw(machine_id=machine_id, kind=kind, value=str(value), at=at)
+def stage(session, machine_id, kind, value, at, key, *, fault_code=None, reason=None):
+    raw = MachineRaw(
+        machine_id=machine_id, kind=kind, value=str(value), at=at, fault_code=fault_code, reason=reason
+    )
     # Shared outbox integration request: persist this ID through publish/retry, not a fresh UUID.
     emit(session, "event.machine.raw", raw.model_dump(mode="json"), actor="plc", message_id=uuid5(NAMESPACE_URL, key))
 
@@ -83,6 +86,7 @@ class Adapter:
     def __init__(self, config: PlcSettings):
         self.config = config
         self.last_status = {}
+        self.last_power = {}
 
     async def persist(self, machine_id, reading: Reading | None, *, error=None, at=None, poll_started_at=None):
         now = at or datetime.now(UTC)
@@ -90,6 +94,7 @@ class Adapter:
             raise ValueError("PLC readings require UTC-aware timestamps")
         now = now.astimezone(UTC)
         pending_status = None
+        pending_power = None
         async with session_scope() as session:
             # Lock the machine before its health and counter, matching monitoring lock order.
             machine = await session.scalar(select(Machine).where(Machine.id == machine_id).with_for_update())
@@ -124,10 +129,41 @@ class Adapter:
             if after != "live":
                 return
             previous = self.last_status.get(machine_id)
-            if previous is None or previous[0] != reading.status or (now - previous[1]).total_seconds() >= self.config.refresh_seconds:
-                stage(session, machine_id, "status", reading.status, now,
-                      f"plc:{machine_id}:status:{reading.status}:{now.isoformat()}")
-                pending_status = (reading.status, now)
+            fault_code = reading.fault_code if reading.status == "down" and reading.fault_code > 0 else None
+            if (
+                previous is None
+                or previous[0] != reading.status
+                or previous[1] != fault_code
+                or (now - previous[2]).total_seconds() >= self.config.refresh_seconds
+            ):
+                stage(
+                    session,
+                    machine_id,
+                    "status",
+                    reading.status,
+                    now,
+                    f"plc:{machine_id}:status:{reading.status}:{fault_code or 0}:{now.isoformat()}",
+                    fault_code=fault_code,
+                    reason=reading.fault_reason if fault_code else None,
+                )
+                pending_status = (reading.status, fault_code, now)
+            if reading.power_kw is not None:
+                prev_power = self.last_power.get(machine_id)
+                if (
+                    prev_power is None
+                    or abs(reading.power_kw - prev_power[0]) >= 0.05
+                    or (now - prev_power[1]).total_seconds() >= self.config.power_refresh_seconds
+                ):
+                    power_str = f"{reading.power_kw:.2f}"
+                    stage(
+                        session,
+                        machine_id,
+                        "power",
+                        power_str,
+                        now,
+                        f"plc:{machine_id}:power:{power_str}:{now.isoformat()}",
+                    )
+                    pending_power = (reading.power_kw, now)
             slot = await slot_for(session, machine_id, now)
             if slot:
                 row = await session.get(PlcJobCounter, slot.id)
@@ -143,3 +179,5 @@ class Adapter:
         # Only cache publication after its DB transaction commits.
         if pending_status:
             self.last_status[machine_id] = pending_status
+        if pending_power:
+            self.last_power[machine_id] = pending_power

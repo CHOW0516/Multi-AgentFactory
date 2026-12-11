@@ -20,6 +20,7 @@ from app.models import (
     AuditLog,
     CustomerReply,
     Machine,
+    MaintenanceEvent,
     Order,
     ScheduleSlot,
 )
@@ -56,16 +57,38 @@ async def attention_items(session, now=None) -> list[dict]:
     today = local_day(now, zone)
     items = []
 
-    for machine in await session.scalars(
-        select(Machine).where(Machine.status.in_(("down", "maintenance"))).order_by(Machine.code)
-    ):
+    down_machines = list(
+        await session.scalars(
+            select(Machine).where(Machine.status.in_(("down", "maintenance"))).order_by(Machine.code)
+        )
+    )
+    breakdown_notes: dict = {}
+    if down_machines:
+        down_ids = [machine.id for machine in down_machines]
+        for row in await session.scalars(
+            select(MaintenanceEvent)
+            .where(
+                MaintenanceEvent.machine_id.in_(down_ids),
+                MaintenanceEvent.maintenance_type == "breakdown",
+                MaintenanceEvent.end_at.is_(None),
+            )
+            .order_by(MaintenanceEvent.start_at.desc())
+        ):
+            breakdown_notes.setdefault(row.machine_id, row.note)
+    for machine in down_machines:
+        reason = breakdown_notes.get(machine.id)
+        detail = (
+            f"{reason}. Jobs on this machine are being replanned. Check the replan approvals."
+            if reason and reason != "Machine reported down"
+            else "Jobs on this machine are being replanned. Check the replan approvals."
+        )
         items.append(
             item(
                 "high",
                 "machine_down",
                 f"{machine.code} is {machine.status}",
-                "Jobs on this machine are being replanned. Check the replan approvals.",
-                "/",
+                detail,
+                f"/?machine={machine.code}",
                 "Open floor",
             )
         )
@@ -212,7 +235,14 @@ async def attention_items(session, now=None) -> list[dict]:
                 if health and health.last_error:
                     detail += f" Last error: {health.last_error}."
                 items.append(
-                    item("high", "plc_telemetry", f"{machine.code}: telemetry disconnected", detail, "/", "Open floor")
+                    item(
+                        "high",
+                        "plc_telemetry",
+                        f"{machine.code}: telemetry disconnected",
+                        detail,
+                        f"/?machine={machine.code}&guide=1",
+                        "Open floor",
+                    )
                 )
             elif state == "stale":
                 items.append(
@@ -221,7 +251,7 @@ async def attention_items(session, now=None) -> list[dict]:
                         "plc_telemetry",
                         f"{machine.code}: telemetry stale",
                         "PLC heartbeat stopped updating; displayed status may be out of date (not a breakdown).",
-                        "/",
+                        f"/?machine={machine.code}&guide=1",
                         "Open floor",
                     )
                 )

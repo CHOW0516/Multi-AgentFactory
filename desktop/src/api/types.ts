@@ -67,7 +67,7 @@ export interface QuotationIn { customer_id: Uuid; part_id: Uuid; quantity: Decim
 export interface WhatIfRequest { part_id: Uuid; quantity: DecimalString | number; due_date: IsoDate }
 export interface WhatIfResult { can_meet_due_date: boolean; earliest_finish_date: IsoDate; material_ready_date: IsoDate; explanation: string | null; confidence?: DeliveryConfidence | null }
 export interface ScheduleSlotOut { id: Uuid; order_id: Uuid; order_number: string; machine_id: Uuid; routing_step: number; quantity: DecimalString; start_at: IsoDateTime; end_at: IsoDateTime; status: "tentative" | "locked" | "done"; is_overtime: boolean }
-export interface MaintenanceWindowOut { machine_id: Uuid; start_at: IsoDateTime; end_at: IsoDateTime | null; maintenance_type: "breakdown" | "planned" }
+export interface MaintenanceWindowOut { machine_id: Uuid; start_at: IsoDateTime; end_at: IsoDateTime | null; maintenance_type: "breakdown" | "planned"; note?: string | null }
 export interface ScheduleOut { slots: ScheduleSlotOut[]; maintenance: MaintenanceWindowOut[] }
 
 // ---- approvals / chat / agents / dashboard / history / quality / machines (P3) ----
@@ -91,8 +91,55 @@ export interface QcRecordIn { order_id: Uuid; check_name: string; result: "pass"
 export interface QcRecordOut { id: Uuid; order_id: Uuid; check_name: string; result: "pass" | "fail"; measured_value: string | null; inspector_id: Uuid | null; note: string | null; created_at: IsoDateTime }
 export interface MachineEventOut { id: Uuid; event_type: string; value: string; happened_at: IsoDateTime }
 export interface JobRef { order_id: Uuid; order_number: string; start_at: IsoDateTime; end_at: IsoDateTime; quantity: DecimalString }
-export interface MachineOverview { machine: MachineOut; telemetry?: MachineTelemetry | null; current_job: JobRef | null; next_jobs: JobRef[]; utilisation_today: number; recent_events: MachineEventOut[]; maintenance_history: MaintenanceWindowOut[] }
+export interface MachinePerformance {
+  speed_ratio: number;
+  setup_overrun_minutes: number;
+  setup_p80_minutes: number;
+  micro_stop_rate: number;
+  sample_count: number;
+  observed_running_seconds: number;
+  last_observed_at: IsoDateTime | null;
+  drift_alert: boolean;
+  summary: string | null;
+}
+export interface MachineOverview { machine: MachineOut; telemetry?: MachineTelemetry | null; performance?: MachinePerformance | null; current_job: JobRef | null; next_jobs: JobRef[]; utilisation_today: number; recent_events: MachineEventOut[]; maintenance_history: MaintenanceWindowOut[] }
 export interface MachineTelemetry { source: "simulator" | "plc" | "manual"; state: "live" | "stale" | "disconnected" | "none"; last_ok_at: IsoDateTime | null }
+export interface PlcAdminConfig {
+  host: string; port: number; unit_id: number; mapping_file: string;
+  poll_seconds: number; heartbeat_seconds: number; power_refresh_seconds: number;
+  mapping_loaded: boolean; mapping_error: string | null;
+}
+export interface PlcAdminMachine {
+  id: Uuid; code: string; name: string; machine_type: string; status: MachineStatus;
+  data_source: "plc" | "simulator" | "manual"; channel: number | null;
+  latest_power_kw: number | null; power_at: IsoDateTime | null;
+  telemetry: {
+    source: "simulator" | "plc" | "manual"; state: "live" | "stale" | "disconnected" | "none";
+    connected: boolean; last_ok_at: IsoDateTime | null; heartbeat_value: number | null;
+    heartbeat_changed_at: IsoDateTime | null; consecutive_failures: number; last_error: string | null;
+  };
+  open_breakdown: { start_at: IsoDateTime; note: string | null; fault_code: number | null; fault_label: string | null } | null;
+}
+export interface PlcAdminOut {
+  as_of: IsoDateTime;
+  config: PlcAdminConfig;
+  summary: {
+    total_machines: number; plc_machines: number; simulator_machines: number; manual_machines: number;
+    live: number; stale: number; disconnected: number; uninitialized: number;
+  };
+  machines: PlcAdminMachine[];
+  adapter: { last_seen: IsoDateTime | null; events_today: number; pending_outbox: number; rejected_outbox: number };
+}
+export interface PlcProbeChannel {
+  channel: number; machine_code: string | null; ok: boolean; protocol_version: number | null;
+  status: MachineStatus | null; fault_code: number | null; fault_label: string | null;
+  heartbeat: number | null; heartbeat_advanced: boolean; counter: number | null;
+  power_kw: number | null; error: string | null;
+}
+export interface PlcProbeOut {
+  ok: boolean; host: string; port: number; unit_id: number;
+  checked_at: IsoDateTime; error: string | null; channels: PlcProbeChannel[];
+}
 export interface FloorMachine { telemetry?: MachineTelemetry | null; id: Uuid; code: string; name: string; machine_type: string; status: MachineStatus; floor_x: number; floor_y: number; rotation?: number; current_order_number: string | null; part_count: number; utilisation_today: number }
 export interface FloorOut { machines: FloorMachine[]; orders_in_production: number; pending_approvals: number; layout?: FloorLayout }
 export interface FloorCatalogItem { kind: string; label: string; category: "Machines" | "Structure" | "Furniture" | "Markings"; width: number; height: number; solid: boolean; resizable: boolean }
@@ -118,9 +165,18 @@ export interface LiveEventDataMap {
   order_state_changed: { order_id: Uuid; from_state: OrderState | null; to_state: OrderState };
   approval_created: { approval_id: Uuid; order_id: Uuid; approval_type: "order" | "replan" };
   machine_status_changed: { machine_id: Uuid; status: MachineStatus };
-  factory_action_applied: { kind: "schedule" | "machine_status" | "breakdown" | "stock_count" | "confirm_fields" | "approve_plan" | "add_part" };
+  factory_action_applied: { kind: "schedule" | "machine_status" | "breakdown" | "stock_count" | "confirm_fields" | "approve_plan" | "add_part" | "calibrate_routing" | "auto_ripple_shift" };
   chat_thread_changed: { thread_id: Uuid };
   chat_proposal_changed: { proposal_id: Uuid };
+  chat_progress: {
+    thread_id: Uuid;
+    entry_id: Uuid;
+    phase: "tool_start" | "tool_done" | "token_delta" | "done";
+    tool?: string;
+    label?: string;
+    delta?: string;
+    stop?: string;
+  };
   permissions_changed: { role: string };
   notification: NoticeTemplates & { user_ids: Uuid[]; kind: string; title: string; body: string | null; link: string | null; agent?: AgentName | null; actionable?: boolean };
 }
@@ -129,6 +185,14 @@ export interface LiveEvent<T extends LiveEventType = LiveEventType> { type: T; d
 
 // ---- Agent huddles (GET /huddles) ----
 export interface HuddleView { facts: Record<Uuid, string[]>; view: string | null; failed: boolean }
+export interface HuddleRound {
+  round: number;
+  picks: Record<Uuid, { option_id: Uuid; reason: string }>;
+  summary: string | null;
+  conflicts: string[];
+  verified: boolean;
+  maintenance_notes?: string[];
+}
 export interface HuddleOut {
   id: Uuid; created_at: IsoDateTime; finished_at: IsoDateTime | null; reason: string;
   status: "new" | "gathering" | "deciding" | "done" | "no_pick";
@@ -136,11 +200,25 @@ export interface HuddleOut {
   views: Partial<Record<"planning" | "material" | "quality" | "order", HuddleView>>;
   picks: Record<Uuid, { option_id: Uuid; reason: string }>;
   summary: string | null;
+  rounds?: HuddleRound[] | null;
   localizations?: Partial<Record<"zh-Hans" | "ms", {
     summary: string | null;
     reasons: Record<Uuid, string | null>;
     views: Partial<Record<"material" | "quality" | "order", string | null>>;
   }>> | null;
+}
+export interface AiImpactOut {
+  chat_turns_total: number;
+  avg_latency_ms: number | null;
+  total_cost_usd: number | null;
+  avg_cost_per_turn_usd: number | null;
+  compacted_threads: number;
+  auto_rippled_shifts: number;
+  verified_huddles: number;
+  huddles_resolved_conflicts: number;
+  plc_profiles_learned: number;
+  plc_drift_alerts: number;
+  factory_memories_count: number;
 }
 
 /** A customer's email answer to a counter-offer, read by the order agent. Sales confirms it. */

@@ -7,19 +7,23 @@ from uuid import NAMESPACE_URL, uuid5
 from zipfile import ZIP_DEFLATED, ZipFile
 
 DEMO_MACHINES = (
-    ("LATHE-01", "lathe_01"),
-    ("LATHE-02", "lathe_02"),
-    ("MILL-01", "mill_01"),
-    ("MILL-02", "mill_02"),
-    ("LASER-01", "laser_01"),
-    ("BRAKE-01", "brake_01"),
-    ("QC-01", "qc_01"),
-    ("PACK-01", "pack_01"),
+    ("LATHE-01", "lathe_01", 1500, 200),
+    ("LATHE-02", "lathe_02", 1500, 200),
+    ("MILL-01", "mill_01", 1800, 250),
+    ("MILL-02", "mill_02", 1800, 250),
+    ("LASER-01", "laser_01", 3000, 500),
+    ("BRAKE-01", "brake_01", 2000, 300),
+    ("QC-01", "qc_01", 100, 30),
+    ("PACK-01", "pack_01", 50, 10),
 )
 
 SIMULATED_MACHINE_PINS = (
     ("start_button", "input", "BOOL"),
     ("fault_input", "input", "BOOL"),
+    ("fault_code_in", "input", "UINT"),
+    ("power_spike", "input", "BOOL"),
+    ("running_ckw", "input", "UINT"),
+    ("idle_ckw", "input", "UINT"),
     ("idle_timeout_seconds", "input", "UINT"),
     ("channel_id", "input", "UINT"),
     ("running_out", "output", "BOOL"),
@@ -29,10 +33,11 @@ SIMULATED_MACHINE_PINS = (
     ("signature_word", "output", "UINT"),
     ("count_hi", "output", "UINT"),
     ("count_lo", "output", "UINT"),
-    ("reserved_word", "output", "UINT"),
+    ("power_ckw", "output", "UINT"),
     ("channel_word", "output", "UINT"),
     ("reset_start", "output", "BOOL"),
     ("reset_fault", "output", "BOOL"),
+    ("reset_spike", "output", "BOOL"),
 )
 
 
@@ -209,12 +214,15 @@ def _build_demo_floor_ld() -> str:
     var_lines = []
     rungs = []
 
-    for ch, (code, slug) in enumerate(DEMO_MACHINES):
+    for ch, (code, slug, running_ckw, idle_ckw) in enumerate(DEMO_MACHINES):
         base = ch * 8
         var_lines.extend([
             f"    start_{slug} : BOOL;",
             f"    fault_{slug} : BOOL;",
             f"    fault_cmd_{slug} : BOOL;",
+            f"    fault_code_{slug} : UINT;",
+            f"    power_spike_{slug} : BOOL;",
+            f"    spike_cmd_{slug} : BOOL;",
             f"    running_{slug} : BOOL;",
             f"    machine_{ch} : SimulatedMachine;",
             f"    run_{ch} : UINT AT %QW{base};",
@@ -223,7 +231,7 @@ def _build_demo_floor_ld() -> str:
             f"    signature_{ch} : UINT AT %QW{base + 3};",
             f"    count_hi_{ch} : UINT AT %QW{base + 4};",
             f"    count_lo_{ch} : UINT AT %QW{base + 5};",
-            f"    reserved_{ch} : UINT AT %QW{base + 6};",
+            f"    power_{ch} : UINT AT %QW{base + 6};",
             f"    channel_{ch} : UINT AT %QW{base + 7};",
         ])
 
@@ -236,7 +244,7 @@ def _build_demo_floor_ld() -> str:
         f_right = _rail(f_rung_id, "right", 280, 95.2, f_rail_y)
         rungs.append({
             "id": f_rung_id,
-            "comment": f"{code} (Ch {ch}) Fault / E-Stop — right-click fault_{slug} -> Force True to fault, Release Force to clear",
+            "comment": f"{code} (Ch {ch}) Fault / E-Stop — Force True = #1 E-Stop (or set fault_code_{slug} to 1..6); Release Force clears",
             "defaultBounds": [280, 95.2],
             "reactFlowViewport": [280, 115.2],
             "selectedNodes": [],
@@ -248,16 +256,37 @@ def _build_demo_floor_ld() -> str:
             ],
         })
 
-        # Rung B: Start contact -> SimulatedMachine FB -> running coil + %QW outputs + auto-reset on Release Force
+        # Rung B: Power Spike contact -> spike_cmd coil
+        s_rung_id = f"rung_main_{_uid(f'spike-rung-{ch}')}"
+        s_rail_y = 47.0
+        s_left = _rail(s_rung_id, "left", 0, 95.2, s_rail_y)
+        s_contact = _contact_or_coil("contact", f"spike-contact-{ch}", f"power_spike_{slug}", 40, s_rail_y)
+        s_coil = _contact_or_coil("coil", f"spike-coil-{ch}", f"spike_cmd_{slug}", 190, s_rail_y)
+        s_right = _rail(s_rung_id, "right", 280, 95.2, s_rail_y)
+        rungs.append({
+            "id": s_rung_id,
+            "comment": f"{code} (Ch {ch}) Power Spike — Force True = +50% overload power ({running_ckw / 100:.1f}->{running_ckw * 1.5 / 100:.1f} kW); Release Force clears",
+            "defaultBounds": [280, 95.2],
+            "reactFlowViewport": [280, 115.2],
+            "selectedNodes": [],
+            "nodes": [s_left, s_contact, s_coil, s_right],
+            "edges": [
+                _edge(s_left["id"], s_contact["id"], "left-rail", "input"),
+                _edge(s_contact["id"], s_coil["id"], "output", "input"),
+                _edge(s_coil["id"], s_right["id"], "output", "right-rail"),
+            ],
+        })
+
+        # Rung C: Start contact -> SimulatedMachine FB -> running coil + %QW outputs + auto-reset on Release Force
         m_rung_id = f"rung_main_{_uid(f'machine-rung-{ch}')}"
-        block_x, block_y, block_w, pin_step = 240.0, 20.0, 140.0, 24.0
+        block_x, block_y, block_w, pin_step = 260.0, 20.0, 150.0, 24.0
         rail_y = block_y + 28.0  # 48.0
-        rung_h, rung_w = 340.0, 600.0
-        block_h = 28.0 + 10 * pin_step + 24.0
+        rung_h, rung_w = 370.0, 640.0
+        block_h = 28.0 + 11 * pin_step + 24.0
 
         m_left = _rail(m_rung_id, "left", 0, rung_h, rail_y)
         m_contact = _contact_or_coil("contact", f"start-contact-{ch}", f"start_{slug}", 40, rail_y)
-        m_coil = _contact_or_coil("coil", f"run-coil-{ch}", f"running_{slug}", 520, rail_y)
+        m_coil = _contact_or_coil("coil", f"run-coil-{ch}", f"running_{slug}", 560, rail_y)
         m_right = _rail(m_rung_id, "right", rung_w, rung_h, rail_y)
 
         block_id = f"BLOCK_{_uid(f'block-{ch}')}"
@@ -274,8 +303,12 @@ def _build_demo_floor_ld() -> str:
 
         input_bindings = [
             ("fault_input", "BOOL", f"fault_cmd_{slug}", 1),
-            ("idle_timeout_seconds", "UINT", "120", 2),
-            ("channel_id", "UINT", str(ch), 3),
+            ("fault_code_in", "UINT", f"fault_code_{slug}", 2),
+            ("power_spike", "BOOL", f"spike_cmd_{slug}", 3),
+            ("running_ckw", "UINT", str(running_ckw), 4),
+            ("idle_ckw", "UINT", str(idle_ckw), 5),
+            ("idle_timeout_seconds", "UINT", "120", 6),
+            ("channel_id", "UINT", str(ch), 7),
         ]
         output_bindings = [
             ("run_word", "UINT", f"run_{ch}", 1),
@@ -284,10 +317,11 @@ def _build_demo_floor_ld() -> str:
             ("signature_word", "UINT", f"signature_{ch}", 4),
             ("count_hi", "UINT", f"count_hi_{ch}", 5),
             ("count_lo", "UINT", f"count_lo_{ch}", 6),
-            ("reserved_word", "UINT", f"reserved_{ch}", 7),
+            ("power_ckw", "UINT", f"power_{ch}", 7),
             ("channel_word", "UINT", f"channel_{ch}", 8),
             ("reset_start", "BOOL", f"start_{slug}", 9),
             ("reset_fault", "BOOL", f"fault_{slug}", 10),
+            ("reset_spike", "BOOL", f"power_spike_{slug}", 11),
         ]
 
         connected_vars = [
@@ -316,7 +350,7 @@ def _build_demo_floor_ld() -> str:
                         {"name": n, "class": c, "type": {"definition": "base-type", "value": t}}
                         for n, c, t in SIMULATED_MACHINE_PINS
                     ],
-                    "documentation": "Force True on start_button = +1 stroke (Running for 120s); Release Force auto-resets to FALSE with 0 extra count.",
+                    "documentation": "Protocol v2 (19784): Force True on start = +1 stroke (Running 120s), live power (0.01 kW), structured fault codes 1..6.",
                     "extensible": False,
                 },
                 "variable": {
@@ -354,18 +388,18 @@ def _build_demo_floor_ld() -> str:
         ]
 
         for pin, ptype, val, idx in input_bindings:
-            vnode = _var_node(f"in-{ch}-{pin}", "input", val, block_id, pin, "input", ptype, 110.0, rail_y + idx * pin_step, 110.0)
+            vnode = _var_node(f"in-{ch}-{pin}", "input", val, block_id, pin, "input", ptype, 105.0, rail_y + idx * pin_step, 130.0)
             nodes.append(vnode)
             edges.append(_edge(vnode["id"], block_id, "output", pin))
 
         for pin, ptype, val, idx in output_bindings:
-            vnode = _var_node(f"out-{ch}-{pin}", "output", val, block_id, pin, "output", ptype, 400.0, rail_y + idx * pin_step, 105.0)
+            vnode = _var_node(f"out-{ch}-{pin}", "output", val, block_id, pin, "output", ptype, 430.0, rail_y + idx * pin_step, 115.0)
             nodes.append(vnode)
             edges.append(_edge(block_id, vnode["id"], pin, "input"))
 
         rungs.append({
             "id": m_rung_id,
-            "comment": f"{code} (Ch {ch}) Stroke — Force True on start_{slug} = +1 part (Running 2 min); Release Force snaps back to FALSE (+0)",
+            "comment": f"{code} (Ch {ch}) Stroke — Force True on start_{slug} = +1 part (Running 2 min, {running_ckw / 100:.1f} kW); Release Force snaps back (+0)",
             "defaultBounds": [rung_w, rung_h],
             "reactFlowViewport": [rung_w, rung_h + 20],
             "selectedNodes": [],

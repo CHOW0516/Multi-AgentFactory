@@ -58,9 +58,9 @@ export const useGuide = create<GuideState>((set, get) => ({
   },
 }));
 
-/** The element a guide step or glow points at. */
-export function findSpot(target: string): HTMLElement | null {
-  return document.querySelector<HTMLElement>(`[data-guide="${target.replace(/["\\]/g, "\\$&")}"]`);
+/** The element a guide step or glow points at (HTML or SVG). */
+export function findSpot(target: string): Element | null {
+  return document.querySelector(`[data-guide="${target.replace(/["\\]/g, "\\$&")}"]`);
 }
 
 /** Orders stuck on something this user can fix (Ping's badge and "Needs you" list). */

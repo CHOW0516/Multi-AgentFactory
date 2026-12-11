@@ -1,5 +1,6 @@
 import { Select } from "../../components/Select";
 import { useCan } from "../../components/roles";
+import { useChatPanel } from "../../components/chat-store";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { apiFetch } from "../../api/client";
@@ -20,6 +21,7 @@ export function MachineDrawer({ machine, onClose, onLocate }: { machine: FloorMa
   const t = useText();
   const client = useQueryClient();
   const canOperate = useCan("machines.report");
+  const requestPrompt = useChatPanel((state) => state.requestPrompt);
   const path = `/machines/${encodeURIComponent(machine.id)}`;
   const details = useQuery({
     queryKey: overviewKey(machine.id), queryFn: ({ signal }) => apiFetch<MachineOverview>(`${path}/overview`, { signal }),
@@ -56,10 +58,15 @@ export function MachineDrawer({ machine, onClose, onLocate }: { machine: FloorMa
   return <Inspector title={machine.name} code={machine.code} icon="factory" onLocate={onLocate} onClose={onClose} testId="machine-drawer">
     <div className="floor-inspector-state">
       <span className="floor-status" data-status={currentStatus}><i />{statusNames[currentStatus]}</span>
+      {machine.telemetry?.source === "plc" && machine.telemetry.state !== "none" && (
+        <span className="floor-plc-pill" data-plc-state={machine.telemetry.state} data-testid="drawer-plc-badge">
+          {machine.telemetry.state === "live" ? t("PLC Live") : machine.telemetry.state === "stale" ? t("PLC Stale") : t("PLC Offline")}
+        </span>
+      )}
       <span>{machine.current_order_number ?? "No active order"}</span>
     </div>
     {machine.telemetry?.source === "plc" && (machine.telemetry.state === "stale" || machine.telemetry.state === "disconnected") && (
-      <p className="p5-notice" role="status" data-testid="telemetry-notice">
+      <p className="p5-notice" role="status" data-testid="telemetry-notice" data-guide="telemetry-notice">
         {t(machine.telemetry.state === "stale"
           ? "PLC data is stale: the status above may be out of date."
           : "PLC connection lost: the status above is the last known value, not a breakdown.")}
@@ -73,6 +80,42 @@ export function MachineDrawer({ machine, onClose, onLocate }: { machine: FloorMa
           <progress max={1} value={current.utilisation_today} aria-label={t("Machine utilisation")} /></div>
         <div><dt>{t("Parts recorded")}</dt><dd>{machine.part_count.toLocaleString()}</dd></div>
       </dl>
+      {current.performance && current.performance.sample_count > 0 && (
+        <section className="card compact stack" data-testid="machine-plc-performance" aria-label={t("PLC speed and human-error profile")}>
+          <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+            <h3 style={{ margin: 0 }}>{t("PLC speed & setup profile")}</h3>
+            {current.performance.drift_alert && <span className="badge badge-warn">{t("Drift alert")}</span>}
+          </div>
+          <dl className="floor-inspector-metrics">
+            <div>
+              <dt>{t("Effective cycle speed")}</dt>
+              <dd>{current.performance.speed_ratio.toFixed(2)}×</dd>
+            </div>
+            <div>
+              <dt>{t("Avg setup overrun")}</dt>
+              <dd>+{current.performance.setup_overrun_minutes.toFixed(0)} min <small className="muted">(P80 +{current.performance.setup_p80_minutes.toFixed(0)}m)</small></dd>
+            </div>
+            <div>
+              <dt>{t("Micro-stop rate")}</dt>
+              <dd>{(current.performance.micro_stop_rate * 100).toFixed(1)}%</dd>
+            </div>
+            <div>
+              <dt>{t("Learned from")}</dt>
+              <dd>{t("{count} jobs", { count: current.performance.sample_count })}</dd>
+            </div>
+          </dl>
+          {current.performance.summary && <p className="small muted" style={{ margin: 0 }}>{current.performance.summary}</p>}
+          {current.performance.drift_alert && (
+            <button
+              type="button"
+              className="button button-small"
+              onClick={() => requestPrompt(t("Check PLC speed drift on {code} and prepare a routing calibration if needed.", { code: machine.code }))}
+            >
+              {t("Ask Ping to calibrate routing")}
+            </button>
+          )}
+        </section>
+      )}
       <section><h3>{t("Current job")}</h3><p className="floor-current-job">{current.current_job ? <Job job={current.current_job} /> : t("No current job")}</p></section>
       <section><h3>{t("Next jobs")}</h3><CompactList items={current.next_jobs} label={t("jobs")} empty="No jobs scheduled."
         itemKey={(job) => `${job.order_id}-${job.start_at}`} render={(job) => <Job job={job} />} /></section>
@@ -80,7 +123,7 @@ export function MachineDrawer({ machine, onClose, onLocate }: { machine: FloorMa
         itemKey={(entry) => entry.id} render={(entry) => <><strong>{entry.event_type.replaceAll("_", " ")}</strong> · {entry.value}<small>{formatDateTime(entry.happened_at)}</small></>} /></section>
       <details className="inspector-more inspector-section"><summary>{t("Maintenance history")} <span>{current.maintenance_history.length}</span></summary>
         <CompactList items={current.maintenance_history} label={t("records")} empty="No maintenance recorded."
-          itemKey={(entry) => `${entry.start_at}-${entry.maintenance_type}`} render={(entry) => <><strong>{entry.maintenance_type}</strong><small>{formatDateTime(entry.start_at)}{entry.end_at ? ` – ${formatDateTime(entry.end_at)}` : " · Ongoing"}</small></>} />
+          itemKey={(entry) => `${entry.start_at}-${entry.maintenance_type}`} render={(entry) => <><strong>{entry.maintenance_type}</strong>{entry.note ? ` · ${entry.note}` : ""}<small>{formatDateTime(entry.start_at)}{entry.end_at ? ` – ${formatDateTime(entry.end_at)}` : " · Ongoing"}</small></>} />
       </details>
     </>}
     {canOperate && <section>

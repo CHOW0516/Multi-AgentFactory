@@ -11,12 +11,14 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
     Text,
     Time,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -131,3 +133,40 @@ class MaintenanceEvent(TableBase):
     end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     note: Mapped[str | None] = mapped_column(Text)
     downtime_hours: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
+
+
+class MachinePerformanceProfile(TableBase):
+    """Learned PLC cycle-speed ratio and human/setup overhead per machine (and optional part)."""
+
+    __tablename__ = "machine_performance_profiles"
+    __table_args__ = (
+        Index(
+            "uq_machine_perf_machine_default",
+            "machine_id",
+            unique=True,
+            postgresql_where=text("part_id IS NULL"),
+        ),
+        Index(
+            "uq_machine_perf_machine_part",
+            "machine_id",
+            "part_id",
+            unique=True,
+            postgresql_where=text("part_id IS NOT NULL"),
+        ),
+    )
+
+    machine_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("machines.id", ondelete="CASCADE"), index=True)
+    part_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("parts.id", ondelete="CASCADE"))
+    speed_ratio: Mapped[Decimal] = mapped_column(Numeric(6, 4), default=Decimal("1.0000"), server_default="1.0000")
+    setup_overrun_minutes: Mapped[Decimal] = mapped_column(
+        Numeric(8, 2), default=Decimal("0.00"), server_default="0.00"
+    )
+    setup_p80_minutes: Mapped[Decimal] = mapped_column(
+        Numeric(8, 2), default=Decimal("0.00"), server_default="0.00"
+    )
+    micro_stop_rate: Mapped[Decimal] = mapped_column(
+        Numeric(6, 4), default=Decimal("0.0000"), server_default="0.0000"
+    )
+    sample_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    observed_running_seconds: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    last_observed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

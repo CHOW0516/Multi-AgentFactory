@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { apiFetch, useLiveEvents } from "../../api/client";
 import type { FloorLayout, FloorMachine, FloorOut, LiveEventDataMap, MachineOverview } from "../../api/types";
 import { useRole } from "../../components/roles";
 import { QueryNotice } from "../../figures/figure-ui";
 import { useDemoEvents } from "../../figures/demo-events";
+import { useGuide, type OrderGuide } from "../../global/guide/guide-store";
 import { Icon } from "../../shell/icons";
 import { useThemeStore } from "../../theme/theme-store";
 import { FloorScene, type CartArrival, type FocusRequest } from "./FloorScene";
@@ -18,11 +19,15 @@ import { useText } from "../../i18n/locale";
 
 const emptyMachines: FloorOut["machines"] = [];
 
-export function SceneMetric({ icon, label, value }: { icon: string; label: string; value: ReactNode }) {
-  return <div className="floor-metric floor-panel">
+export function SceneMetric({ icon, label, value, to }: { icon: string; label: string; value: ReactNode; to?: string }) {
+  const inner = <>
     <span className="floor-tile-icon"><Icon name={icon} size={18} /></span>
     <div><dt>{label}</dt><dd>{value}</dd></div>
-  </div>;
+  </>;
+  if (to) {
+    return <Link to={to} className="floor-metric floor-panel floor-metric-link">{inner}</Link>;
+  }
+  return <div className="floor-metric floor-panel">{inner}</div>;
 }
 
 function MachineRoster({ machines, onInspect }: { machines: FloorMachine[]; onInspect: (id: string) => void }) {
@@ -46,6 +51,11 @@ function MachineRoster({ machines, onInspect }: { machines: FloorMachine[]; onIn
         {shown.map((machine) => <li key={machine.id}>
           <button type="button" onClick={() => onInspect(machine.id)}>
             <span><strong>{machine.code}</strong><small>{machine.name}</small></span>
+            {machine.telemetry?.source === "plc" && machine.telemetry.state !== "none" && (
+              <span className="floor-plc-pill" data-plc-state={machine.telemetry.state}>
+                {machine.telemetry.state === "live" ? "PLC" : machine.telemetry.state === "stale" ? t("Stale") : t("Offline")}
+              </span>
+            )}
             <span className="floor-status" data-status={machine.status}><i />{statusNames[machine.status]}</span>
             <Icon name="chevron-right" size={14} />
           </button>
@@ -61,6 +71,10 @@ export function FactoryFloor() {
   const client = useQueryClient();
   const role = useRole();
   const { search } = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const startGuide = useGuide((state) => state.start);
+  const guidedMachine = useRef<string | null>(null);
+  const deepLinkedMachine = useRef<string | null>(null);
   const [editing, setEditing] = useState(() => role === "admin" && new URLSearchParams(search).get("edit") === "floor");
   const [editingLayout, setEditingLayout] = useState<FloorLayout | null>(null);
   const layout = useQuery({ queryKey: ["floor-layout"], queryFn: ({ signal }) => apiFetch<FloorLayout>("/floor/layout", { signal }),
@@ -80,6 +94,27 @@ export function FactoryFloor() {
   const highlighted = machines.find((machine) => machine.id === hover);
   const machine = machines.find((machine) => machine.id === selected);
   const running = machines.filter((entry) => entry.status === "running").length;
+  const machineParam = searchParams.get("machine");
+  const wantsGuide = searchParams.get("guide") === "1";
+
+  useEffect(() => {
+    if (!machineParam || !machines.length) return;
+    const match = machines.find((entry) => entry.id === machineParam || entry.code.toUpperCase() === machineParam.toUpperCase());
+    if (!match) return;
+    if (deepLinkedMachine.current !== `${match.id}:${wantsGuide}`) {
+      deepLinkedMachine.current = `${match.id}:${wantsGuide}`;
+      setSelected(match.id);
+      setFocus({ id: match.id });
+    }
+    if (!wantsGuide || guidedMachine.current === match.code) return;
+    guidedMachine.current = match.code;
+    const next = new URLSearchParams(searchParams);
+    next.delete("guide");
+    setSearchParams(next, { replace: true });
+    void apiFetch<OrderGuide | null>(`/machines/${encodeURIComponent(match.code)}/guide`)
+      .then((guide) => { if (guide) startGuide(guide); })
+      .catch(() => {});
+  }, [machineParam, wantsGuide, machines, searchParams, setSearchParams, startGuide]);
   const inspect = useCallback((id: string) => {
     const trigger = document.activeElement;
     if ((trigger instanceof HTMLElement || trigger instanceof SVGElement) && trigger !== document.body &&
@@ -116,6 +151,14 @@ export function FactoryFloor() {
     void client.invalidateQueries({ queryKey: overviewKey(change.machine_id) });
   });
   useLiveEvents(["approval_created", "order_state_changed"], floorRefresh.request);
+  useLiveEvents(["notification"], (event) => {
+    const notice = event.data as LiveEventDataMap["notification"];
+    if (notice.kind === "plc_telemetry") {
+      floorRefresh.request();
+      if (selectedRef.current) void client.invalidateQueries({ queryKey: overviewKey(selectedRef.current) });
+      void client.invalidateQueries({ queryKey: ["guide", "problems"] });
+    }
+  });
   useLiveEvents(["agent_message"], (event) => {
     const message = event.data as LiveEventDataMap["agent_message"];
     const destination = issueDestination(message, machines);
@@ -145,9 +188,9 @@ export function FactoryFloor() {
       <h1>{t("Factory floor")}</h1>
       {role === "admin" && <button type="button" className="button floor-edit-toggle" aria-pressed="false" onClick={() => { setEditingLayout(null); setEditing(true); }}>{t("Edit floor")}</button>}
       <dl className="floor-metrics">
-        <SceneMetric icon="factory" label={t("Machines running")} value={floor.data ? <>{running}<span> / {machines.length}</span></> : "—"} />
-        <SceneMetric icon="orders" label={t("Orders in production")} value={floor.data?.orders_in_production ?? "—"} />
-        <SceneMetric icon="approvals" label={t("Pending approvals")} value={floor.data?.pending_approvals ?? "—"} />
+        <SceneMetric icon="factory" label={t("Machines running")} value={floor.data ? <>{running}<span> / {machines.length}</span></> : "—"} to="/schedule" />
+        <SceneMetric icon="orders" label={t("Orders in production")} value={floor.data?.orders_in_production ?? "—"} to="/orders?status=IN_PRODUCTION" />
+        <SceneMetric icon="approvals" label={t("Pending approvals")} value={floor.data?.pending_approvals ?? "—"} to="/orders?needs_decision=1" />
       </dl>
       <QueryNotice pending={floor.isPending} error={floor.isError} retry={() => void floor.refetch()} />
       {floor.data && machines.length === 0 && <p className="p5-notice">{t("No machines are registered.")}</p>}
