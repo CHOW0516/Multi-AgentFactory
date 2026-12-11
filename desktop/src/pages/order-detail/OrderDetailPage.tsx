@@ -36,6 +36,7 @@ export function OrderDetailPage() {
   const huddle = useOrderHuddle(useCan("orders.view") ? orderId : undefined);
   const fieldsSectionRef = useRef<HTMLElement>(null);
   const [planReviewApprovalId, setPlanReviewApprovalId] = useState<string | null>(null);
+  const [detailFocus, setDetailFocus] = useState<"all" | "po" | "lines" | "comms">("all");
   const autoOpenedRef = useRef<string | null>(null);
 
   const orderQuery = useQuery({ queryKey: ["orders", orderId], queryFn: () => apiFetch<OrderDetail>(`/orders/${orderId}`) });
@@ -92,7 +93,14 @@ export function OrderDetailPage() {
           <div className="stack">
             <Link to="/orders" className="small">{t("← Orders")}</Link>
             <PageHeader title={order.order_number}
-              subtitle={<>{order.customer_name} {t("· PO")} {order.po_number ?? "—"} {t("· due")} {formatDate(order.due_date)}{order.promised_date ? ` · promised ${formatDate(order.promised_date)}` : ""}</>}
+              subtitle={
+                <div className="order-meta-chips">
+                  <span className="order-meta-chip">{t("Customer")}: <strong>{order.customer_name}</strong></span>
+                  <span className="order-meta-chip">{t("PO")}: <strong className="mono">{order.po_number ?? "—"}</strong></span>
+                  <span className="order-meta-chip">{t("Due")}: <strong className="mono">{formatDate(order.due_date)}</strong></span>
+                  {order.promised_date ? <span className="order-meta-chip">{t("Promised")}: <strong className="mono">{formatDate(order.promised_date)}</strong></span> : null}
+                </div>
+              }
               actions={<>
                 <OrderStatusBadge state={order.status} testId="order-status" />
                 {!order.progress ? <OrderActions order={order} /> : null}
@@ -107,7 +115,10 @@ export function OrderDetailPage() {
                 progress={order.progress}
                 timeline={timelineQuery.data ?? []}
                 onOpenPlanReview={(approvalId) => setPlanReviewApprovalId(approvalId)}
-                onReviewFields={() => fieldsSectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" })}
+                onReviewFields={() => {
+                  setDetailFocus("po");
+                  requestAnimationFrame(() => fieldsSectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }));
+                }}
                 scheduleExtra={planReviewApprovalId ? (
                   <SchedulePlanReview
                     approvalId={planReviewApprovalId}
@@ -120,99 +131,116 @@ export function OrderDetailPage() {
               />
             ) : null}
 
-            <div className="split-view">
-              <section className="card compact" aria-label={t("Purchase order document")}>
-                <h2 className="section-title">{t("Purchase order")}</h2>
-                <PdfViewer path={order.source_document_id ? `/orders/${order.id}/document` : null} title={`PO ${order.po_number ?? ""}`} />
-              </section>
-              <section ref={fieldsSectionRef} className="card compact" aria-label={needsFieldCheck ? t("Field check") : t("Extracted fields")}>
-                <h2 className="section-title">{needsFieldCheck ? t("Field check") : t("Extracted fields")}</h2>
-                <QueryState query={fieldsQuery}>
-                  {(fields) => (
-                    <FieldCheck key={orderId} orderId={orderId} fields={fields} editable={needsFieldCheck && canCheckFields} saving={confirmFields.isPending}
-                      error={confirmFields.isError ? String(confirmFields.error.message) : null}
-                      onConfirm={(corrections) => confirmFields.mutate(corrections)} userName={userName} />
-                  )}
-                </QueryState>
-              </section>
+            <div className="segment-bar" role="group" aria-label={t("Order sections")}>
+              <button type="button" className="segment-pill" aria-pressed={detailFocus === "all"} onClick={() => setDetailFocus("all")}>{t("All sections")}</button>
+              <button type="button" className="segment-pill" aria-pressed={detailFocus === "po"} onClick={() => setDetailFocus("po")}>{t("PO & extracted fields")}</button>
+              <button type="button" className="segment-pill" aria-pressed={detailFocus === "lines"} onClick={() => setDetailFocus("lines")}>
+                {t("Lines")} <span className="segment-pill-count">{order.lines.length}</span>
+              </button>
+              <button type="button" className="segment-pill" aria-pressed={detailFocus === "comms"} onClick={() => setDetailFocus("comms")}>{t("Plan & communications")}</button>
             </div>
 
-            <section className="card compact" aria-label={t("Order lines")}>
-              <h2 className="section-title">{t("Lines")}</h2>
-              <table className="field-table">
-                <thead><tr><th>#</th><th>{t("Part")}</th><th>{t("Rev")}</th><th className="align-right">{t("Quantity")}</th>{canSeePrices ? <th className="align-right">{t("Unit price")}</th> : null}</tr></thead>
-                <tbody>
-                  {order.lines.map((line) => (
-                    <tr key={line.id}>
-                      <td>{line.line_number}</td><td>{line.part_number_text ?? "—"}</td><td>{line.revision_text ?? "—"}</td>
-                      <td className="align-right">{formatNumber(line.quantity)}</td>
-                      {canSeePrices ? <td className="align-right"><Money value={line.unit_price} /></td> : null}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
+            {(detailFocus === "all" || detailFocus === "po") ? (
+              <div className="split-view">
+                <section className="card compact" aria-label={t("Purchase order document")}>
+                  <h2 className="section-title">{t("Purchase order")}</h2>
+                  <PdfViewer path={order.source_document_id ? `/orders/${order.id}/document` : null} title={`PO ${order.po_number ?? ""}`} />
+                </section>
+                <section ref={fieldsSectionRef} className="card compact" aria-label={needsFieldCheck ? t("Field check") : t("Extracted fields")}>
+                  <h2 className="section-title">{needsFieldCheck ? t("Field check") : t("Extracted fields")}</h2>
+                  <QueryState query={fieldsQuery}>
+                    {(fields) => (
+                      <FieldCheck key={orderId} orderId={orderId} fields={fields} editable={needsFieldCheck && canCheckFields} saving={confirmFields.isPending}
+                        error={confirmFields.isError ? String(confirmFields.error.message) : null}
+                        onConfirm={(corrections) => confirmFields.mutate(corrections)} userName={userName} />
+                    )}
+                  </QueryState>
+                </section>
+              </div>
+            ) : null}
 
-            <div className="grid-2">
-              <section className="card compact" aria-label={t("Plan")}>
-                <h2 className="section-title">{t("Plan")}</h2>
-                {chosenPlan ? (
-                  <dl className="small">
-                    <dt className="muted">{t("Option")}</dt><dd>{nameLabel(chosenPlan.option_type)}</dd>
-                    <dt className="muted">{t("Finish")}</dt><dd>{formatDate(chosenPlan.finish_date)}</dd>
-                    {Number(chosenPlan.overtime_hours) > 0 ? <><dt className="muted">{t("Overtime")}</dt><dd>{chosenPlan.overtime_hours} h</dd></> : null}
-                    {chosenPlan.explanation ? <><dt className="muted">{t("Why")}</dt><dd>{chosenPlan.explanation}</dd></> : null}
-                  </dl>
-                ) : <p className="muted small">{t("No plan yet.")}</p>}
-              </section>
-              <section className="card compact" aria-label={t("Customer reply")}>
-                <h2 className="section-title">{t("Customer reply")}</h2>
-                {message ? (
-                  <>
-                    <p className="small muted" data-testid="customer-reply-status">{message.subject} · {message.status === "draft" ? t("draft")
-                      : t(message.status === "sent_by_gmail" ? "sent by Gmail {time}" : "marked sent {time}", { time: formatDateTime(message.sent_at) })}</p>
-                    {message.status === "draft" && message.send_to ? <p className="small">{t("Send to")}: {message.send_to}</p> : null}
-                    <pre className="message-preview" data-testid="customer-reply-draft">{message.draft_text}</pre>
-                    {canMarkSent && message.status === "draft" ? (
-                      <div className="dialog-footer">
-                        {message.can_send_by_gmail ? (
-                          <>
-                            <button type="button" className="button" disabled={markSent.isPending || sendByGmail.isPending} onClick={() => markSent.mutate()}>
-                              {t("I sent it myself")}
-                            </button>
-                            <button type="button" className="button button-primary" data-testid="send-reply-gmail"
-                              disabled={markSent.isPending || sendByGmail.isPending} onClick={() => sendByGmail.mutate()}>
-                              {t(sendByGmail.isPending ? "Sending…" : "Send by Gmail")}
-                            </button>
-                          </>
-                        ) : (
-                          <button type="button" className="button button-primary" disabled={markSent.isPending} onClick={() => markSent.mutate()}>
-                            {t("Mark as sent")}
-                          </button>
-                        )}
-                      </div>
-                    ) : null}
-                    {message.status === "draft" && !message.can_send_by_gmail && canMarkSent ? (
-                      <p className="small muted">{t("The app does not email this reply. Send it yourself, then press Mark as sent. Connect the shared Gmail (Settings, Mailbox) to send it from here.")}</p>
-                    ) : null}
-                    {sendByGmail.isError ? <p className="error-text" role="alert">{sendByGmail.error.message}</p> : null}
-                  </>
-                ) : <p className="muted small">{t("No reply drafted yet.")}</p>}
-              </section>
-            </div>
-
-            {repliesQuery.data?.length ? (
-              <section className="card compact" aria-label={t("Customer replies")}>
-                <h2 className="section-title">{t("Customer replies")}</h2>
-                <CustomerReplies order={order} replies={repliesQuery.data} />
+            {(detailFocus === "all" || detailFocus === "lines") ? (
+              <section className="card compact" aria-label={t("Order lines")}>
+                <h2 className="section-title">{t("Lines")}</h2>
+                <table className="field-table">
+                  <thead><tr><th>#</th><th>{t("Part")}</th><th>{t("Rev")}</th><th className="align-right">{t("Quantity")}</th>{canSeePrices ? <th className="align-right">{t("Unit price")}</th> : null}</tr></thead>
+                  <tbody>
+                    {order.lines.map((line) => (
+                      <tr key={line.id}>
+                        <td>{line.line_number}</td><td className="mono">{line.part_number_text ?? "—"}</td><td className="mono">{line.revision_text ?? "—"}</td>
+                        <td className="align-right">{formatNumber(line.quantity)}</td>
+                        {canSeePrices ? <td className="align-right"><Money value={line.unit_price} /></td> : null}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </section>
             ) : null}
 
-            {huddle ? (
-              <section className="card compact" aria-label={t("Agent huddle")}>
-                <h2 className="section-title">{t("Agent huddle")}</h2>
-                <HuddleCard huddle={huddle} orderId={orderId} />
-              </section>
+            {(detailFocus === "all" || detailFocus === "comms") ? (
+              <>
+                <div className="grid-2">
+                  <section className="card compact" aria-label={t("Plan")}>
+                    <h2 className="section-title">{t("Plan")}</h2>
+                    {chosenPlan ? (
+                      <dl className="small">
+                        <dt className="muted">{t("Option")}</dt><dd>{nameLabel(chosenPlan.option_type)}</dd>
+                        <dt className="muted">{t("Finish")}</dt><dd className="mono">{formatDate(chosenPlan.finish_date)}</dd>
+                        {Number(chosenPlan.overtime_hours) > 0 ? <><dt className="muted">{t("Overtime")}</dt><dd className="mono">{chosenPlan.overtime_hours} h</dd></> : null}
+                        {chosenPlan.explanation ? <><dt className="muted">{t("Why")}</dt><dd>{chosenPlan.explanation}</dd></> : null}
+                      </dl>
+                    ) : <p className="muted small">{t("No plan yet.")}</p>}
+                  </section>
+                  <section className="card compact" aria-label={t("Customer reply")}>
+                    <h2 className="section-title">{t("Customer reply")}</h2>
+                    {message ? (
+                      <>
+                        <p className="small muted" data-testid="customer-reply-status">{message.subject} · {message.status === "draft" ? t("draft")
+                          : t(message.status === "sent_by_gmail" ? "sent by Gmail {time}" : "marked sent {time}", { time: formatDateTime(message.sent_at) })}</p>
+                        {message.status === "draft" && message.send_to ? <p className="small">{t("Send to")}: {message.send_to}</p> : null}
+                        <pre className="message-preview" data-testid="customer-reply-draft">{message.draft_text}</pre>
+                        {canMarkSent && message.status === "draft" ? (
+                          <div className="dialog-footer">
+                            {message.can_send_by_gmail ? (
+                              <>
+                                <button type="button" className="button" disabled={markSent.isPending || sendByGmail.isPending} onClick={() => markSent.mutate()}>
+                                  {t("I sent it myself")}
+                                </button>
+                                <button type="button" className="button button-primary" data-testid="send-reply-gmail"
+                                  disabled={markSent.isPending || sendByGmail.isPending} onClick={() => sendByGmail.mutate()}>
+                                  {t(sendByGmail.isPending ? "Sending…" : "Send by Gmail")}
+                                </button>
+                              </>
+                            ) : (
+                              <button type="button" className="button button-primary" disabled={markSent.isPending} onClick={() => markSent.mutate()}>
+                                {t("Mark as sent")}
+                              </button>
+                            )}
+                          </div>
+                        ) : null}
+                        {message.status === "draft" && !message.can_send_by_gmail && canMarkSent ? (
+                          <p className="small muted">{t("The app does not email this reply. Send it yourself, then press Mark as sent. Connect the shared Gmail (Settings, Mailbox) to send it from here.")}</p>
+                        ) : null}
+                        {sendByGmail.isError ? <p className="error-text" role="alert">{sendByGmail.error.message}</p> : null}
+                      </>
+                    ) : <p className="muted small">{t("No reply drafted yet.")}</p>}
+                  </section>
+                </div>
+
+                {repliesQuery.data?.length ? (
+                  <section className="card compact" aria-label={t("Customer replies")}>
+                    <h2 className="section-title">{t("Customer replies")}</h2>
+                    <CustomerReplies order={order} replies={repliesQuery.data} />
+                  </section>
+                ) : null}
+
+                {huddle ? (
+                  <section className="huddle-callout" aria-label={t("Agent huddle")}>
+                    <h2 className="section-title">{t("Agent huddle")}</h2>
+                    <HuddleCard huddle={huddle} orderId={orderId} />
+                  </section>
+                ) : null}
+              </>
             ) : null}
 
             {!order.progress ? (

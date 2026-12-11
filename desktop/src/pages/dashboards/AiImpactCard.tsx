@@ -29,32 +29,32 @@ export function AiImpactCard() {
       </header>
       <div className="grid-tiles">
         <article className="card compact kpi-tile">
-          <span className="small muted">{t("Auto-rippled shifts")}</span>
-          <strong>{data.auto_rippled_shifts}</strong>
-          <small className="muted">{t("Absorbed without manager interruption")}</small>
+          <span className="kpi-label">{t("Auto-rippled shifts")}</span>
+          <div className="kpi-value">{data.auto_rippled_shifts}</div>
+          <small className="kpi-sub">{t("Absorbed without manager interruption")}</small>
         </article>
-        <article className="card compact kpi-tile">
-          <span className="small muted">{t("PLC speed profiles")}</span>
-          <strong>{data.plc_profiles_learned}</strong>
-          <small className="muted">
+        <article className="card compact kpi-tile" data-tone={data.plc_drift_alerts > 0 ? "warn" : "ok"}>
+          <span className="kpi-label">{t("PLC speed profiles")}</span>
+          <div className="kpi-value">{data.plc_profiles_learned}</div>
+          <small className="kpi-sub">
             {data.plc_drift_alerts > 0
               ? t("{count} drift alert(s) active", { count: data.plc_drift_alerts })
               : t("All calibrated within tolerance")}
           </small>
         </article>
         <article className="card compact kpi-tile">
-          <span className="small muted">{t("Verified huddles")}</span>
-          <strong>{data.verified_huddles}</strong>
-          <small className="muted">
+          <span className="kpi-label">{t("Verified huddles")}</span>
+          <div className="kpi-value">{data.verified_huddles}</div>
+          <small className="kpi-sub">
             {data.huddles_resolved_conflicts > 0
               ? t("{count} conflict(s) resolved in Round 2", { count: data.huddles_resolved_conflicts })
               : t("CP-SAT joint feasibility checked")}
           </small>
         </article>
         <article className="card compact kpi-tile">
-          <span className="small muted">{t("Ping turns & memory")}</span>
-          <strong>{data.chat_turns_total}</strong>
-          <small className="muted">
+          <span className="kpi-label">{t("Ping turns & memory")}</span>
+          <div className="kpi-value">{data.chat_turns_total}</div>
+          <small className="kpi-sub">
             {t("{memories} cited memories", { memories: data.factory_memories_count })}
             {canSeePrices && data.avg_cost_per_turn_usd !== null
               ? ` · $${data.avg_cost_per_turn_usd.toFixed(3)}/turn`

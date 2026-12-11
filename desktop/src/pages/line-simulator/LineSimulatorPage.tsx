@@ -8,6 +8,7 @@ import type { MachineOut } from "../../api/types";
 import { Dialog } from "../../components/Dialog";
 import { PageHeader } from "../../components/PageHeader";
 import { Select } from "../../components/Select";
+import { Icon } from "../../shell/icons";
 import {
   MACHINE_TYPES, formatSimTime, queueAt, simulate, stateAt, unreachableBlocks, validateDesign,
   type DesignProblem, type LineDesign, type MachineState, type SimulationResult,
@@ -278,8 +279,8 @@ export function LineSimulatorPage() {
       <div className="ls-toolbar card compact">
         <input aria-label={t("Line name")} className="inline-input ls-name" value={name} maxLength={120}
           onChange={(event) => { setName(event.target.value); setDirty(true); }} />
-        {dirty ? <span className="small muted">{t("Not saved")}</span> : null}
-        <button type="button" className="button button-primary" disabled={save.isPending} onClick={() => save.mutate({ asNew: false })}>{t("Save")}</button>
+        {dirty ? <span className="badge badge-warn">{t("Not saved")}</span> : null}
+        <button type="button" className="button" disabled={save.isPending} onClick={() => save.mutate({ asNew: false })}>{t("Save")}</button>
         {lineId ? <button type="button" className="button" disabled={save.isPending} onClick={() => save.mutate({ asNew: true })}>{t("Save as new")}</button> : null}
         {lineId ? (
           <button type="button" className="button" onClick={() => setConfirm({
@@ -288,7 +289,9 @@ export function LineSimulatorPage() {
           })}>{t("Delete")}</button>
         ) : null}
         <span className="ls-toolbar-gap" />
-        <button type="button" className="button button-primary" onClick={run} data-testid="line-run">{t("Run")}</button>
+        <button type="button" className="button button-primary" onClick={run} data-testid="line-run">
+          <Icon name="play" size={14} />{t("Run")}
+        </button>
         {result ? (
           <>
             <button type="button" className="button" onClick={() => playing ? setPlaying(false) : clock >= result.endSeconds ? restart() : setPlaying(true)}>
