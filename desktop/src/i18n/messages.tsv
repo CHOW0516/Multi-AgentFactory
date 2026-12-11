@@ -1168,3 +1168,10 @@ Moved {count} emails to Not a PO: {orders}	已把 {count} 封邮件移到“不�
 Move non-PO emails out of review?	把非采购订单邮件移出审核？	Alihkan e-mel bukan PO keluar dari semakan?
 Move them	移动	Alihkan
 Orders from emails with no PO words and no file, or where the AI found no PO number and no items, move to Not a PO. Each one can be brought back with “This is a PO, read it”.	来自没有采购订单字眼也没有文件的邮件，或 AI 找不到采购订单号和项目的订单，会移到“不是采购订单”。每一张都可以用“这是采购订单，读取它”找回。	Pesanan daripada e-mel tanpa perkataan PO dan tanpa fail, atau yang AI tidak jumpa nombor PO dan item, dialihkan ke Bukan PO. Setiap satu boleh dibawa balik dengan “Ini PO, baca ia”.
+Send to	发送给	Hantar kepada
+sent by Gmail {time}	已通过 Gmail 发送 {time}	dihantar melalui Gmail {time}
+marked sent {time}	已标记为已发送 {time}	ditanda dihantar {time}
+I sent it myself	我已自己发送	Saya sudah hantar sendiri
+Send by Gmail	通过 Gmail 发送	Hantar melalui Gmail
+Send reply by Gmail	通过 Gmail 发送回复	Hantar balasan melalui Gmail
+The app does not email this reply. Send it yourself, then press Mark as sent. Connect the shared Gmail (Settings, Mailbox) to send it from here.	应用不会自动发送此回复。请自己发送，然后按“标记为已发送”。连接共享 Gmail（设置，邮箱）即可从这里发送。	Aplikasi tidak menghantar balasan ini. Hantar sendiri, kemudian tekan Tanda sebagai dihantar. Sambungkan Gmail kongsi (Tetapan, Peti mel) untuk menghantar dari sini.

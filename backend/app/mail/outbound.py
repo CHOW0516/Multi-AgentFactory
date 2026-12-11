@@ -16,7 +16,7 @@ from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import session_scope
 from app.core.permissions import can
-from app.models import ActionProposal, Approval, Customer, Order, PlanOption, SourceDocument
+from app.models import ActionProposal, Approval, Customer, CustomerMessage, Order, PlanOption, SourceDocument
 from app.models.mail import InboundMessage, MailConnection, OutboundEmail
 from app.orchestrator.outbox import emit
 
@@ -54,6 +54,98 @@ async def body_for(session, order):
     else:
         body += 'Your order is under review. No delivery date or commercial change is confirmed in this message.\n'
     return body + '\nPlease reply to this email if you have questions.'
+
+
+async def customer_reply_text(session, order_id):
+    """The order's latest reply to the customer: fixed wording around the planned facts, no AI."""
+    return await session.scalar(select(CustomerMessage.draft_text).where(CustomerMessage.order_id == order_id)
+                                .order_by(CustomerMessage.created_at.desc(), CustomerMessage.id).limit(1))
+
+
+async def po_email(session, order):
+    """The customer's PO email in the shared mailbox, so the reply goes back on the same thread."""
+    source = await session.get(SourceDocument, order.source_document_id) if order.source_document_id else None
+    match = InboundMessage.order_id == order.id
+    if source and source.email_message_id:
+        match = or_(match, InboundMessage.rfc822_message_id == source.email_message_id)
+    inbound = await session.scalar(select(InboundMessage).where(match).order_by(InboundMessage.received_at).limit(1))
+    # A reply can only be threaded on a well-formed Message-ID; otherwise it goes unthreaded to the customer on record.
+    if inbound and re.fullmatch(r'<[^<>\s]+@[^<>\s]+>', inbound.rfc822_message_id or ''):
+        return inbound
+    return None
+
+
+async def reply_recipient(session, order):
+    """Who "Send by Gmail" writes to: the PO sender, else the customer's email on record. None if neither."""
+    inbound = await po_email(session, order)
+    customer = await session.get(Customer, order.customer_id) if order.customer_id else None
+    try:
+        return inbound, address(inbound.sender if inbound else customer.email if customer else None)
+    except ValueError:
+        return inbound, None
+
+
+async def gmail_ready(session):
+    if settings.mail_source != 'gmail':
+        return False
+    connection = await session.scalar(select(MailConnection))
+    return bool(connection and connection.encrypted_token and connection.status not in ('expired', 'revoked'))
+
+
+async def send_customer_reply(session, user, order, message):
+    """Send the order's reply to the customer from the shared Gmail. At most once: a reply that was sent,
+    or may have been sent, is never sent again. Only a send Google clearly refused can be tried again."""
+    if not await can(session, user, 'email.send'):
+        raise HTTPException(403, 'Your department cannot send email')
+    if settings.mail_source != 'gmail':
+        raise ValueError('Gmail sending is not turned on (MAIL_SOURCE is not gmail)')
+    oauth_configured()
+    connection = await session.scalar(select(MailConnection))
+    if not connection or not connection.encrypted_token or connection.status in ('expired', 'revoked'):
+        raise ValueError('Reconnect the shared Gmail mailbox first (Settings, Mailbox)')
+    earlier = await session.scalar(select(OutboundEmail).where(
+        OutboundEmail.order_id == order.id, OutboundEmail.body == message.draft_text, OutboundEmail.status != 'failed',
+    ).order_by(OutboundEmail.created_at.desc()).limit(1).with_for_update())
+    if earlier:
+        return earlier
+    inbound, recipient = await reply_recipient(session, order)
+    if recipient is None:
+        raise ValueError('The customer has no email address. Add one in master data, or send it yourself.')
+    subject = ('Re: ' + inbound.subject if inbound else message.subject).replace('\r', ' ').replace('\n', ' ')
+    row = OutboundEmail(request_id=uuid.uuid4(), rfc822_message_id=make_msgid(domain='factory.local'),
+                        order_id=order.id, inbound_id=inbound.id if inbound else None, recipient=recipient,
+                        subject=subject[:300], body=message.draft_text, document_ids=[], created_by=user.id,
+                        status='draft', attempts=0)
+    session.add(row)
+    await session.flush()
+    payload = await wire_message(session, row, connection)
+    row.status, row.approved_by, row.attempts, row.sending_at = 'sending', user.id, 1, datetime.now(UTC)
+    await write_audit(session, user, 'send_customer_reply', 'outbound_email', row.id,
+                      after={'order_id': str(order.id), 'customer_message_id': str(message.id), 'status': 'sending'})
+    await session.commit()  # Sending intent is durable BEFORE any Google request.
+    return await deliver(session, user, row, connection, payload)
+
+
+async def deliver(session, user, row, connection, payload):
+    error, result = None, None
+    try:
+        async with authenticated(connection) as client:
+            result = await request(client, 'POST', GMAIL_URL + '/messages/send', sending=True, json=payload)
+            if not isinstance(result.get('id'), str) or not result['id']:
+                raise GoogleError('Google delivery confirmation is missing', uncertain=True)
+    except GoogleError as problem:
+        error = problem
+    await lock_mailbox(session)
+    if error and error.state in ('expired', 'revoked'):
+        await mailbox_problem(session, await session.get(MailConnection, connection.id, populate_existing=True), error)
+    row = await session.get(OutboundEmail, row.id, with_for_update=True, populate_existing=True)
+    if error:
+        row.status, row.last_error = ('unknown' if error.uncertain else 'failed'), str(error)
+    else:
+        row.status, row.gmail_message_id, row.gmail_thread_id = 'sent', result['id'], result.get('threadId')
+        row.sent_at = datetime.now(UTC)
+    await write_audit(session, user, 'send_email_result', 'outbound_email', row.id, after={'status': row.status})
+    return row
 
 
 async def draft_email(session, user, order_id, request_id, *, inbound_id=None, document_ids=()):
@@ -97,7 +189,8 @@ async def validate_email(session, row):
         allowed.add(address(inbound.sender))
     if address(row.recipient) not in allowed:
         raise ValueError('Recipient is not the customer on record or the linked original sender')
-    if row.body != await body_for(session, order) or len(row.body.encode()) > 100_000:
+    if row.body not in (await body_for(session, order), await customer_reply_text(session, order.id)) \
+            or len(row.body.encode()) > 100_000:
         raise ValueError('Order facts changed; prepare a fresh email draft')
     if any(char in row.subject for char in '\r\n'):
         raise ValueError('Invalid subject')
@@ -166,26 +259,9 @@ async def decide_email(session, proposal, user, decision):
     await session.commit()  # Sending intent is durable BEFORE any Google request.
     if decision == 'reject':
         return proposal
-    error, result = None, None
-    try:
-        async with authenticated(connection) as client:
-            result = await request(client, 'POST', GMAIL_URL + '/messages/send', sending=True, json=payload)
-            if not isinstance(result.get('id'), str) or not result['id']:
-                raise GoogleError('Google delivery confirmation is missing', uncertain=True)
-    except GoogleError as problem:
-        error = problem
-    await lock_mailbox(session)
-    if error and error.state in ('expired', 'revoked'):
-        await mailbox_problem(session, await session.get(MailConnection, connection.id, populate_existing=True), error)
-    row = await session.get(OutboundEmail, row.id, with_for_update=True, populate_existing=True)
+    row = await deliver(session, user, row, connection, payload)
     proposal = await session.get(ActionProposal, proposal.id, with_for_update=True, populate_existing=True)
-    if error:
-        row.status, row.last_error = ('unknown' if error.uncertain else 'failed'), str(error)
-    else:
-        row.status, row.gmail_message_id, row.gmail_thread_id = 'sent', result['id'], result.get('threadId')
-        row.sent_at = datetime.now(UTC)
     proposal.result = {'outbound_id': str(row.id), 'status': row.status, **({'error': row.last_error} if row.last_error else {})}
-    await write_audit(session, user, 'send_email_result', 'outbound_email', row.id, after={'status': row.status})
     emit(session, 'event.chat.proposal_changed', {'proposal_id': proposal.id, 'kind': 'send_email'})
     await session.commit()
     return proposal

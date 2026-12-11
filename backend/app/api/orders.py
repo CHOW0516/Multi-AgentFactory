@@ -563,7 +563,29 @@ async def get_customer_message(
     session: AsyncSession = Depends(get_session),
     user: User = Depends(require_all("orders.view", "prices.view")),
 ):
-    return await latest_message(session, order_id)
+    from app.mail.outbound import gmail_ready, reply_recipient
+
+    message = await latest_message(session, order_id)
+    result = CustomerMessageOut.model_validate(message)
+    if message.status == "draft":
+        order = await session.get(Order, order_id)
+        result.send_to = (await reply_recipient(session, order))[1]
+        result.can_send_by_gmail = bool(result.send_to) and await gmail_ready(session) and has(user, "email.send")
+    return result
+
+
+async def record_reply_sent(session: AsyncSession, order: Order, message: CustomerMessage, user: User, status: str):
+    before = {"status": message.status, "order_status": order.status}
+    message.status, message.sent_by, message.sent_at = status, user.id, datetime.now(UTC)
+    # Only the workflow changes order status. A confirmation reply moves the order on; a decline or
+    # counter-offer reply does not (the order stays DECLINED or WAITING_CUSTOMER).
+    run = await workflow.find_run(session, order.id)
+    if run is not None and run.state == "REPLY_DRAFTED":
+        await workflow.transition(session, order, run, "CUSTOMER_REPLIED")
+    await write_audit(
+        session, user, "mark_sent", "customer_messages", message.id, before,
+        {"status": message.status, "order_status": order.status, "order_id": str(order.id)},
+    )
 
 
 @router.post("/orders/{order_id}/customer-message/sent", response_model=CustomerMessageOut)
@@ -577,23 +599,43 @@ async def mark_message_sent(
         raise HTTPException(404, "Order not found")
     message = await latest_message(session, order_id)
     if message.status == "draft":
-        before = {"status": message.status, "order_status": order.status}
-        message.status, message.sent_by, message.sent_at = "sent_by_sales", user.id, datetime.now(UTC)
-        # Only the workflow changes order status. A confirmation reply moves the order on; a decline or
-        # counter-offer reply does not (the order stays DECLINED or WAITING_CUSTOMER).
-        run = await workflow.find_run(session, order.id)
-        if run is not None and run.state == "REPLY_DRAFTED":
-            await workflow.transition(session, order, run, "CUSTOMER_REPLIED")
-        await write_audit(
-            session,
-            user,
-            "mark_sent",
-            "customer_messages",
-            message.id,
-            before,
-            {"status": message.status, "order_status": order.status, "order_id": str(order.id)},
-        )
+        await record_reply_sent(session, order, message, user, "sent_by_sales")
         await session.commit()
+    return message
+
+
+@router.post("/orders/{order_id}/customer-message/send", response_model=CustomerMessageOut)
+async def send_message_by_gmail(
+    order_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("orders.review")),
+):
+    """Send the reply to the customer from the shared Gmail, then mark it sent. Never sends twice."""
+    from app.mail.outbound import send_customer_reply
+
+    order = await workflow.lock_order(session, order_id)
+    if order is None:
+        raise HTTPException(404, "Order not found")
+    message = await latest_message(session, order_id)
+    if message.status != "draft":
+        return message
+    try:
+        email = await send_customer_reply(session, user, order, message)
+    except ValueError as problem:
+        raise HTTPException(409, str(problem)) from problem
+    if email.status == "failed":
+        await session.commit()
+        raise HTTPException(502, f"Gmail did not send it, so nothing reached the customer ({email.last_error}). "
+                                 "You can press Send by Gmail again.")
+    if email.status != "sent":
+        await session.commit()
+        raise HTTPException(409, "Gmail did not confirm the send. Look in the Gmail Sent folder; the app will not "
+                                 "send it twice. Press Send by Gmail again in a few minutes to update this order.")
+    order = await workflow.lock_order(session, order_id)
+    message = await session.get(CustomerMessage, message.id, with_for_update=True, populate_existing=True)
+    if message.status == "draft":
+        await record_reply_sent(session, order, message, user, "sent_by_gmail")
+    await session.commit()
     return message
 
 

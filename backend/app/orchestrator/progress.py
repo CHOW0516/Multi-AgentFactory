@@ -429,7 +429,7 @@ def project(fact, now=None):
             block(
                 "reply_draft_unsent",
                 "schedule",
-                "The customer reply is drafted and not marked sent.",
+                "The customer reply is drafted and not sent yet.",
                 state="waiting",
             )
     consistent = not (run and run.state != order.status) and not (order.status == "RECHECKING" and not task)
@@ -740,7 +740,13 @@ async def actions_for(session, fact, user, progress):
                 link="/line-simulator",
             )
     if fact.message and fact.message.status == "draft" and has(user, "orders.review"):
-        add("mark_reply_sent", "Mark reply sent", base + "/customer-message/sent", key="schedule")
+        from app.mail.outbound import gmail_ready
+
+        if has(user, "email.send") and await gmail_ready(session):
+            add("send_reply", "Send reply by Gmail", base + "/customer-message/send", key="schedule")
+            add("mark_reply_sent", "I sent it myself", base + "/customer-message/sent", key="schedule")
+        else:
+            add("mark_reply_sent", "Mark reply sent", base + "/customer-message/sent", key="schedule")
     return actions
 
 
