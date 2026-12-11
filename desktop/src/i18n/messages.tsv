@@ -1175,3 +1175,31 @@ I sent it myself	我已自己发送	Saya sudah hantar sendiri
 Send by Gmail	通过 Gmail 发送	Hantar melalui Gmail
 Send reply by Gmail	通过 Gmail 发送回复	Hantar balasan melalui Gmail
 The app does not email this reply. Send it yourself, then press Mark as sent. Connect the shared Gmail (Settings, Mailbox) to send it from here.	应用不会自动发送此回复。请自己发送，然后按“标记为已发送”。连接共享 Gmail（设置，邮箱）即可从这里发送。	Aplikasi tidak menghantar balasan ini. Hantar sendiri, kemudian tekan Tanda sebagai dihantar. Sambungkan Gmail kongsi (Tetapan, Peti mel) untuk menghantar dari sini.
+Line {number}	第 {number} 行	Baris {number}
+Not saved yet. Kept on this computer until you confirm.	尚未保存。在你确认之前会保留在这台电脑上。	Belum disimpan. Disimpan di komputer ini sehingga anda sahkan.
+Choose a machine type	选择机器类型	Pilih jenis mesin
+not on the floor	不在工厂车间	tiada di lantai kilang
+Choose a grade	选择等级	Pilih gred
+Length (mm)	长度 (mm)	Panjang (mm)
+Width (mm)	宽度 (mm)	Lebar (mm)
+Thickness (mm)	厚度 (mm)	Tebal (mm)
+L	长	P
+W	宽	L
+T	厚	T
+Before completing DFM:	完成 DFM 之前：	Sebelum melengkapkan DFM:
+Saving draft…	正在保存草稿…	Menyimpan draf…
+Draft not saved: {error}	草稿未保存：{error}	Draf tidak disimpan: {error}
+Draft saved	草稿已保存	Draf disimpan
+Search: {text}	搜索：{text}	Cari: {text}
+Type to search	输入以搜索	Taip untuk mencari
+No match.	没有匹配项。	Tiada padanan.
+This order needs no listed materials.	此订单不需要列出的材料。	Pesanan ini tidak memerlukan bahan tersenarai.
+Some material is short. The order waits for supplies; it is not rejected.	部分材料不足。订单会等待供应，不会被拒绝。	Sebahagian bahan tidak mencukupi. Pesanan menunggu bekalan; ia tidak ditolak.
+All material is reserved from stock for this order.	所有材料已从库存为此订单预留。	Semua bahan telah ditempah daripada stok untuk pesanan ini.
+Ready on {date}.	{date} 可用。	Sedia pada {date}.
+Reserved	已预留	Ditempah
+In stock	库存	Dalam stok
+What needs you today	今天需要你处理的事项	Perkara yang perlu anda uruskan hari ini
+Start here. Each item has one button that takes you to the fix.	从这里开始。每一项都有一个按钮带你去处理。	Mula di sini. Setiap item ada satu butang yang membawa anda ke pembetulan.
+Reports and charts	报告和图表	Laporan dan carta
+Trends over time: delivery, machines, energy and AI. Not needed for today's work.	长期趋势：交付、机器、能源和 AI。今天的工作不需要看。	Trend dari masa ke masa: penghantaran, mesin, tenaga dan AI. Tidak diperlukan untuk kerja hari ini.

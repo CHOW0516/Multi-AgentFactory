@@ -158,3 +158,17 @@ async def test_cleanup_moves_only_junk_and_treat_as_po_brings_it_back(
 async def test_treat_as_po_needs_review_permission(catalog, db_session, make_order, client, auth_headers):
     order = await make_order(status="NOT_PO")
     assert (await client.post(f"/api/orders/{order.id}/treat-as-po", headers=auth_headers("store"))).status_code == 403
+
+
+async def test_new_orders_get_short_running_numbers(catalog, db_session, make_order):
+    from datetime import datetime
+
+    year = datetime.now().year
+    old = await make_order()
+    old.order_number = f"SO-{year}-1306A23032A4441F"  # an older random number is ignored
+    await db_session.commit()
+    first, second = await store_documents([pdf("a.pdf"), pdf("b.pdf")])
+    (third,) = await store_documents([pdf("c.pdf")])
+    assert [first.order_number, second.order_number, third.order_number] == [
+        f"SO-{year}-0001", f"SO-{year}-0002", f"SO-{year}-0003",
+    ]

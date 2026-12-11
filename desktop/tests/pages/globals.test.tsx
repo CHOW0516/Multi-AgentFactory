@@ -243,7 +243,7 @@ describe("notifications", () => {
     expect(notify).toHaveBeenCalledWith("Approval needed: SO-9", "Plan ready");
   });
 
-  it("keeps a toast that needs action until it is closed", async () => {
+  it("keeps a toast that needs action longer, then moves it into the bell", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const user = logInAs("manager");
@@ -258,7 +258,7 @@ describe("notifications", () => {
       expect(screen.queryByText("Just so you know")).not.toBeInTheDocument();
       expect(screen.getByRole("alert")).toHaveTextContent("Approval needed: SO-9");
       expect(screen.getByRole("button", { name: "Review" })).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      act(() => { vi.advanceTimersByTime(9000); });
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();

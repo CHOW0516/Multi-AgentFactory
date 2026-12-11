@@ -159,14 +159,6 @@ export function QuickChat({ launcher, onOpen }: {
         <h2>{t("Chat with Ping")}</h2>
         <button className="icon-button" type="button" onClick={dismiss} aria-label={t("Close composer")}>×</button>
       </div>}
-      {open && problems.length > 0 && !chat && !waiting && <div className="ping-needs-you" data-testid="ping-needs-you">
-        <strong>{t("Needs you")}</strong>
-        <ul>{problems.slice(0, 3).map((problem) => <li key={problem.order_id}>
-          <span><b>{problem.order_number}</b> · {t(problem.title)}</span>
-          <Link className="button button-primary button-small" to={problem.link} onClick={dismiss}>{t("Fix it")}</Link>
-        </li>)}</ul>
-        {problems.length > 3 && <span className="small muted">{t("and {count} more", { count: problems.length - 3 })}</span>}
-      </div>}
       {waiting && !readFailed && <div className="ping-reply ping-typing" role="status">
         {live && live.steps.length > 0 ? (
           <div className="chat-live-steps" data-testid="quick-chat-live-steps">

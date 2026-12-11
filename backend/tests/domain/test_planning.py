@@ -337,3 +337,14 @@ async def test_late_job_pushes_the_late_orders_own_next_steps(capacity, make_ord
     assert option_ids and "as_requested" not in kinds
     slots = await db_session.scalars(select(ScheduleSlot).where(ScheduleSlot.plan_option_id.in_(option_ids)))
     assert all(slot.start_at >= at(MONDAY, 12) for slot in slots if slot.order_id == late.id)
+
+
+async def test_past_due_order_is_offered_a_sooner_finish(capacity, make_order, db_session):
+    await capacity(cycle_seconds=1800)
+    order = await make_order(quantity=10, due_date=date(2027, 1, 1))  # due before planning starts
+    result = await service.plan_order(db_session, order.id, MONDAY)
+    proposed = await options(db_session, result)
+    assert not result.can_meet_due_date
+    assert proposed["delay"].finish_date == TUESDAY
+    assert proposed["overtime"].finish_date == MONDAY  # a day sooner than the normal plan
+    assert "The due date has already passed" in proposed["delay"].explanation

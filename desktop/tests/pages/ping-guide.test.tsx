@@ -87,15 +87,14 @@ it("hands a step to Ping with the question ready", async () => {
   expect(screen.queryByTestId("guide-bubble")).not.toBeInTheDocument();
 });
 
-it("puts a badge on Ping and lists what needs the user, with Fix it links", async () => {
+it("puts a badge on Ping and opens straight to the message box (alerts stay in the bell)", async () => {
   problems = [guide];
   logInAs("sales");
   renderPage(<ChatGlobal />);
   expect(await screen.findByTestId("ping-badge")).toHaveTextContent("1");
   fireEvent.click(screen.getByRole("button", { name: "Chat with Ping" }));
-  const list = await screen.findByTestId("ping-needs-you");
-  expect(list).toHaveTextContent("SO-2026-0042");
-  expect(screen.getByRole("link", { name: "Fix it" })).toHaveAttribute("href", "/orders/o1?guide=1");
+  expect(await screen.findByRole("textbox", { name: "Message" })).toBeInTheDocument();
+  expect(screen.queryByTestId("ping-needs-you")).not.toBeInTheDocument();
 });
 
 it("sends the guide's question to Ping at once and shows Ping's card with Apply", async () => {

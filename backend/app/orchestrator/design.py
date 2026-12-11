@@ -116,6 +116,46 @@ async def read_design(session, order, run):
     return DesignPlan(manufacturing_steps=steps, materials=materials, routes=routes)
 
 
+DESIGN_NOTES = (
+    ("manufacturing_steps", "Manufacturing steps"), ("tooling", "Tooling or fixtures"),
+    ("tolerances", "Critical tolerances"), ("finishes", "Finishes"), ("inspection", "Inspection requirements"),
+)
+
+
+async def design_problems(session, record, lines, parts) -> list[str]:
+    """Each thing that stops Complete DFM, in plain words, so the person knows exactly what to fix."""
+    problems = [f"fill in {label}" for key, label in DESIGN_NOTES if not getattr(record, key).strip()]
+    if not record.drawings_reviewed:
+        problems.append("tick \"I reviewed the drawings and specifications\"")
+    if record.missing_information.strip() and not record.missing_resolved:
+        problems.append("tick \"Missing information has been resolved\" (or clear Missing information)")
+    if record.proposed_changes.strip() and not record.customer_approved:
+        problems.append("tick \"Customer approval has been recorded\" (or clear the customer changes)")
+    if not lines:
+        problems.append("the order has no lines")
+    elif any(line.part_id is None for line in lines):
+        problems.append("a line has a part that is not in master data")
+    elif any(line.quantity <= 0 for line in lines):
+        problems.append("a line has no quantity")
+    routed = {row.part_id for row in record.routes}
+    problems += [f"add at least one routing step for {number or 'a part'}" for part_id, number in parts.items()
+                 if part_id not in routed]
+    machine_types = set(await session.scalars(select(Machine.machine_type).distinct()))
+    for row in record.routes:
+        if not row.machine_type:
+            problems.append(f"choose a machine type for {row.part_number} step {row.step_number}")
+        elif row.machine_type not in machine_types:
+            problems.append(f"{row.part_number} step {row.step_number}: no machine of type {row.machine_type} "
+                            "is on the factory floor")
+    if not record.materials:
+        problems.append("add at least one material")
+    for row in record.materials:
+        missing = [name for name, value in (("grade", row.grade), ("size", row.size)) if not value]
+        if missing:
+            problems.append(f"enter {' and '.join(missing)} for material {row.code}")
+    return problems
+
+
 async def save_design(session, order, run, body, user):
     from . import workflow
 
@@ -144,24 +184,9 @@ async def save_design(session, order, run, body, user):
     if not body.complete:
         workflow.update(run, design_draft=record)
         return record
-    if (
-        not record.drawings_reviewed
-        or not all((record.manufacturing_steps, record.tooling, record.tolerances, record.finishes, record.inspection))
-        or record.missing_information and not record.missing_resolved
-        or record.proposed_changes and not record.customer_approved
-        or not lines
-        or any(line.part_id is None or line.quantity <= 0 for line in lines)
-        or not parts.keys() <= {row.part_id for row in record.routes}
-        or not record.materials
-        or any(not row.grade or not row.size for row in record.materials)
-    ):
-        raise HTTPException(
-            422, "Complete the manufacturing plan and material list, review the drawings, "
-            "and resolve missing information or customer approvals before completing DFM.",
-        )
-    machine_types = set(await session.scalars(select(Machine.machine_type).distinct()))
-    if any(row.machine_type not in machine_types for row in record.routes):
-        raise HTTPException(422, "Each manufacturing step must use a configured machine type.")
+    problems = await design_problems(session, record, lines, parts)
+    if problems:
+        raise HTTPException(422, "Before completing DFM: " + "; ".join(problems) + ".")
     snapshot = record.model_dump(mode="json")
     workflow.update(run, approved_design=snapshot, design_draft=None)
     await write_audit(session, user, "complete_design", "orders", order.id, after={"design": snapshot})

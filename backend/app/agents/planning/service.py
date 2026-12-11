@@ -215,9 +215,12 @@ async def load_scenario(
 
 
 def skipped_text(reasons: dict[str, str]) -> str:
+    reasons = dict(reasons)
+    past_due = " The due date has already passed, so no plan can be on time; overtime, a split or moving other " \
+        "orders is offered only when it finishes at least a day sooner." if reasons.pop("past_due", None) else ""
     if not reasons:
-        return ""
-    return (
+        return past_due
+    return past_due + (
         " Other options were skipped because "
         + "; ".join(f"{kind.replace('_', ' ')}: {reason}" for kind, reason in reasons.items())
         + "."
