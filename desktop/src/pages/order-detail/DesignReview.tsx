@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../api/client";
-import type { DesignPlan, MaterialOut, OrderLineOut } from "../../api/types";
+import type { DesignPlan, MachineOut, MaterialOut, OrderLineOut } from "../../api/types";
 import { useCan } from "../../components/roles";
 import { PdfViewer } from "../../components/PdfViewer";
 import { QueryState } from "../../components/QueryState";
@@ -23,6 +23,26 @@ const checks = [
   ["missing_resolved", "Missing information has been resolved"],
   ["customer_approved", "Customer approval has been recorded"],
 ] as const;
+
+const GRADES = ["A", "B", "C"];
+const AUTOSAVE_MILLISECONDS = 2000;
+
+/** "100 x 50 x 10" <-> ["100", "50", "10"]: length, width, thickness in mm. */
+export function sizeParts(size: string): [string, string, string] {
+  const parts = size.split(/\s*[x×*]\s*/i).map((part) => part.replace(/[^0-9.]/g, ""));
+  return [parts[0] ?? "", parts[1] ?? "", parts[2] ?? ""];
+}
+export function joinSize(parts: string[]): string {
+  const kept = parts.map((part) => part.trim());
+  while (kept.length && !kept[kept.length - 1]) kept.pop();  // drop empty boxes at the end only, so positions stay
+  return kept.join(" x ");
+}
+
+/** "Before completing DFM: a; b." -> ["a", "b"], so each problem gets its own line. */
+function problemList(message: string): string[] | null {
+  const prefix = "Before completing DFM: ";
+  return message.startsWith(prefix) ? message.slice(prefix.length).replace(/\.$/, "").split("; ") : null;
+}
 
 interface Drawing {
   id: string;
@@ -91,6 +111,26 @@ function DesignForm({ orderId, initial, lines, editable }: {
     enabled: editable,
   });
   const availableMaterials = (catalog.data ?? []).filter((item) => !plan.materials.some((row) => row.material_id === item.id));
+  const machines = useQuery({ queryKey: ["machines"], queryFn: () => apiFetch<MachineOut[]>("/machines"), enabled: editable });
+  const machineTypes = new Map<string, string[]>();
+  for (const machine of machines.data ?? []) machineTypes.set(machine.machine_type, [...(machineTypes.get(machine.machine_type) ?? []), machine.code]);
+  // Drafts save themselves shortly after typing stops, so leaving the page loses nothing.
+  const lastSaved = useRef(JSON.stringify(initial));
+  const autosave = useMutation({
+    mutationFn: (draft: DesignPlan) => apiFetch<DesignPlan>(`/orders/${orderId}/design`, {
+      method: "PATCH", body: { ...draft, complete: false },
+    }),
+    onSuccess: (record, draft) => {
+      lastSaved.current = JSON.stringify(draft);
+      queryClient.setQueryData(["orders", orderId, "design"], record);
+    },
+  });
+  useEffect(() => {
+    if (!editable || JSON.stringify(plan) === lastSaved.current) return;
+    const timer = setTimeout(() => autosave.mutate(plan), AUTOSAVE_MILLISECONDS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan, editable]);
   const save = useMutation({
     mutationFn: (complete: boolean) => apiFetch<DesignPlan>(`/orders/${orderId}/design`, {
       method: "PATCH", body: { ...plan, complete },
@@ -147,7 +187,15 @@ function DesignForm({ orderId, initial, lines, editable }: {
                     ["machine_type", "Machine type"], ["setup_minutes", "Setup (minutes)"],
                     ["cycle_seconds_per_part", "Cycle (seconds per part)"],
                   ] as const).map(([key, label]) => (
-                    <td key={key}>{editable ? (
+                    <td key={key}>{editable && key === "machine_type" ? (
+                      <Select aria-label={`${route.part_number} ${route.step_number} ${t(label)}`} value={route.machine_type}
+                        onChange={(event) => setPlan({ ...plan, routes: plan.routes.map((item, i) => i === index ? { ...item, machine_type: event.target.value } : item) })}>
+                        <option value="">{t("Choose a machine type")}</option>
+                        {route.machine_type && !machineTypes.has(route.machine_type)
+                          ? <option value={route.machine_type}>{route.machine_type} ({t("not on the floor")})</option> : null}
+                        {[...machineTypes].map(([type, codes]) => <option key={type} value={type}>{type} ({codes.join(", ")})</option>)}
+                      </Select>
+                    ) : editable ? (
                       <input aria-label={`${route.part_number} ${route.step_number} ${t(label)}`}
                         type={key === "setup_minutes" ? "number" : "text"}
                         inputMode={key === "cycle_seconds_per_part" ? "decimal" : undefined}
@@ -188,7 +236,29 @@ function DesignForm({ orderId, initial, lines, editable }: {
                 <tr key={row.material_id}>
                   <th scope="row">{row.code} ({row.unit})</th>
                   {(["grade", "size", "quantity"] as const).map((key) => (
-                    <td key={key}>{editable ? (
+                    <td key={key}>{editable && key === "grade" ? (
+                      <Select aria-label={`${row.code} ${t("Grade")}`} value={row.grade}
+                        onChange={(event) => setPlan({ ...plan, materials: plan.materials.map((item, i) => i === index ? { ...item, grade: event.target.value } : item) })}>
+                        <option value="">{t("Choose a grade")}</option>
+                        {[...new Set([...GRADES, ...(row.grade ? [row.grade] : [])])].map((grade) => <option key={grade} value={grade}>{grade}</option>)}
+                      </Select>
+                    ) : editable && key === "size" ? (
+                      <span className="size-boxes">
+                        {sizeParts(row.size).map((part, at, all) => (
+                          <span key={at} className="size-box">
+                            {at > 0 ? <span aria-hidden="true">×</span> : null}
+                            <input aria-label={`${row.code} ${t(["Length (mm)", "Width (mm)", "Thickness (mm)"][at])}`}
+                              inputMode="decimal" value={part} placeholder={t(["L", "W", "T"][at])}
+                              onChange={(event) => {
+                                const next = [...all];
+                                next[at] = event.target.value.replace(/[^0-9.]/g, "");
+                                setPlan({ ...plan, materials: plan.materials.map((item, i) => i === index ? { ...item, size: joinSize(next) } : item) });
+                              }} />
+                          </span>
+                        ))}
+                        <span className="small muted">mm</span>
+                      </span>
+                    ) : editable ? (
                       <input aria-label={`${row.code} ${t(key === "grade" ? "Grade" : key === "size" ? "Size" : "Quantity")}`}
                         inputMode={key === "quantity" ? "decimal" : "text"} value={row[key]}
                         onChange={(event) => {
@@ -224,8 +294,17 @@ function DesignForm({ orderId, initial, lines, editable }: {
           {t(label)}
         </label>
       ))}
-      {save.isError ? <p role="alert" className="error-text">{save.error.message}</p> : null}
+      {save.isError ? (problemList(save.error.message) ? (
+        <div role="alert" className="error-text" data-testid="dfm-problems">
+          <strong>{t("Before completing DFM:")}</strong>
+          <ul>{problemList(save.error.message)!.map((problem) => <li key={problem}>{problem}</li>)}</ul>
+        </div>
+      ) : <p role="alert" className="error-text">{save.error.message}</p>) : null}
       {save.isSuccess && !save.variables ? <p role="status">{t("DFM draft saved.")}</p> : null}
+      {editable ? <p className="small muted" role="status" data-testid="dfm-autosave">
+        {autosave.isPending ? t("Saving draft…") : autosave.isError ? t("Draft not saved: {error}", { error: autosave.error.message })
+          : autosave.isSuccess ? t("Draft saved") : ""}
+      </p> : null}
       {editable ? <div className="row">
         <button type="button" className="button" disabled={save.isPending} onClick={() => save.mutate(false)}>{t("Save draft")}</button>
         <button type="button" className="button button-primary" data-guide="design-complete" disabled={save.isPending} onClick={() => save.mutate(true)}>{t("Complete DFM")}</button>

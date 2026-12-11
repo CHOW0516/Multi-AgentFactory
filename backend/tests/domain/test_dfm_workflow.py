@@ -69,8 +69,14 @@ async def test_dfm_stock_gate_and_schedule_reply(
                     drawings_reviewed=True, proposed_changes="Use a larger starting blank", complete=True)
     proposal["materials"][0].update(grade="6061", size="25 × 25 mm", quantity="15.000")
     proposal["routes"][0]["setup_minutes"] = 5
-    assert (await client.patch(base + "/design", headers=planner, json=proposal)).status_code == 422
+    refused = await client.patch(base + "/design", headers=planner, json=proposal)
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == "Before completing DFM: tick \"Customer approval has been recorded\" (or clear the customer changes)."
     assert (await progress())["current_stage"] == "designing"
+    empty = dict(proposal, tooling="", customer_approved=True)
+    empty["routes"] = [dict(proposal["routes"][0], machine_type="laser")]
+    detail = (await client.patch(base + "/design", headers=planner, json=empty)).json()["detail"]
+    assert "fill in Tooling or fixtures" in detail and "no machine of type laser is on the factory floor" in detail
     proposal["customer_approved"] = True
     finished = await client.patch(base + "/design", headers=planner, json=proposal)
     assert finished.status_code == 200, finished.text

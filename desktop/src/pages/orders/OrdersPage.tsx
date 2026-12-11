@@ -15,6 +15,12 @@ import { STAGE_LABELS, STAGE_STATE_ICONS, STAGE_STATE_LABELS } from "../order-de
 import { UploadPoDrawer } from "./UploadPoDrawer";
 import { useText } from "../../i18n/locale";
 
+/** A name people can read and say: "Coral Sdn Bhd · PO CORAL-PO-20277". The order code shows underneath. */
+export function orderTitle(order: Pick<OrderSummary, "customer_name" | "po_number" | "order_number">): string {
+  const parts = [order.customer_name, order.po_number ? `PO ${order.po_number}` : null].filter(Boolean);
+  return parts.length ? parts.join(" · ") : order.order_number;
+}
+
 export const ORDER_STATES: OrderState[] = [
   "RECEIVED", "EXTRACTED", "NEEDS_FIELD_CHECK", "DESIGNING", "VERIFIED", "MATERIALS_WAITING", "MATERIAL_CHECKED", "PLANNED", "WAITING_APPROVAL",
   "RECHECKING", "CONFIRMED", "REPLY_DRAFTED", "CUSTOMER_REPLIED", "IN_PRODUCTION", "COMPLETED", "REJECTED",
@@ -86,9 +92,12 @@ export function OrdersPage() {
   }, [ordersQuery.data, filters.search, needsDecisionOnly]);
 
   const columns: Column<OrderSummary>[] = [
-    { key: "order", header: "Order", render: (order) => <strong>{order.order_number}</strong>, sortValue: (order) => order.order_number },
-    { key: "po", header: "Customer PO", render: (order) => order.po_number ?? "—" },
-    { key: "customer", header: "Customer", render: (order) => order.customer_name ?? "—", sortValue: (order) => order.customer_name ?? "" },
+    { key: "order", header: "Order", render: (order) => (
+      <span className="order-name">
+        <strong>{orderTitle(order)}</strong>
+        <span className="small muted" data-testid="order-code">{order.order_number}</span>
+      </span>
+    ), sortValue: (order) => orderTitle(order) },
     { key: "stage", header: "Stage", render: (order) => <CompactStageCell order={order} />, sortValue: (order) => order.stage?.current_stage ?? "" },
     { key: "status", header: "Status", render: (order) => <OrderStatusBadge state={order.status} />, sortValue: (order) => ORDER_STATES.indexOf(order.status) },
     { key: "due", header: "Due", render: (order) => formatDate(order.due_date), sortValue: (order) => order.due_date ?? "9999" },

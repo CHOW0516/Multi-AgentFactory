@@ -14,7 +14,7 @@ import { PdfViewer } from "../../components/PdfViewer";
 import { QueryState } from "../../components/QueryState";
 import { useCan, useCanSeePrices } from "../../components/roles";
 import { OrderStatusBadge } from "../../components/StatusBadge";
-import { FieldCheck } from "./FieldCheck";
+import { clearFieldDraft, FieldCheck } from "./FieldCheck";
 import { OrderGuideBanner } from "./OrderGuideBanner";
 import { OrderActions } from "./OrderActions";
 import { OrderProgress } from "./OrderProgress";
@@ -51,6 +51,7 @@ export function OrderDetailPage() {
   const confirmFields = useMutation({
     mutationFn: async (corrections: FieldCorrection[]) => {
       if (corrections.length > 0) await apiFetch(`/orders/${orderId}/fields`, { method: "PATCH", body: corrections });
+      clearFieldDraft(orderId);
       await apiFetch(`/orders/${orderId}/fields/confirm`, { method: "POST" });
     },
     onSuccess: () => { void refreshOrder(); void queryClient.invalidateQueries({ queryKey: ["orders"] }); },
@@ -128,7 +129,7 @@ export function OrderDetailPage() {
                 <h2 className="section-title">{needsFieldCheck ? t("Field check") : t("Extracted fields")}</h2>
                 <QueryState query={fieldsQuery}>
                   {(fields) => (
-                    <FieldCheck fields={fields} editable={needsFieldCheck && canCheckFields} saving={confirmFields.isPending}
+                    <FieldCheck key={orderId} orderId={orderId} fields={fields} editable={needsFieldCheck && canCheckFields} saving={confirmFields.isPending}
                       error={confirmFields.isError ? String(confirmFields.error.message) : null}
                       onConfirm={(corrections) => confirmFields.mutate(corrections)} userName={userName} />
                   )}

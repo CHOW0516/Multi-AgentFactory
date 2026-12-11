@@ -16,7 +16,10 @@ import { useText } from "../../i18n/locale";
 
 interface Toast extends NoticeTemplates { id: number; title: string; body: string | null; link: string | null; agent?: string | null; actionable?: boolean }
 const TOAST_MILLISECONDS = 6000;
-const MAX_TOASTS = 5;
+// A toast that asks someone to act stays a bit longer, then moves into the bell (still unread there),
+// so toasts never pile up over the page.
+const ACTION_TOAST_MILLISECONDS = 15000;
+const MAX_TOASTS = 2;
 
 /** A live notification is for this user when it names them, or names nobody (everyone). */
 export function isForUser(event: LiveEvent<"notification">, userId: string | undefined): boolean {
@@ -50,8 +53,7 @@ export default function NotificationsGlobal() {
     if (!popups) return;
     const toast: Toast = { ...event.data, id: Date.now() + Math.random() };
     setToasts((current) => [...current.slice(-(MAX_TOASTS - 1)), toast]);
-    // A toast that asks someone to act stays until it is opened or closed.
-    if (!toast.actionable) setTimeout(() => dismiss(toast.id), TOAST_MILLISECONDS);
+    setTimeout(() => dismiss(toast.id), toast.actionable ? ACTION_TOAST_MILLISECONDS : TOAST_MILLISECONDS);
     void desktop.notify(
       toast.message_template ? messageText(toast.message_template) : t(toast.title),
       toast.detail_template ? messageText(toast.detail_template) : t(toast.body ?? ""),

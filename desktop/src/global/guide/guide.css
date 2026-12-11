@@ -54,9 +54,6 @@
   94% { transform: rotate(-6deg); } 96% { transform: rotate(5deg); } 98% { transform: rotate(-2deg); }
 }
 
-.ping-needs-you { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--color-border); }
-.ping-needs-you ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.ping-needs-you li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
 
 /* What blocks this order, at the top of the order page. */
 .guide-banner {
