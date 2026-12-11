@@ -35,6 +35,8 @@ class Scenario:
     blocked_reason: str | None = None
     target: Order | None = None
     late_until: datetime | None = None  # the target's running job is late and ends at this time
+    performance_profiles: dict[tuple[UUID, UUID | None], object] | None = None
+    extra_blocked: dict[UUID, list[Window]] | None = None
 
     def finish_date(self, end: datetime) -> date:
         return (end + timedelta(hours=self.config["qc_buffer_hours"])).astimezone(
@@ -46,9 +48,10 @@ class Scenario:
         return Tariff.from_config(self.config, self.zone, self.holidays)
 
     def due_cutoff(self) -> datetime | None:
-        if self.due_date is None:
-            return None
-        shipping_day = self.due_date + DAY - timedelta(days=self.config["shipping_buffer_days"])
+        return None if self.due_date is None else self.cutoff_for(self.due_date)
+
+    def cutoff_for(self, day: date) -> datetime:
+        shipping_day = day + DAY - timedelta(days=self.config["shipping_buffer_days"])
         return utc(shipping_day, time.min, self.zone) - timedelta(
             hours=self.config["qc_buffer_hours"], seconds=1
         )
@@ -57,6 +60,8 @@ class Scenario:
         blocks = defaultdict(
             list, {machine_id: list(windows) for machine_id, windows in self.maintenance.items()}
         )
+        for machine_id, windows in (self.extra_blocked or {}).items():
+            blocks[machine_id].extend(windows)
         for slot in self.locked:
             if slot.id not in omit:
                 blocks[slot.machine_id].append((slot.start_at, slot.end_at))
@@ -118,6 +123,7 @@ class Candidate:
     energy_kwh: Decimal | None = None
     energy_cost: Decimal | None = None
     energy_saving: Decimal | None = None  # cheaper_energy only: saved compared with the normal plan
+    adaptive_notes: list[str] | None = None
 
     @property
     def total_cost(self) -> Decimal:
@@ -210,6 +216,26 @@ def make_candidate(
         {machine.id: machine for machine in scenario.machines},
         [(slot.machine_id, slot.start, slot.end) for slot in target_slots],
     )
+    adaptive_notes: list[str] = []
+    if scenario.performance_profiles and scenario.config.get("adaptive_scheduling_enabled", 1) >= 1:
+        by_id = {machine.id: machine for machine in scenario.machines}
+        seen_machines: set[UUID] = set()
+        for slot in target_slots:
+            if slot.machine_id in seen_machines:
+                continue
+            prof = scenario.performance_profiles.get((slot.machine_id, None))
+            if prof is not None and getattr(prof, "sample_count", 0) > 0:
+                ratio_pct = round((float(prof.speed_ratio) - 1.0) * 100)
+                setup_min = round(float(prof.setup_overrun_minutes))
+                if abs(ratio_pct) >= 3 or setup_min >= 2:
+                    code = by_id[slot.machine_id].code if slot.machine_id in by_id else str(slot.machine_id)
+                    bits = []
+                    if abs(ratio_pct) >= 3:
+                        bits.append(f"{ratio_pct:+d}% cycle speed")
+                    if setup_min >= 2:
+                        bits.append(f"+{setup_min}m setup")
+                    adaptive_notes.append(f"{code} ({', '.join(bits)})")
+                    seen_machines.add(slot.machine_id)
     return Candidate(
         kind,
         placements,
@@ -224,6 +250,7 @@ def make_candidate(
         optimal,
         energy_kwh=energy.kwh if energy else None,
         energy_cost=energy.cost if energy else None,
+        adaptive_notes=adaptive_notes or None,
     )
 
 
@@ -284,6 +311,11 @@ def propose(
         if available_time <= 0:
             reasons[kind] = "the solver reached its time limit"
             return None
+        adaptive_profiles = (
+            scenario.performance_profiles
+            if scenario.config.get("adaptive_scheduling_enabled", 1) >= 1
+            else None
+        )
         solution, complete = solve_schedule(
             origin=scenario.now,
             horizon=horizon,
@@ -299,6 +331,8 @@ def propose(
             relocate=moved,
             remaining=scenario.remaining,
             time_limit=available_time,
+            performance_profiles=adaptive_profiles,
+            human_buffer_enabled=bool(scenario.config.get("human_buffer_enabled", 1) >= 1),
         )
         if solution is None:
             reasons[kind] = (
@@ -330,6 +364,11 @@ def propose(
             if delay and delay.optimal
             else "a regular schedule that meets the due date could not be established"
         )
+    if due is not None and delay and not on_time and due <= scenario.now:
+        # Already past its due date: nothing can be on time, so look for overtime, a split or moving
+        # other orders that finishes at least a day sooner than the normal plan.
+        due = scenario.cutoff_for(delay.finish_date - DAY)
+        reasons["past_due"] = "the due date has already passed; the other choices aim to finish at least a day sooner"
     if scenario.remaining is not None:
         reasons["split"] = "started orders keep their previously planned batch quantities"
     elif due is not None and not on_time:

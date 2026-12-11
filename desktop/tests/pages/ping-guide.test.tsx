@@ -28,6 +28,19 @@ registerMock("GET", "/guide/problems", () => problems);
 registerMock("GET", "/orders/o1/guide", () => guide);
 registerMock("GET", "/me/preferences", () => ({ language: "en", chat_language: "auto", theme: "light", popups: true, show_ping_mascot: true }));
 registerMock("GET", "/notifications", () => []);
+const askedPing = vi.fn((_request?: unknown) => ({ id: "quick-turn", request_id: "r1" }));
+registerMock("POST", "/chat/threads", () => ({ id: "quick-thread", kind: "private", title: null, updated_at: "2026-12-11T01:00:00Z" }));
+registerMock("POST", "/chat", ({ body }) => askedPing(body));
+registerMock("GET", "/chat/threads/quick-thread/messages", () => ({ entries: [{
+  id: "quick-turn", kind: "turn", status: "complete", position: 1, reply_position: 2,
+  created_at: "2026-12-11T01:00:00Z", finished_at: "2026-12-11T01:00:01Z", author: "Sales", author_id: "sales",
+  order_id: null, content: "Add the missing part for SO-2026-0042", answer: "Check the part, then tap Apply.", details: null,
+  proposal: {
+    id: "part-9", requester_id: "sales", decided_by: null, decided_at: null, created_at: "2026-12-11T01:00:01Z",
+    status: "pending", kind: "add_part", target_label: "SO-2026-0042", result: null,
+    change: { line: 1, part_number: "CORAL-1154", revision: "D", customer: "ACME", copy_from: null, alternatives: [], other_missing: [] },
+  },
+}], before: null }));
 
 afterEach(() => {
   act(() => { useGuide.getState().stop(); useGuide.setState({ pingPrompt: null }); });
@@ -74,13 +87,23 @@ it("hands a step to Ping with the question ready", async () => {
   expect(screen.queryByTestId("guide-bubble")).not.toBeInTheDocument();
 });
 
-it("puts a badge on Ping and lists what needs the user, with Fix it links", async () => {
+it("shows Ping's blockers and focuses the message box", async () => {
   problems = [guide];
   logInAs("sales");
   renderPage(<ChatGlobal />);
   expect(await screen.findByTestId("ping-badge")).toHaveTextContent("1");
   fireEvent.click(screen.getByRole("button", { name: "Chat with Ping" }));
-  const list = await screen.findByTestId("ping-needs-you");
-  expect(list).toHaveTextContent("SO-2026-0042");
-  expect(screen.getByRole("link", { name: "Fix it" })).toHaveAttribute("href", "/orders/o1?guide=1");
+  expect(await screen.findByRole("textbox", { name: "Message" })).toHaveFocus();
+  const notices = within(screen.getByTestId("ping-needs-you"));
+  expect(notices.getByRole("link", { name: "Fix it" })).toHaveAttribute("href", guide.link);
+});
+
+it("sends the guide's question to Ping at once and shows Ping's card with Apply", async () => {
+  logInAs("sales");
+  renderPage(<ChatGlobal />);
+  await screen.findByRole("button", { name: "Chat with Ping" });
+  act(() => useGuide.getState().askPing("Add the missing part for SO-2026-0042"));
+  await vi.waitFor(() => expect(askedPing).toHaveBeenCalledWith(expect.objectContaining({ message: "Add the missing part for SO-2026-0042" })));
+  expect(await screen.findByTestId("chat-proposal-apply")).toBeInTheDocument();
+  expect(screen.getByText("CORAL-1154 rev D")).toBeInTheDocument();
 });

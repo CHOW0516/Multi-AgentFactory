@@ -157,3 +157,20 @@ async def mark_read(notification_id: uuid.UUID, session=Depends(get_session), us
         await write_audit(session, user, "read", "notification", row.id)
         await session.commit()
     return show_notification(row)
+
+
+@router.post("/notifications/read-all")
+async def mark_all_read(session=Depends(get_session), user=Depends(current_user)) -> dict[str, int]:
+    from sqlalchemy import update
+
+    now = datetime.now(UTC)
+    result = await session.execute(
+        update(Notification)
+        .where(Notification.user_id == user.id, Notification.read_at.is_(None))
+        .values(read_at=now)
+    )
+    count = int(result.rowcount or 0)
+    if count > 0:
+        await write_audit(session, user, "read_all", "notification", None, after={"count": count})
+        await session.commit()
+    return {"marked_read": count}

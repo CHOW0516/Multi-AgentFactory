@@ -78,8 +78,14 @@ async def test_dfm_stock_gate_and_schedule_reply(
                     drawing_id=listing[0]["id"], drawing_revision="A")
     proposal["materials"][0].update(grade="6061", size="25 × 25 mm", quantity="15.000")
     proposal["routes"][0]["setup_minutes"] = 5
-    assert (await client.patch(base + "/design", headers=planner, json=proposal)).status_code == 422
+    refused = await client.patch(base + "/design", headers=planner, json=proposal)
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == "Before completing DFM: tick \"Customer approval has been recorded\" (or clear the customer changes)."
     assert (await progress())["current_stage"] == "designing"
+    empty = dict(proposal, tooling="", customer_approved=True)
+    empty["routes"] = [dict(proposal["routes"][0], machine_type="laser")]
+    detail = (await client.patch(base + "/design", headers=planner, json=empty)).json()["detail"]
+    assert "fill in Tooling or fixtures" in detail and "no machine of type laser is on the factory floor" in detail
     proposal["customer_approved"] = True
     finished = await client.patch(base + "/design", headers=planner, json=proposal)
     assert finished.status_code == 200, finished.text
@@ -221,9 +227,18 @@ async def test_dfm_stock_gate_and_schedule_reply(
     assert (await master("PO-UNVERIFIED"))["design_method"] == "not_recorded"
 
 
-async def test_failed_schedule_recheck_waits_in_schedule(db_session, make_order):
+async def test_failed_schedule_recheck_replans_by_itself(db_session, make_order, users):
     order = await make_order(status="RECHECKING")
     run = WorkflowRun(order_id=order.id, state=order.status, attempts={"recheck_invalid": True})
+    db_session.add(run)
+    await workflow.apply_result(db_session, order, run, "recheck_plan", {"valid": True, "changes": []})
+    assert order.status == run.state == "REPLAN_NEEDED"
+    assert run.attempts["task"]["action"] == "release_plan" and run.attempts["auto_replans"] == 1
+
+
+async def test_failed_recheck_after_two_auto_replans_waits_in_schedule(db_session, make_order):
+    order = await make_order(status="RECHECKING")
+    run = WorkflowRun(order_id=order.id, state=order.status, attempts={"recheck_invalid": True, "auto_replans": 2})
     db_session.add(run)
     await workflow.apply_result(db_session, order, run, "recheck_plan", {"valid": True, "changes": []})
     assert order.status == run.state == "SCHEDULE_BLOCKED"
@@ -251,3 +266,15 @@ async def test_design_lookup_waits_for_existing_field_review(client, auth_header
     progress = result.json()["progress"]
     assert progress["current_stage"] == "designing" and progress["design_matches"] == []
     assert progress["task"] is None
+
+
+async def test_replan_that_finds_material_short_stays_in_schedule(db_session, make_order):
+    order = await make_order(status="REPLAN_NEEDED")
+    run = WorkflowRun(order_id=order.id, state=order.status, attempts={})
+    db_session.add(run)
+    await workflow.apply_result(db_session, order, run, "check_and_hold", {
+        "shortages": [{"material_id": "m1"}], "material_ready_date": None,
+    })
+    assert order.status == run.state == "SCHEDULE_BLOCKED"
+    assert not run.attempts.get("task")
+    assert run.attempts["schedule_blockers"]

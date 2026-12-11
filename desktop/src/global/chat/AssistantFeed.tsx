@@ -62,6 +62,14 @@ export function AssistantFeed({
   });
 
   const markRead = useMarkNotificationRead();
+  const queryClient = useQueryClient();
+  const markAllRead = useMutation({
+    mutationFn: () => apiFetch("/notifications/read-all", { method: "POST" }),
+    onSuccess: () => {
+      onAcknowledge(notifications.filter((item) => !item.read_at).map((item) => item.id));
+      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+    },
+  });
 
   const pendingProposals = itemsOf(proposalsQuery.data).filter((proposal) => proposal.status === "pending");
   const unreadNotifications = notifications.filter((item) => !item.read_at);
@@ -96,7 +104,8 @@ export function AssistantFeed({
           <button
             type="button"
             className="link-button small"
-            onClick={() => onAcknowledge(unreadNotifications.map((item) => item.id))}
+            disabled={markAllRead.isPending}
+            onClick={() => markAllRead.mutate()}
           >
             {t("Acknowledge")}
           </button>

@@ -65,6 +65,7 @@ class EntryOut(BaseModel):
     answer: str | None
     details: dict | None
     proposal: ProposalOut | None
+    proposals: list[ProposalOut] = Field(default_factory=list)
 
 
 class MessagePage(BaseModel):
@@ -175,14 +176,44 @@ async def messages(
         query = query.where(ChatEntry.position < before)
     rows = (await session.execute(query)).all()
     entries = []
+    extra_ids: set[UUID] = set()
+    for entry, _, _ in rows[:40]:
+        for raw_pid in (entry.details or {}).get("proposal_ids") or []:
+            try:
+                extra_ids.add(UUID(str(raw_pid)))
+            except ValueError:
+                pass
+    extra_map: dict[UUID, ActionProposal] = {}
+    if extra_ids:
+        for row in await session.scalars(select(ActionProposal).where(ActionProposal.id.in_(extra_ids))):
+            extra_map[row.id] = row
+
     for entry, author, proposal in reversed(rows[:40]):
         can_see = bool(proposal and can_review(user, proposal.kind))
+        primary_out = await describe_proposal(session, proposal) if proposal and can_see else None
+        bundle_outs: list[ProposalOut] = []
+        seen_pids: set[UUID] = set()
+        if primary_out is not None:
+            bundle_outs.append(primary_out)
+            seen_pids.add(primary_out.id)
+        for raw_pid in (entry.details or {}).get("proposal_ids") or []:
+            try:
+                pid = UUID(str(raw_pid))
+            except ValueError:
+                continue
+            if pid in seen_pids:
+                continue
+            extra = extra_map.get(pid)
+            if extra is not None and can_review(user, extra.kind):
+                bundle_outs.append(await describe_proposal(session, extra))
+                seen_pids.add(pid)
         entries.append(EntryOut(
             id=entry.id, kind=entry.kind, position=entry.position, reply_position=entry.reply_position,
             status=entry.status, created_at=entry.created_at, finished_at=entry.finished_at,
             author_id=entry.author_id, author=author,
             order_id=entry.order_id, content=entry.content, answer=entry.answer, details=entry.details,
-            proposal=await describe_proposal(session, proposal) if proposal and can_see else None,
+            proposal=primary_out,
+            proposals=bundle_outs,
         ))
     return MessagePage(entries=entries, before=entries[0].position if len(rows) > 40 else None)
 

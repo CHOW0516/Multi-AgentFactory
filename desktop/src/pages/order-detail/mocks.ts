@@ -75,10 +75,18 @@ registerMock("GET", "/orders/:orderId/customer-message", ({ params }) => {
       id: `cm000000${order.id.slice(8)}`, order_id: order.id, plan_option_id: null, subject: `Re: Purchase order ${order.po_number}`,
       draft_text: `Dear ${order.customer_name},\n\nWe confirm PO ${order.po_number} for delivery on ${order.due_date}.\n\nBest regards,\nMei, Sales`,
       status: order.status === "REPLY_DRAFTED" ? "draft" : "sent_by_sales", sent_at: order.status === "REPLY_DRAFTED" ? null : order.created_at,
+      send_to: "purchasing@example.test", can_send_by_gmail: true,
     };
   }
   const message = customerMessages[order.id];
   if (!message) throw new ApiError(404, "No customer message");
+  return message;
+});
+registerMock("POST", "/orders/:orderId/customer-message/send", ({ params }) => {
+  const order = orderOr404(params.orderId);
+  const message = customerMessages[order.id];
+  if (message) Object.assign(message, { status: "sent_by_gmail", sent_at: new Date().toISOString() });
+  order.status = "CUSTOMER_REPLIED";
   return message;
 });
 registerMock("POST", "/orders/:orderId/customer-message/sent", ({ params }) => {

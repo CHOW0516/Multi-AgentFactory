@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.maintenance.repair import expected_end, typical_repair_hours
 from app.agents.material.service import UNKNOWN_READY_DATE, forecast, order_requirements, requirements
+from app.agents.monitoring.performance import load_profiles
 from app.agents.planning.calendar import Window, calendar, overlaps
 from app.agents.planning.confidence import SimJob, as_dict, confidence_for, promise_date
 from app.agents.planning.options import HOUR, Candidate, Scenario, propose, slot_snapshot
@@ -20,6 +21,7 @@ from app.agents.planning.solver import Job
 from app.api.settings import effective_settings
 from app.core.audit import write_audit
 from app.core.config import settings
+from app.core.permissions import alert_users
 from app.models import (
     CLOSED_ORDER_STATES,
     AuditLog,
@@ -34,6 +36,7 @@ from app.models import (
     ScheduleSlot,
     Shift,
 )
+from app.orchestrator.outbox import emit, notify
 from app.schemas.api import WhatIfRequest, WhatIfResult
 from app.schemas.contracts import (
     PlanOrderResult,
@@ -113,6 +116,7 @@ async def load_scenario(
     *,
     order: Order | None = None,
     outage: ReplanForMachinePayload | None = None,
+    extra_blocked: dict[UUID, list[Window]] | None = None,
 ) -> Scenario:
     # Round up to a minute so a result published at the current instant can still be locked.
     actual_now = datetime.now(UTC)
@@ -180,6 +184,13 @@ async def load_scenario(
     other_orders = {
         row.id: row for row in await session.scalars(select(Order).where(Order.id.in_(other_ids)))
     }
+    config = await effective_settings(session)
+    part_ids = {part_id for part_id, _ in items}
+    profiles = (
+        await load_profiles(session, [machine.id for machine in machines], part_ids)
+        if config.get("adaptive_scheduling_enabled", 1) >= 1
+        else {}
+    )
     return Scenario(
         zone=ZoneInfo(settings.app_timezone),
         now=now,
@@ -190,21 +201,26 @@ async def load_scenario(
         holidays=set(await session.scalars(select(Holiday.holiday_date))),
         maintenance=maintenance,
         locked=locked,
-        jobs=[Job(quantity, routes[part_id]) for part_id, quantity in items],
-        config=await effective_settings(session),
+        jobs=[Job(quantity, routes[part_id], part_id=part_id) for part_id, quantity in items],
+        config=config,
         orders=other_orders,
         replaces=replaces,
         remaining=remaining,
         blocked_reason=blocked_reason,
         target=order,
         late_until=late_until,
+        performance_profiles=profiles,
+        extra_blocked=extra_blocked,
     )
 
 
 def skipped_text(reasons: dict[str, str]) -> str:
+    reasons = dict(reasons)
+    past_due = " The due date has already passed, so no plan can be on time; overtime, a split or moving other " \
+        "orders is offered only when it finishes at least a day sooner." if reasons.pop("past_due", None) else ""
     if not reasons:
-        return ""
-    return (
+        return past_due
+    return past_due + (
         " Other options were skipped because "
         + "; ".join(f"{kind.replace('_', ' ')}: {reason}" for kind, reason in reasons.items())
         + "."
@@ -238,6 +254,8 @@ def explanation_parts(
         detail.append(f"That is {candidate.energy_saving:.2f} {settings.currency} less than the normal plan.")
     if candidate.impacted:
         detail.append(f"This option moves {len(candidate.impacted)} other order(s).")
+    if candidate.adaptive_notes:
+        detail.append("Adjusted from PLC telemetry: " + "; ".join(candidate.adaptive_notes) + ".")
     if missing_costs:
         detail.append("Material cost was estimated as zero for " + ", ".join(missing_costs) + ".")
     if not candidate.optimal:
@@ -288,6 +306,7 @@ async def plan_order(
     task_id: UUID | None = None,
     *,
     outage: ReplanForMachinePayload | None = None,
+    extra_blocked: dict[UUID, list[Window]] | None = None,
 ) -> PlanOrderResult:
     await serialize_writes(session)
     if task_id is not None:
@@ -312,7 +331,13 @@ async def plan_order(
     items = [(line.part_id, line.quantity) for line in lines]
     # The scheduler uses date.max for "material date unknown"; it then offers no promised option.
     scenario = await load_scenario(
-        session, items, material_ready_date or date.max, order.due_date, order=order, outage=outage
+        session,
+        items,
+        material_ready_date or date.max,
+        order.due_date,
+        order=order,
+        outage=outage,
+        extra_blocked=extra_blocked,
     )
     candidates, reasons = await asyncio.to_thread(propose, scenario)
 
@@ -607,6 +632,20 @@ async def late_job_needs_decision(session: AsyncSession, option_ids: list[UUID])
     return "as_requested" not in kinds
 
 
+async def _as_requested_option(session: AsyncSession, option_ids: list[UUID]) -> PlanOption | None:
+    if not option_ids:
+        return None
+    return await session.scalar(
+        select(PlanOption)
+        .where(
+            PlanOption.id.in_(option_ids),
+            PlanOption.option_type == "as_requested",
+            PlanOption.overtime_hours == 0,
+        )
+        .limit(1)
+    )
+
+
 async def replan_for_machine(
     session: AsyncSession,
     payload: ReplanForMachinePayload,
@@ -634,15 +673,131 @@ async def replan_for_machine(
     late_order_id = payload.late_order_id
     if late_order_id is not None and late_order_id not in order_ids:
         order_ids.append(late_order_id)
-    by_order = {}
+
+    # Sort impacted orders by priority then due date so joint reservations respect urgency.
+    order_map = {
+        row.id: row
+        for row in await session.scalars(select(Order).where(Order.id.in_(order_ids)))
+    } if order_ids else {}
+    order_ids.sort(
+        key=lambda oid: (
+            order_map[oid].priority if oid in order_map else 99,
+            order_map[oid].due_date or date.max if oid in order_map else date.max,
+            oid,
+        )
+    )
+
+    config = await effective_settings(session)
+    overrun_minutes = (
+        (payload.unavailable_to - payload.unavailable_from).total_seconds() / 60.0
+        if payload.unavailable_to is not None
+        else None
+    )
+    tier1_eligible = (
+        late_order_id is not None
+        and config.get("auto_ripple_enabled", 1) >= 1
+        and overrun_minutes is not None
+        and 0 < overrun_minutes <= float(config.get("auto_ripple_max_minutes", 180))
+    )
+
+    # Plan sequentially while carrying forward tentative machine reservations to avoid self-collisions.
+    reserved_windows: dict[UUID, list[Window]] = defaultdict(list)
+    planned_results: dict[UUID, PlanOrderResult] = {}
+    tier1_options: dict[UUID, PlanOption] = {}
+    all_safe_for_auto_ripple = tier1_eligible
+
     for order_id in order_ids:
         needed = await order_requirements(session, order_id)
         report = await forecast(session, needed, order_id=order_id)
-        result = await plan_order(session, order_id, report.ready_date, outage=payload)
-        if late_order_id is not None and not await late_job_needs_decision(session, result.plan_option_ids):
+        res = await plan_order(
+            session,
+            order_id,
+            report.ready_date,
+            outage=payload,
+            extra_blocked=dict(reserved_windows) if reserved_windows else None,
+        )
+        planned_results[order_id] = res
+        chosen_for_reserve: UUID | None = None
+        if tier1_eligible:
+            safe_opt = await _as_requested_option(session, res.plan_option_ids)
+            if safe_opt is not None and not safe_opt.impacted_orders:
+                tier1_options[order_id] = safe_opt
+                chosen_for_reserve = safe_opt.id
+            elif res.plan_option_ids:
+                all_safe_for_auto_ripple = False
+                chosen_for_reserve = res.recommended_option_id or res.plan_option_ids[0]
+        elif res.plan_option_ids:
+            chosen_for_reserve = res.recommended_option_id or res.plan_option_ids[0]
+
+        if chosen_for_reserve is not None:
+            for slot in await option_slots(session, chosen_for_reserve):
+                reserved_windows[slot.machine_id].append((slot.start_at, slot.end_at))
+
+    # Tier-1 Autonomous Auto-Ripple: atomically shift downstream locked slots when all due dates hold at $0 OT.
+    auto_shifted: list[str] = []
+    if tier1_eligible and all_safe_for_auto_ripple and tier1_options:
+        machine = await session.get(Machine, machine_id)
+        code = machine.code if machine else str(machine_id)
+        for order_id, safe_opt in tier1_options.items():
+            try:
+                await lock_plan(session, order_id, safe_opt.id)
+                order_obj = order_map.get(order_id)
+                auto_shifted.append(order_obj.order_number if order_obj else str(order_id))
+            except ValueError as err:
+                logger.warning("Auto-ripple lock skipped for %s: %s", order_id, err)
+                all_safe_for_auto_ripple = False
+                break
+        if all_safe_for_auto_ripple and auto_shifted:
+            await write_audit(
+                session,
+                "planning",
+                "auto_ripple_shift",
+                "machines",
+                machine_id,
+                None,
+                {
+                    "orders": auto_shifted,
+                    "overrun_minutes": round(overrun_minutes or 0, 1),
+                    "late_order_id": str(late_order_id),
+                },
+            )
+            emit(
+                session,
+                "event.factory_action.applied",
+                {"kind": "auto_ripple_shift", "machine_id": str(machine_id), "orders": auto_shifted},
+                actor="planning",
+            )
+            notify(
+                session,
+                await alert_users(session, "schedule.view"),
+                "auto_ripple_shift",
+                f"Auto-shifted {len(auto_shifted)} order(s) on {code}",
+                f"Downstream jobs ({', '.join(auto_shifted)}) shifted to absorb a {overrun_minutes:.0f}-minute overrun; all due dates remain on time with zero overtime.",
+                "/schedule",
+            )
+            result = ReplanForMachineResult(affected_order_ids=[], plan_option_ids_by_order={})
+            await write_audit(
+                session,
+                "planning",
+                "replan_for_machine",
+                "machines",
+                machine_id,
+                None,
+                {
+                    "task_id": str(task_id) if task_id else None,
+                    "auto_shifted": auto_shifted,
+                    "result": result.model_dump(mode="json"),
+                },
+            )
+            return result
+
+    by_order = {}
+    for order_id in order_ids:
+        res = planned_results[order_id]
+        if late_order_id is not None and not await late_job_needs_decision(session, res.plan_option_ids):
             await clear_proposals(session, order_id)
             continue
-        by_order[str(order_id)] = result.plan_option_ids
+        by_order[str(order_id)] = res.plan_option_ids
     affected = [order_id for order_id in order_ids if str(order_id) in by_order]
     result = ReplanForMachineResult(affected_order_ids=affected, plan_option_ids_by_order=by_order)
     await write_audit(

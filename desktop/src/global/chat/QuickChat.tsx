@@ -8,9 +8,9 @@ import { itemsOf } from "../../components/api-helpers";
 import { useText } from "../../i18n/locale";
 import { DurianPrincess, sendNodDuration } from "./DurianPrincess";
 import { useAssistantNotifications, useMarkNotificationRead } from "./AssistantFeed";
-import { ConversationEntry, TypingIndicator } from "./ChatPanel";
+import { ConversationEntry, LiveReply } from "./ChatPanel";
 import { pingPosition, pingWidth, placeComposer, readPingPosition, savePingPosition, viewportSize, type Point } from "./ping-placement";
-import { cacheFirstMessage, isCurrentChatAccount, messagesKey, postChatMessage, threadsKey, threadUrl, useChatAccount, useChatMessages, useCreateThread } from "./threads";
+import { cacheFirstMessage, isCurrentChatAccount, messagesKey, postChatMessage, threadsKey, threadUrl, useChatAccount, useChatMessages, useCreateThread, useLiveChatProgress } from "./threads";
 
 const composerGaze = { left: "left", right: "right", above: "up", below: "down" } as const;
 
@@ -43,6 +43,7 @@ export function QuickChat({ launcher, onOpen }: {
   const guideGaze = useGuide((state) => state.gaze);
   const pingPrompt = useGuide((state) => state.pingPrompt);
   const takePingPrompt = useGuide((state) => state.takePingPrompt);
+  const stopGuide = useGuide((state) => state.stop);
   const problems = useProblems().data ?? [];
   const notifications = useAssistantNotifications();
   const markRead = useMarkNotificationRead();
@@ -51,12 +52,15 @@ export function QuickChat({ launcher, onOpen }: {
   const ping = pingPosition(followingGuide ? guideAt : position, viewport);
   const placement = placeComposer(ping, viewport, composerHeight);
   const messages = useChatMessages(chat?.id ?? null);
+  const liveProgress = useLiveChatProgress(chat?.id ?? null);
   const entries = messages.data?.pages.slice().reverse().flatMap((page) => page.entries) ?? [];
   const reply = entries.find((entry) => entry.id === chat?.turn);
-  const waitingForReply = Boolean(chat && (!reply || reply.status === "queued"));
+  const live = chat?.turn ? liveProgress[chat.turn] : undefined;
+  const waitingForReply = Boolean(chat && (!reply || reply.status === "queued" || reply.status === "running"));
   const waiting = sending || waitingForReply;
   const readFailed = Boolean(chat && waitingForReply && messages.isError);
   const showPanel = open || (waiting && !readFailed);
+  const replyInLog = open && (reply?.status === "queued" || reply?.status === "running");
 
   useEffect(() => {
     const resize = () => setViewport(viewportSize());
@@ -79,17 +83,17 @@ export function QuickChat({ launcher, onOpen }: {
 
   useLayoutEffect(() => {
     if (log.current && atEnd.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [messages.data, open, waiting]);
+  }, [liveProgress, messages.data, open, waiting]);
 
-  // "Ask Ping to do it" from the guide: open the composer with the question ready to send.
+  // "Ask Ping to do it" from the guide: open the chat and send the question right away.
   useEffect(() => {
     if (!pingPrompt) return;
     const prompt = takePingPrompt();
     if (!prompt) return;
     onOpen();
     setOpen(true);
-    setInput(prompt);
-  }, [pingPrompt, takePingPrompt, onOpen]);
+    void submit(undefined, prompt);
+  });
 
   function movePing(point: Point, dropped: boolean) {
     const next = pingPosition(point, viewportSize());
@@ -107,14 +111,15 @@ export function QuickChat({ launcher, onOpen }: {
   }
 
   function activate() {
+    if (guideAt) stopGuide();  // opening Ping ends the walk-through so the two never overlap
     if (open) { dismiss(); return; }
     onOpen();
     setOpen(true);
   }
 
-  async function submit(event?: FormEvent) {
+  async function submit(event?: FormEvent, asked?: string) {
     event?.preventDefault();
-    const message = input.trim();
+    const message = (asked ?? input).trim();
     if (!message || waiting || pending.current || composing.current || !isCurrentChatAccount(account)) return;
     pending.current = true;
     atEnd.current = true;
@@ -185,8 +190,8 @@ export function QuickChat({ launcher, onOpen }: {
         </div>}
         {open && unread.map((notice) => <NotificationCard key={notice.id} notice={notice} unread
           onOpen={() => { markRead.mutate(notice.id); if (notice.link) dismiss(); }} />)}
-        {open && entries.map((entry) => <ConversationEntry key={entry.id} entry={entry} onNavigate={dismiss} />)}
-        {waiting && !readFailed && (!open || reply?.status !== "queued") && <div className="chat-bubble chat-reply"><TypingIndicator /></div>}
+        {open && entries.map((entry) => <ConversationEntry key={entry.id} entry={entry} live={liveProgress[entry.id]} onNavigate={dismiss} quick />)}
+        {waiting && !readFailed && !replyInLog && <div className="chat-bubble chat-reply"><LiveReply live={live} onNavigate={dismiss} quick /></div>}
         {open && readFailed && <NoticeCard category="Issue" title={t("Could not load Ping’s reply.")}
           action={<button className="button button-small" type="button" onClick={() => void messages.refetch()}>{t("Retry")}</button>} />}
       </div>

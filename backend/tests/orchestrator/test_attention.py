@@ -92,3 +92,19 @@ async def test_no_items_for_a_quiet_factory(db_session):
     await add_order(db_session, "SO-QUIET", "CONFIRMED", date.today() + timedelta(days=30))
     await db_session.commit()
     assert await attention_items(db_session) == []
+
+
+async def test_unsent_purchase_requests_get_a_reminder(db_session):
+    from decimal import Decimal
+
+    from app.models import Material, PurchaseRequest
+
+    material = Material(code="AL-01", name="Aluminium", unit="kg", unit_cost=Decimal("3"))
+    db_session.add(material)
+    await db_session.flush()
+    db_session.add(PurchaseRequest(material_id=material.id, quantity=5, status="draft"))
+    await db_session.commit()
+    now = datetime.now(UTC)
+    assert not [row for row in await attention_items(db_session, now) if row["kind"] == "purchase_unsent"]
+    (reminder,) = [row for row in await attention_items(db_session, now + timedelta(days=2)) if row["kind"] == "purchase_unsent"]
+    assert reminder["title"] == "1 purchase request(s) not sent" and reminder["link"] == "/materials"

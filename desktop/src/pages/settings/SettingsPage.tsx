@@ -3,7 +3,7 @@ import { useCan } from "../../components/roles";
 import { DatePicker } from "../../components/DatePicker";
 import { TimePicker } from "../../components/TimePicker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { apiFetch } from "../../api/client";
 import type { AssignableRole, HolidayOut, MachineOut, SettingsOut, ShiftOut, UserOut } from "../../api/types";
 import { ConfirmDialog } from "../../components/Dialog";
@@ -12,15 +12,17 @@ import { formatDate, nameLabel } from "../../components/format";
 import { PageHeader } from "../../components/PageHeader";
 import { QueryState } from "../../components/QueryState";
 import { MachineStatusBadge } from "../../components/StatusBadge";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Icon } from "../../shell/icons";
 import { useAuthStore } from "../../shell/auth-store";
 import { useText } from "../../i18n/locale";
 import { PreferencesTab, TeamApprovalsTab } from "./AccountSettings";
 import { PermissionsTab } from "./PermissionsTab";
 import { MailboxTab } from "./MailboxTab";
+import { PlcTab } from "./PlcTab";
 
-type Tab = "preferences" | "approvals" | "factory" | "users" | "permissions" | "machines" | "calendar" | "thresholds" | "energy" | "demo" | "mailbox";
+type Tab = "preferences" | "approvals" | "factory" | "users" | "permissions" | "machines" | "plc" | "calendar" | "thresholds" | "energy" | "demo" | "mailbox";
+const ALL_TABS = new Set<Tab>(["preferences", "approvals", "factory", "users", "permissions", "machines", "plc", "calendar", "thresholds", "energy", "demo", "mailbox"]);
 const ROLES: AssignableRole[] = ["manager", "sales", "planner", "store", "admin"];
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -35,37 +37,72 @@ function useSave(path: string, method: "POST" | "PATCH", invalidate: string) {
 export function SettingsPage() {
   const role = useAuthStore((state) => state.user?.role);
   const canDecide = useCan("approvals.decide");
-  const [tab, setTab] = useState<Tab>(() => role === "admin" ? "users" : "preferences");
+  const [searchParams] = useSearchParams();
+  const requestedTab = searchParams.get("tab") as Tab | null;
+  const [tab, setTab] = useState<Tab>(() => {
+    if (requestedTab && ALL_TABS.has(requestedTab) && (role === "admin" || requestedTab === "preferences" || requestedTab === "approvals")) {
+      return requestedTab;
+    }
+    return role === "admin" ? "users" : "preferences";
+  });
+  useEffect(() => {
+    if (requestedTab && ALL_TABS.has(requestedTab) && (role === "admin" || requestedTab === "preferences" || requestedTab === "approvals")) {
+      setTab(requestedTab);
+    }
+  }, [requestedTab, role]);
   const t = useText();
   const settingsQuery = useQuery({ queryKey: ["settings"], queryFn: () => apiFetch<SettingsOut>("/settings"), enabled: role === "admin" });
-  const factoryTabs: [Tab, string][] = [["users", "Users"], ["permissions", "Permissions"], ["machines", "Machines"], ["calendar", "Shifts and holidays"], ["thresholds", "Business rules"], ["energy", "Energy"]];
-  factoryTabs.push(["mailbox", "Mailbox"]);
-  if (settingsQuery.data?.app_mode === "demo") factoryTabs.push(["demo", "Demo"]);
+  const floorTabs: [Tab, string][] = [["machines", "Machines"], ["plc", "PLC"], ["calendar", "Shifts and holidays"], ["energy", "Energy"]];
+  const governanceTabs: [Tab, string][] = [["users", "Users"], ["permissions", "Permissions"], ["thresholds", "Business rules"], ["mailbox", "Mailbox"]];
+  if (settingsQuery.data?.app_mode === "demo") governanceTabs.push(["demo", "Demo"]);
+  const factoryTabs = [...floorTabs, ...governanceTabs];
   const factory = role === "admin" && factoryTabs.some(([key]) => key === tab);
 
   return (
     <div>
       <PageHeader title={t("Settings")} subtitle={t("People, machines, working time and the rules the agents follow.")} />
-      <div className="tabs" role="tablist" aria-label={t("Settings sections")}>
-        <button type="button" role="tab" className="tab" aria-selected={tab === "preferences"} onClick={() => setTab("preferences")}>{t("My preferences")}</button>
-        {canDecide && <button type="button" role="tab" className="tab" aria-selected={tab === "approvals"} onClick={() => setTab("approvals")}>{t("Team approvals")}</button>}
-        {role === "admin" && <button type="button" role="tab" className="tab" aria-selected={factory} onClick={() => setTab("users")}>{t("Factory settings")}</button>}
-      </div>
-      {tab === "preferences" && <PreferencesTab />}
-      {canDecide && tab === "approvals" && <TeamApprovalsTab />}
-      {factory && <>
-        <div className="tabs" role="tablist" aria-label={t("Factory settings")}>
-          {factoryTabs.map(([key, label]) => <button key={key} type="button" role="tab" className="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{t(label)}</button>)}
+      <div className="settings-shell">
+        <nav className="settings-rail" role="tablist" aria-label={t("Settings sections")} aria-orientation="vertical">
+          <div className="settings-rail-group">
+            <span className="settings-rail-heading">{t("Account")}</span>
+            <button type="button" role="tab" className="tab" aria-selected={tab === "preferences"} onClick={() => setTab("preferences")}>{t("My preferences")}</button>
+            {canDecide && <button type="button" role="tab" className="tab" aria-selected={tab === "approvals"} onClick={() => setTab("approvals")}>{t("Team approvals")}</button>}
+          </div>
+          {role === "admin" && (
+            <>
+              <div className="settings-rail-group">
+                <span className="settings-rail-heading">{t("Shop floor & hardware")}</span>
+                {floorTabs.map(([key, label]) => (
+                  <button key={key} type="button" role="tab" className="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{t(label)}</button>
+                ))}
+              </div>
+              <div className="settings-rail-group">
+                <span className="settings-rail-heading">{t("Governance & integrations")}</span>
+                {governanceTabs.map(([key, label]) => (
+                  <button key={key} type="button" role="tab" className="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{t(label)}</button>
+                ))}
+              </div>
+            </>
+          )}
+        </nav>
+        <div className="settings-main">
+          {tab === "preferences" && <PreferencesTab />}
+          {canDecide && tab === "approvals" && <TeamApprovalsTab />}
+          {factory && (
+            <>
+              {tab === "users" && <UsersTab />}
+              {tab === "permissions" && <PermissionsTab />}
+              {tab === "mailbox" && <MailboxTab />}
+              {tab === "machines" && <MachinesTab />}
+              {tab === "plc" && <PlcTab />}
+              {tab === "calendar" && <CalendarTab />}
+              {tab === "thresholds" && <QueryState query={settingsQuery}>{(settings) => <ThresholdsTab settings={settings} />}</QueryState>}
+              {tab === "energy" && <QueryState query={settingsQuery}>{(settings) => <EnergyTab settings={settings} />}</QueryState>}
+              {tab === "demo" && <DemoTab />}
+            </>
+          )}
         </div>
-        {tab === "users" && <UsersTab />}
-        {tab === "permissions" && <PermissionsTab />}
-        {tab === "mailbox" && <MailboxTab />}
-        {tab === "machines" && <MachinesTab />}
-        {tab === "calendar" && <CalendarTab />}
-        {tab === "thresholds" && <QueryState query={settingsQuery}>{(settings) => <ThresholdsTab settings={settings} />}</QueryState>}
-        {tab === "energy" && <QueryState query={settingsQuery}>{(settings) => <EnergyTab settings={settings} />}</QueryState>}
-        {tab === "demo" && <DemoTab />}
-      </>}
+      </div>
     </div>
   );
 }
@@ -257,7 +294,7 @@ function ThresholdsTab({ settings }: { settings: SettingsOut }) {
         </div>
       ))}
       {invalid.length > 0 ? <p className="error-text">{t("Every value must be a number of 0 or more.")}</p> : null}
-      {save.isSuccess ? <p className="small" role="status">{t("✓ Saved.")}</p> : null}
+      {save.isSuccess ? <p className="small inline-icon inline-icon-ok" role="status"><Icon name="check" size={13} /> {t("Saved.")}</p> : null}
       {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {save.error.message}</p> : null}
       <button type="submit" className="button button-primary" disabled={save.isPending || invalid.length > 0}>{t("Save rules")}</button>
     </form>
@@ -336,7 +373,7 @@ function EnergyTab({ settings }: { settings: SettingsOut }) {
         <div className="field"><label htmlFor="energy-abnormal-minutes">{t("...for at least (minutes)")}</label><input id="energy-abnormal-minutes" inputMode="numeric" value={draft.abnormalMinutes} onChange={(event) => setDraft({ ...draft, abnormalMinutes: event.target.value })} /></div>
       </div>
       {invalid ? <p className="error-text">{t("Rates, kW and warm-up must be 0 or more; the other alert values must be 1 or more.")}</p> : null}
-      {save.isSuccess ? <p className="small" role="status">{t("✓ Saved.")}</p> : null}
+      {save.isSuccess ? <p className="small inline-icon inline-icon-ok" role="status"><Icon name="check" size={13} /> {t("Saved.")}</p> : null}
       {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {save.error.message}</p> : null}
       <button type="submit" className="button button-primary" disabled={save.isPending || invalid}>{t("Save energy settings")}</button>
     </form>
@@ -352,7 +389,7 @@ function DemoTab() {
     <div className="card compact" style={{ maxWidth: 560 }}>
       <h2 className="section-title">{t("Reset demo data")}</h2>
       <p className="small">{t("Deletes every order, approval and stock movement and loads the demo factory again. Everyone, including you, must log in again afterwards. Only possible in demo mode.")}</p>
-      {reset.isSuccess ? <p className="small" role="status">{t("✓ Demo data was reset.")}</p> : null}
+      {reset.isSuccess ? <p className="small inline-icon inline-icon-ok" role="status"><Icon name="check" size={13} /> {t("Demo data was reset.")}</p> : null}
       {reset.isError ? <p className="error-text" role="alert">{t("Could not reset:")} {reset.error.message}</p> : null}
       <button type="button" className="button button-danger" disabled={reset.isPending} onClick={() => setConfirming(true)}>{t("Reset demo data")}</button>
       <ConfirmDialog open={confirming} title={t("Reset all demo data?")} danger confirmLabel={t("Reset")} onClose={() => setConfirming(false)}

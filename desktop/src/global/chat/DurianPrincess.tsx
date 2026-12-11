@@ -11,7 +11,7 @@ import nod from "./sprites/nod.png";
 
 const sprites = { idle, blink, left, right, up, down, nod };
 const pointerRange = 124;
-const dragThreshold = 6;
+const dragThreshold = 10;  // a shaky click on a touchpad still opens Ping
 
 type Drag = { pointer: number; start: Point; origin: Point; droppedAt: Point | null };
 type Gaze = "left" | "right" | "up" | "down";

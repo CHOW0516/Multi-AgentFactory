@@ -4,6 +4,8 @@ import { Icon } from "../shell/icons";
 import "./Select.css";
 import { translate } from "../i18n/locale";
 
+const SEARCH_FROM = 8;
+
 /** Keep native form/value semantics, but render and control the option menu ourselves. */
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select(
   { children, onChange, onKeyDown, onBlur, disabled, ...props }, forwardedRef,
@@ -15,6 +17,11 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
   const [active, setActive] = useState(-1);
   const [position, setPosition] = useState({ top: 0, left: 0, width: 0, maxHeight: 300 });
   const search = useRef({ value: "", at: 0 });
+  // Long lists can be narrowed by typing: the letters filter the options (match anywhere in the text).
+  const [filter, setFilter] = useState("");
+  const searchable = () => options().length > SEARCH_FROM;
+  const matches = (index: number, text = filter) =>
+    !text || (field.current?.options[index]?.text ?? "").toLocaleLowerCase().includes(text);
   useImperativeHandle(forwardedRef, () => field.current!);
   const options = () => Array.from(field.current?.options ?? []);
   const enabled = (index: number) => {
@@ -28,7 +35,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
     setActive(enabled(selected) ? selected : options().findIndex((_, at) => enabled(at)));
     setOpen(true);
   }
-  function close() { setOpen(false); search.current = { value: "", at: 0 }; }
+  function close() { setOpen(false); setFilter(""); search.current = { value: "", at: 0 }; }
   function choose(index: number) {
     const select = field.current;
     if (!select || !enabled(index)) return;
@@ -83,8 +90,18 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
     onKeyDown?.(event);
     if (event.defaultPrevented) return;
     const list = options();
-    const available = list.map((_, index) => index).filter(enabled);
+    const available = list.map((_, index) => index).filter((index) => enabled(index) && (!open || matches(index)));
     const current = open ? active : field.current?.selectedIndex ?? -1;
+    if (searchable() && (event.key === "Backspace" || (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey
+      && !(event.key === " " && !filter)))) {
+      event.preventDefault();
+      const text = event.key === "Backspace" ? filter.slice(0, -1) : filter + event.key.toLocaleLowerCase();
+      setFilter(text);
+      const first = list.findIndex((_, index) => enabled(index) && matches(index, text));
+      setActive(first);
+      if (!open) setOpen(true);
+      return;
+    }
     if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
       event.preventDefault();
       let next = current;
@@ -130,7 +147,11 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
     <Icon name="chevron-down" size={15} />
     {open && createPortal(<div ref={popup} id={menuId} role="listbox" className="select-menu"
       aria-label={props["aria-label"] ?? field.current?.labels?.[0]?.textContent ?? "Options"} style={position}>
+      {list.length > SEARCH_FROM && <div className="select-search" data-testid="select-search" role="presentation">
+        {filter ? translate("Search: {text}", { text: filter }) : translate("Type to search")}
+      </div>}
       {list.map((option, index) => {
+        if (!matches(index)) return null;
         const group = option.parentElement instanceof HTMLOptGroupElement ? option.parentElement.label : null;
         const prevGroup = index > 0 && list[index - 1].parentElement instanceof HTMLOptGroupElement
           ? (list[index - 1].parentElement as HTMLOptGroupElement).label : null;
@@ -147,6 +168,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
         </div>;
       })}
       {!list.length && <div className="select-empty">{translate("No options available.")}</div>}
+      {list.length > 0 && filter && !list.some((_, index) => matches(index)) && <div className="select-empty">{translate("No match.")}</div>}
     </div>, document.body)}
   </span>;
 });

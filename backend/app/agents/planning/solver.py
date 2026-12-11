@@ -18,6 +18,7 @@ from app.models import Machine, Routing, ScheduleSlot
 class Job:
     quantity: Decimal
     steps: list[Routing]
+    part_id: UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -117,14 +118,36 @@ class Operation:
 
 
 class ScheduleModel:
-    def __init__(self, origin: datetime, end: datetime, clocks: list[MachineTime]) -> None:
+    def __init__(
+        self,
+        origin: datetime,
+        end: datetime,
+        clocks: list[MachineTime],
+        *,
+        performance_profiles: dict[tuple[UUID, UUID | None], object] | None = None,
+        human_buffer_enabled: bool = False,
+    ) -> None:
         self.origin = origin
         self.horizon = self.offset(end)
         self.clocks = clocks
+        self.performance_profiles = performance_profiles or {}
+        self.human_buffer_enabled = human_buffer_enabled
         self.model = cp_model.CpModel()
         self.intervals: dict[UUID, list[cp_model.IntervalVar]] = defaultdict(list)
         self.overtime: list[cp_model.IntVar] = []
         self.operations: list[Operation] = []
+
+    def _profile_for(self, machine_id: UUID, part_id: UUID | None):
+        if not self.performance_profiles:
+            return None
+        if part_id is not None:
+            specific = self.performance_profiles.get((machine_id, part_id))
+            if specific is not None and getattr(specific, "sample_count", 0) > 0:
+                return specific
+        generic = self.performance_profiles.get((machine_id, None))
+        if generic is not None and getattr(generic, "sample_count", 0) > 0:
+            return generic
+        return None
 
     def offset(self, value: datetime) -> int:
         return math.ceil((value - self.origin).total_seconds())
@@ -161,6 +184,7 @@ class ScheduleModel:
         deadline: int | None = None,
         source: ScheduleSlot | None = None,
         keep_source_id: bool = True,
+        machine_durations: dict[UUID, tuple[cp_model.IntVar, int]] | None = None,
     ) -> Operation:
         model = self.model
         start = model.new_int_var(0, self.horizon, "start")
@@ -179,13 +203,18 @@ class ScheduleModel:
             source.quantity if source else None,
         )
         for clock in machines:
-            if clock.length < minimum_duration:
+            dur_var, min_dur = (
+                machine_durations[clock.machine.id]
+                if machine_durations and clock.machine.id in machine_durations
+                else (duration, minimum_duration)
+            )
+            if clock.length < min_dur:
                 continue
             selected = model.new_bool_var("use_machine")
             work_start = model.new_int_var(0, clock.length, "work_start")
             work_end = model.new_int_var(0, clock.length, "work_end")
             interval = model.new_optional_interval_var(
-                work_start, duration, work_end, selected, "machine_interval"
+                work_start, dur_var, work_end, selected, "machine_interval"
             )
             self.intervals[clock.machine.id].append(interval)
             start_ot = self._wall_point(clock, work_start, start, selected, start=True)
@@ -215,6 +244,31 @@ class ScheduleModel:
             duration = model.new_int_var(1, self.horizon, "operation_seconds")
             model.add_max_equality(duration, [cycles + setup, 1])
             compatible = [clock for clock in self.clocks if clock.machine.machine_type == step.machine_type]
+            machine_durations: dict[UUID, tuple[cp_model.IntVar, int]] = {}
+            if self.performance_profiles:
+                for clock in compatible:
+                    prof = self._profile_for(clock.machine.id, job.part_id)
+                    if prof is None:
+                        continue
+                    eff_factor = max(0.5, min(2.5, float(prof.speed_ratio))) * (
+                        1.0 + max(0.0, min(0.5, float(prof.micro_stop_rate)))
+                    )
+                    eff_rate = max(1, int(round(float(step.cycle_seconds_per_part) * eff_factor * 100)))
+                    setup_overrun_sec = max(0, int(round(float(prof.setup_overrun_minutes) * 60)))
+                    buffer_sec = 0
+                    if self.human_buffer_enabled:
+                        raw_buf = float(prof.setup_p80_minutes) - float(prof.setup_overrun_minutes)
+                        buffer_sec = min(1800, max(0, int(round(raw_buf * 60))))
+                    eff_setup = max(0, setup + setup_overrun_sec + buffer_sec)
+                    m_cycles = model.new_int_var(0, self.horizon, f"m_cycle_{clock.machine.code}")
+                    model.add(m_cycles * denominator >= eff_rate * count)
+                    model.add(m_cycles * denominator <= eff_rate * count + denominator - 1)
+                    m_dur = model.new_int_var(1, self.horizon, f"m_dur_{clock.machine.code}")
+                    model.add_max_equality(m_dur, [m_cycles + eff_setup, 1])
+                    machine_durations[clock.machine.id] = (
+                        m_dur,
+                        max(1, eff_setup + math.ceil(eff_rate / denominator)),
+                    )
             operation = self.add_operation(
                 machines=compatible,
                 duration=duration,
@@ -225,6 +279,7 @@ class ScheduleModel:
                 step=step.step_number,
                 earliest=earliest,
                 deadline=deadline,
+                machine_durations=machine_durations or None,
             )
             if previous is not None:
                 model.add(operation.start >= previous.end).only_enforce_if(active)
@@ -277,6 +332,7 @@ class ScheduleModel:
         solver = cp_model.CpSolver()
         solver.parameters.max_time_in_seconds = time_limit
         solver.parameters.num_search_workers = 1
+        solver.parameters.optimize_with_lb_tree_search = True
         status = solver.solve(self.model)
         if status == cp_model.MODEL_INVALID:
             raise ValueError(f"Invalid scheduling data: {self.model.validate()}")
@@ -319,6 +375,8 @@ def solve_schedule(
     overtime: bool = False,
     relocate: list[ScheduleSlot] | None = None,
     remaining: list[ScheduleSlot] | None = None,
+    performance_profiles: dict[tuple[UUID, UUID | None], object] | None = None,
+    human_buffer_enabled: bool = False,
 ) -> tuple[Solution | None, bool]:
     stop = monotonic() + time_limit
     if ready >= horizon or (due is not None and due <= ready):
@@ -336,7 +394,13 @@ def solve_schedule(
         machine_time(machine, origin, regular, extra if overtime else [], blocked.get(machine.id, []))
         for machine in machines
     ]
-    schedule = ScheduleModel(origin, horizon, clocks)
+    schedule = ScheduleModel(
+        origin,
+        horizon,
+        clocks,
+        performance_profiles=performance_profiles,
+        human_buffer_enabled=human_buffer_enabled,
+    )
     model = schedule.model
     earliest = max(0, schedule.offset(ready))
     deadline = math.floor((due - origin).total_seconds()) if due is not None else None

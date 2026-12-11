@@ -1,51 +1,56 @@
 :root[data-theme="dark"] .chat-you { color: var(--color-bg); }
 
-/* ---- Top-bar visual AI trigger ---- */
+/* ---- Top-bar visual AI trigger (Precision Teal signal) ---- */
 .assistant-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 36px;
+  gap: 7px;
+  height: 32px;
   padding: 0 11px 0 6px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--color-accent) 26%, var(--color-border));
-  background: linear-gradient(180deg, var(--color-surface), color-mix(in srgb, var(--color-accent-soft) 55%, var(--color-surface)));
-  color: var(--color-accent);
+  border: 1px solid var(--color-agent-border);
+  background: var(--color-agent-soft);
+  color: var(--color-agent);
   font: inherit;
+  font-size: 12.5px;
+  font-weight: 620;
   cursor: pointer;
   white-space: nowrap;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--color-accent) 14%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.45);
-  transition: transform 140ms ease, background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
 .assistant-pill:hover {
-  transform: translateY(-1px);
-  border-color: color-mix(in srgb, var(--color-accent) 55%, var(--color-border));
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--color-accent) 22%, transparent);
+  border-color: var(--color-agent);
+  background: color-mix(in srgb, var(--color-agent) 15%, var(--color-surface));
 }
 .assistant-pill[aria-current="page"] {
-  border-color: var(--color-accent);
-  background: var(--color-accent-soft);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 16%, transparent);
+  border-color: var(--color-agent);
+  background: color-mix(in srgb, var(--color-agent) 18%, var(--color-surface));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-agent) 18%, transparent);
 }
 .assistant-pill[data-state="error"] {
-  border-color: color-mix(in srgb, var(--color-danger) 55%, var(--color-border));
+  border-color: var(--color-danger-border);
+  background: var(--color-danger-soft);
   color: var(--color-danger);
+}
+.assistant-pill-label {
+  font-size: 12.5px;
+  font-weight: 620;
 }
 .assistant-ai-badge {
   position: relative;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border-radius: 999px;
   color: #fff;
-  background: linear-gradient(145deg, #6795ff, #234dcd 75%);
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--color-accent) 34%, transparent);
+  background: var(--color-agent);
   flex: none;
 }
+:root[data-theme="dark"] .assistant-ai-badge { color: #0b111c; }
 .assistant-ai-badge[data-state="error"] {
-  background: linear-gradient(145deg, #f87171, var(--color-danger) 75%);
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--color-danger) 32%, transparent);
+  background: var(--color-danger);
+  color: #fff;
 }
 .assistant-ai-badge[data-state="working"] svg {
   animation: assistant-orb-working 1.2s ease-in-out infinite;
@@ -422,6 +427,16 @@
 .chat-conflicts li { margin-block: 4px; }
 .chat-status-note { margin: 6px 0 0; font-size: 12px; }
 .chat-summary-note { align-self: center; margin: 0; }
+.chat-live-steps { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; white-space: normal; }
+.chat-step-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; background: var(--color-surface); border: 1px solid var(--color-border); color: var(--color-text-muted); }
+.chat-step-chip.is-active { border-color: var(--color-accent); color: var(--color-accent); }
+.chat-step-chip.is-done { color: var(--color-text-muted); opacity: 0.85; }
+.chat-tools-disclosure { margin-top: 6px; }
+.chat-tools-disclosure summary { cursor: pointer; user-select: none; }
+.chat-tools-disclosure .chat-tools { margin-top: 6px; margin-bottom: 0; }
+.chat-bundle { margin-top: var(--space-2); padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); }
+.chat-bundle-head { justify-content: space-between; align-items: center; }
+.ping-quick-proposals { margin-top: 8px; }
 .chat-input .error-text { grid-column: 1 / -1; margin: 0; }
 .chat-input .button, .chat-older { min-height: 40px; }
 .chat-older { align-self: center; }

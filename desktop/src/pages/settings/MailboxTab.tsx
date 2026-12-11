@@ -6,6 +6,7 @@ import { QueryState } from "../../components/QueryState";
 import { useText } from "../../i18n/locale";
 import { useAuthStore } from "../../shell/auth-store";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 
 export function MailboxTab() {
   const role = useAuthStore((state) => state.user?.role);
@@ -13,6 +14,7 @@ export function MailboxTab() {
   const cache = useQueryClient();
   const t = useText();
   const [confirm, setConfirm] = useState(false);
+  const [confirmCleanup, setConfirmCleanup] = useState(false);
   const query = useQuery({ queryKey: ["google-mail"], enabled: role === "admin",
     queryFn: () => apiFetch<GoogleMailStatus>("/integrations/google/status"), refetchInterval: 15000 });
   const refresh = () => { void cache.invalidateQueries({ queryKey: ["google-mail"] }); };
@@ -20,6 +22,10 @@ export function MailboxTab() {
     if (!window.factoryGoogleMail || !token) throw new Error("Connect from the Factory Commit desktop app.");
     await window.factoryGoogleMail.connect(API_BASE_URL, token);
   }, onSettled: refresh });
+  const cleanup = useMutation({
+    mutationFn: () => apiFetch<{ moved: number; orders: string[] }>("/orders/not-po-cleanup", { method: "POST" }),
+    onSuccess: () => { void cache.invalidateQueries({ queryKey: ["orders"] }); void cache.invalidateQueries({ queryKey: ["guide"] }); },
+  });
   const disconnect = useMutation({ mutationFn: () => apiFetch("/integrations/google/disconnect", { method: "POST" }), onSettled: refresh });
   if (role !== "admin") return null;
   return <QueryState query={query}>{(mail) => <section className="card compact stack" style={{ maxWidth: 640 }} aria-label={t("Shared Gmail mailbox")}>
@@ -43,5 +49,18 @@ export function MailboxTab() {
     <ConfirmDialog open={confirm} title={t("Disconnect shared Gmail?")} danger confirmLabel={t("Disconnect")}
       message={t("Stops new Gmail sync and sends. Existing mail and delivery history stay in the app.")}
       onClose={() => setConfirm(false)} onConfirm={() => { setConfirm(false); disconnect.mutate(); }} />
+    <h3 className="section-title">{t("Emails that are not purchase orders")}</h3>
+    <p className="small muted">{t("New emails are checked first: only emails with PO words or a real file become orders, and emails the AI finds no PO in go to Not a PO. Use this once to move older non-PO emails out of PO review. Nothing is deleted.")}</p>
+    <div className="row">
+      <button className="button" data-testid="not-po-cleanup" disabled={cleanup.isPending} onClick={() => setConfirmCleanup(true)}>
+        {t("Move non-PO emails out of review")}</button>
+      <Link className="button" to="/orders?status=NOT_PO">{t("See Not a PO emails")}</Link>
+    </div>
+    {cleanup.isSuccess && <p role="status" data-testid="not-po-cleanup-result">
+      {cleanup.data.moved === 0 ? t("No non-PO emails found.") : t("Moved {count} emails to Not a PO: {orders}", { count: String(cleanup.data.moved), orders: cleanup.data.orders.join(", ") })}</p>}
+    {cleanup.isError && <p role="alert" className="error-text">{cleanup.error.message}</p>}
+    <ConfirmDialog open={confirmCleanup} title={t("Move non-PO emails out of review?")} confirmLabel={t("Move them")}
+      message={t("Orders from emails with no PO words and no file, or where the AI found no PO number and no items, move to Not a PO. Each one can be brought back with “This is a PO, read it”.")}
+      onClose={() => setConfirmCleanup(false)} onConfirm={() => { setConfirmCleanup(false); cleanup.mutate(); }} />
   </section>}</QueryState>;
 }

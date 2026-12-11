@@ -20,6 +20,19 @@ from app.models import Customer, Order, SourceDocument, User
 from app.orchestrator.outbox import notify
 
 logger = logging.getLogger(__name__)
+
+
+async def next_order_number(session, year: int) -> str:
+    """Short running number per year (SO-2026-0042), easy to read and say. Older random numbers stay as they are."""
+    await session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": f"order.number:{year}"})
+    highest = await session.scalar(
+        text(
+            "SELECT max(substring(order_number from '^SO-[0-9]{4}-([0-9]{1,8})$')::int) FROM orders "
+            "WHERE order_number ~ :pattern"
+        ),
+        {"pattern": f"^SO-{year}-[0-9]{{1,8}}$"},
+    )
+    return f"SO-{year}-{(highest or 0) + 1:04d}"
 MAX_DOCUMENT_BYTES = 20 * 1024 * 1024
 DOCUMENT_TYPES = {
     ".pdf": "application/pdf",
@@ -113,6 +126,12 @@ async def store_documents(
 ) -> list[Order]:
     if not attachments:
         return []
+    if email is not None:
+        from app.agents.order.po_filter import is_po_email
+
+        if not is_po_email(email, attachments):
+            logger.info("Email %s is not a purchase order; left in the mailbox digest", email.message_id)
+            return []
     for attachment in attachments:
         if attachment.suffix not in DOCUMENT_TYPES and (email is None or attachment.suffix != ".txt"):
             raise ValueError(f"Unsupported PO file type: {attachment.suffix}")
@@ -165,11 +184,12 @@ async def store_documents(
                     await session.flush()
                     order = Order(
                         id=order_id,
-                        order_number=f"SO-{year}-{order_id.hex[:16].upper()}",
+                        order_number=await next_order_number(session, year),
                         source_document_id=document_id,
                         status="RECEIVED" if trusted else "SENDER_REVIEW",
                     )
                     session.add(order)
+                    await session.flush()  # the next attachment's number sees this one
                     orders.append(order)
                     notify(
                         session, managers, "po_receipt", f"Purchase order received for {order.order_number}",

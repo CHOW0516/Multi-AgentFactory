@@ -9,8 +9,9 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.monitoring import jobs_for
+from app.agents.monitoring.energy import READING_HOLD
 from app.agents.plc import telemetry
-from app.agents.plc.modbus import PlcSettings
+from app.agents.plc.modbus import PlcSettings, fault_code_from_note, fault_label
 from app.api.machine_ops import local_start
 from app.core.permissions import has
 from app.messaging.describe import describe_message, lookup_names
@@ -241,6 +242,20 @@ async def plc_status(
         )
         latest_events = {row.machine_id: row for row in rows}
 
+    latest_power: dict[uuid.UUID, MachineEvent] = {}
+    if ids:
+        power_rows = await session.scalars(
+            select(MachineEvent)
+            .where(
+                MachineEvent.machine_id.in_(ids),
+                MachineEvent.event_type == "power",
+                MachineEvent.happened_at >= now - READING_HOLD,
+            )
+            .ext(distinct_on(MachineEvent.machine_id))
+            .order_by(MachineEvent.machine_id, MachineEvent.happened_at.desc(), MachineEvent.id.desc())
+        )
+        latest_power = {row.machine_id: row for row in power_rows}
+
     state_counts: Counter[str] = Counter()
     machines_with_anomalies = 0
     problems: list[str] = []
@@ -311,6 +326,14 @@ async def plc_status(
             )
 
         last_ev = latest_events.get(machine.id)
+        power_ev = latest_power.get(machine.id)
+        latest_power_kw = None
+        if power_ev is not None:
+            try:
+                latest_power_kw = round(float(power_ev.value), 2)
+            except ValueError:
+                latest_power_kw = None
+        bd_fault_code = fault_code_from_note(breakdown.note) if breakdown else None
         entry: dict = {
             "id": str(machine.id),
             "code": machine.code,
@@ -318,6 +341,9 @@ async def plc_status(
             "machine_type": machine.machine_type,
             "status": machine.status,
             "data_source": machine.data_source,
+            "show_me_link": f"/?machine={machine.code}&guide=1",
+            "latest_power_kw": latest_power_kw,
+            "power_at": _iso(power_ev.happened_at) if power_ev else None,
             "telemetry": {
                 "source": info["source"],
                 "state": state,
@@ -335,6 +361,8 @@ async def plc_status(
                     "start_at": _iso(breakdown.start_at),
                     "end_at": _iso(breakdown.end_at),
                     "note": breakdown.note,
+                    "fault_code": bd_fault_code,
+                    "fault_label": fault_label(bd_fault_code),
                 }
                 if breakdown
                 else None
@@ -370,6 +398,9 @@ async def plc_status(
         "machines": machine_entries,
         "problems": problems,
     }
+
+    if has(user, "settings.manage"):
+        result["settings_link"] = "/settings?tab=plc"
 
     if has(user, "agent_map.view"):
         adapter = await _adapter_summary(session, now, ids[0] if single_target and ids else None)

@@ -93,6 +93,18 @@ export function ProposalChanges({ proposal }: { proposal: ActionProposal }) {
       <div><dt>{t("Overtime")}</dt><dd>{formatNumber(change.overtime_hours, 2)} h</dd></div>
     </dl>;
   }
+  if (proposal.kind === "calibrate_routing") {
+    const { change } = proposal;
+    return <div className="stack">
+      <dl className="row">
+        <div><dt>{t("Part")}</dt><dd>{change.part_number}</dd></div>
+        <div><dt>{t("Machine")}</dt><dd>{change.machine_code}</dd></div>
+        <div><dt>{t("Cycle time")}</dt><dd>{change.cycle_before} s → {change.cycle_after} s</dd></div>
+        <div><dt>{t("Setup")}</dt><dd>{change.setup_before} min → {change.setup_after} min</dd></div>
+      </dl>
+      {change.note && <p className="small muted">{change.note}</p>}
+    </div>;
+  }
   if (proposal.kind === "send_email") {
     const { change } = proposal;
     return <div className="stack">
@@ -135,6 +147,30 @@ export function useDecideProposal(proposalId: string, onDone?: () => void) {
     }),
     onSuccess: (updated) => {
       cache.setQueryData([...proposalsKey, updated.id], updated);
+      void cache.invalidateQueries({ queryKey: proposalsKey, exact: true });
+      void cache.invalidateQueries({ queryKey: messagesKey(account) });
+      for (const area of ["schedule", "orders", "approvals", "materials", "machines", "p5", "guide"]) {
+        void cache.invalidateQueries({ queryKey: [area] });
+      }
+      onDone?.();
+    },
+  });
+}
+
+/** Approve or reject an entire Incident Action Plan proposal bundle in one action. */
+export function useDecideBundle(bundleId: string, onDone?: () => void) {
+  const cache = useQueryClient();
+  const account = useChatAccount();
+  return useMutation({
+    mutationFn: (decision: "approve" | "reject") =>
+      apiFetch<ActionProposal[]>(`/action-proposals/bundles/${bundleId}/decision`, {
+        method: "POST",
+        body: { decision },
+      }),
+    onSuccess: (updatedList) => {
+      for (const updated of updatedList) {
+        cache.setQueryData([...proposalsKey, updated.id], updated);
+      }
       void cache.invalidateQueries({ queryKey: proposalsKey, exact: true });
       void cache.invalidateQueries({ queryKey: messagesKey(account) });
       for (const area of ["schedule", "orders", "approvals", "materials", "machines", "p5", "guide"]) {
@@ -206,6 +242,7 @@ export function ChatProposals({ selected, onSelect }: { selected: string | null;
   return <QueryState query={list}>{(proposals) => proposals.length ?
     <ul className="stack">{proposals.map((item) => <li className="card row compact" key={item.id}>
       <strong>{t(proposalLabels[item.kind])} · {item.target_label}</strong>
+      {item.source === "proactive" && <span className="badge">{t("Proactive")}</span>}
       <span className="badge">{t(proposalStatusLabel(item))}</span>
       <time dateTime={item.created_at}>{formatDateTime(item.created_at)}</time>
       <button type="button" className="button" onClick={() => onSelect(item.id)}>{t("Review proposal")}</button>

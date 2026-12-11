@@ -34,9 +34,10 @@ ORDER_STATES = (
     "WAITING_CUSTOMER",
     "CANCELLED",
     "SENDER_REVIEW",
+    "NOT_PO",
 )
 # Orders in these states own no stock holds, purchase requests or future machine time.
-CLOSED_ORDER_STATES = ("COMPLETED", "REJECTED", "DECLINED", "CANCELLED")
+CLOSED_ORDER_STATES = ("COMPLETED", "REJECTED", "DECLINED", "CANCELLED", "NOT_PO")
 FINAL_ORDER_STATES = ("CUSTOMER_REPLIED", "COMPLETED", "DECLINED", "FAILED")
 
 
@@ -164,7 +165,7 @@ class CustomerMessage(TableBase):
     plan_option_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("plan_options.id"))
     subject: Mapped[str] = mapped_column(String(300))
     draft_text: Mapped[str] = mapped_column(Text)
-    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft | sent_by_sales
+    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft | sent_by_sales | sent_by_gmail
     sent_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

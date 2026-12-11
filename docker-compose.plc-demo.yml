@@ -4,6 +4,13 @@ x-plc-demo-endpoint: &plc-demo-endpoint
   PLC_PORT: "${PLC_DEMO_PORT:-1502}"
   PLC_UNIT_ID: "1"
 services:
+  api:
+    environment:
+      <<: *plc-demo-endpoint
+      PLC_MAPPING_FILE: /plc-config/machines.json
+    volumes:
+      - ./plc/demo-floor/local:/plc-config:ro
+
   plc-demo-setup:
     profiles: [plc-demo]
     build: ./backend

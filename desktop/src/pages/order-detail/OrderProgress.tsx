@@ -15,6 +15,7 @@ import { useText } from "../../i18n/locale";
 import { Icon } from "../../shell/icons";
 import { Timeline } from "./Timeline";
 import { DesignReview } from "./DesignReview";
+import { MaterialSummary } from "./MaterialSummary";
 
 export const STAGE_KEYS: StageKey[] = ["po_review", "designing", "materials", "schedule", "simulation", "production"];
 
@@ -67,6 +68,7 @@ const OUTCOME_LABELS: Record<NonNullable<OrderProgressModel["outcome"]>, string>
   rejected: "Rejected",
   declined: "Declined",
   failed: "Failed",
+  not_po: "Not a purchase order",
 };
 
 function isStageKey(value: string | null): value is StageKey {
@@ -457,6 +459,10 @@ export function OrderProgress({
             matches={progress.design_matches ?? []} selection={progress.design_selection} />
         ) : null}
 
+        {inspected.key === "materials" && !["pending", "not_required"].includes(inspected.state) ? (
+          <MaterialSummary orderId={order.id} />
+        ) : null}
+
         {showTask && progress.task ? (
           <div className="stage-task-box" data-overdue={progress.task.overdue || undefined} data-testid="stage-task">
             <div className="row">
@@ -528,7 +534,7 @@ export function OrderProgress({
             {stageActions.map((action) => {
               const primary = action.code === "approve_plan" || action.code === "open_plan_review"
                 || action.code === "release_intake" || action.code === "review_fields"
-                || action.code === "mark_reply_sent" || action.code === "customer_accepted";
+                || action.code === "send_reply" || action.code === "customer_accepted" || action.code === "treat_as_po";
               const danger = action.code === "cancel" || action.code === "decline";
               return (
                 <button

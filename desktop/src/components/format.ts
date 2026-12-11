@@ -41,6 +41,7 @@ export function timeSince(value: string, now: Date = new Date()): string {
 
 /** "REPLY_DRAFTED" -> "Reply drafted" */
 export function stateLabel(state: OrderState | string): string {
+  if (state === "NOT_PO") return translate("Not a PO");
   const words = state.toLowerCase().split("_").join(" ");
   return translate(words.charAt(0).toUpperCase() + words.slice(1));
 }

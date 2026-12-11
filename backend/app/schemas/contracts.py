@@ -171,6 +171,8 @@ class MachineRaw(Contract):
     kind: Literal["status", "count", "power"]  # power: kW as a decimal string
     value: str
     at: datetime
+    fault_code: int | None = None
+    reason: str | None = None
 
 
 class MachineStatusChanged(Contract):
@@ -242,7 +244,12 @@ class PermissionsChanged(Contract):
     role: str
 
 
-UI_ONLY_EVENTS = frozenset({"event.chat.thread_changed", "event.chat.proposal_changed", "event.permissions.changed"})
+UI_ONLY_EVENTS = frozenset({
+    "event.chat.thread_changed",
+    "event.chat.proposal_changed",
+    "event.chat.progress",
+    "event.permissions.changed",
+})
 EVENTS: dict[str, type[Contract] | None] = {
     "event.order.received": OrderReceived,
     "event.order.fields_corrected": OrderRef,

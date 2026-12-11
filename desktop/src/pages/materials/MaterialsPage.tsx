@@ -11,6 +11,7 @@ import { formatDate, formatDateTime, formatNumber, timeSince } from "../../compo
 import { Money } from "../../components/Money";
 import { PageHeader } from "../../components/PageHeader";
 import { useCan, useCanSeePrices } from "../../components/roles";
+import { Icon } from "../../shell/icons";
 import { MovementForm } from "./MovementForm";
 import { useText } from "../../i18n/locale";
 
@@ -30,25 +31,68 @@ export function MaterialsPage() {
   const materials = itemsOf(materialsQuery.data);
   const codeOf = (materialId: string) => materials.find((material) => material.id === materialId)?.code ?? "—";
   const visibleMaterials = materials.filter((material) => `${material.code} ${material.name}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const belowMinCount = materials.filter((m) => Number(m.available) < Number(m.min_stock)).length;
+  const warnedCount = materials.filter((m) => m.warnings.length > 0).length;
 
   const stockColumns: Column<MaterialOut>[] = [
-    { key: "code", header: "Code", render: (material) => <strong>{material.code}</strong>, sortValue: (material) => material.code },
+    { key: "code", header: "Code", render: (material) => <strong className="mono">{material.code}</strong>, sortValue: (material) => material.code },
     { key: "name", header: "Name", render: (material) => material.name, sortValue: (material) => material.name },
     { key: "stock", header: "Stock", align: "right", render: (material) => `${formatNumber(material.stock)} ${material.unit}`, sortValue: (material) => Number(material.stock) },
     { key: "held", header: "Held", align: "right", render: (material) => formatNumber(material.held) },
-    { key: "available", header: "Available", align: "right", render: (material) => formatNumber(material.available), sortValue: (material) => Number(material.available) },
+    {
+      key: "available", header: "Available", align: "right", sortValue: (material) => Number(material.available),
+      render: (material) => {
+        const avail = Math.max(0, Number(material.available));
+        const min = Number(material.min_stock);
+        const low = min > 0 && avail < min;
+        const tight = min > 0 && !low && avail < min * 1.25;
+        const pct = min > 0 ? Math.min(100, Math.round((avail / (min * 1.5)) * 100)) : 100;
+        return (
+          <div className="stock-gauge-cell">
+            <span className={low ? "mismatch" : undefined}>{formatNumber(material.available)}</span>
+            {min > 0 ? (
+              <div className="stock-gauge-track" aria-hidden="true">
+                <div className="stock-gauge-fill" data-low={low || undefined} data-tight={tight || undefined} style={{ width: `${Math.max(4, pct)}%` }} />
+              </div>
+            ) : null}
+          </div>
+        );
+      },
+    },
     { key: "min", header: "Min", align: "right", render: (material) => formatNumber(material.min_stock) },
     { key: "cost", header: "Unit cost", align: "right", hidden: !canSeePrices, render: (material) => <Money value={material.unit_cost} /> },
     { key: "counted", header: "Last counted", render: (material) => (material.last_counted_at ? `${timeSince(material.last_counted_at)} ago` : "Never"),
       sortValue: (material) => material.last_counted_at ?? "" },
-    { key: "warnings", header: "", render: (material) => (material.warnings.length > 0
-      ? <span className="mismatch" data-tooltip={material.warnings.join(". ")} aria-label={material.warnings.join(". ")}>⚠ {material.warnings.length}</span> : null) },
+    {
+      key: "warnings", header: "", render: (material) => (material.warnings.length > 0
+        ? (
+          <span className="badge badge-warn inline-icon" data-tooltip={material.warnings.join(". ")} aria-label={material.warnings.join(". ")}>
+            <Icon name="warning" size={12} /> {material.warnings.length}
+          </span>
+        ) : null),
+    },
   ];
 
   return (
     <div>
       <PageHeader title={t("Materials")} subtitle={t("Stock, holds for orders, shortages and counts.")}
         actions={canEdit ? <button type="button" className="button button-primary" onClick={() => setMovementOpen(true)}>{t("Record movement")}</button> : null} />
+      {materials.length > 0 ? (
+        <div className="materials-kpis">
+          <div className="card kpi-tile">
+            <span className="kpi-label">{t("Tracked materials")}</span>
+            <div className="kpi-value">{materials.length}</div>
+          </div>
+          <div className="card kpi-tile" data-tone={belowMinCount > 0 ? "danger" : "ok"}>
+            <span className="kpi-label">{t("Below minimum")}</span>
+            <div className="kpi-value">{belowMinCount}</div>
+          </div>
+          <div className="card kpi-tile" data-tone={warnedCount > 0 ? "warn" : "ok"}>
+            <span className="kpi-label">{t("Count warnings")}</span>
+            <div className="kpi-value">{warnedCount}</div>
+          </div>
+        </div>
+      ) : null}
       <div className="tabs" role="tablist" aria-label={t("Material views")}>
         {(Object.keys(TAB_LABELS) as Tab[]).filter((key) => key !== "count" || canCount).map((key) => (
           <button key={key} type="button" role="tab" className="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{TAB_LABELS[key]}</button>
@@ -175,7 +219,7 @@ function CycleCountTab({ materials }: { materials: MaterialOut[] }) {
         <input id="count-note" value={note} onChange={(event) => setNote(event.target.value)} />
       </div>
       {problem ? <p className="error-text" role="alert">{problem}</p> : null}
-      {save.isSuccess ? <p className="small" role="status">{t("✓ Count saved.")}</p> : null}
+      {save.isSuccess ? <p className="small inline-icon inline-icon-ok" role="status"><Icon name="check" size={13} /> {t("Count saved.")}</p> : null}
       {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {save.error.message}</p> : null}
       <button type="submit" className="button button-primary" disabled={save.isPending}>{t("Save count")}</button>
     </form>

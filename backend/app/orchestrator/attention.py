@@ -20,6 +20,7 @@ from app.models import (
     AuditLog,
     CustomerReply,
     Machine,
+    MaintenanceEvent,
     Order,
     ScheduleSlot,
 )
@@ -29,6 +30,7 @@ from .outbox import notify, notify_once
 
 BRIEFING_HOUR = 8  # local time
 WAITING_CUSTOMER_DAYS = 2
+UNSENT_PURCHASE_AFTER = timedelta(days=1)
 # Orders in these states are covered by another item (approval, failure) or have no plan yet.
 NOT_PLANNED_STATES = (
     "RECEIVED", "EXTRACTED", "NEEDS_FIELD_CHECK", "SENDER_REVIEW", "DESIGNING", "VERIFIED", "MATERIALS_WAITING",
@@ -56,16 +58,38 @@ async def attention_items(session, now=None) -> list[dict]:
     today = local_day(now, zone)
     items = []
 
-    for machine in await session.scalars(
-        select(Machine).where(Machine.status.in_(("down", "maintenance"))).order_by(Machine.code)
-    ):
+    down_machines = list(
+        await session.scalars(
+            select(Machine).where(Machine.status.in_(("down", "maintenance"))).order_by(Machine.code)
+        )
+    )
+    breakdown_notes: dict = {}
+    if down_machines:
+        down_ids = [machine.id for machine in down_machines]
+        for row in await session.scalars(
+            select(MaintenanceEvent)
+            .where(
+                MaintenanceEvent.machine_id.in_(down_ids),
+                MaintenanceEvent.maintenance_type == "breakdown",
+                MaintenanceEvent.end_at.is_(None),
+            )
+            .order_by(MaintenanceEvent.start_at.desc())
+        ):
+            breakdown_notes.setdefault(row.machine_id, row.note)
+    for machine in down_machines:
+        reason = breakdown_notes.get(machine.id)
+        detail = (
+            f"{reason}. Jobs on this machine are being replanned. Check the replan approvals."
+            if reason and reason != "Machine reported down"
+            else "Jobs on this machine are being replanned. Check the replan approvals."
+        )
         items.append(
             item(
                 "high",
                 "machine_down",
                 f"{machine.code} is {machine.status}",
-                "Jobs on this machine are being replanned. Check the replan approvals.",
-                "/",
+                detail,
+                f"/?machine={machine.code}",
                 "Open floor",
             )
         )
@@ -135,6 +159,16 @@ async def attention_items(session, now=None) -> list[dict]:
         if facts[order.id].restored:
             items.append(item('medium', 'stock_restored_plan_outdated', f'Stock restored for {order.order_number}',
                 'The plan may be outdated. Re-plan with current stock.', f'/orders/{order.id}?stage=schedule', 'Re-plan'))
+
+    # Drafted purchase requests do nothing until someone sends them to the supplier.
+    from app.models import PurchaseRequest
+
+    unsent = await session.scalar(select(func.count()).select_from(PurchaseRequest).where(
+        PurchaseRequest.status == "draft", PurchaseRequest.created_at <= now - UNSENT_PURCHASE_AFTER))
+    if unsent:
+        items.append(item("medium", "purchase_unsent", f"{unsent} purchase request(s) not sent",
+                          "Orders wait for this material. Send the requests to the supplier.", "/materials",
+                          "Open materials"))
 
     for order in await session.scalars(
         select(Order).where(Order.status.in_(PERSON_STEPS)).order_by(Order.order_number)
@@ -212,7 +246,14 @@ async def attention_items(session, now=None) -> list[dict]:
                 if health and health.last_error:
                     detail += f" Last error: {health.last_error}."
                 items.append(
-                    item("high", "plc_telemetry", f"{machine.code}: telemetry disconnected", detail, "/", "Open floor")
+                    item(
+                        "high",
+                        "plc_telemetry",
+                        f"{machine.code}: telemetry disconnected",
+                        detail,
+                        f"/?machine={machine.code}&guide=1",
+                        "Open floor",
+                    )
                 )
             elif state == "stale":
                 items.append(
@@ -221,7 +262,7 @@ async def attention_items(session, now=None) -> list[dict]:
                         "plc_telemetry",
                         f"{machine.code}: telemetry stale",
                         "PLC heartbeat stopped updating; displayed status may be out of date (not a breakdown).",
-                        "/",
+                        f"/?machine={machine.code}&guide=1",
                         "Open floor",
                     )
                 )
@@ -242,6 +283,7 @@ def briefing_text(items) -> str:
         ("plc_telemetry", "machine(s) with PLC telemetry issues"),
         ("approval_waiting", "approval(s) waiting"),
         ("material_short", "order(s) short of material"),
+        ("purchase_unsent", "reminder(s) to send purchase requests"),
         ("person_needed", "order(s) waiting for a person"),
         ("customer_silent", "customer(s) not answering"),
         ("energy_idle", "machine(s) switched on with no job"),

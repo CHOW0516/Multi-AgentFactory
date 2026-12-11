@@ -1,19 +1,34 @@
 // Extracted PO fields. In field-check mode only flagged fields can be edited.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ExtractedFieldOut, FieldCorrection } from "../../api/types";
 import { formatNumber, nameLabel } from "../../components/format";
-import { useText } from "../../i18n/locale";
+import { translate, useText } from "../../i18n/locale";
 
 const LOW_CONFIDENCE = 0.85;
 const FIELD_LABELS: Record<string, string> = {
   po_number: "PO number", part_number: "Part number", unit_price: "Unit price", due_date: "Due date",
   delivery_address: "Delivery address", po_revision: "PO revision",
 };
-const fieldLabel = (fieldName: string) => FIELD_LABELS[fieldName] ?? nameLabel(fieldName);
+/** "lines[0].part_number" -> "Line 1 · Part number" (translated). */
+export function fieldLabel(fieldName: string, t: (text: string, values?: Record<string, string>) => string = (text, values) => translate(text, values)) {
+  const line = /^lines\[(\d+)\]\.(.+)$/.exec(fieldName);
+  const name = line ? line[2] : fieldName;
+  const label = FIELD_LABELS[name] ? t(FIELD_LABELS[name]) : nameLabel(name);
+  return line ? `${t("Line {number}", { number: String(Number(line[1]) + 1) })} · ${label}` : label;
+}
+
+// Unsaved corrections stay on this computer until Confirm fields succeeds, so leaving the page loses nothing.
+const draftKey = (orderId: string) => `field-check-draft:${orderId}`;
+function readDraft(orderId?: string): Record<string, string> {
+  if (!orderId) return {};
+  try { return JSON.parse(localStorage.getItem(draftKey(orderId)) ?? "{}") as Record<string, string>; } catch { return {}; }
+}
+export function clearFieldDraft(orderId: string) { localStorage.removeItem(draftKey(orderId)); }
 // Confirm works with these left empty (many POs have no revision or notes).
 const OPTIONAL_FIELDS = new Set(["po_revision", "notes", "delivery_address"]);
 
-export function FieldCheck({ fields, editable, saving, error, onConfirm, userName }: {
+export function FieldCheck({ orderId, fields, editable, saving, error, onConfirm, userName }: {
+  orderId?: string;
   fields: ExtractedFieldOut[];
   editable: boolean;
   saving?: boolean;
@@ -22,7 +37,12 @@ export function FieldCheck({ fields, editable, saving, error, onConfirm, userNam
   userName?: (userId: string | null) => string | undefined;
 }) {
   const t = useText();
-  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [edits, setEdits] = useState<Record<string, string>>(() => readDraft(orderId));
+  useEffect(() => {
+    if (!orderId) return;
+    if (Object.keys(edits).length) localStorage.setItem(draftKey(orderId), JSON.stringify(edits));
+    else localStorage.removeItem(draftKey(orderId));
+  }, [orderId, edits]);
   const flaggedCount = fields.filter((field) => field.needs_check).length;
 
   function confirm() {
@@ -46,15 +66,18 @@ export function FieldCheck({ fields, editable, saving, error, onConfirm, userNam
             return (
               <tr key={field.id} className={field.needs_check ? "flagged" : undefined} data-guide={`field:${field.field_name}`}>
                 <td>
-                  {fieldLabel(field.field_name)}
+                  {fieldLabel(field.field_name, t)}
                   {field.check_reason ? <div className="corrected-note">{field.check_reason}</div> : null}
                   {editable && field.needs_check && OPTIONAL_FIELDS.has(field.field_name) ? (
                     <div className="corrected-note">{t("Optional. Leave empty if the PO has none.")}</div>
                   ) : null}
+                  {editable && edits[field.id] !== undefined && edits[field.id] !== shownValue ? (
+                    <div className="corrected-note">{t("Not saved yet. Kept on this computer until you confirm.")}</div>
+                  ) : null}
                 </td>
                 <td>
                   {editable && field.needs_check ? (
-                    <input aria-label={fieldLabel(field.field_name)} value={edits[field.id] ?? shownValue}
+                    <input aria-label={fieldLabel(field.field_name, t)} value={edits[field.id] ?? shownValue}
                       onChange={(event) => setEdits({ ...edits, [field.id]: event.target.value })} />
                   ) : (
                     <span data-field={field.field_name}>{shownValue || "—"}</span>

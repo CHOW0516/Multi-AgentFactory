@@ -745,3 +745,20 @@ async def extract_document(document_id: UUID) -> ExtractDocumentResult:
             )
     await flush_events(order_id)
     return result
+
+
+async def no_po_found(session: AsyncSession, order: Order) -> bool:
+    """The AI read an emailed document and found neither a PO number nor any line item: not a purchase order."""
+    document = await session.get(SourceDocument, order.source_document_id) if order.source_document_id else None
+    if document is None or not document.email_message_id:
+        return False  # uploaded by a person: they meant it as a PO
+    rows = list(await session.scalars(select(ExtractedField).where(ExtractedField.order_id == order.id)))
+    if not rows:
+        return False
+    def filled(row):
+        value = row.corrected_value if row.corrected_value is not None else row.value
+        return bool(value and value.strip())
+    return not any(
+        filled(row) for row in rows
+        if row.field_name == "po_number" or (match := LINE_FIELD.fullmatch(row.field_name)) and match[2] == "part_number"
+    )

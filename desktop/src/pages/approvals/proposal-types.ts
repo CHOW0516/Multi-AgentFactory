@@ -1,6 +1,6 @@
-export type ProposalKind = "schedule" | "machine_status" | "breakdown" | "stock_count" | "send_email" | "confirm_fields" | "approve_plan" | "add_part";
+export type ProposalKind = "schedule" | "machine_status" | "breakdown" | "stock_count" | "send_email" | "confirm_fields" | "approve_plan" | "add_part" | "calibrate_routing";
 /** Kinds that Ping's chat card can apply with one tap. */
-export const oneTapKinds: ProposalKind[] = ["confirm_fields", "approve_plan", "add_part"];
+export const oneTapKinds: ProposalKind[] = ["confirm_fields", "approve_plan", "add_part", "calibrate_routing"];
 export type ProposalStatus = "pending" | "applied" | "rejected" | "stale" | "superseded";
 export type EmailDeliveryStatus = "draft" | "approved" | "sending" | "sent" | "failed" | "unknown";
 
@@ -65,6 +65,17 @@ interface ChangeByKind {
     document_ids: string[];
     delivery_policy: string;
   };
+  calibrate_routing: {
+    part_number: string;
+    machine_code: string;
+    machine_type: string;
+    step_number: number;
+    cycle_before: string;
+    cycle_after: string;
+    setup_before: number;
+    setup_after: number;
+    note?: string | null;
+  };
 }
 
 interface ProposalBase {
@@ -74,6 +85,8 @@ interface ProposalBase {
   created_at: string;
   status: ProposalStatus;
   target_label: string;
+  bundle_id?: string | null;
+  source?: "chat" | "proactive";
   result: { reason?: string; outbound_id?: string; status?: EmailDeliveryStatus; error?: string | null } | null;
   conflicts?: { proposal_id: string; order: string; machine: string; start: string; end: string }[];
 }
@@ -91,6 +104,7 @@ export const proposalLabels: Record<ProposalKind, string> = {
   confirm_fields: "Confirm PO fields",
   approve_plan: "Approve plan",
   add_part: "Add part",
+  calibrate_routing: "Calibrate routing",
 };
 
 export const proposalStatuses: Record<ProposalStatus, string> = {
