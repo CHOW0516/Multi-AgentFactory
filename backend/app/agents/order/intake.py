@@ -113,6 +113,12 @@ async def store_documents(
 ) -> list[Order]:
     if not attachments:
         return []
+    if email is not None:
+        from app.agents.order.po_filter import is_po_email
+
+        if not is_po_email(email, attachments):
+            logger.info("Email %s is not a purchase order; left in the mailbox digest", email.message_id)
+            return []
     for attachment in attachments:
         if attachment.suffix not in DOCUMENT_TYPES and (email is None or attachment.suffix != ".txt"):
             raise ValueError(f"Unsupported PO file type: {attachment.suffix}")

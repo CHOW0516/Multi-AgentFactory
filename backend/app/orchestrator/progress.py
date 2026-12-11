@@ -33,6 +33,7 @@ STATE_STAGE = {
     "RECEIVED": "po_review",
     "EXTRACTED": "po_review",
     "SENDER_REVIEW": "po_review",
+    "NOT_PO": "po_review",
     "NEEDS_FIELD_CHECK": "po_review",
     "DESIGNING": "designing",
     "VERIFIED": "materials",
@@ -100,6 +101,7 @@ OUTCOMES = {
     "REJECTED": "rejected",
     "DECLINED": "declined",
     "FAILED": "failed",
+    "NOT_PO": "not_po",
 }
 
 
@@ -505,6 +507,7 @@ def project(fact, now=None):
 
 OUTCOME_LABELS = {
     "completed": "Completed", "cancelled": "Cancelled", "rejected": "Rejected", "declined": "Declined", "failed": "Failed",
+    "not_po": "Not a purchase order",
 }
 
 
@@ -576,6 +579,8 @@ async def actions_for(session, fact, user, progress):
         )
 
     base = f"/orders/{order.id}"
+    if order.status == "NOT_PO" and has(user, "orders.review"):
+        add("treat_as_po", "This is a PO, read it", base + "/treat-as-po", key="po_review")
     if order.status not in CLOSED_ORDER_STATES:
         if order.status == "SENDER_REVIEW" and has(user, "orders.review"):
             add("release_intake", "Sender checked, read this PO", base + "/release-intake", key="po_review")

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import { MailboxTab } from "../../src/pages/settings/MailboxTab";
 import { useAuthStore } from "../../src/shell/auth-store";
@@ -15,7 +16,7 @@ beforeEach(() => {
   window.factoryGoogleMail = { connect: vi.fn().mockResolvedValue(undefined), cancel: vi.fn().mockResolvedValue(undefined) };
 });
 function view() {
-  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}><MailboxTab /></QueryClientProvider>);
+  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}><MemoryRouter><MailboxTab /></MemoryRouter></QueryClientProvider>);
 }
 it("shows expired status and a reconnect path without exposing credentials", async () => {
   view();

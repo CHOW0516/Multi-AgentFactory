@@ -120,7 +120,9 @@ async def test_unknown_sender_or_no_reference_goes_through_intake(
         monkeypatch, reply_email(body="Hello", subject="Another matter", message_id="<b@x>", quoted=False)
     )
     assert await count(db_session, CustomerReply) == 0
-    assert await count(db_session, Order) == before + 2
+    # The first email names the PO, so it becomes an order. "Hello" has no PO
+    # words and no file, so the PO filter skips it.
+    assert await count(db_session, Order) == before + 1
     assert not fake_ai.requests
 
 

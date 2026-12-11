@@ -34,9 +34,10 @@ ORDER_STATES = (
     "WAITING_CUSTOMER",
     "CANCELLED",
     "SENDER_REVIEW",
+    "NOT_PO",
 )
 # Orders in these states own no stock holds, purchase requests or future machine time.
-CLOSED_ORDER_STATES = ("COMPLETED", "REJECTED", "DECLINED", "CANCELLED")
+CLOSED_ORDER_STATES = ("COMPLETED", "REJECTED", "DECLINED", "CANCELLED", "NOT_PO")
 FINAL_ORDER_STATES = ("CUSTOMER_REPLIED", "COMPLETED", "DECLINED", "FAILED")
 
 
