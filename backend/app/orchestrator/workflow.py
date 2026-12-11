@@ -137,6 +137,28 @@ async def block_schedule(session, order, run, changes):
     await transition(session, order, run, "SCHEDULE_BLOCKED")
 
 
+AUTO_REPLANS = 2
+
+
+async def replan_or_block(session, order, run, changes):
+    """An approved plan went stale (holds expired, a slot was taken): make a new plan for approval by itself.
+    After AUTO_REPLANS tries in a row it stops and waits for a manager's Re-plan, so it can never loop."""
+    tries = (run.attempts or {}).get("auto_replans", 0)
+    if tries >= AUTO_REPLANS:
+        await block_schedule(session, order, run, changes)
+        return
+    update(run, auto_replans=tries + 1, changes=changes, schedule_blockers=[])
+    await release(session, order, run, "replan")
+    notify(
+        session,
+        await alert_users(session, "approvals.decide"),
+        "plan_refreshing",
+        f"New plan coming for {order.order_number}",
+        " ".join(changes) + " A new plan is being made; you will be asked to approve it.",
+        link=f"/orders/{order.id}?stage=schedule",
+    )
+
+
 async def cancel_approval(session, order_id):
     rows = await session.scalars(
         select(Approval).where(Approval.order_id == order_id, Approval.status == "waiting")
@@ -294,11 +316,9 @@ async def apply_result(session, order, run, action, data):
             await advance_po_review(session, order, run, review_complete=True)
     elif action == "check_and_hold":
         if data["shortages"] or not data["material_ready_date"]:
-            if run.state == "REPLAN_NEEDED":
-                await block_schedule(session, order, run, ["Required materials are no longer fully available."])
-            else:
-                await transition(session, order, run, "MATERIALS_WAITING")
-                order_task(run, "material", "create_purchase_requests")
+            # A re-plan that finds material short waits for supplies like a new order, instead of stopping.
+            await transition(session, order, run, "MATERIALS_WAITING")
+            order_task(run, "material", "create_purchase_requests")
         else:
             update(run, material_ready_date=data["material_ready_date"])
             order_task(run, "material", "confirm_holds")
@@ -320,9 +340,9 @@ async def apply_result(session, order, run, action, data):
             if selected:
                 order_task(run, "planning", "recheck_plan", plan_option_id=selected)
             else:
-                await block_schedule(session, order, run, changes + ["The selected plan is missing."])
+                await replan_or_block(session, order, run, changes + ["The selected plan is missing."])
         elif invalid:
-            await block_schedule(session, order, run, changes or ["The material hold or schedule is no longer valid."])
+            await replan_or_block(session, order, run, changes or ["The material hold or schedule is no longer valid."])
         else:
             order_task(run, "material", "confirm_holds")
     elif action == "confirm_holds":
@@ -331,6 +351,7 @@ async def apply_result(session, order, run, action, data):
         else:
             order_task(run, "planning", "lock_plan", plan_option_id=selected)
     elif action == "lock_plan":
+        update(run, auto_replans=0)
         if meta.get("approved_design") or meta.get("dfm_needed") is False:
             await transition(session, order, run, "CONFIRMED")
             order_task(run, "order", "draft_customer_reply", plan_option_id=selected)

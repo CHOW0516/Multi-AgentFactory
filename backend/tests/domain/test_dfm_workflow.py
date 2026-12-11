@@ -116,9 +116,18 @@ async def test_dfm_stock_gate_and_schedule_reply(
     assert (await progress())["current_stage"] == "production"
 
 
-async def test_failed_schedule_recheck_waits_in_schedule(db_session, make_order):
+async def test_failed_schedule_recheck_replans_by_itself(db_session, make_order, users):
     order = await make_order(status="RECHECKING")
     run = WorkflowRun(order_id=order.id, state=order.status, attempts={"recheck_invalid": True})
+    db_session.add(run)
+    await workflow.apply_result(db_session, order, run, "recheck_plan", {"valid": True, "changes": []})
+    assert order.status == run.state == "REPLAN_NEEDED"
+    assert run.attempts["task"]["action"] == "release_plan" and run.attempts["auto_replans"] == 1
+
+
+async def test_failed_recheck_after_two_auto_replans_waits_in_schedule(db_session, make_order):
+    order = await make_order(status="RECHECKING")
+    run = WorkflowRun(order_id=order.id, state=order.status, attempts={"recheck_invalid": True, "auto_replans": 2})
     db_session.add(run)
     await workflow.apply_result(db_session, order, run, "recheck_plan", {"valid": True, "changes": []})
     assert order.status == run.state == "SCHEDULE_BLOCKED"
@@ -148,3 +157,14 @@ async def test_no_dfm_waits_for_existing_field_review(client, auth_headers, db_s
     assert progress["dfm_needed"] is False
     assert progress["task"]["action"] == "check_and_hold"
     assert next(row for row in progress["stages"] if row["key"] == "designing")["summary"] == "DFM not needed."
+
+
+async def test_replan_that_finds_material_short_waits_for_supplies(db_session, make_order):
+    order = await make_order(status="REPLAN_NEEDED")
+    run = WorkflowRun(order_id=order.id, state=order.status, attempts={})
+    db_session.add(run)
+    await workflow.apply_result(db_session, order, run, "check_and_hold", {
+        "shortages": [{"material_id": "m1"}], "material_ready_date": None,
+    })
+    assert order.status == run.state == "MATERIALS_WAITING"
+    assert run.attempts["task"]["action"] == "create_purchase_requests"

@@ -187,20 +187,25 @@ async def test_rejections(reason, db_session, fake_broker, client, auth_headers)
         assert tasks(fake_broker, "recheck_holds")
 
 
-async def test_invalid_recheck_blocks_until_schedule_replan(db_session, fake_broker, client, auth_headers):
+async def test_invalid_recheck_replans_by_itself_then_waits_for_a_manager(db_session, fake_broker, client, auth_headers):
     order = await make_order(db_session)
     approval, _ = await pending(db_session, fake_broker, order)
-    assert (await decision(client, auth_headers("manager"), approval, decision="approve")).status_code == 200
-    await answer(fake_broker, "recheck_holds", {"valid": False, "changes": ["Hold expired"]})
-    await answer(fake_broker, "recheck_plan", {"valid": True, "changes": []})
+    for attempt in range(3):
+        assert (await decision(client, auth_headers("manager"), approval, decision="approve")).status_code == 200
+        await answer(fake_broker, "recheck_holds", {"valid": False, "changes": ["Hold expired"]})
+        await answer(fake_broker, "recheck_plan", {"valid": True, "changes": []})
+        if attempt == 2:
+            break
+        # The stale approved plan is replaced by a new plan for approval, with no manager click.
+        assert await state(db_session, order) == "REPLAN_NEEDED"
+        await answer(fake_broker, "release_plan", {})
+        replacement, _ = await plan(db_session, fake_broker, order)
+        assert replacement.id != approval.id and replacement.what_changed == ["Hold expired"]
+        approval = replacement
+    # After two automatic re-plans in a row it stops and waits for the Re-plan button.
     assert await state(db_session, order) == "SCHEDULE_BLOCKED"
-    await workflow.tick()
-    assert not tasks(fake_broker, "release_holds")
     response = await client.post(f"/api/orders/{order.id}/schedule-replan", headers=auth_headers("manager"))
     assert response.status_code == 200, response.text
-    await answer(fake_broker, "release_plan", {})
-    replacement, _ = await plan(db_session, fake_broker, order)
-    assert replacement.id != approval.id and replacement.what_changed == ["Hold expired"]
 
 
 async def test_revision_releases_resources_before_new_extraction(db_session, fake_broker):
