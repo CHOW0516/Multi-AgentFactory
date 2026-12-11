@@ -75,7 +75,8 @@ const Machine = memo(function Machine({ machine, active, onInspect, onHover, art
   const model = kind ? art.machineArt[kind] : art.genericMachineArt;
   const select = () => onInspect(machine.id);
   return <g transform={position ?? art.floor.position([machine.floor_x, machine.floor_y, 0])} data-floor-item={machine.id}
-    className="p5-scene-target p5-machine" data-machine={machine.id} data-kind={kind ?? "generic"} data-status={machine.status}
+    className="p5-scene-target p5-machine" data-machine={machine.id} data-guide={`machine:${machine.code}`} data-kind={kind ?? "generic"} data-status={machine.status}
+    data-telemetry={machine.telemetry?.source === "plc" ? machine.telemetry.state : undefined}
     data-tooltip={t("{name} · {state} · {count} parts", { name: machine.code, state: machine.current_order_number ?? t("No current order"), count: machine.part_count })}
     data-active={active || undefined} role={interactive ? "button" : undefined} tabIndex={interactive ? 0 : undefined} aria-hidden={!interactive || undefined} aria-label={`${machine.name}, ${t(statusNames[machine.status])}`}
     onClick={select} onKeyDown={(event) => activateOnKey(event, select)} onPointerEnter={() => onHover(machine.id)}
@@ -309,6 +310,21 @@ export function FloorScene({ machines, approvals, active, onInspect, onHover, ar
                 position={layout ? itemPosition(asItem(item.machine)) : undefined} /></g>;
             })}
           </g>
+          {!editor && machines.map((machine) => {
+            if (machine.telemetry?.source !== "plc" || machine.telemetry.state === "none") return null;
+            const state = machine.telemetry.state;
+            const kind = kindFor(machine.machine_type);
+            const badgeArt = kind ? art.machineArt[kind] : art.genericMachineArt;
+            const [bx, by] = art.floor.at([machine.floor_x + 48, machine.floor_y + 34, badgeArt.markerHeight + (active === machine.id ? 26 : 0)]);
+            const label = state === "live" ? "PLC" : state === "stale" ? "PLC STALE" : "PLC OFFLINE";
+            const width = state === "live" ? 36 : state === "stale" ? 64 : 74;
+            return <g key={`plc-${machine.id}`} className="p5-plc-badge" data-plc-state={state} data-testid={`plc-badge-${machine.code}`}
+              transform={`translate(${bx} ${by})`} onClick={() => onInspect(machine.id)} role="presentation">
+              <rect x={-width / 2} y={-9} width={width} height={18} rx={9} />
+              <circle cx={-width / 2 + 8} cy={0} r={3} />
+              <text x={5} y={3.4} textAnchor="middle">{label}</text>
+            </g>;
+          })}
           {editor && layout && <g className="floor-edit-overlay" pointerEvents="none" aria-hidden="true">
             {!editor.ghost && [...layout.machines, ...layout.decor].filter((item) => item.id === editor.selected).map((item) =>
               <path key={item.id} className="floor-selection-cell" d={footprintPath(item)} />)}

@@ -11,7 +11,12 @@ from app.agents.order import events, mail
 from app.agents.order.customer import close_order, draft_customer_reply
 from app.agents.order.extraction import MIN_PDF_TEXT_CHARS, extract_document, pdf_text
 from app.agents.order.intake import Attachment, store_documents
-from app.core.config import settings
+from app.core.config import get_settings, settings
+
+
+@pytest.fixture(autouse=True)
+def _force_imap_source(monkeypatch):
+    monkeypatch.setattr(get_settings(), "mail_source", "imap")
 from app.models import (
     AuditLog,
     CustomerMessage,

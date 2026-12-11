@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 
 from app.agents.monitoring import ManualSource, jobs_for, slot_for
+from app.agents.monitoring.performance import machine_performance_summary
 from app.agents.plc import telemetry
 from app.agents.plc.modbus import PlcSettings
 from app.core.audit import write_audit
@@ -175,6 +176,7 @@ async def overview(machine_id: uuid.UUID, session=Depends(get_session), user=Dep
     return MachineOverview(
         machine=machine,
         telemetry=telemetry(health, machine.data_source, now, stale_seconds),
+        performance=await machine_performance_summary(session, machine.id),
         current_job=current,
         next_jobs=future,
         utilisation_today=await utilisation(session, machine.id, local_start(now), now),

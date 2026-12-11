@@ -40,8 +40,13 @@ function bubblePlace(box: Box | null) {
 function onPage(path: string, location: { pathname: string; search: string }) {
   const [pathname, search = ""] = path.split("?");
   if (pathname !== location.pathname) return false;
-  const wanted = new URLSearchParams(search).get("stage");
-  return !wanted || new URLSearchParams(location.search).get("stage") === wanted;
+  const wanted = new URLSearchParams(search);
+  const current = new URLSearchParams(location.search);
+  for (const key of ["stage", "tab", "machine"]) {
+    const value = wanted.get(key);
+    if (value && current.get(key) !== value) return false;
+  }
+  return true;
 }
 
 export function GuideOverlay() {
@@ -74,7 +79,7 @@ export function GuideOverlay() {
     const target = step.target;
     const began = Date.now();
     let scrolled = false;
-    let clicked: HTMLElement | null = null;
+    let clicked: Element | null = null;
     // Pressing the highlighted button is the step: move on. Typing in a highlighted field is not.
     const advance = () => window.setTimeout(next, 250);
     const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -85,7 +90,9 @@ export function GuideOverlay() {
         return;
       }
       if (!scrolled) {
-        element.scrollIntoView?.({ block: "center", behavior: reducedMotion ? "auto" : "smooth" });
+        if ("scrollIntoView" in element && typeof element.scrollIntoView === "function") {
+          element.scrollIntoView({ block: "center", behavior: reducedMotion ? "auto" : "smooth" });
+        }
         scrolled = true;
       }
       if (element !== clicked && !target.startsWith("field:")) {

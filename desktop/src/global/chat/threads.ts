@@ -1,7 +1,19 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { apiFetch, useLiveEvents } from "../../api/client";
 import type { ActionProposal } from "../../pages/approvals/proposal-types";
 import { useAuthStore } from "../../shell/auth-store";
+
+export interface LiveToolStep {
+  tool: string;
+  label: string;
+  done: boolean;
+}
+
+export interface LiveTurnProgress {
+  steps: LiveToolStep[];
+  streamText: string;
+}
 
 export interface ChatThread {
   id: string;
@@ -15,7 +27,7 @@ export interface ChatThread {
 export interface ChatEntry {
   id: string;
   kind: "turn" | "po_received" | "po_revision";
-  status: "queued" | "complete" | "failed";
+  status: "queued" | "running" | "complete" | "failed";
   position: number;
   reply_position: number | null;
   created_at: string;
@@ -31,6 +43,8 @@ export interface ChatEntry {
     stop?: string;
     summarised?: boolean;
     omitted_turns?: number;
+    bundle_id?: string;
+    proposal_ids?: string[];
     po?: string;
     customer?: string;
     revision?: string | null;
@@ -38,6 +52,7 @@ export interface ChatEntry {
     due_date?: string | null;
   } | null;
   proposal: ActionProposal | null;
+  proposals?: ActionProposal[];
 }
 
 interface MessagePage {
@@ -95,9 +110,58 @@ export function useChatMessages(threadId: string | null) {
       `/chat/threads/${threadId}/messages${pageParam === null ? "" : `?before=${pageParam}`}`,
     ),
     getNextPageParam: (page) => page.before,
-    refetchInterval: (query) => query.state.data?.pages[0]?.entries.some((entry) => entry.status === "queued")
+    refetchInterval: (query) => query.state.data?.pages[0]?.entries.some((entry) => entry.status === "queued" || entry.status === "running")
       ? 1_200 : 12_000,
   });
+}
+
+/** Tracks live WS tool-step progress and streamed tokens per in-flight entry in a thread. */
+export function useLiveChatProgress(threadId: string | null): Record<string, LiveTurnProgress> {
+  const [byEntry, setByEntry] = useState<Record<string, LiveTurnProgress>>({});
+
+  useEffect(() => {
+    setByEntry({});
+  }, [threadId]);
+
+  useLiveEvents(["chat_progress"], ({ data }) => {
+    if (!threadId || data.thread_id !== threadId) return;
+    const entryId = data.entry_id;
+    if (data.phase === "done") {
+      setByEntry((prev) => {
+        if (!(entryId in prev)) return prev;
+        const next = { ...prev };
+        delete next[entryId];
+        return next;
+      });
+      return;
+    }
+    setByEntry((prev) => {
+      const cur = prev[entryId] ?? { steps: [], streamText: "" };
+      if (data.phase === "tool_start" && data.tool) {
+        const label = data.label ?? data.tool;
+        return {
+          ...prev,
+          [entryId]: { ...cur, steps: [...cur.steps, { tool: data.tool, label, done: false }] },
+        };
+      }
+      if (data.phase === "tool_done" && data.tool) {
+        const steps = [...cur.steps];
+        for (let i = steps.length - 1; i >= 0; i--) {
+          if (steps[i].tool === data.tool && !steps[i].done) {
+            steps[i] = { ...steps[i], done: true };
+            break;
+          }
+        }
+        return { ...prev, [entryId]: { ...cur, steps } };
+      }
+      if (data.phase === "token_delta" && data.delta) {
+        return { ...prev, [entryId]: { ...cur, streamText: cur.streamText + data.delta } };
+      }
+      return prev;
+    });
+  });
+
+  return byEntry;
 }
 
 export function useChatLiveUpdates() {

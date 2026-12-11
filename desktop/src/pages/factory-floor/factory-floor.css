@@ -152,6 +152,8 @@
 .floor-overview .p5-notice { width: fit-content; border-radius: 9px; padding: 7px 11px; background: var(--color-surface); pointer-events: auto; }
 .floor-metrics { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
 .floor-metric { display: flex; align-items: center; gap: 9px; min-height: 63px; min-width: 143px; padding: 9px 12px; }
+.floor-metric-link { text-decoration: none; color: inherit; transition: border-color 140ms ease, transform 140ms ease; }
+.floor-metric-link:hover { border-color: var(--color-accent); transform: translateY(-1px); }
 .floor-tile-icon { display: grid; place-items: center; width: 33px; height: 33px; flex: none; border-radius: 9px; color: var(--color-accent); background: var(--color-accent-soft); }
 .floor-metric dt, .floor-inspector-metrics dt { color: var(--color-text-muted); font-size: 11px; font-weight: 520; line-height: 1.25; }
 .floor-metric dd, .floor-inspector-metrics dd { margin: 2px 0 0; font-size: 21px; font-weight: 730; line-height: 1; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
@@ -201,6 +203,28 @@
   color: color-mix(in srgb, var(--p5-status) 46%, var(--color-text));
   background: color-mix(in srgb, var(--p5-status) 13%, var(--color-surface));
 }
+.floor-plc-pill {
+  font: 700 10px var(--font-mono);
+  letter-spacing: .03em;
+  white-space: nowrap;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+.floor-plc-pill[data-plc-state="live"] { color: #059669; background: rgba(16, 185, 129, .14); border-color: rgba(16, 185, 129, .35); }
+.floor-plc-pill[data-plc-state="stale"] { color: #b45309; background: rgba(245, 158, 11, .16); border-color: rgba(245, 158, 11, .45); }
+.floor-plc-pill[data-plc-state="disconnected"] { color: #dc2626; background: rgba(239, 68, 68, .16); border-color: rgba(239, 68, 68, .45); }
+
+.p5-plc-badge { cursor: pointer; user-select: none; }
+.p5-plc-badge rect { stroke-width: 1.25; }
+.p5-plc-badge text { font: 700 8.5px var(--font-mono, monospace); letter-spacing: .04em; fill: #f8fafc; }
+.p5-plc-badge[data-plc-state="live"] rect { fill: rgba(15, 23, 42, .86); stroke: #10b981; }
+.p5-plc-badge[data-plc-state="live"] circle { fill: #10b981; }
+.p5-plc-badge[data-plc-state="stale"] rect { fill: rgba(120, 53, 15, .92); stroke: #f59e0b; }
+.p5-plc-badge[data-plc-state="stale"] circle { fill: #fbbf24; animation: plc-badge-pulse 1.4s ease-in-out infinite; }
+.p5-plc-badge[data-plc-state="disconnected"] rect { fill: rgba(127, 29, 29, .94); stroke: #ef4444; }
+.p5-plc-badge[data-plc-state="disconnected"] circle { fill: #f87171; animation: plc-badge-pulse 1s ease-in-out infinite; }
+@keyframes plc-badge-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 
 .floor-inspector {
   position: absolute;

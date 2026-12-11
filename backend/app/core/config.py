@@ -104,6 +104,12 @@ class Settings(BaseSettings):
     huddle_min_orders: float = 2
     huddle_view_timeout_seconds: int = 120  # decide without an agent that has not answered by then
 
+    # Adaptive PLC-driven scheduling & tiered autonomy
+    auto_ripple_enabled: float = 1  # 1 = auto-shift downstream slots when all due dates stay safe at $0 OT
+    auto_ripple_max_minutes: float = 180  # max overrun minutes auto-ripple will absorb without manager approval
+    adaptive_scheduling_enabled: float = 1  # 1 = apply learned PLC speed/setup profiles in CP-SAT
+    human_buffer_enabled: float = 1  # 1 = add bounded learned human/setup variance buffer between slots
+
     # Energy (each factory sets its own values in Settings, Energy; these are demo defaults)
     energy_enabled: float = 1  # 1 = on, 0 = off
     energy_peak_start_minute: float = 14 * 60  # minutes from midnight, factory time zone
@@ -180,6 +186,10 @@ EDITABLE_SETTING_KEYS = [
     "promise_confidence_percent",
     "huddle_enabled",
     "huddle_min_orders",
+    "auto_ripple_enabled",
+    "auto_ripple_max_minutes",
+    "adaptive_scheduling_enabled",
+    "human_buffer_enabled",
     "llm_daily_cost_limit_usd",
     "energy_enabled",
     "energy_peak_start_minute",
@@ -200,6 +210,10 @@ EDITABLE_SETTING_KEYS = [
 SETTING_LIMITS = {
     "huddle_enabled": (0, 1),
     "huddle_min_orders": (1, 50),
+    "auto_ripple_enabled": (0, 1),
+    "auto_ripple_max_minutes": (0, 1440),
+    "adaptive_scheduling_enabled": (0, 1),
+    "human_buffer_enabled": (0, 1),
     "energy_enabled": (0, 1),
     "energy_peak_start_minute": (0, 1439),
     "energy_peak_end_minute": (0, 1439),

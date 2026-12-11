@@ -456,6 +456,7 @@ class MaintenanceWindowOut(ApiModel):
     start_at: datetime
     end_at: datetime | None
     maintenance_type: Literal["breakdown", "planned"]
+    note: str | None = None
 
 
 class ScheduleOut(ApiModel):
@@ -666,9 +667,22 @@ class MachineTelemetry(ApiModel):
     last_ok_at: datetime | None
 
 
+class MachinePerformanceOut(ApiModel):
+    speed_ratio: float = 1.0
+    setup_overrun_minutes: float = 0.0
+    setup_p80_minutes: float = 0.0
+    micro_stop_rate: float = 0.0
+    sample_count: int = 0
+    observed_running_seconds: int = 0
+    last_observed_at: datetime | None = None
+    drift_alert: bool = False
+    summary: str | None = None
+
+
 class MachineOverview(ApiModel):
     machine: MachineOut
     telemetry: MachineTelemetry | None = None
+    performance: MachinePerformanceOut | None = None
     current_job: JobRef | None
     next_jobs: list[JobRef]
     utilisation_today: float
@@ -753,6 +767,18 @@ class HuddleOut(ApiModel):
     picks: dict[str, HuddlePick]  # order id -> pick
     summary: str | None
     localizations: dict | None = None
+    rounds: list[dict] | None = None
+
+
+class FactoryMemoryOut(ApiModel):
+    id: uuid.UUID
+    scope_type: str
+    scope_key: str
+    summary: str
+    source_type: str
+    source_id: uuid.UUID | None = None
+    confidence: float
+    created_at: datetime
 
 
 class CustomerReplyOut(ApiModel):

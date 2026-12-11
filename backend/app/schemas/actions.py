@@ -8,7 +8,15 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.schemas.api import MachineStatus
 
 ActionKind = Literal[
-    "schedule", "machine_status", "breakdown", "stock_count", "send_email", "confirm_fields", "approve_plan", "add_part"
+    "schedule",
+    "machine_status",
+    "breakdown",
+    "stock_count",
+    "send_email",
+    "confirm_fields",
+    "approve_plan",
+    "add_part",
+    "calibrate_routing",
 ]
 
 
@@ -69,6 +77,14 @@ class AddPartInput(ActionInput):
     copy_from_revision: str | None = Field(default=None, min_length=1, max_length=10)
 
 
+class CalibrateRoutingInput(ActionInput):
+    part_number: str = Field(min_length=1, max_length=80)
+    machine_code: str = Field(min_length=1, max_length=80)
+    cycle_seconds_per_part: Decimal | None = Field(default=None, gt=0, lt=100000)
+    setup_minutes: int | None = Field(default=None, ge=0, le=10000)
+    note: str | None = Field(default=None, max_length=300)
+
+
 ACTION_INPUTS = {
     "send_email": SendEmailInput,
     "schedule": ScheduleInput,
@@ -78,6 +94,7 @@ ACTION_INPUTS = {
     "confirm_fields": ConfirmFieldsInput,
     "approve_plan": ApprovePlanInput,
     "add_part": AddPartInput,
+    "calibrate_routing": CalibrateRoutingInput,
 }
 
 
@@ -101,9 +118,17 @@ class ProposalOut(BaseModel):
     target_label: str
     change: dict
     result: dict | None
+    bundle_id: UUID | None = None
+    source: Literal["chat", "proactive"] = "chat"
     conflicts: list[ScheduleConflict] = Field(default_factory=list)
 
 
 class ProposalDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
     decision: Literal["approve", "reject"]
+
+
+class BundleDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: Literal["approve", "reject"]
+    proposal_ids: list[UUID] | None = None

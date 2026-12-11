@@ -5,8 +5,9 @@ import { useGuide, useGuideEffects, useProblems } from "../guide/guide-store";
 import { useText } from "../../i18n/locale";
 import { DurianPrincess, sendNodDuration } from "./DurianPrincess";
 import { ChatMarkdown } from "./ChatMarkdown";
+import { ProposalBundle } from "./ChatPanel";
 import { pingPosition, pingWidth, placeComposer, readPingPosition, savePingPosition, viewportSize, type Point } from "./ping-placement";
-import { cacheFirstMessage, isCurrentChatAccount, messagesKey, postChatMessage, threadsKey, threadUrl, useChatAccount, useChatMessages, useCreateThread } from "./threads";
+import { cacheFirstMessage, isCurrentChatAccount, messagesKey, postChatMessage, threadsKey, threadUrl, useChatAccount, useChatMessages, useCreateThread, useLiveChatProgress } from "./threads";
 
 const composerGaze = { left: "left", right: "right", above: "up", below: "down" } as const;
 
@@ -41,11 +42,16 @@ export function QuickChat({ launcher, onOpen }: {
   const ping = pingPosition(guideAt ?? position, viewport);
   const placement = placeComposer(ping, viewport, composerHeight);
   const messages = useChatMessages(chat?.id ?? null);
+  const liveProgress = useLiveChatProgress(chat?.id ?? null);
   const reply = messages.data?.pages.flatMap((page) => page.entries).find((entry) => entry.id === chat?.turn);
-  const waitingForReply = Boolean(chat && (!reply || reply.status === "queued"));
+  const live = chat?.turn ? liveProgress[chat.turn] : undefined;
+  const waitingForReply = Boolean(chat && (!reply || reply.status === "queued" || reply.status === "running"));
   const waiting = sending || waitingForReply;
   const readFailed = Boolean(chat && waitingForReply && messages.isError);
   const showPanel = open || (waiting && !readFailed);
+  const replyProposals = reply
+    ? (reply.proposals && reply.proposals.length > 0 ? reply.proposals : reply.proposal ? [reply.proposal] : [])
+    : [];
 
   useEffect(() => {
     const resize = () => setViewport(viewportSize());
@@ -160,7 +166,18 @@ export function QuickChat({ launcher, onOpen }: {
         {problems.length > 3 && <span className="small muted">{t("and {count} more", { count: problems.length - 3 })}</span>}
       </div>}
       {waiting && !readFailed && <div className="ping-reply ping-typing" role="status">
-        <span>{t("Ping is typing…")}</span><span className="ping-dots" aria-hidden="true"><i /><i /><i /></span>
+        {live && live.steps.length > 0 ? (
+          <div className="chat-live-steps" data-testid="quick-chat-live-steps">
+            {live.steps.map((step, idx) => (
+              <span key={`${step.tool}-${idx}`} className={`chat-step-chip${step.done ? " is-done" : " is-active"}`}>
+                {step.done ? "✓" : "⟳"} {t(step.label)}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <><span>{t("Ping is typing…")}</span><span className="ping-dots" aria-hidden="true"><i /><i /><i /></span></>
+        )}
+        {live?.streamText ? <ChatMarkdown text={live.streamText} onNavigate={dismiss} /> : null}
       </div>}
       {open && readFailed && <div className="ping-reply" role="alert">
         {t("Could not load Ping’s reply.")} <button className="button" type="button" onClick={() => void messages.refetch()}>{t("Retry")}</button>
@@ -169,6 +186,11 @@ export function QuickChat({ launcher, onOpen }: {
         {reply.answer ? <ChatMarkdown text={reply.answer} onNavigate={dismiss} /> : null}
         {reply.details?.stop === "lookup_limit" && <p className="chat-status-note small muted" role="status">{t("Lookup limit reached")}</p>}
         {reply.status === "failed" && <p>{t("Ping couldn’t answer. Try sending another message.")}</p>}
+        {replyProposals.length > 0 && (
+          <div className="ping-quick-proposals" data-testid="quick-chat-proposals">
+            <ProposalBundle proposals={replyProposals} bundleId={reply.details?.bundle_id} onNavigate={dismiss} />
+          </div>
+        )}
       </div>}
       {open && <form className="chat-input ping-quick-input" onSubmit={submit}>
         {failed && <p className="error-text" role="alert">{t("Could not send the message. Try again.")}</p>}

@@ -6,11 +6,20 @@ import { useChatPanel } from "../../components/chat-store";
 import { formatDate, formatDateTime } from "../../components/format";
 import { useText } from "../../i18n/locale";
 import { ProposalConflicts } from "../../pages/approvals/ProposalConflicts";
-import { oneTapKinds, proposalLabels, proposalStatusLabel } from "../../pages/approvals/proposal-types";
-import { ProposalChanges, useDecideProposal } from "../../pages/approvals/ChatProposals";
+import { oneTapKinds, proposalLabels, proposalStatusLabel, type ActionProposal } from "../../pages/approvals/proposal-types";
+import { ProposalChanges, useDecideBundle, useDecideProposal } from "../../pages/approvals/ChatProposals";
 import { useAuthStore } from "../../shell/auth-store";
 import { ChatMarkdown } from "./ChatMarkdown";
-import { messagesKey, postChatMessage, threadsKey, useChatAccount, useChatMessages, type ChatEntry } from "./threads";
+import {
+  messagesKey,
+  postChatMessage,
+  threadsKey,
+  useChatAccount,
+  useChatMessages,
+  useLiveChatProgress,
+  type ChatEntry,
+  type LiveTurnProgress,
+} from "./threads";
 
 function PurchaseOrderUpdate({ entry, onNavigate }: { entry: ChatEntry; onNavigate?: () => void }) {
   const t = useText();
@@ -29,7 +38,7 @@ function PurchaseOrderUpdate({ entry, onNavigate }: { entry: ChatEntry; onNaviga
   </article>;
 }
 
-function OneTapActions({ proposalId }: { proposalId: string }) {
+export function OneTapActions({ proposalId }: { proposalId: string }) {
   const t = useText();
   const decide = useDecideProposal(proposalId);
   return <>
@@ -42,11 +51,76 @@ function OneTapActions({ proposalId }: { proposalId: string }) {
   </>;
 }
 
-function ConversationTurn({ entry, onNavigate }: { entry: ChatEntry; onNavigate?: () => void }) {
+export function ProposalCard({ proposal, onNavigate }: { proposal: ActionProposal; onNavigate?: () => void }) {
+  const t = useText();
+  return <div className="card compact stack chat-proposal">
+    <div className="row">
+      <strong>{t(proposalLabels[proposal.kind])} · {proposal.target_label}</strong>
+      {proposal.source === "proactive" && <span className="badge">{t("Proactive")}</span>}
+      <span className="badge">{t(proposalStatusLabel(proposal))}</span>
+    </div>
+    <ProposalConflicts proposal={proposal} />
+    {(proposal.kind === "add_part" || proposal.kind === "calibrate_routing") && proposal.status === "pending" && (
+      <ProposalChanges proposal={proposal} />
+    )}
+    {proposal.status === "pending" && oneTapKinds.includes(proposal.kind)
+      ? <OneTapActions proposalId={proposal.id} />
+      : <Link className="button" to={`/approvals?proposal=${proposal.id}`} onClick={onNavigate}>{t("Review proposal")}</Link>}
+    {proposal.status === "stale" && proposal.result?.reason && <p className="error-text" role="alert">{proposal.result.reason}</p>}
+  </div>;
+}
+
+export function ProposalBundle({
+  proposals,
+  bundleId,
+  onNavigate,
+}: {
+  proposals: ActionProposal[];
+  bundleId?: string | null;
+  onNavigate?: () => void;
+}) {
+  const t = useText();
+  const pendingCount = proposals.filter((item) => item.status === "pending").length;
+  const effectiveBundleId = bundleId ?? proposals.find((item) => item.bundle_id)?.bundle_id ?? null;
+  const decideBundle = useDecideBundle(effectiveBundleId ?? "");
+  if (proposals.length === 0) return null;
+  if (proposals.length === 1) return <ProposalCard proposal={proposals[0]} onNavigate={onNavigate} />;
+  return <div className="chat-bundle stack" data-testid="chat-proposal-bundle">
+    <div className="row chat-bundle-head">
+      <strong>{t("Action plan ({count} proposals)", { count: proposals.length })}</strong>
+      {effectiveBundleId && pendingCount > 1 && (
+        <div className="row">
+          <button type="button" className="button button-small" disabled={decideBundle.isPending}
+            onClick={() => decideBundle.mutate("reject")}>{t("Reject all")}</button>
+          <button type="button" className="button button-primary button-small" data-testid="chat-bundle-approve-all"
+            disabled={decideBundle.isPending} onClick={() => decideBundle.mutate("approve")}>
+            {decideBundle.isPending ? t("Applying…") : t("Approve all")}
+          </button>
+        </div>
+      )}
+    </div>
+    {decideBundle.isError && <p className="error-text" role="alert">{decideBundle.error.message}</p>}
+    {proposals.map((item) => <ProposalCard key={item.id} proposal={item} onNavigate={onNavigate} />)}
+  </div>;
+}
+
+function ConversationTurn({
+  entry,
+  live,
+  onNavigate,
+}: {
+  entry: ChatEntry;
+  live?: LiveTurnProgress;
+  onNavigate?: () => void;
+}) {
   const t = useText();
   const userId = useAuthStore((state) => state.user?.id);
   const ownMessage = entry.author_id === userId;
-  const proposal = entry.proposal;
+  const proposals = entry.proposals && entry.proposals.length > 0
+    ? entry.proposals
+    : entry.proposal ? [entry.proposal] : [];
+  const inFlight = entry.status === "queued" || entry.status === "running";
+  const usedTools = Array.from(new Set(entry.details?.tools ?? []));
   return <>
     <article className={`chat-bubble ${ownMessage ? "chat-you" : "chat-teammate"}`}>
       <small>{ownMessage ? t("You") : entry.author} · <time dateTime={entry.created_at}>{formatDateTime(entry.created_at)}</time></small>
@@ -54,7 +128,28 @@ function ConversationTurn({ entry, onNavigate }: { entry: ChatEntry; onNavigate?
     </article>
     <article className={`chat-bubble chat-reply${entry.status === "failed" ? " chat-failed" : ""}`}>
       {entry.finished_at && <small><time dateTime={entry.finished_at}>{formatDateTime(entry.finished_at)}</time></small>}
-      {entry.answer && <ChatMarkdown text={entry.answer} onNavigate={onNavigate} />}
+      {inFlight && live && live.steps.length > 0 && (
+        <div className="chat-live-steps" role="status" aria-live="polite" data-testid="chat-live-steps">
+          {live.steps.map((step, idx) => (
+            <span key={`${step.tool}-${idx}`} className={`chat-step-chip${step.done ? " is-done" : " is-active"}`}>
+              {step.done ? "✓" : "⟳"} {t(step.label)}
+            </span>
+          ))}
+        </div>
+      )}
+      {entry.answer ? (
+        <ChatMarkdown text={entry.answer} onNavigate={onNavigate} />
+      ) : inFlight && live?.streamText ? (
+        <ChatMarkdown text={live.streamText} onNavigate={onNavigate} />
+      ) : null}
+      {!inFlight && usedTools.length > 0 && (
+        <details className="chat-tools-disclosure" data-testid="chat-tools-used">
+          <summary className="small muted">{t("Checked {count} source(s)", { count: usedTools.length })}</summary>
+          <div className="chat-tools">
+            {usedTools.map((tool) => <span key={tool} className="badge">{tool.replaceAll("_", " ")}</span>)}
+          </div>
+        </details>
+      )}
       {(entry.details?.links ?? []).filter((link) => link.to.startsWith("/line-simulator?")).map((link) => (
         <p key={link.to}><Link className="button button-small" to={link.to} onClick={onNavigate}>{t(link.label)}</Link>
           <span className="small muted"> {t("Simulated only: not the live schedule.")}</span></p>
@@ -62,18 +157,9 @@ function ConversationTurn({ entry, onNavigate }: { entry: ChatEntry; onNavigate?
       {entry.details?.stop === "lookup_limit" && (
         <p className="chat-status-note small muted" role="status">{t("Lookup limit reached")}</p>
       )}
-      {entry.status === "queued" && <span className="muted">{t("Thinking…")}</span>}
+      {inFlight && !live?.streamText && !(live?.steps.length) && <span className="muted">{t("Thinking…")}</span>}
       {entry.status === "failed" && <span role="status">{t("Ping could not answer. Try again.")}</span>}
-      {proposal && <div className="card compact stack chat-proposal">
-        <strong>{t(proposalLabels[proposal.kind])} · {proposal.target_label}</strong>
-        <span className="badge">{t(proposalStatusLabel(proposal))}</span>
-        <ProposalConflicts proposal={proposal} />
-        {proposal.kind === "add_part" && proposal.status === "pending" && <ProposalChanges proposal={proposal} />}
-        {proposal.status === "pending" && oneTapKinds.includes(proposal.kind)
-          ? <OneTapActions proposalId={proposal.id} />
-          : <Link className="button" to={`/approvals?proposal=${proposal.id}`} onClick={onNavigate}>{t("Review proposal")}</Link>}
-        {proposal.status === "stale" && proposal.result?.reason && <p className="error-text" role="alert">{proposal.result.reason}</p>}
-      </div>}
+      <ProposalBundle proposals={proposals} bundleId={entry.details?.bundle_id} onNavigate={onNavigate} />
     </article>
   </>;
 }
@@ -83,6 +169,7 @@ export function ChatPanel({ threadId, onNavigate }: { threadId: string; onNaviga
   const account = useChatAccount();
   const cache = useQueryClient();
   const messages = useChatMessages(threadId);
+  const liveProgress = useLiveChatProgress(threadId);
   const entries = messages.data?.pages.slice().reverse().flatMap((page) => page.entries) ?? [];
   const [input, setInput] = useState("");
   const [atEnd, setAtEnd] = useState(true);
@@ -107,7 +194,7 @@ export function ChatPanel({ threadId, onNavigate }: { threadId: string; onNaviga
     },
   });
   const newestPosition = Math.max(0, ...entries.map((entry) => entry.reply_position ?? entry.position));
-  const hasQueued = entries.some((entry) => entry.status === "queued");
+  const hasQueued = entries.some((entry) => entry.status === "queued" || entry.status === "running");
   const isWorking = isSending || hasQueued;
   const hasError = send.isError || messages.isError;
 
@@ -181,7 +268,7 @@ export function ChatPanel({ threadId, onNavigate }: { threadId: string; onNaviga
       )}
       {messages.isSuccess && !entries.length && <p className="muted">{t("Ask about orders, machine availability, stock, or the schedule.")}</p>}
       {entries.map((entry) => entry.kind === "turn"
-        ? <ConversationTurn key={entry.id} entry={entry} onNavigate={onNavigate} />
+        ? <ConversationTurn key={entry.id} entry={entry} live={liveProgress[entry.id]} onNavigate={onNavigate} />
         : <PurchaseOrderUpdate key={entry.id} entry={entry} onNavigate={onNavigate} />)}
     </div>
     <form className="chat-input" onSubmit={submit}>

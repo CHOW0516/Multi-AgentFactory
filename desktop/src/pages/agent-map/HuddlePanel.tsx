@@ -34,6 +34,19 @@ export function huddleLines(huddle: HuddleOut, language = useLocale.getState().l
     lines.push({ agent, text: localized?.views[agent] ?? view.view ??
       (facts || translate(view.failed ? "I could not answer." : "Nothing to report.", undefined, language)) });
   }
+  if (huddle.rounds && huddle.rounds.length > 0) {
+    const maintNotes = huddle.rounds[0]?.maintenance_notes ?? [];
+    if (maintNotes.length > 0) {
+      lines.push({ agent: "maintenance", text: maintNotes.join(" ") });
+    }
+    if (huddle.rounds.length >= 2) {
+      const r1 = huddle.rounds[0];
+      const conflictText = r1.conflicts?.length
+        ? `CP-SAT conflict check flagged: ${r1.conflicts.join(" ")} Re-negotiated in Round 2.`
+        : "Re-negotiated in Round 2.";
+      lines.push({ agent: "planning", text: conflictText });
+    }
+  }
   if (huddle.status === "done" || huddle.status === "no_pick") {
     const picks = Object.entries(huddle.picks).map(([orderId, pick]) =>
       `${number(orderId)}: ${localized?.reasons[orderId] ?? pick.reason}`).join(" ");
@@ -81,6 +94,15 @@ export function HuddlePanel({ onSpeak }: { onSpeak: (agent: MapAgent) => void })
       setPlaying(!playing);
     }}>{t(playing ? "Pause" : "Play")}</button>
     {huddle ? <span className="p5-replay-time">{huddleStatusText(huddle)}</span> : null}
+    {huddle?.rounds && huddle.rounds.length > 0 ? (
+      <span className="badge" data-testid="huddle-verification-badge">
+        {huddle.rounds.length >= 2 && huddle.rounds[huddle.rounds.length - 1]?.verified
+          ? t("CP-SAT verified (resolved in Round {count})", { count: huddle.rounds.length })
+          : huddle.rounds[huddle.rounds.length - 1]?.verified
+            ? t("CP-SAT conflict-free")
+            : t("{count} slot conflict(s) flagged", { count: huddle.rounds[huddle.rounds.length - 1]?.conflicts.length ?? 0 })}
+      </span>
+    ) : null}
     <ol className="huddle-bubbles">
       {lines.map((line, index) => <li key={`${line.agent}-${index}`} aria-current={index === step || undefined}
         data-dim={step >= 0 && index > step ? true : undefined}>

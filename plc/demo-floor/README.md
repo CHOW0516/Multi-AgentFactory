@@ -101,7 +101,8 @@ npm.cmd run dev:web
 3. In OpenPLC Editor, open the **`main`** Ladder Diagram, start the **Debugger** (live monitor), and trigger strokes directly on the Ladder Diagram:
    - **One press = one stroke (`Force True` -> `Release Force`):** right-click a machine's Start contact (e.g., `start_lathe_01`) → **Force True** to count **+1 part**, turn the `running_lathe_01` coil green (`Running` on Factory Floor), and reset the **2-minute (120 s) inactivity timer**. Then right-click → **Release Force** (it automatically snaps back to `FALSE` within 0.2 s with **zero extra count**, ready for the next `Force True`). Clicking **Force False** also never adds a count.
    - **Auto-idle after 2 minutes stopped:** if the operator stops stroking for 2 minutes (120 s), the machine automatically returns to **Idle** (`running_lathe_01` turns off) without losing its count.
-   - **Trigger a fault / E-stop:** right-click a machine's Fault contact (e.g., `fault_laser_01`) → **Force True** (sets machine `down` immediately and ignores strokes); right-click → **Release Force** (or **Force False**) to snap back to `FALSE` and recover to `Idle`.
+   - **Trigger a fault / alarm code:** right-click a machine's Fault contact (e.g., `fault_laser_01`) → **Force True** for `#1 E-Stop triggered` (sets machine `down`, drops power to `0 kW`, and ignores strokes), or set `fault_code_laser_01` in the debugger watch table to `1` (E-Stop), `2` (Motor overload), `3` (Tool/workpiece jam), `4` (Safety guard open), `5` (Overtemperature), or `6` (Drive fault); right-click → **Release Force** (or reset `fault_code_*` to `0`) to recover to `Idle`.
+   - **Test Energy overload alerts:** right-click a machine's `power_spike_*` contact → **Force True** while running to simulate a `+50%` power overload (reported in `%QW(base+6)` at `0.01 kW` resolution) and trigger Energy abnormal power alerts; **Release Force** returns to normal kW.
 4. To verify **Parts recorded** on an order, use a machine with an active locked scheduled job. The adapter establishes a baseline for that job before adding new strokes.
 
 On a disposable demo, you can stop the OpenPLC program while leaving the adapter running. The app should report a disconnected or stale PLC feed and keep displaying the last known machine status. Start the same program again and verify that the feeds recover.
@@ -119,7 +120,7 @@ On a disposable demo, you can stop the OpenPLC program while leaving the adapter
 | 6 | QC-01 | `start_qc_01` | `fault_qc_01` | 48 |
 | 7 | PACK-01 | `start_pack_01` | `fault_pack_01` | 56 |
 
-The program uses `%QW0` through `%QW63`. Each block begins with the run flag, fault flag, heartbeat, and signature (`19782`). The part count high and low words come next, followed by a reserved zero and the channel ID. The adapter verifies the signature and channel ID before accepting readings.
+The program uses `%QW0` through `%QW63` with protocol v2 signature `19784` (backward-compatible v1 signature `19782` is still accepted by the adapter). Each 8-word channel contains: `[0] run (0/1)`, `[1] fault_code (0=ok, 1..6=structured alarm)`, `[2] heartbeat (1 Hz)`, `[3] signature (19784)`, `[4] count_hi`, `[5] count_lo`, `[6] power_ckw (0.01 kW units)`, and `[7] channel_id`. The adapter verifies the signature and channel ID before accepting readings.
 
 ## Troubleshooting
 

@@ -4,13 +4,20 @@ import json
 from email.message import EmailMessage
 from pathlib import Path
 
+import pytest
 from sqlalchemy import func, select
 
 from app.agents.order import mail
 from app.agents.order.intake import Attachment, store_documents
 from app.agents.order.replies import mentions
+from app.core.config import get_settings
 from app.models import CustomerMessage, CustomerReply, Notification, Order, WorkflowRun
 from app.orchestrator.attention import attention_items
+
+
+@pytest.fixture(autouse=True)
+def _force_imap_source(monkeypatch):
+    monkeypatch.setattr(get_settings(), "mail_source", "imap")
 
 PO_FILE = Path(__file__).parent / "fixtures" / "pos" / "01-standard.pdf"
 

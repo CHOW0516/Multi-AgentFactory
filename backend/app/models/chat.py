@@ -40,7 +40,7 @@ class ChatEntry(TableBase):
         UniqueConstraint("thread_id", "position", name="uq_chat_entries_thread_position"),
         UniqueConstraint("thread_id", "event_key", name="uq_chat_entries_thread_event"),
         UniqueConstraint("author_id", "request_id"),
-        CheckConstraint("status IN ('queued', 'complete', 'failed')", name="status"),
+        CheckConstraint("status IN ('queued', 'running', 'complete', 'failed')", name="status"),
     )
 
     thread_id: Mapped[UUID] = mapped_column(ForeignKey("chat_threads.id", ondelete="CASCADE"))
@@ -57,6 +57,8 @@ class ChatEntry(TableBase):
     details: Mapped[dict | None] = mapped_column(JSONB)
     proposal_id: Mapped[UUID | None] = mapped_column(ForeignKey("action_proposals.id"))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    claim_owner: Mapped[str | None] = mapped_column(String(64))
 
 
 class ChatReadState(TableBase):

@@ -30,13 +30,15 @@ from app.models import (
     MaintenanceEvent,
     Material,
     Order,
+    Part,
+    Routing,
     ScheduleSlot,
     User,
 )
 from app.orchestrator.chat_schedule import apply_schedule, preview_schedule
 from app.orchestrator.outbox import emit
 from app.orchestrator.workflow import find_run
-from app.schemas.actions import ACTION_INPUTS, ProposalDecision, ProposalOut, ScheduleConflict
+from app.schemas.actions import ACTION_INPUTS, BundleDecision, ProposalDecision, ProposalOut, ScheduleConflict
 from app.schemas.api import ApprovalDecisionIn, CycleCountIn
 from app.schemas.contracts import MachineRaw
 
@@ -138,6 +140,7 @@ KIND_CAPABILITY = {
     "confirm_fields": "orders.review",
     "approve_plan": "approvals.decide",
     "add_part": "master_data.manage",
+    "calibrate_routing": "master_data.manage",
 }
 
 
@@ -159,7 +162,18 @@ def can_review(user, kind) -> bool:
     return True
 
 
-async def draft(session, user, kind, arguments, order_id, request_id, previous_id=None):
+async def draft(
+    session,
+    user,
+    kind,
+    arguments,
+    order_id,
+    request_id,
+    previous_id=None,
+    *,
+    bundle_id=None,
+    source="chat",
+):
     check_kind(user, kind)
     if not settings.can_use_chat_actions:
         raise HTTPException(403, "Chat proposals are disabled in this environment")
@@ -240,6 +254,42 @@ async def draft(session, user, kind, arguments, order_id, request_id, previous_i
             "adjustment": str(request.quantity - Decimal(baseline["stock"])),
             "note": request.note,
         }
+    elif kind == "calibrate_routing":
+        part = await by_code(session, Part, Part.part_number, request.part_number)
+        machine = await by_code(session, Machine, Machine.code, request.machine_code)
+        routing = await session.scalar(
+            select(Routing)
+            .where(Routing.part_id == part.id, Routing.machine_type == machine.machine_type)
+            .order_by(Routing.step_number)
+            .limit(1)
+        )
+        if routing is None:
+            raise ValueError(f"Part {part.part_number} has no routing step for {machine.machine_type}.")
+        new_cycle = (
+            request.cycle_seconds_per_part
+            if request.cycle_seconds_per_part is not None
+            else routing.cycle_seconds_per_part
+        )
+        new_setup = request.setup_minutes if request.setup_minutes is not None else routing.setup_minutes
+        if new_cycle == routing.cycle_seconds_per_part and new_setup == routing.setup_minutes:
+            raise ValueError("Provide a changed cycle_seconds_per_part or setup_minutes to calibrate.")
+        target, label = routing.id, f"{part.part_number} ({machine.code})"
+        baseline = {
+            "routing_id": str(routing.id),
+            "cycle_seconds_per_part": str(routing.cycle_seconds_per_part),
+            "setup_minutes": routing.setup_minutes,
+        }
+        change = {
+            "part_number": part.part_number,
+            "machine_code": machine.code,
+            "machine_type": machine.machine_type,
+            "step_number": routing.step_number,
+            "cycle_before": str(routing.cycle_seconds_per_part),
+            "cycle_after": str(new_cycle),
+            "setup_before": routing.setup_minutes,
+            "setup_after": new_setup,
+            "note": request.note,
+        }
     else:
         machine = await by_code(session, Machine, Machine.code, request.machine_code)
         baseline = await machine_baseline(session, machine)
@@ -269,6 +319,8 @@ async def draft(session, user, kind, arguments, order_id, request_id, previous_i
         target_label=label,
         change=change,
         baseline=baseline,
+        bundle_id=bundle_id,
+        source=source,
     )
     session.add(proposal)
     await session.flush()
@@ -342,6 +394,38 @@ async def apply_proposal(session, proposal, user):
         return {"order_id": str(order.id)}
     if proposal.kind == "add_part":
         return await apply_add_part(session, proposal, user)
+    if proposal.kind == "calibrate_routing":
+        routing = await session.get(Routing, proposal.target_id, with_for_update=True)
+        if (
+            routing is None
+            or Decimal(str(routing.cycle_seconds_per_part)) != Decimal(str(proposal.baseline["cycle_seconds_per_part"]))
+            or int(routing.setup_minutes) != int(proposal.baseline["setup_minutes"])
+        ):
+            raise ValueError("The routing changed after the calibration preview.")
+        before = {
+            "cycle_seconds_per_part": str(routing.cycle_seconds_per_part),
+            "setup_minutes": routing.setup_minutes,
+        }
+        routing.cycle_seconds_per_part = Decimal(proposal.change["cycle_after"])
+        routing.setup_minutes = int(proposal.change["setup_after"])
+        await write_audit(
+            session,
+            user,
+            "calibrate_routing",
+            "routing",
+            routing.id,
+            before,
+            {
+                "cycle_seconds_per_part": str(routing.cycle_seconds_per_part),
+                "setup_minutes": routing.setup_minutes,
+                "note": proposal.change.get("note"),
+            },
+        )
+        return {
+            "routing_id": str(routing.id),
+            "cycle_seconds_per_part": str(routing.cycle_seconds_per_part),
+            "setup_minutes": routing.setup_minutes,
+        }
     if proposal.kind == "approve_plan":
         approval = await waiting_approval(session, proposal.target_id)
         if approval is None or str(approval.id) != proposal.baseline["approval_id"]:
@@ -428,6 +512,105 @@ async def read_proposal(proposal_id: UUID, session=Depends(get_session), user: U
     return await describe_proposal(session, proposal)
 
 
+async def _apply_decision_on_locked_proposal(session, proposal, decision: str, user) -> bool:
+    """Apply approve/reject to an already locked pending proposal. Returns True if confirm_fields applied."""
+    if proposal.status != "pending":
+        return False
+    if decision == "reject":
+        proposal.status = "rejected"
+    else:
+        if not settings.can_use_chat_actions:
+            raise HTTPException(403, "Chat proposals are disabled in this environment")
+        try:
+            async with session.begin_nested():
+                proposal.result = await apply_proposal(session, proposal, user)
+        except (ValueError, HTTPException) as error:
+            await session.refresh(proposal)
+            proposal.status = "stale"
+            proposal.result = {
+                "reason": str(error.detail) if isinstance(error, HTTPException) else str(error)
+            }
+        else:
+            proposal.status = "applied"
+            emit(session, "event.factory_action.applied", {"kind": proposal.kind})
+    proposal.decided_at, proposal.decided_by = datetime.now(UTC), user.id
+    await write_audit(
+        session,
+        user,
+        "decide_action",
+        "action_proposal",
+        proposal.id,
+        after={"decision": decision, "status": proposal.status, "result": proposal.result},
+    )
+    emit(session, "event.chat.proposal_changed", {"proposal_id": proposal.id, "kind": proposal.kind})
+    return proposal.kind == "confirm_fields" and proposal.status == "applied"
+
+
+@router.post("/action-proposals/bundles/{bundle_id}/decision", response_model=list[ProposalOut])
+async def decide_bundle(
+    bundle_id: UUID,
+    body: BundleDecision,
+    session=Depends(get_session),
+    user: User = Depends(require("assistant.actions", "email.send")),
+):
+    """Approve or reject all (or selected) pending proposals in an Incident Action Plan bundle."""
+    query = (
+        select(ActionProposal)
+        .where(ActionProposal.bundle_id == bundle_id)
+        .order_by(ActionProposal.created_at, ActionProposal.id)
+        .with_for_update()
+    )
+    if body.proposal_ids:
+        query = query.where(ActionProposal.id.in_(body.proposal_ids))
+    proposals = list(await session.scalars(query))
+    if not proposals:
+        raise HTTPException(404, "Proposal bundle not found")
+    for proposal in proposals:
+        check_kind(user, proposal.kind)
+        if proposal.kind == "send_email" and not has(user, "email.view"):
+            raise HTTPException(403, "Your department cannot review email content")
+    flushed_orders: list[UUID] = []
+    for proposal in proposals:
+        if proposal.status != "pending":
+            continue
+        if proposal.kind == "send_email":
+            from app.mail.outbound import decide_email
+
+            await decide_email(session, proposal, user, body.decision)
+        else:
+            if await _apply_decision_on_locked_proposal(session, proposal, body.decision, user):
+                flushed_orders.append(proposal.target_id)
+    await session.commit()
+    for oid in flushed_orders:
+        await flush_events(oid, retry=True)
+    return [await describe_proposal(session, proposal) for proposal in proposals]
+
+
+async def draft_proactive(session, kind: str, arguments: dict, dedupe_seed: str, *, bundle_id=None) -> ActionProposal | None:
+    """Stage a proactive pending proposal attributed to an authorized manager/admin. Never auto-applies."""
+    from uuid import NAMESPACE_URL, uuid5
+
+    from app.core.permissions import load_capabilities, users_with
+
+    if not settings.can_use_chat_actions:
+        return None
+    cap = KIND_CAPABILITY.get(kind)
+    if not cap:
+        return None
+    candidates = await users_with(session, cap)
+    actor = next((u for u in candidates if u.is_active), None)
+    if actor is None:
+        return None
+    await load_capabilities(session, actor)
+    if not can_review(actor, kind):
+        return None
+    req_id = uuid5(NAMESPACE_URL, f"proactive:{kind}:{dedupe_seed}")
+    try:
+        return await draft(session, actor, kind, arguments, None, req_id, bundle_id=bundle_id, source="proactive")
+    except (ValueError, HTTPException):
+        return None
+
+
 @router.post("/action-proposals/{proposal_id}/decision", response_model=ProposalOut)
 async def decide(
     proposal_id: UUID,
@@ -454,34 +637,8 @@ async def decide(
             emit(session, "event.chat.proposal_changed", {"proposal_id": proposal.id, "kind": "send_email"})
             await session.commit()
             raise HTTPException(409, reason) from None
-    if body.decision == "reject":
-        proposal.status = "rejected"
-    else:
-        if not settings.can_use_chat_actions:
-            raise HTTPException(403, "Chat proposals are disabled in this environment")
-        try:
-            async with session.begin_nested():
-                proposal.result = await apply_proposal(session, proposal, user)
-        except (ValueError, HTTPException) as error:
-            await session.refresh(proposal)
-            proposal.status = "stale"
-            proposal.result = {
-                "reason": str(error.detail) if isinstance(error, HTTPException) else str(error)
-            }
-        else:
-            proposal.status = "applied"
-            emit(session, "event.factory_action.applied", {"kind": proposal.kind})
-    proposal.decided_at, proposal.decided_by = datetime.now(UTC), user.id
-    await write_audit(
-        session,
-        user,
-        "decide_action",
-        "action_proposal",
-        proposal.id,
-        after={"decision": body.decision, "status": proposal.status, "result": proposal.result},
-    )
-    emit(session, "event.chat.proposal_changed", {"proposal_id": proposal.id, "kind": proposal.kind})
+    confirmed = await _apply_decision_on_locked_proposal(session, proposal, body.decision, user)
     await session.commit()
-    if proposal.kind == "confirm_fields" and proposal.status == "applied":
+    if confirmed:
         await flush_events(proposal.target_id, retry=True)
     return proposal
