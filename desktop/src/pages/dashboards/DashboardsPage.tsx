@@ -34,16 +34,21 @@ export const ENERGY_CHARTS: ChartDefinition[] = [
 const PRESETS = [{ days: 7, label: "7 days" }, { days: 30, label: "30 days" }, { days: 90, label: "90 days" }];
 const PRIMARY_KPIS = ["on_time_rate", "pending_approvals", "utilisation_today", "open_shortages"];
 
+const REPORTS_KEY = "dashboard-reports";
+
 export function DashboardsPage() {
   const t = useText();
   const canSeePrices = useCanSeePrices();
   const [range, setRange] = useState({ from: addDays(todayIso(), -30), to: todayIso() });
   const [diagnostics, setDiagnostics] = useState(false);
+  // New people start with today's work only; the charts open on request and the choice is remembered.
+  const [reports, setReports] = useState(() => localStorage.getItem(REPORTS_KEY) === "open");
+  const showReports = (open: boolean) => { setReports(open); localStorage.setItem(REPORTS_KEY, open ? "open" : "closed"); };
   const rangeIsValid = Boolean(range.from && range.to && range.from <= range.to);
   const kpisQuery = useQuery({
     queryKey: ["dashboard", "kpis", range.from, range.to],
     queryFn: () => apiFetch<KpiTileData[]>(`/dashboard/kpis?from=${range.from}&to=${range.to}`),
-    enabled: rangeIsValid,
+    enabled: rangeIsValid && reports,
     refetchInterval: 60_000,
   });
   const energyCharts = canSeePrices ? ENERGY_CHARTS : ENERGY_CHARTS.filter((chart) => chart.name !== "energy_cost_daily");
@@ -54,6 +59,13 @@ export function DashboardsPage() {
       <PageHeader title={t("Dashboards")} subtitle={t("How orders, machines and agents are doing.")} />
       <NeedsAttention />
       <OperationalSnapshot />
+      <button type="button" className="dashboard-disclosure" aria-expanded={reports} aria-controls="dashboard-reports"
+        data-testid="dashboard-reports-toggle" onClick={() => showReports(!reports)}>
+        <span className="section-symbol"><Icon name="dashboards" size={18} /></span>
+        <span><strong>{t("Reports and charts")}</strong><small>{t("Trends over time: delivery, machines, energy and AI. Not needed for today's work.")}</small></span>
+        <Icon name={reports ? "chevron-up" : "chevron-down"} size={17} />
+      </button>
+      {reports ? <div id="dashboard-reports" className="stack">
       <AiImpactCard />
       <div className="filter-bar dashboard-range" role="group" aria-label={t("Date range")}>
         <div className="field"><label htmlFor="dashboard-from">{t("From")}</label>
@@ -108,6 +120,7 @@ export function DashboardsPage() {
           </section>
         </>
       )}
+      </div> : null}
     </div>
   );
 }

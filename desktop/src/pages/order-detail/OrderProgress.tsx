@@ -16,6 +16,7 @@ import { useText } from "../../i18n/locale";
 import { Icon } from "../../shell/icons";
 import { Timeline } from "./Timeline";
 import { DesignReview } from "./DesignReview";
+import { MaterialSummary } from "./MaterialSummary";
 
 export const STAGE_KEYS: StageKey[] = ["po_review", "designing", "materials", "schedule", "simulation", "production"];
 
@@ -477,6 +478,10 @@ export function OrderProgress({
 
         {inspected.key === "designing" && inspected.state !== "not_required" ? (
           <DesignReview orderId={order.id} lines={order.lines} active={order.status === "DESIGNING"} />
+        ) : null}
+
+        {inspected.key === "materials" && !["pending", "not_required"].includes(inspected.state) ? (
+          <MaterialSummary orderId={order.id} />
         ) : null}
 
         {showTask && progress.task ? (

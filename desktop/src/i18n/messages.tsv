@@ -1193,3 +1193,13 @@ Draft saved	草稿已保存	Draf disimpan
 Search: {text}	搜索：{text}	Cari: {text}
 Type to search	输入以搜索	Taip untuk mencari
 No match.	没有匹配项。	Tiada padanan.
+This order needs no listed materials.	此订单不需要列出的材料。	Pesanan ini tidak memerlukan bahan tersenarai.
+Some material is short. The order waits for supplies; it is not rejected.	部分材料不足。订单会等待供应，不会被拒绝。	Sebahagian bahan tidak mencukupi. Pesanan menunggu bekalan; ia tidak ditolak.
+All material is reserved from stock for this order.	所有材料已从库存为此订单预留。	Semua bahan telah ditempah daripada stok untuk pesanan ini.
+Ready on {date}.	{date} 可用。	Sedia pada {date}.
+Reserved	已预留	Ditempah
+In stock	库存	Dalam stok
+What needs you today	今天需要你处理的事项	Perkara yang perlu anda uruskan hari ini
+Start here. Each item has one button that takes you to the fix.	从这里开始。每一项都有一个按钮带你去处理。	Mula di sini. Setiap item ada satu butang yang membawa anda ke pembetulan.
+Reports and charts	报告和图表	Laporan dan carta
+Trends over time: delivery, machines, energy and AI. Not needed for today's work.	长期趋势：交付、机器、能源和 AI。今天的工作不需要看。	Trend dari masa ke masa: penghantaran, mesin, tenaga dan AI. Tidak diperlukan untuk kerja hari ini.

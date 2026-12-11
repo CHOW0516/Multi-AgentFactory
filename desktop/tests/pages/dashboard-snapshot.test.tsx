@@ -126,6 +126,7 @@ describe("dashboard operational snapshot and gating", () => {
     expect(screen.queryByLabelText("Electricity cost per day")).not.toBeInTheDocument();
     expect(approvalsFetched).not.toHaveBeenCalled();
 
+    await userEvent.click(screen.getByTestId("dashboard-reports-toggle"));  // charts are folded away by default
     await userEvent.click(screen.getByRole("button", { name: /Workflow diagnostics/i }));
     expect(screen.queryByLabelText("AI cost per day")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Failed workflows")).toBeInTheDocument();

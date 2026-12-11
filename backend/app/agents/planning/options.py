@@ -48,9 +48,10 @@ class Scenario:
         return Tariff.from_config(self.config, self.zone, self.holidays)
 
     def due_cutoff(self) -> datetime | None:
-        if self.due_date is None:
-            return None
-        shipping_day = self.due_date + DAY - timedelta(days=self.config["shipping_buffer_days"])
+        return None if self.due_date is None else self.cutoff_for(self.due_date)
+
+    def cutoff_for(self, day: date) -> datetime:
+        shipping_day = day + DAY - timedelta(days=self.config["shipping_buffer_days"])
         return utc(shipping_day, time.min, self.zone) - timedelta(
             hours=self.config["qc_buffer_hours"], seconds=1
         )
@@ -363,6 +364,11 @@ def propose(
             if delay and delay.optimal
             else "a regular schedule that meets the due date could not be established"
         )
+    if due is not None and delay and not on_time and due <= scenario.now:
+        # Already past its due date: nothing can be on time, so look for overtime, a split or moving
+        # other orders that finishes at least a day sooner than the normal plan.
+        due = scenario.cutoff_for(delay.finish_date - DAY)
+        reasons["past_due"] = "the due date has already passed; the other choices aim to finish at least a day sooner"
     if scenario.remaining is not None:
         reasons["split"] = "started orders keep their previously planned batch quantities"
     elif due is not None and not on_time:

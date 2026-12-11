@@ -18,7 +18,7 @@ export function NeedsAttention() {
   return (
     <section className="dashboard-section needs-attention" aria-labelledby="needs-attention-heading" data-testid="needs-attention">
       <header className="dashboard-section-heading"><span className="section-symbol"><Icon name="approvals" size={18} /></span>
-        <div><h2 id="needs-attention-heading">{t("Needs attention")}</h2><p>{t("What the agents found that needs a person today.")}</p></div></header>
+        <div><h2 id="needs-attention-heading">{t("What needs you today")}</h2><p>{t("Start here. Each item has one button that takes you to the fix.")}</p></div></header>
       <QueryState query={query}>
         {(items) => (
           <CompactList items={items} label={t("items")} empty={t("Nothing needs attention. All orders are on track.")}
