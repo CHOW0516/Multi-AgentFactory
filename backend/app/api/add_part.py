@@ -8,7 +8,7 @@ from difflib import SequenceMatcher
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents.order.extraction import LINE_FIELD, match_customer, match_part
+from app.agents.order.extraction import LINE_FIELD, match_customer, match_part, same_value
 from app.api.orders import field_rows
 from app.core.audit import write_audit
 from app.models import BomLine, Customer, Material, Order, Part, Routing
@@ -39,7 +39,8 @@ async def missing_parts(session: AsyncSession, customer: Customer, values: dict)
         if not part_number:
             continue
         part, _ = await match_part(session, customer.id, part_number, revision)
-        if part is None:
+        # A known part number with a new revision (rev C when only rev B exists) is missing too.
+        if part is None or (revision and not same_value(part.revision, revision)):
             missing.append({"line": index + 1, "part_number": part_number, "revision": revision or "A"})
     return missing
 
@@ -85,7 +86,9 @@ async def similar_parts(session: AsyncSession, customer: Customer, part_number: 
         if part.customer_id == customer.id:
             likeness += 0.1
         scored.append((likeness, part))
-    scored.sort(key=lambda pair: (-pair[0], pair[1].part_number, pair[1].revision))
+    # Ties (other revisions of the same part number) go to the newest revision.
+    scored.sort(key=lambda pair: pair[1].revision, reverse=True)
+    scored.sort(key=lambda pair: (-pair[0], pair[1].part_number))
     return scored
 
 
