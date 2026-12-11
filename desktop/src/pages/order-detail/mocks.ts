@@ -26,6 +26,7 @@ registerMock("GET", "/orders/:orderId/fields", ({ params }) => {
 });
 registerMock("GET", "/orders/:orderId/design/drawings", () => []);
 registerMock("GET", "/orders/:orderId/design", () => null);
+registerMock("GET", "/orders/:orderId/design/reuse/matches", () => []);
 registerMock("GET", "/orders/:orderId/material-status", ({ params }) => materialStatusFor(orderOr404(params.orderId).id));
 registerMock("POST", "/orders/:orderId/retry", ({ params }) => {
   const order = orderOr404(params.orderId);

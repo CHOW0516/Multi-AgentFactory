@@ -11,7 +11,6 @@ import { AgentBadge } from "../../components/AgentBadge";
 import { useChatPanel } from "../../components/chat-store";
 import { Dialog } from "../../components/Dialog";
 import { formatDateTime, nameLabel } from "../../components/format";
-import { useCan } from "../../components/roles";
 import { useText } from "../../i18n/locale";
 import { Icon } from "../../shell/icons";
 import { Timeline } from "./Timeline";
@@ -200,7 +199,6 @@ export function OrderProgress({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const openChat = useChatPanel((state) => state.openChat);
-  const canChooseDfm = useCan("orders.review", "approvals.decide");
   const [searchParams, setSearchParams] = useSearchParams();
   const isNarrow = useNarrowViewport();
 
@@ -222,8 +220,8 @@ export function OrderProgress({
 
   useEffect(() => {
     const next = progress.current_stage;
-    if (previousCurrentStage.current === "po_review" && selected === "po_review"
-        && progress.dfm_needed != null && (next === "designing" || next === "materials")) {
+    if ((previousCurrentStage.current === "po_review" && selected === "po_review" && next === "designing")
+        || (previousCurrentStage.current === "designing" && selected === "designing" && next === "materials")) {
       setSelected(next);
       setSearchParams((params) => {
         const changed = new URLSearchParams(params);
@@ -232,7 +230,7 @@ export function OrderProgress({
       }, { replace: true });
     }
     previousCurrentStage.current = next;
-  }, [progress.current_stage, progress.dfm_needed, selected, setSearchParams]);
+  }, [progress.current_stage, selected, setSearchParams]);
 
   // Track real per-stage state transitions for subtle motion (never on mount or unchanged poll)
   const prevStatesRef = useRef<Partial<Record<StageKey, StageState>> | null>(null);
@@ -284,10 +282,6 @@ export function OrderProgress({
       void queryClient.invalidateQueries({ queryKey: ["approvals"] });
       void queryClient.invalidateQueries({ queryKey: ["attention"] });
     },
-  });
-  const chooseDfm = useMutation({
-    mutationFn: (needed: boolean) => apiFetch(`/orders/${order.id}/dfm-needed`, { method: "POST", body: { needed } }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["orders"] }),
   });
 
   function selectStage(key: StageKey) {
@@ -458,26 +452,12 @@ export function OrderProgress({
           </div>
         </div>
 
-        <p className="stage-panel-summary">{defaultStageExplanation(inspected, progress.history_available, t)}</p>
+        {!(inspected.key === "designing" && order.status === "DESIGNING") &&
+          <p className="stage-panel-summary">{defaultStageExplanation(inspected, progress.history_available, t)}</p>}
 
-        {inspected.key === "po_review" && canChooseDfm && ["EXTRACTED", "NEEDS_FIELD_CHECK"].includes(order.status) ? (
-          <div className="stack">
-            <strong>{t("DFM needed?")}</strong>
-            {order.status === "NEEDS_FIELD_CHECK" ? <span className="muted">
-              {t("Your choice takes effect after the PO fields are confirmed.")}
-            </span> : null}
-            <div className="row" role="group" aria-label={t("DFM needed?")} data-guide="dfm-choice">
-              <button type="button" className={progress.dfm_needed === true ? "button button-primary" : "button"} aria-pressed={progress.dfm_needed === true}
-                disabled={chooseDfm.isPending} onClick={() => chooseDfm.mutate(true)}>{t("Yes")}</button>
-              <button type="button" className={progress.dfm_needed === false ? "button button-primary" : "button"} aria-pressed={progress.dfm_needed === false}
-                disabled={chooseDfm.isPending} onClick={() => chooseDfm.mutate(false)}>{t("No")}</button>
-            </div>
-            {chooseDfm.isError ? <p className="error-text" role="alert">{chooseDfm.error.message}</p> : null}
-          </div>
-        ) : null}
-
-        {inspected.key === "designing" && inspected.state !== "not_required" ? (
-          <DesignReview orderId={order.id} lines={order.lines} active={order.status === "DESIGNING"} />
+        {inspected.key === "designing" && (inspected.state !== "not_required" || inspected.summary === "Existing design reused.") ? (
+          <DesignReview orderId={order.id} lines={order.lines} active={order.status === "DESIGNING"}
+            matches={progress.design_matches ?? []} selection={progress.design_selection} />
         ) : null}
 
         {inspected.key === "materials" && !["pending", "not_required"].includes(inspected.state) ? (

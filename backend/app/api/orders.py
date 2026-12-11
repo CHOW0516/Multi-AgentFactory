@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import UTC, date, datetime
+from hashlib import sha256
 from pathlib import Path
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
@@ -43,10 +44,21 @@ from app.models import (
     WorkflowRun,
 )
 from app.orchestrator import workflow
-from app.orchestrator.design import DesignPlan, SaveDesign, read_design, save_design
+from app.orchestrator.design import (
+    DesignPlan,
+    SaveDesign,
+    drawing_documents,
+    find_reusable_designs,
+    read_design,
+    record_design_handoff,
+    reusable_plan,
+    save_design,
+    verify_drawing,
+)
 from app.orchestrator.progress import LABELS, OUTCOMES, STATE_STAGE, order_progress, summarize
 from app.schemas.api import (
     CustomerMessageOut,
+    DesignMatch,
     ExtractedFieldOut,
     FieldCorrection,
     MaterialStatusOut,
@@ -228,23 +240,8 @@ class OrderAttachment(BaseModel):
 
 async def related_documents(session, order_id, *, include_email, document_id=None):
     order = await get_or_404(session, Order, order_id)
-    source = (
-        await session.get(SourceDocument, order.source_document_id)
-        if include_email and order.source_document_id else None
-    )
     run = await workflow.find_run(session, order_id)
-    identifiers = (run.attempts or {}).get("design_documents", []) if run else []
-    belongs = SourceDocument.id.in_([UUID(identifier) for identifier in identifiers])
-    if source and source.email_message_id and source.email_from:
-        belongs = or_(belongs, and_(
-            SourceDocument.email_message_id == source.email_message_id,
-            SourceDocument.email_from == source.email_from,
-            SourceDocument.id != source.id,
-        ))
-    query = select(SourceDocument).where(belongs)
-    if document_id:
-        query = query.where(SourceDocument.id == document_id)
-    return list(await session.scalars(query.order_by(SourceDocument.file_name, SourceDocument.id)))
+    return await drawing_documents(session, order, run, include_email=include_email, document_id=document_id)
 
 
 @router.get("/orders/{order_id}/design/drawings", response_model=list[OrderAttachment])
@@ -294,6 +291,16 @@ async def upload_drawing(
     order, run = await locked_run(session, order_id)
     if order.status != "DESIGNING" or run.state != "DESIGNING":
         raise HTTPException(409, "Drawings can be uploaded while the order is in Designing (DFM).")
+    if (run.attempts or {}).get("reuse_candidates") or (run.attempts or {}).get("reuse_selection"):
+        raise HTTPException(409, "Choose to start a new DFM before uploading drawings.")
+    digest = await asyncio.to_thread(lambda: sha256(attachment.content).hexdigest())
+    meta = run.attempts or {}
+    existing = dict(meta.get("design_upload_hashes", {}))
+    previous_id = existing.get(digest)
+    if previous_id:
+        previous = await session.get(SourceDocument, UUID(previous_id))
+        if await verify_drawing(previous, digest):
+            return OrderAttachment(id=previous.id, name=previous.file_name, mime_type=previous.mime_type)
     identifier = uuid4()
     stored = f"{identifier.hex}{attachment.suffix}"
     path = document_path(stored)
@@ -303,7 +310,9 @@ async def upload_drawing(
             id=identifier, file_path=stored, file_name=name, mime_type=DOCUMENT_TYPES[attachment.suffix],
             uploaded_by=user.id,
         ))
-        workflow.update(run, design_documents=[*(run.attempts or {}).get("design_documents", []), identifier])
+        existing[digest] = str(identifier)
+        files = [identifier for identifier in meta.get("design_documents", []) if identifier != previous_id]
+        workflow.update(run, design_documents=[*files, identifier], design_upload_hashes=existing)
         await write_audit(session, user, "upload_drawing", "orders", order.id,
                           after={"document_id": str(identifier), "file_name": name})
         await session.commit()
@@ -446,28 +455,108 @@ async def confirm_fields(
     return summary(order, customer.name if customer else None, late)
 
 
-class DfmChoice(BaseModel):
-    needed: bool
+class DesignReuseDecision(BaseModel):
+    reuse: bool
+    drawing_id: UUID | None = None
+    source_order_id: UUID | None = None
 
 
-@router.post("/orders/{order_id}/dfm-needed", response_model=OrderSummary)
-async def choose_dfm(
+async def offered_design(session, order, meta, drawing_id, source_order_id):
+    if not drawing_id or not source_order_id:
+        return None
+    candidates = meta.get("reuse_candidates") or await find_reusable_designs(session, order)
+    return next((item for item in candidates
+                 if item["drawing_id"] == str(drawing_id) and item["source_order_id"] == str(source_order_id)), None)
+
+
+@router.get("/orders/{order_id}/design/reuse/matches", response_model=list[DesignMatch])
+async def previous_design_matches(
     order_id: UUID,
-    body: DfmChoice,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(require("orders.review", "approvals.decide")),
+    user: User = Depends(require("orders.review", "approvals.decide", "master_data.manage")),
+):
+    order = await get_or_404(session, Order, order_id)
+    run = await workflow.find_run(session, order_id)
+    if not run or order.status != "DESIGNING" or run.state != "DESIGNING":
+        return []
+    return await find_reusable_designs(session, order)
+
+
+@router.get("/orders/{order_id}/design/reuse/drawing")
+async def preview_design_reuse(
+    order_id: UUID,
+    drawing_id: UUID,
+    source_order_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("orders.view")),
+):
+    order = await get_or_404(session, Order, order_id)
+    run = await workflow.find_run(session, order_id)
+    if not run or order.status != "DESIGNING" or run.state != "DESIGNING":
+        return document_response(None)
+    candidate = await offered_design(session, order, run.attempts or {}, drawing_id, source_order_id)
+    resolved = await reusable_plan(session, order, candidate) if candidate else None
+    return document_response(resolved[1] if resolved else None)
+
+
+@router.post("/orders/{order_id}/design/reuse", response_model=OrderSummary)
+async def decide_design_reuse(
+    order_id: UUID,
+    body: DesignReuseDecision,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("orders.review", "approvals.decide", "master_data.manage")),
 ):
     order, run = await locked_run(session, order_id)
-    before = (run.attempts or {}).get("dfm_needed")
-    if order.status not in ("EXTRACTED", "NEEDS_FIELD_CHECK") or order.status != run.state:
-        if before is body.needed:
-            return summary(order, None, False)
-        raise HTTPException(409, "DFM can be chosen after extraction and before the order leaves PO review.")
-    if before is not body.needed:
-        workflow.update(run, dfm_needed=body.needed)
-        await write_audit(session, user, "dfm_choice", "orders", order.id,
-                          before={"needed": before}, after={"needed": body.needed})
-    await workflow.advance_po_review(session, order, run)
+    meta = run.attempts or {}
+    decision = body.model_dump(mode="json")
+    selection = meta.get("reuse_selection")
+    completed_reuse = (meta.get("design_record") or {}).get("method") == "reused_design"
+    if meta.get("reuse_decision") == decision and (not body.reuse or selection or completed_reuse):
+        return summary(order, None, False)
+    if order.status != "DESIGNING" or run.state != order.status or not (body.reuse or meta.get("reuse_candidates") or selection):
+        raise HTTPException(409, "This order is no longer waiting for a design reuse decision.")
+    candidate = await offered_design(session, order, meta, body.drawing_id, body.source_order_id)
+    if body.reuse and not candidate:
+        raise HTTPException(409, "Select the exact drawing and source order from the available matches.")
+    resolved = await reusable_plan(session, order, candidate) if body.reuse else None
+    run.next_timeout_at = None
+    previous_draft = None if selection else meta.get("design_draft")
+    workflow.update(run, reuse_decision=decision, reuse_candidates=[], reuse_selection=candidate if resolved else None,
+                    design_draft=resolved[0] if resolved else previous_draft, reuse_unverified=body.reuse and not resolved)
+    if resolved:
+        await write_audit(session, user, "select_design_reuse", "orders", order.id, after=candidate)
+    else:
+        previous = candidate or selection or {}
+        await write_audit(session, user, "decline_design_reuse", "orders", order.id,
+                          after={"drawing_id": previous.get("drawing_id"), "revision": previous.get("revision"),
+                                 "reason": "unverified" if body.reuse else "declined"})
+    workflow.emit(session, "event.order.state_changed", dict(order_id=order.id, from_state=run.state, to_state=run.state))
+    await session.commit()
+    return summary(order, None, False)
+
+
+@router.post("/orders/{order_id}/design/reuse/complete", response_model=OrderSummary)
+async def complete_design_reuse(
+    order_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("orders.review", "approvals.decide", "master_data.manage")),
+):
+    order, run = await locked_run(session, order_id)
+    meta = run.attempts or {}
+    if (meta.get("design_record") or {}).get("method") == "reused_design":
+        return summary(order, None, False)
+    candidate = meta.get("reuse_selection")
+    if not candidate or order.status != "DESIGNING" or run.state != order.status:
+        raise HTTPException(409, "There is no selected design to finish reviewing.")
+    resolved = await reusable_plan(session, order, candidate)
+    if resolved:
+        await record_design_handoff(session, order, run, user, resolved[0], method="reused_design",
+                                    digest=resolved[2], source_order_id=candidate["source_order_id"])
+    else:
+        workflow.update(run, reuse_selection=None, design_draft=None, reuse_unverified=True)
+        await write_audit(session, user, "decline_design_reuse", "orders", order.id,
+                          after=candidate | {"reason": "unverified"})
+        workflow.emit(session, "event.order.state_changed", dict(order_id=order.id, from_state=run.state, to_state=run.state))
     await session.commit()
     return summary(order, None, False)
 

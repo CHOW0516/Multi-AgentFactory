@@ -72,7 +72,7 @@ async def state(session, order):
 
 
 async def plan(session, broker, order, **kwargs):
-    if await state(session, order) == "EXTRACTED":
+    if await state(session, order) == "DESIGNING":
         # This helper exercises existing scheduling for orders without a DFM plan.
         await workflow.check_material(session, order, await workflow.find_run(session, order.id))
         await session.commit()
@@ -110,7 +110,7 @@ async def test_happy_path_and_duplicate_result(db_session, fake_broker, client, 
     await receive(order)
     first = await answer(fake_broker, "extract_document", extraction(order))
     await handle(first)
-    assert await state(db_session, order) == "EXTRACTED"
+    assert await state(db_session, order) == "DESIGNING"
     approval, option = await plan(db_session, fake_broker, order)
     assert await state(db_session, order) == "WAITING_APPROVAL"
     notice = await db_session.scalar(select(Notification).where(Notification.kind == 'approval_created'))
@@ -137,7 +137,7 @@ async def test_happy_path_and_duplicate_result(db_session, fake_broker, client, 
     assert await state(db_session, order) == "REPLY_DRAFTED"
     assert len(tasks(fake_broker, "check_and_hold")) == 1
     await drain_events()
-    assert len(fake_broker.published_to("event.order.state_changed")) == 9
+    assert len(fake_broker.published_to("event.order.state_changed")) == 10
     assert len(fake_broker.published_to("event.approval.created")) == 1
 
 
@@ -149,7 +149,7 @@ async def test_field_correction(db_session, fake_broker):
     await workflow.tick()
     assert not tasks(fake_broker, "check_and_hold")
     await event("order.fields_corrected", order)
-    assert await state(db_session, order) == "EXTRACTED"
+    assert await state(db_session, order) == "DESIGNING"
 
 
 @pytest.mark.parametrize("reason", ["replan", "counter_offer", "decline"])

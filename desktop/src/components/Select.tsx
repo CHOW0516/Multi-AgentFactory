@@ -162,7 +162,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
             data-index={index} data-active={index === active || undefined}
             onPointerMove={() => { if (enabled(index)) setActive(index); }}
             onPointerDown={(event) => event.preventDefault()} onClick={() => choose(index)}>
-            <span>{option.text}</span>{index === selected && <Icon name="approvals" size={15} />}
+            <span>{option.text}{option.dataset.detail && <small className="select-option-detail">{option.dataset.detail}</small>}</span>
+            {index === selected && <Icon name="approvals" size={15} />}
           </div>
         </div>;
       })}

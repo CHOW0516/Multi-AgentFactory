@@ -268,6 +268,8 @@ export interface DesignPlan {
   missing_resolved: boolean;
   customer_approved: boolean;
   drawings_reviewed: boolean;
+  drawing_id?: Uuid | null;
+  drawing_revision?: string;
   materials: DesignMaterial[];
   routes: {
     part_id: Uuid;
@@ -281,7 +283,7 @@ export interface DesignPlan {
 export type StageState = "pending" | "active" | "done" | "waiting" | "blocked" | "failed" | "not_required";
 export type StageAgent = "order" | "material" | "planning" | "simulator" | "plc";
 export type BlockerCode =
-  | "design_review" | "schedule_prerequisite" | "dfm_choice_required"
+  | "design_review" | "schedule_prerequisite" | "design_reuse_review"
   | "sender_review" | "fields_need_review" | "material_shortage" | "material_arrival_unknown" | "hold_expired"
   | "reservation_incomplete" | "stock_restored_plan_outdated" | "no_plan_options" | "plan_review_waiting"
   | "replanning" | "customer_answer_waiting" | "customer_reply_needs_review" | "reply_draft_unsent"
@@ -330,8 +332,17 @@ export interface ActionOut {
   approval_id: Uuid | null;
 }
 
+export interface DesignMatch {
+  source_order_id: Uuid;
+  source_order_number: string;
+  drawing_id: Uuid;
+  revision: string;
+  file_name: string;
+}
+
 export interface OrderProgress {
-  dfm_needed?: boolean | null;
+  design_matches?: DesignMatch[];
+  design_selection?: DesignMatch | null;
   current_stage: StageKey | null;
   outcome: null | "completed" | "cancelled" | "rejected" | "declined" | "failed" | "not_po";
   stages: StageOut[];

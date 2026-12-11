@@ -8,6 +8,7 @@ import type { CustomerOut, OrderState, OrderSummary, Page } from "../../api/type
 import { DataTable, type Column } from "../../components/DataTable";
 import { formatDate, stateLabel } from "../../components/format";
 import { PageHeader } from "../../components/PageHeader";
+import { MasterSheet } from "./MasterSheet";
 import { useCan } from "../../components/roles";
 import { OrderStatusBadge, orderTone } from "../../components/StatusBadge";
 import { Icon } from "../../shell/icons";
@@ -160,10 +161,12 @@ export function OrdersPage() {
     }
   }
 
+  if (searchParams.get("view") === "master-sheet") return <MasterSheet />;
   return (
     <div>
       <PageHeader title={t("Orders")} subtitle={t("{count} orders", { count: needsDecisionOnly ? rows.length : (ordersQuery.data?.total ?? "…") })}
         actions={<>
+          <Link to="/orders?view=master-sheet" className="button">{t("Master Sheet")}</Link>
           {canSeeProposals && needsDecisionOnly ? (
             <Link to="/approvals?view=chat" className="button">{t("Pending proposals")}</Link>
           ) : null}

@@ -72,7 +72,9 @@ TASK_STAGES.update(
         "release_intake": "po_review",
         "complete_design": "designing",
         "upload_drawing": "designing",
-        "dfm_choice": "po_review",
+        "reuse_design": "designing",
+        "select_design_reuse": "designing",
+        "decline_design_reuse": "designing",
         "replan": "schedule",
         "approval_decision": "schedule",
         "approval_question": "schedule",
@@ -325,6 +327,9 @@ def project(fact, now=None):
         stages["designing"].summary = (
             "DFM not needed." if meta.get("dfm_needed") is False else "No DFM record for this order."
         )
+    if (meta.get("design_record") or {}).get("method") == "reused_design":
+        stages["designing"].state = "not_required"
+        stages["designing"].summary = "Existing design reused."
     blockers = []
 
     def block(code, key, message, owner="person", evidence=None, state="blocked"):
@@ -380,16 +385,21 @@ def project(fact, now=None):
             block(
                 "fields_need_review", "po_review", "Check and confirm the extracted fields.", state="waiting"
             )
-        elif order.status == "EXTRACTED" and meta.get("po_review_complete") and meta.get("dfm_needed") is None:
-            block("dfm_choice_required", "po_review", "Choose whether DFM is needed.", state="waiting")
         elif order.status == "DESIGNING":
             draft = meta.get("design_draft") or {}
             message = "Review the drawings and complete the manufacturing plan and material list."
-            if draft.get("missing_information") and not draft.get("missing_resolved"):
+            if meta.get("reuse_candidates"):
+                message = "Review the previous drawings and recorded revisions."
+            elif meta.get("reuse_selection"):
+                message = "Review the prefilled DFM to continue to Materials."
+            elif meta.get("reuse_unverified"):
+                message = "The previous drawing could not be verified. Complete a new DFM."
+            elif draft.get("missing_information") and not draft.get("missing_resolved"):
                 message = "Resolve the missing design information."
             elif draft.get("proposed_changes") and not draft.get("customer_approved"):
                 message = "Record customer approval for the proposed design changes."
-            block("design_review", "designing", message, state="waiting")
+            block("design_reuse_review" if meta.get("reuse_candidates") else "design_review",
+                  "designing", message, state="waiting")
         if fact.approval and not task:
             if not fact.options:
                 block(
@@ -501,7 +511,8 @@ def project(fact, now=None):
         history_available=bool(history),
         consistent=consistent,
         data_as_of=now,
-        dfm_needed=meta.get("dfm_needed"),
+        design_matches=meta.get("reuse_candidates", []) if order.status == "DESIGNING" else [],
+        design_selection=meta.get("reuse_selection") if order.status == "DESIGNING" else None,
     )
 
 

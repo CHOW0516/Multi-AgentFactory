@@ -21,7 +21,7 @@ FIXTURES = Path(__file__).parent / "fixtures" / "order_progress"
 def test_fixture_shape(path):
     data = json.loads(path.read_text())
     output = OrderProgress.model_validate(data["progress"]).model_dump(mode="json")
-    assert output.keys() == data["progress"].keys() | {"dfm_needed"}
+    assert output.keys() == data["progress"].keys() | {"design_matches", "design_selection"}
     for actual, expected in zip(output["stages"], data["progress"]["stages"], strict=True):
         assert actual.keys() == expected.keys()
     assert StageSummary.model_validate(data["stage"]).model_dump().keys() == data["stage"].keys()
@@ -222,7 +222,7 @@ async def test_produced_progress_matches_fixture_scenario_and_shape(path, db_ses
     progress = project(fact, now)
     progress.actions = await actions_for(db_session, fact, users["manager"], progress)
     actual = progress.model_dump(mode="json")
-    assert actual.keys() == expected.keys() | {"dfm_needed"}
+    assert actual.keys() == expected.keys() | {"design_matches", "design_selection"}
     assert actual["current_stage"] == expected["current_stage"] and actual["outcome"] == expected["outcome"]
     assert actual["history_available"] == expected["history_available"]
     assert actual["consistent"] == expected["consistent"]

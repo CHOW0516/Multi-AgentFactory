@@ -458,14 +458,9 @@ button.gantt-bar { cursor: pointer; }
 .gantt-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .gantt-legend i { width: 14px; height: 10px; border-radius: 2px; display: inline-block; }
 
-/* Notifications & Toasts */
+/* Notifications */
 .count-badge { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; border-radius: 8px; background: var(--color-accent); color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; padding: 0 4px; font-variant-numeric: tabular-nums; }
 :root[data-theme="dark"] .count-badge { color: #0b111c; }
-/* Top right, under the top bar: clear of Ping and of the buttons at the bottom of pages. */
-.toast-stack { position: fixed; right: var(--space-5); top: calc(var(--topbar-height, 56px) + 8px); display: flex; flex-direction: column; gap: var(--space-2); z-index: 60; }
-.toast { width: 280px; padding: var(--space-2) var(--space-3); font-size: 13px; box-shadow: var(--shadow-float); }
-.toast strong { display: block; margin-bottom: 2px; }
-.toast-action { border-left: 3px solid var(--color-accent); }
 
 @media (prefers-reduced-motion: reduce) {
   .skeleton-line { animation: none; }
@@ -611,11 +606,8 @@ button.gantt-bar { cursor: pointer; }
 
 /* Notifications Popover */
 .bell { position: relative; }
-.card.notification-popover { position: absolute; top: calc(var(--topbar-height) - 4px); right: var(--space-4); width: 370px; max-height: 440px; overflow: auto; z-index: 45; padding: 0; box-shadow: var(--shadow-float); }
-.notification-popover ul { list-style: none; margin: 0; padding: 0; }
-.notification-popover li button { width: 100%; text-align: left; background: none; border: none; border-bottom: 1px solid var(--color-border); padding: var(--space-3) var(--space-4); cursor: pointer; color: var(--color-text); font: inherit; }
-.notification-popover li button:hover { background: var(--color-surface-hover); }
-.notification-popover li.unread button { box-shadow: inset 3px 0 0 var(--color-accent); }
+.card.notification-popover { position: absolute; top: calc(var(--topbar-height) - 6px); right: var(--space-5); width: min(360px, calc(100vw - 32px)); max-height: min(420px, 70dvh); overflow: auto; z-index: 45; padding: 0; box-shadow: var(--shadow-float); }
+.notification-popover ul { display: grid; gap: 6px; list-style: none; margin: 0; padding: 8px; }
 .notification-popover header { display: flex; justify-content: space-between; align-items: center; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-border); background: var(--color-surface-muted); }
 
 /* Shared Date Picker */

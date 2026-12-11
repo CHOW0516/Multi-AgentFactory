@@ -9,12 +9,12 @@ export function formatDate(value: string | null | undefined): string {
     new Intl.DateTimeFormat(formatLocale(), { day: "2-digit", month: "short", year: "numeric" }).format(date);
 }
 
-export function formatDateTime(value: string | null | undefined): string {
+export function formatDateTime(value: string | null | undefined, timeZone = useLocale.getState().timezone): string {
   if (!value) return "—";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value :
     new Intl.DateTimeFormat(formatLocale(), {
-      timeZone: useLocale.getState().timezone, day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit",
+      timeZone, day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit",
     }).format(date);
 }
 

@@ -117,12 +117,25 @@ async def advance_po_review(session, order, run, *, review_complete=False):
     if review_complete:
         update(run, po_review_complete=True)
     meta = run.attempts or {}
-    if not meta.get("po_review_complete"):
+    if not meta.get("po_review_complete") or run.state not in ("EXTRACTED", "NEEDS_FIELD_CHECK"):
         return
-    if meta.get("dfm_needed") is True:
-        await transition(session, order, run, "DESIGNING")
-    elif meta.get("dfm_needed") is False:
-        await check_material(session, order, run)
+    from .design import find_reusable_designs
+
+    candidates = await find_reusable_designs(session, order)
+    update(run, design_lookup_complete=True, reuse_candidate=None, reuse_candidates=candidates)
+    run.next_timeout_at = datetime.now(UTC) + timedelta(seconds=30) if candidates else None
+    await transition(session, order, run, "DESIGNING")
+
+
+async def verify_reuse_candidates(session, order, run, now):
+    from .design import reusable_plan
+
+    candidates = (run.attempts or {}).get("reuse_candidates", [])
+    remaining = [item for item in candidates if await reusable_plan(session, order, item)]
+    run.next_timeout_at = now + timedelta(seconds=30) if remaining else None
+    if remaining != candidates:
+        update(run, reuse_candidates=remaining)
+        emit(session, "event.order.state_changed", dict(order_id=order.id, from_state=run.state, to_state=run.state))
 
 
 async def plan_schedule(session, order, run, ready_date):
@@ -316,9 +329,11 @@ async def apply_result(session, order, run, action, data):
             await advance_po_review(session, order, run, review_complete=True)
     elif action == "check_and_hold":
         if data["shortages"] or not data["material_ready_date"]:
-            # A re-plan that finds material short waits for supplies like a new order, instead of stopping.
-            await transition(session, order, run, "MATERIALS_WAITING")
-            order_task(run, "material", "create_purchase_requests")
+            if run.state == "REPLAN_NEEDED":
+                await block_schedule(session, order, run, ["Required materials are no longer fully available."])
+            else:
+                await transition(session, order, run, "MATERIALS_WAITING")
+                order_task(run, "material", "create_purchase_requests")
         else:
             update(run, material_ready_date=data["material_ready_date"])
             order_task(run, "material", "confirm_holds")
@@ -722,6 +737,10 @@ async def tick(now=None):
                         ("MATERIALS_WAITING", "WAITING_APPROVAL", "REPLY_DRAFTED", "CUSTOMER_REPLIED",
                          "IN_PRODUCTION", "RECHECKING")
                     )
+                    | ((WorkflowRun.state == "EXTRACTED")
+                       & WorkflowRun.attempts["po_review_complete"].as_boolean().is_(True))
+                    | ((WorkflowRun.state == "DESIGNING")
+                       & (WorkflowRun.next_timeout_at <= now))
                 )
             )
         )
@@ -737,6 +756,10 @@ async def tick(now=None):
                 await dispatch(session, order, run, now)
             elif run.state == "RECHECKING":
                 await recover_orphan(session, order, run, now)
+            elif run.state == "EXTRACTED":
+                await advance_po_review(session, order, run)
+            elif run.state == "DESIGNING":
+                await verify_reuse_candidates(session, order, run, now)
             elif run.state == "MATERIALS_WAITING" and (run.next_timeout_at is None or run.next_timeout_at <= now):
                 from app.agents.material.service import material_status
 

@@ -21,6 +21,7 @@ export interface ChatThread {
   title: string | null;
   customer: string | null;
   updated_at: string;
+  last_message_at?: string | null;
   unread: boolean;
 }
 
