@@ -42,6 +42,21 @@ function OneTapActions({ proposalId }: { proposalId: string }) {
   </>;
 }
 
+/** Ping's proposal: one-tap kinds get Apply and Reject right here; others open the review page. */
+export function ChatProposalCard({ proposal, onNavigate }: { proposal: NonNullable<ChatEntry["proposal"]>; onNavigate?: () => void }) {
+  const t = useText();
+  return <div className="card compact stack chat-proposal">
+    <strong>{t(proposalLabels[proposal.kind])} · {proposal.target_label}</strong>
+    <span className="badge">{t(proposalStatusLabel(proposal))}</span>
+    <ProposalConflicts proposal={proposal} />
+    {proposal.kind === "add_part" && proposal.status === "pending" && <ProposalChanges proposal={proposal} />}
+    {proposal.status === "pending" && oneTapKinds.includes(proposal.kind)
+      ? <OneTapActions proposalId={proposal.id} />
+      : <Link className="button" to={`/approvals?proposal=${proposal.id}`} onClick={onNavigate}>{t("Review proposal")}</Link>}
+    {proposal.status === "stale" && proposal.result?.reason && <p className="error-text" role="alert">{proposal.result.reason}</p>}
+  </div>;
+}
+
 function ConversationTurn({ entry, onNavigate }: { entry: ChatEntry; onNavigate?: () => void }) {
   const t = useText();
   const userId = useAuthStore((state) => state.user?.id);
@@ -64,16 +79,7 @@ function ConversationTurn({ entry, onNavigate }: { entry: ChatEntry; onNavigate?
       )}
       {entry.status === "queued" && <span className="muted">{t("Thinking…")}</span>}
       {entry.status === "failed" && <span role="status">{t("Ping could not answer. Try again.")}</span>}
-      {proposal && <div className="card compact stack chat-proposal">
-        <strong>{t(proposalLabels[proposal.kind])} · {proposal.target_label}</strong>
-        <span className="badge">{t(proposalStatusLabel(proposal))}</span>
-        <ProposalConflicts proposal={proposal} />
-        {proposal.kind === "add_part" && proposal.status === "pending" && <ProposalChanges proposal={proposal} />}
-        {proposal.status === "pending" && oneTapKinds.includes(proposal.kind)
-          ? <OneTapActions proposalId={proposal.id} />
-          : <Link className="button" to={`/approvals?proposal=${proposal.id}`} onClick={onNavigate}>{t("Review proposal")}</Link>}
-        {proposal.status === "stale" && proposal.result?.reason && <p className="error-text" role="alert">{proposal.result.reason}</p>}
-      </div>}
+      {proposal && <ChatProposalCard proposal={proposal} onNavigate={onNavigate} />}
     </article>
   </>;
 }
