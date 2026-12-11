@@ -101,8 +101,9 @@ FIXES = {
     ),
     "reply_draft_unsent": (
         "Reply to customer not sent",
-        "Send the drafted reply to the customer, then press Mark reply sent.",
-        "orders.review", "schedule", "action:mark_reply_sent",
+        "Press Send reply by Gmail to email it to the customer. If you already sent it another way, "
+        "press I sent it myself (Mark reply sent).",
+        "orders.review", "schedule", "action:send_reply",
     ),
     "workflow_failed": (
         "A step failed",

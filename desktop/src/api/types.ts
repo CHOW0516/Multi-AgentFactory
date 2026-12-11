@@ -52,7 +52,7 @@ export interface DeliveryConfidence { chance_on_time: number | null; likely_date
 export interface PlanOptionOut { id: Uuid; option_type: PlanOptionType; finish_date: IsoDate; split_quantity_first: DecimalString | null; split_finish_date_first: IsoDate | null; overtime_hours: DecimalString; extra_cost: DecimalString; energy_kwh?: DecimalString | null; energy_cost?: DecimalString | null; margin: DecimalString | null; machine_load: Record<string, number> | null; impacted_orders: ImpactedOrder[]; explanation: string | null; is_recommended: boolean; status: string; confidence?: DeliveryConfidence | null }
 export interface MaterialNeed { material_id: Uuid; material_code: string; material_name: string; unit: string; needed: DecimalString; available: DecimalString; held: DecimalString; short: DecimalString; arrives: IsoDate | null; last_counted_at: IsoDateTime | null }
 export interface MaterialStatusOut { material_ready_date: IsoDate | null; hold_expires_at: IsoDateTime | null; needs: MaterialNeed[]; data_warnings: string[] }
-export interface CustomerMessageOut { id: Uuid; order_id: Uuid; plan_option_id: Uuid | null; subject: string; draft_text: string; status: "draft" | "sent_by_sales"; sent_at: IsoDateTime | null }
+export interface CustomerMessageOut { id: Uuid; order_id: Uuid; plan_option_id: Uuid | null; subject: string; draft_text: string; status: "draft" | "sent_by_sales" | "sent_by_gmail"; sent_at: IsoDateTime | null; send_to?: string | null; can_send_by_gmail?: boolean }
 
 // ---- materials / quotations / planning (P2) ----
 export type MovementType = "receive" | "issue" | "scrap" | "return" | "adjust";
@@ -211,7 +211,7 @@ export type BlockerCode =
 export type ActionCode =
   | "release_intake" | "review_fields" | "open_plan_review" | "approve_plan" | "replan" | "counter_offer"
   | "decline" | "ask_question" | "customer_accepted" | "customer_rejected" | "handle_customer_reply"
-  | "mark_reply_sent" | "retry" | "cancel" | "open_simulator" | "treat_as_po";
+  | "mark_reply_sent" | "send_reply" | "retry" | "cancel" | "open_simulator" | "treat_as_po";
 
 export interface StageOut {
   key: StageKey;
