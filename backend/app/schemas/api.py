@@ -781,7 +781,7 @@ BlockerCode = Literal[
     "replanning", "customer_answer_waiting", "customer_reply_needs_review", "reply_draft_unsent",
     "background_processing", "worker_timeout", "workflow_failed", "workflow_inconsistent",
     "design_review", "schedule_prerequisite",
-    "dfm_choice_required",
+    "design_reuse_review",
 ]
 ActionCode = Literal[
     "release_intake", "review_fields", "open_plan_review", "approve_plan", "replan", "counter_offer",
@@ -839,7 +839,16 @@ class OrderProgress(ApiModel):
     history_available: bool
     consistent: bool
     data_as_of: datetime
-    dfm_needed: bool | None = None
+    design_matches: list["DesignMatch"] = Field(default_factory=list)
+    design_selection: "DesignMatch | None" = None
+
+
+class DesignMatch(ApiModel):
+    source_order_id: uuid.UUID
+    source_order_number: str
+    drawing_id: uuid.UUID
+    revision: str
+    file_name: str
 
 
 class StageSummary(ApiModel):

@@ -1,15 +1,19 @@
 """Prepare and approve the order-specific inputs for Materials and Schedule."""
 
-from decimal import Decimal
+import asyncio
+from datetime import UTC, datetime
+from decimal import ROUND_CEILING, Decimal
+from hashlib import sha256
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import HTTPException
-from pydantic import BaseModel, Field, StringConstraints
-from sqlalchemy import select
+from pydantic import BaseModel, Field, StringConstraints, ValidationError
+from sqlalchemy import and_, or_, select
 
+from app.agents.order.intake import MAX_DOCUMENT_BYTES, document_path
 from app.core.audit import write_audit
-from app.models import Machine, Material, OrderLine, Part, Routing, WorkflowRun
+from app.models import Machine, Material, Order, OrderLine, Part, Routing, SourceDocument, WorkflowRun
 
 Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]
 Specification = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
@@ -44,6 +48,8 @@ class DesignPlan(BaseModel):
     missing_resolved: bool = False
     customer_approved: bool = False
     drawings_reviewed: bool = False
+    drawing_id: UUID | None = None
+    drawing_revision: Specification = ""
     materials: list[DesignMaterial] = Field(default_factory=list, max_length=200)
     routes: list[DesignStep] = Field(default_factory=list, max_length=200)
 
@@ -73,6 +79,156 @@ async def order_lines(session, order_id):
     return list(await session.scalars(
         select(OrderLine).where(OrderLine.order_id == order_id).order_by(OrderLine.line_number)
     ))
+
+
+DRAWING_MIME_TYPES = ("application/pdf", "image/png", "image/jpeg")
+
+
+async def drawing_documents(session, order, run, *, include_email, document_id=None):
+    meta = run.attempts or {} if run else {}
+    ids = {UUID(identifier) for identifier in meta.get("design_documents", [])}
+    if drawing := ((approved_design(run) or {}).get("drawing_id")
+                   or (meta.get("reuse_selection") or {}).get("drawing_id")):
+        ids.add(UUID(drawing))
+    belongs = SourceDocument.id.in_(ids)
+    if include_email and order.source_document_id:
+        source = await session.get(SourceDocument, order.source_document_id)
+        if source and source.email_message_id and source.email_from:
+            belongs = or_(belongs, and_(
+                SourceDocument.email_message_id == source.email_message_id,
+                SourceDocument.email_from == source.email_from,
+                SourceDocument.id != source.id,
+            ))
+    query = select(SourceDocument).where(belongs, SourceDocument.mime_type.in_(DRAWING_MIME_TYPES))
+    if document_id:
+        query = query.where(SourceDocument.id == document_id)
+    return list(await session.scalars(query.order_by(SourceDocument.file_name, SourceDocument.id)))
+
+
+def file_digest(file_path):
+    with document_path(file_path).open("rb") as drawing:
+        content = drawing.read(MAX_DOCUMENT_BYTES + 1)
+    if not content or len(content) > MAX_DOCUMENT_BYTES:
+        raise ValueError("Invalid drawing size.")
+    return sha256(content).hexdigest()
+
+
+async def verify_drawing(document, expected=None):
+    if not document or document.mime_type not in DRAWING_MIME_TYPES:
+        return None
+    try:
+        digest = await asyncio.to_thread(file_digest, document.file_path)
+    except (OSError, ValueError):
+        return None
+    return digest if expected is None or digest == expected else None
+
+
+def normalized_revision(value):
+    return (value or "").strip().casefold()
+
+
+def product_key(lines):
+    """Only reuse automatically when every line refers to the same verified part and revision."""
+    products = {(line.part_id, normalized_revision(line.revision_text)) for line in lines}
+    if len(products) != 1 or any(line.quantity <= 0 for line in lines):
+        return None
+    part_id, revision = next(iter(products))
+    return (part_id, revision) if part_id and revision else None
+
+
+async def reusable_plan(session, order, candidate, lines=None):
+    lines = await order_lines(session, order.id) if lines is None else lines
+    key = product_key(lines)
+    source_order = await session.get(Order, UUID(candidate["source_order_id"]))
+    if (
+        not key or not order.customer_id or not source_order or source_order.customer_id != order.customer_id
+        or source_order.status in {"CANCELLED", "DECLINED", "REJECTED", "FAILED"}
+    ):
+        return None
+    source_run = await session.scalar(select(WorkflowRun).where(WorkflowRun.order_id == source_order.id))
+    design = approved_design(source_run)
+    origin = (source_run.attempts or {}).get("design_record") if source_run else None
+    if (
+        not design or not origin or origin.get("method") != "new_dfm"
+        or not design.get("drawings_reviewed") or design.get("drawing_id") != candidate["drawing_id"]
+        or design.get("drawing_revision") != candidate["revision"]
+        or normalized_revision(candidate["revision"]) != key[1]
+    ):
+        return None
+    previous = await order_lines(session, source_order.id)
+    if product_key(previous) != key:
+        return None
+    drawing = await session.get(SourceDocument, UUID(candidate["drawing_id"]))
+    if not origin.get("drawing_sha256") or not await verify_drawing(drawing, origin["drawing_sha256"]):
+        return None
+    try:
+        plan = DesignPlan.model_validate(design)
+    except ValidationError:
+        return None
+    if not plan.materials or not plan.routes or any(route.part_id != key[0] for route in plan.routes):
+        return None
+    machine_types = set(await session.scalars(select(Machine.machine_type).distinct()))
+    if any(route.machine_type not in machine_types for route in plan.routes):
+        return None
+    materials = {row.id: row for row in await session.scalars(
+        select(Material).where(Material.id.in_({row.material_id for row in plan.materials}))
+    )}
+    if any(row.material_id not in materials or materials[row.material_id].unit != row.unit for row in plan.materials):
+        return None
+    ratio = sum(row.quantity for row in lines) / sum(row.quantity for row in previous)
+    try:
+        plan.materials = [
+            DesignMaterial.model_validate(row.model_dump() | {
+                "code": materials[row.material_id].code,
+                "quantity": (row.quantity * ratio).quantize(Decimal("0.001"), rounding=ROUND_CEILING),
+            })
+            for row in plan.materials
+        ]
+    except ValidationError:
+        return None
+    return plan, drawing, origin["drawing_sha256"]
+
+
+async def find_reusable_designs(session, order):
+    lines = await order_lines(session, order.id)
+    key = product_key(lines)
+    if not key or not order.customer_id:
+        return []
+    rows = await session.execute(
+        select(WorkflowRun, Order.order_number).join(Order, Order.id == WorkflowRun.order_id)
+        .where(
+            Order.id != order.id,
+            Order.customer_id == order.customer_id,
+            WorkflowRun.attempts["design_record"]["method"].as_string() == "new_dfm",
+            select(OrderLine.id).where(OrderLine.order_id == Order.id, OrderLine.part_id == key[0]).exists(),
+        )
+        .order_by(WorkflowRun.attempts["design_record"]["recorded_at"].as_string().desc(), Order.id)
+    )
+    matches = []
+    for previous, order_number in rows:
+        design = approved_design(previous)
+        if not design or not design.get("drawing_id") or normalized_revision(design.get("drawing_revision")) != key[1]:
+            continue
+        candidate = {"source_order_id": str(previous.order_id), "source_order_number": order_number,
+                     "drawing_id": design["drawing_id"], "revision": design["drawing_revision"]}
+        if resolved := await reusable_plan(session, order, candidate, lines):
+            matches.append(candidate | {"file_name": resolved[1].file_name})
+    return matches
+
+
+async def record_design_handoff(session, order, run, user, plan, *, method, digest, source_order_id=None):
+    from . import workflow
+
+    provenance = {"method": method, "drawing_sha256": digest, "source_order_id": source_order_id,
+                  "recorded_at": datetime.now(UTC)}
+    workflow.update(run, approved_design=plan, design_record=provenance, design_draft=None,
+                    reuse_candidates=[], reuse_selection=None)
+    await write_audit(session, user, "reuse_design" if method == "reused_design" else "complete_design",
+                      "orders", order.id, after={
+                          "drawing_id": str(plan.drawing_id), "revision": plan.drawing_revision,
+                          "source_order_id": source_order_id,
+                      })
+    await workflow.check_material(session, order, run)
 
 
 async def catalog_inputs(session, lines):
@@ -121,6 +277,9 @@ async def save_design(session, order, run, body, user):
 
     if not run or order.status != "DESIGNING" or run.state != "DESIGNING":
         raise HTTPException(409, "This order is no longer in Designing (DFM).")
+    meta = run.attempts or {}
+    if meta.get("reuse_candidates") or meta.get("reuse_selection"):
+        raise HTTPException(409, "Finish the previous design review or choose to start a new DFM.")
     lines = await order_lines(session, order.id)
     parts = {line.part_id: line.part_number_text or "" for line in lines if line.part_id}
     submitted = {row.material_id: row for row in body.materials}
@@ -162,8 +321,14 @@ async def save_design(session, order, run, body, user):
     machine_types = set(await session.scalars(select(Machine.machine_type).distinct()))
     if any(row.machine_type not in machine_types for row in record.routes):
         raise HTTPException(422, "Each manufacturing step must use a configured machine type.")
-    snapshot = record.model_dump(mode="json")
-    workflow.update(run, approved_design=snapshot, design_draft=None)
-    await write_audit(session, user, "complete_design", "orders", order.id, after={"design": snapshot})
-    await workflow.check_material(session, order, run)
+    if not record.drawing_id or not record.drawing_revision:
+        raise HTTPException(422, "Select the reviewed drawing and enter its recorded revision.")
+    revisions = {normalized_revision(line.revision_text) for line in lines if line.revision_text}
+    if len(revisions) == 1 and normalized_revision(record.drawing_revision) not in revisions:
+        raise HTTPException(422, "The drawing revision must match the revision confirmed in PO review.")
+    drawings = await drawing_documents(session, order, run, include_email=True, document_id=record.drawing_id)
+    digest = await verify_drawing(drawings[0] if drawings else None)
+    if not digest:
+        raise HTTPException(422, "The selected drawing is unavailable. Upload it again.")
+    await record_design_handoff(session, order, run, user, record, method="new_dfm", digest=digest)
     return record

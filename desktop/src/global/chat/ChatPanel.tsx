@@ -3,12 +3,13 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "re
 import { Link } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import { useChatPanel } from "../../components/chat-store";
-import { formatDate, formatDateTime } from "../../components/format";
+import { formatDate } from "../../components/format";
 import { useText } from "../../i18n/locale";
 import { ProposalConflicts } from "../../pages/approvals/ProposalConflicts";
 import { oneTapKinds, proposalLabels, proposalStatusLabel } from "../../pages/approvals/proposal-types";
 import { ProposalChanges, useDecideProposal } from "../../pages/approvals/ChatProposals";
 import { useAuthStore } from "../../shell/auth-store";
+import { NoticeCard } from "../notifications/NoticeCard";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { messagesKey, postChatMessage, threadsKey, useChatAccount, useChatMessages, type ChatEntry } from "./threads";
 
@@ -16,17 +17,12 @@ function PurchaseOrderUpdate({ entry, onNavigate }: { entry: ChatEntry; onNaviga
   const t = useText();
   const po = entry.details;
   if (!po) return null;
-  return <article className="chat-order-update">
-    <strong>{t(entry.kind === "po_revision" ? "Revision received for PO {po}" : "Purchase order {po} received", {
-      po: po.po ?? "",
-    })}</strong>
-    <p>{po.customer}{po.revision ? ` · ${t("Revision {revision}", { revision: po.revision })}` : ""}
-      {po.due_date ? ` · ${t("Due {date}", { date: formatDate(po.due_date) })}` : ""}</p>
-    <div className="row">
-      {entry.order_id && <Link onClick={onNavigate} to={`/orders/${entry.order_id}`}>{t("View order {order}", { order: po.order ?? "" })}</Link>}
-      <time dateTime={entry.created_at}>{formatDateTime(entry.created_at)}</time>
-    </div>
-  </article>;
+  const detail = [po.customer, po.revision && t("Revision {revision}", { revision: po.revision }),
+    po.due_date && t("Due {date}", { date: formatDate(po.due_date) })].filter(Boolean).join(" · ");
+  return <NoticeCard category="Update" title={t(entry.kind === "po_revision" ? "Revision received for PO {po}" : "Purchase order {po} received", {
+    po: po.po ?? "",
+  })} detail={detail}
+    action={entry.order_id && <Link className="button button-small" onClick={onNavigate} to={`/orders/${entry.order_id}`}>{t("View order {order}", { order: po.order ?? "" })}</Link>} />;
 }
 
 function OneTapActions({ proposalId }: { proposalId: string }) {
@@ -42,59 +38,78 @@ function OneTapActions({ proposalId }: { proposalId: string }) {
   </>;
 }
 
-function ConversationTurn({ entry, onNavigate }: { entry: ChatEntry; onNavigate?: () => void }) {
+export function ConversationEntry({ entry, onNavigate }: { entry: ChatEntry; onNavigate?: () => void }) {
   const t = useText();
   const userId = useAuthStore((state) => state.user?.id);
   const ownMessage = entry.author_id === userId;
   const proposal = entry.proposal;
+  if (entry.kind !== "turn") return <PurchaseOrderUpdate entry={entry} onNavigate={onNavigate} />;
+  const links = entry.details?.links?.filter((link) => link.to.startsWith("/line-simulator?")) ?? [];
+  const showReply = entry.answer || links.length > 0 || entry.details?.stop === "lookup_limit" || entry.status === "queued";
   return <>
-    <article className={`chat-bubble ${ownMessage ? "chat-you" : "chat-teammate"}`}>
-      <small>{ownMessage ? t("You") : entry.author} · <time dateTime={entry.created_at}>{formatDateTime(entry.created_at)}</time></small>
+    <article className={`chat-bubble ${ownMessage ? "chat-you" : "chat-teammate"}`} aria-label={ownMessage ? t("You") : undefined}>
+      {!ownMessage && entry.author && <small>{entry.author}</small>}
       <div>{entry.content}</div>
     </article>
-    <article className={`chat-bubble chat-reply${entry.status === "failed" ? " chat-failed" : ""}`}>
-      {entry.finished_at && <small><time dateTime={entry.finished_at}>{formatDateTime(entry.finished_at)}</time></small>}
+    {showReply && <article className="chat-bubble chat-reply" aria-label="Ping">
       {entry.answer && <ChatMarkdown text={entry.answer} onNavigate={onNavigate} />}
-      {(entry.details?.links ?? []).filter((link) => link.to.startsWith("/line-simulator?")).map((link) => (
+      {links.map((link) => (
         <p key={link.to}><Link className="button button-small" to={link.to} onClick={onNavigate}>{t(link.label)}</Link>
           <span className="small muted"> {t("Simulated only: not the live schedule.")}</span></p>
       ))}
       {entry.details?.stop === "lookup_limit" && (
         <p className="chat-status-note small muted" role="status">{t("Lookup limit reached")}</p>
       )}
-      {entry.status === "queued" && <span className="muted">{t("Thinking…")}</span>}
-      {entry.status === "failed" && <span role="status">{t("Ping could not answer. Try again.")}</span>}
-      {proposal && <div className="card compact stack chat-proposal">
-        <strong>{t(proposalLabels[proposal.kind])} · {proposal.target_label}</strong>
-        <span className="badge">{t(proposalStatusLabel(proposal))}</span>
+      {entry.status === "queued" && <TypingIndicator />}
+    </article>}
+    {entry.status === "failed" && <NoticeCard category="Issue" title={t("Ping could not answer. Try again.")} />}
+    {proposal && <NoticeCard category={proposal.status === "pending" ? "Approval" : proposal.status === "stale" ? "Issue" : "Update"}
+      title={`${t(proposalLabels[proposal.kind])} · ${proposal.target_label}`}
+      detail={proposal.status === "pending" ? undefined : t(proposalStatusLabel(proposal))}
+      action={proposal.status === "pending" && oneTapKinds.includes(proposal.kind)
+        ? <OneTapActions proposalId={proposal.id} />
+        : <Link className="button button-small" to={`/approvals?proposal=${proposal.id}`} onClick={onNavigate}>{t("Review proposal")}</Link>}>
         <ProposalConflicts proposal={proposal} />
         {proposal.kind === "add_part" && proposal.status === "pending" && <ProposalChanges proposal={proposal} />}
-        {proposal.status === "pending" && oneTapKinds.includes(proposal.kind)
-          ? <OneTapActions proposalId={proposal.id} />
-          : <Link className="button" to={`/approvals?proposal=${proposal.id}`} onClick={onNavigate}>{t("Review proposal")}</Link>}
         {proposal.status === "stale" && proposal.result?.reason && <p className="error-text" role="alert">{proposal.result.reason}</p>}
-      </div>}
-    </article>
+    </NoticeCard>}
   </>;
 }
 
-export function ChatPanel({ threadId, onNavigate }: { threadId: string; onNavigate?: () => void }) {
+export function TypingIndicator() {
+  const t = useText();
+  return <div className="ping-typing" role="status">
+    <span>{t("Ping is typing…")}</span><span className="ping-dots" aria-hidden="true"><i /><i /><i /></span>
+  </div>;
+}
+
+export function ChatPanel({ threadId, onNavigate, standalone = false, prompt, targetMessage, targetNavigation }: {
+  threadId: string;
+  onNavigate?: () => void;
+  standalone?: boolean;
+  prompt?: { message: string; request_id: string };
+  targetMessage?: string;
+  targetNavigation?: string;
+}) {
   const t = useText();
   const account = useChatAccount();
   const cache = useQueryClient();
   const messages = useChatMessages(threadId);
   const entries = messages.data?.pages.slice().reverse().flatMap((page) => page.entries) ?? [];
   const [input, setInput] = useState("");
-  const [atEnd, setAtEnd] = useState(true);
+  const [atEnd, setAtEnd] = useState(!targetMessage);
   const composer = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const olderDistance = useRef<number | null>(null);
+  const linkedMessage = useRef<HTMLDivElement>(null);
+  const jumpedTo = useRef<string>();
   const lastRead = useRef(0);
   const composing = useRef(false);
   const attempt = useRef<{ request_id: string; message: string } | null>(null);
+  const submittedPrompt = useRef<string | null>(null);
   const sendKey = ["chat", account, "send", threadId];
   const isSending = useIsMutating({ mutationKey: sendKey }) > 0;
-  const pendingPrompt = useChatPanel((state) => state.pendingPrompt);
+  const pendingPrompt = useChatPanel((state) => standalone ? null : state.pendingPrompt);
   const send = useMutation({
     mutationKey: sendKey,
     mutationFn: (body: { request_id: string; message: string }) => postChatMessage(threadId, body),
@@ -110,15 +125,19 @@ export function ChatPanel({ threadId, onNavigate }: { threadId: string; onNaviga
   const hasQueued = entries.some((entry) => entry.status === "queued");
   const isWorking = isSending || hasQueued;
   const hasError = send.isError || messages.isError;
+  const targetFound = Boolean(targetMessage && entries.some((entry) => entry.id === targetMessage));
+  const jump = targetMessage ? `${targetNavigation}:${targetMessage}` : undefined;
+  const { fetchNextPage, hasNextPage, isFetching, isError } = messages;
 
   useEffect(() => {
+    if (standalone) return;
     useChatPanel.getState().setWorking(isWorking);
     useChatPanel.getState().setChatError(hasError);
     return () => {
       useChatPanel.getState().setWorking(false);
       useChatPanel.getState().setChatError(false);
     };
-  }, [hasError, isWorking]);
+  }, [hasError, isWorking, standalone]);
 
   useLayoutEffect(() => {
     const view = log.current;
@@ -126,10 +145,23 @@ export function ChatPanel({ threadId, onNavigate }: { threadId: string; onNaviga
     if (olderDistance.current !== null) {
       view.scrollTop = view.scrollHeight - olderDistance.current;
       olderDistance.current = null;
-    } else if (atEnd) {
+    } else if (atEnd && (!jump || jumpedTo.current === jump)) {
       view.scrollTop = view.scrollHeight;
     }
-  }, [atEnd, messages.data]);
+  }, [atEnd, jump, messages.data]);
+
+  useEffect(() => {
+    if (jump && !targetFound && hasNextPage && !isFetching && !isError) void fetchNextPage();
+  }, [fetchNextPage, hasNextPage, isError, isFetching, jump, targetFound]);
+
+  useLayoutEffect(() => {
+    if (!jump || !targetFound || jumpedTo.current === jump || !linkedMessage.current || !log.current) return;
+    jumpedTo.current = jump;
+    const element = linkedMessage.current;
+    const view = log.current;
+    view.scrollTop += element.getBoundingClientRect().top - view.getBoundingClientRect().top - 12;
+    setAtEnd(view.scrollHeight - view.scrollTop - view.clientHeight < 48);
+  }, [jump, targetFound]);
 
   useEffect(() => {
     if (!newestPosition || !atEnd) return;
@@ -146,6 +178,12 @@ export function ChatPanel({ threadId, onNavigate }: { threadId: string; onNaviga
   }, [account, atEnd, cache, newestPosition, threadId]);
 
   const { mutate: sendMessage } = send;
+  useEffect(() => {
+    if (!prompt || isSending || submittedPrompt.current === prompt.request_id) return;
+    submittedPrompt.current = prompt.request_id;
+    sendMessage({ message: prompt.message, request_id: prompt.request_id });
+  }, [isSending, prompt, sendMessage]);
+
   useEffect(() => {
     if (!pendingPrompt || isSending) return;
     const prompt = useChatPanel.getState().consumePrompt();
@@ -180,9 +218,13 @@ export function ChatPanel({ threadId, onNavigate }: { threadId: string; onNaviga
         <p className="chat-status-note chat-summary-note small muted" role="status">{t("Earlier conversation summarised")}</p>
       )}
       {messages.isSuccess && !entries.length && <p className="muted">{t("Ask about orders, machine availability, stock, or the schedule.")}</p>}
-      {entries.map((entry) => entry.kind === "turn"
-        ? <ConversationTurn key={entry.id} entry={entry} onNavigate={onNavigate} />
-        : <PurchaseOrderUpdate key={entry.id} entry={entry} onNavigate={onNavigate} />)}
+      {jump && messages.isSuccess && !hasNextPage && !targetFound && <p className="muted" role="status">{t("Linked message not found.")}</p>}
+      {entries.map((entry) => entry.id === targetMessage ? (
+        <div key={entry.id} className="agent-chat-linked-message" ref={linkedMessage}>
+          <ConversationEntry entry={entry} onNavigate={onNavigate} />
+        </div>
+      ) : <ConversationEntry key={entry.id} entry={entry} onNavigate={onNavigate} />)}
+      {isSending && !hasQueued && <div className="chat-bubble chat-reply"><TypingIndicator /></div>}
     </div>
     <form className="chat-input" onSubmit={submit}>
       {send.isError && <p role="alert" className="error-text">{t("Could not send the message. Try again.")}</p>}

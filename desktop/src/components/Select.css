@@ -9,6 +9,7 @@
 .select-group-label { padding: 6px 10px 3px; font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; color: var(--color-text-muted); }
 .select-option { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 8px 10px; border-radius: 7px; font-size: 13px; line-height: 1.3; cursor: pointer; }
 .select-option > span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.select-option-detail { display: block; margin-top: 3px; color: var(--color-text-muted); font-size: 11px; font-weight: 400; }
 .select-option > svg { color: var(--color-accent); flex: none; }
 .select-option[data-active] { background: var(--color-accent-soft); }
 .select-option[aria-selected="true"] { color: var(--color-accent); font-weight: 650; }

@@ -1,12 +1,22 @@
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.agents.material.__main__ import handle as material
 from app.agents.order.__main__ import handle as ordering
+from app.agents.order.intake import document_path
 from app.agents.planning.__main__ import handle as planning
-from app.models import BomLine, CustomerMessage, PurchaseRequest, StockHold, WorkflowRun
+from app.models import (
+    AuditLog,
+    BomLine,
+    CustomerMessage,
+    PurchaseRequest,
+    SourceDocument,
+    StockHold,
+    WorkflowRun,
+)
 from app.orchestrator import workflow
 from app.schemas.envelope import Envelope
 
@@ -45,13 +55,9 @@ async def test_dfm_stock_gate_and_schedule_reply(
         result = Envelope.model_validate_json(fake_broker.published_to("result.orchestrator")[-1].body)
         await workflow.handle_order_message(result)
 
-    waiting = await progress()
-    assert waiting["current_stage"] == "po_review"
-    assert "dfm_choice_required" in {row["code"] for row in waiting["blockers"]}
-    choice = await client.post(base + "/dfm-needed", headers=manager, json={"needed": True})
-    assert choice.status_code == 200, choice.text
     data = await progress()
     assert data["current_stage"] == "designing"
+    assert data["design_matches"] == []
     assert [row["key"] for row in data["stages"]] == [
         "po_review", "designing", "materials", "schedule", "simulation", "production",
     ]
@@ -61,12 +67,15 @@ async def test_dfm_stock_gate_and_schedule_reply(
     assert (await client.post(design_path, headers=planner, files={"file": ("fake.pdf", b"fake")})).status_code == 422
     drawing = await client.post(design_path, headers=planner, files={"file": ("drawing.pdf", sample)})
     assert drawing.status_code == 201, drawing.text
+    repeated = await client.post(design_path, headers=planner, files={"file": ("drawing.pdf", sample)})
+    assert repeated.status_code == 201 and repeated.json() == drawing.json()
     listing = (await client.get(design_path, headers=planner)).json()
     assert listing == [drawing.json()]
     assert (await client.get(design_path + "/" + listing[0]["id"], headers=planner)).content == sample
     proposal = (await client.get(base + "/design", headers=planner)).json()
     proposal.update(tooling="Soft jaws", tolerances="±0.02 mm", finishes="Deburr", inspection="Gauge each part",
-                    drawings_reviewed=True, proposed_changes="Use a larger starting blank", complete=True)
+                    drawings_reviewed=True, proposed_changes="Use a larger starting blank", complete=True,
+                    drawing_id=listing[0]["id"], drawing_revision="A")
     proposal["materials"][0].update(grade="6061", size="25 × 25 mm", quantity="15.000")
     proposal["routes"][0]["setup_minutes"] = 5
     assert (await client.patch(base + "/design", headers=planner, json=proposal)).status_code == 422
@@ -109,6 +118,108 @@ async def test_dfm_stock_gate_and_schedule_reply(
     assert sent.status_code == 200 and sent.json()["status"] == "sent_by_sales"
     assert (await progress())["current_stage"] == "production"
 
+    async def master(po):
+        result = await client.get("/api/master-sheet", params={"search": po}, headers=manager)
+        assert result.status_code == 200, result.text
+        assert result.json()["total"] == 1
+        row, = result.json()["items"]
+        return row
+
+    saved = await master("PO-DFM")
+    assert saved["order_id"] == str(order.id) and saved["lines"][0]["quantity"] == "10.000"
+    assert saved["design_method"] == "new_dfm" and saved["drawing_revision"] == "A"
+    assert saved["drawing_id"] == listing[0]["id"] and saved["source_order_id"] is None
+    assert Decimal(saved["materials"][0]["held"]) == Decimal(15)
+    assert saved["purchase_requests"] == ["draft"] and saved["approval_status"] == "decided"
+    assert saved["reply_status"] == "sent_by_sales" and saved["production_slots"] > 0 and not saved["issues"]
+
+    async def draft_order(po):
+        next_order = await make_order(quantity=20, status="NEEDS_FIELD_CHECK", po_number=po)
+        pending_run = WorkflowRun(order_id=next_order.id, state=next_order.status, attempts={})
+        db_session.add(pending_run)
+        await db_session.commit()
+        await workflow.handle_order_message(Envelope(
+            type="event", from_agent="api", action="event.order.fields_corrected",
+            payload={"order_id": str(next_order.id)},
+        ))
+        return next_order
+
+    reuse = await draft_order("PO-REUSE")
+    path = f"/api/orders/{reuse.id}"
+    matching_order = (await client.get(path, headers=manager)).json()
+    assert matching_order["status"] == "DESIGNING"
+    assert matching_order["progress"]["current_stage"] == "designing"
+    match, = matching_order["progress"]["design_matches"]
+    assert match == {"source_order_id": str(order.id), "drawing_id": listing[0]["id"],
+                     "source_order_number": order.order_number, "revision": "A", "file_name": "drawing.pdf"}
+    identity = {"drawing_id": match["drawing_id"], "source_order_id": match["source_order_id"]}
+    preview = await client.get(path + "/design/reuse/drawing", params=identity, headers=manager)
+    assert preview.status_code == 200 and preview.content == sample
+    decision = {"reuse": True, **identity}
+    for _ in range(2):
+        answer = await client.post(path + "/design/reuse", headers=manager, json=decision)
+        assert answer.status_code == 200 and answer.json()["status"] == "DESIGNING"
+    selected = await master("PO-REUSE")
+    assert selected["design_method"] == "reuse_selected" and selected["drawing_revision"] == "A"
+    staged = (await client.get(path, headers=manager)).json()["progress"]
+    assert staged["design_selection"] == match and staged["design_matches"] == [] and staged["task"] is None
+    prefilled = (await client.get(path + "/design", headers=manager)).json()
+    assert prefilled["tooling"] == "Soft jaws" and prefilled["drawing_id"] == match["drawing_id"]
+    assert Decimal(prefilled["materials"][0]["quantity"]) == Decimal(30)
+    for _ in range(2):
+        answer = await client.post(path + "/design/reuse/complete", headers=manager)
+        assert answer.status_code == 200 and answer.json()["status"] == "VERIFIED"
+    reused = await master("PO-REUSE")
+    assert reused["design_method"] == "reused_design" and reused["drawing_id"] == saved["drawing_id"]
+    assert reused["drawing_revision"] == "A" and reused["source_order_id"] == str(order.id)
+    assert Decimal(reused["materials"][0]["needed"]) == Decimal(30)
+    carried = (await client.get(path + "/design/drawings", headers=manager)).json()
+    assert carried == listing
+    assert await db_session.scalar(select(func.count(AuditLog.id)).where(
+        AuditLog.entity_id == str(reuse.id), AuditLog.action == "reuse_design",
+    )) == 1
+
+    declined = await draft_order("PO-DECLINE-DFM")
+    path = f"/api/orders/{declined.id}"
+    answer = await client.post(path + "/design/reuse", headers=manager, json=decision | {"reuse": False})
+    assert answer.status_code == 200 and answer.json()["status"] == "DESIGNING"
+    assert (await master("PO-DECLINE-DFM"))["design_method"] == "new_dfm_pending"
+    new_file = await client.post(path + "/design/drawings", headers=planner, files={"file": ("new.pdf", sample)})
+    assert new_file.status_code == 201
+    new_plan = proposal | {"drawing_id": new_file.json()["id"]}
+    answer = await client.patch(path + "/design", headers=planner, json=new_plan)
+    assert answer.status_code == 200, answer.text
+    declined_record = await master("PO-DECLINE-DFM")
+    assert declined_record["design_method"] == "new_dfm"
+    assert declined_record["drawing_id"] == new_file.json()["id"] and declined_record["source_order_id"] is None
+
+    offered = await draft_order("PO-DRAWING-REMOVED")
+    offered_path = f"/api/orders/{offered.id}"
+    matches = (await client.get(offered_path, headers=manager)).json()["progress"]["design_matches"]
+    assert {item["drawing_id"] for item in matches} == {saved["drawing_id"], declined_record["drawing_id"]}
+    second = next(item for item in matches if item["source_order_id"] == str(declined.id))
+    chosen = {"drawing_id": second["drawing_id"], "source_order_id": second["source_order_id"], "reuse": True}
+    # Choosing the non-default source pre-fills exactly that drawing, before any stock step.
+    alternate = await draft_order("PO-ALT-REUSE")
+    alternate_path = f"/api/orders/{alternate.id}"
+    answer = await client.post(alternate_path + "/design/reuse", headers=manager, json=chosen)
+    assert answer.status_code == 200 and answer.json()["status"] == "DESIGNING"
+    assert (await master("PO-ALT-REUSE"))["drawing_id"] == new_file.json()["id"]
+    # Both saved drawings become unavailable. A previous offer must also move to DFM.
+    for document_id in (saved["drawing_id"], declined_record["drawing_id"]):
+        document = await db_session.get(SourceDocument, UUID(document_id))
+        document_path(document.file_path).unlink()
+    await workflow.tick(datetime.now(UTC) + timedelta(seconds=31))
+    refreshed = (await client.get(offered_path, headers=manager)).json()
+    assert refreshed["status"] == "DESIGNING" and refreshed["progress"]["design_matches"] == []
+    answer = await client.post(alternate_path + "/design/reuse/complete", headers=manager)
+    assert answer.status_code == 200 and answer.json()["status"] == "DESIGNING"
+    assert (await master("PO-ALT-REUSE"))["design_method"] == "new_dfm_pending"
+    fallback = await draft_order("PO-UNVERIFIED")
+    result = await client.get(f"/api/orders/{fallback.id}", headers=manager)
+    assert result.json()["status"] == "DESIGNING" and result.json()["progress"]["design_matches"] == []
+    assert (await master("PO-UNVERIFIED"))["design_method"] == "not_recorded"
+
 
 async def test_failed_schedule_recheck_waits_in_schedule(db_session, make_order):
     order = await make_order(status="RECHECKING")
@@ -120,15 +231,15 @@ async def test_failed_schedule_recheck_waits_in_schedule(db_session, make_order)
     assert run.attempts["schedule_blockers"]
 
 
-async def test_no_dfm_waits_for_existing_field_review(client, auth_headers, db_session, make_order):
+async def test_design_lookup_waits_for_existing_field_review(client, auth_headers, db_session, make_order):
     order = await make_order(status="NEEDS_FIELD_CHECK")
     run = WorkflowRun(order_id=order.id, state=order.status, attempts={})
     db_session.add(run)
     await db_session.commit()
     base = f"/api/orders/{order.id}"
     sales = auth_headers("sales")
-    choice = await client.post(base + "/dfm-needed", headers=sales, json={"needed": False})
-    assert choice.status_code == 200 and choice.json()["status"] == "NEEDS_FIELD_CHECK"
+    before = await client.get(base, headers=sales)
+    assert before.json()["status"] == "NEEDS_FIELD_CHECK" and before.json()["progress"]["design_matches"] == []
     await db_session.refresh(run)
     assert not run.attempts.get("task")
     await workflow.handle_order_message(Envelope(
@@ -138,7 +249,5 @@ async def test_no_dfm_waits_for_existing_field_review(client, auth_headers, db_s
     result = await client.get(base, headers=sales)
     assert result.status_code == 200, result.text
     progress = result.json()["progress"]
-    assert progress["current_stage"] == "materials"
-    assert progress["dfm_needed"] is False
-    assert progress["task"]["action"] == "check_and_hold"
-    assert next(row for row in progress["stages"] if row["key"] == "designing")["summary"] == "DFM not needed."
+    assert progress["current_stage"] == "designing" and progress["design_matches"] == []
+    assert progress["task"] is None

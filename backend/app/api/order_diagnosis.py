@@ -68,11 +68,13 @@ async def diagnose_order(session: AsyncSession, order: Order, user) -> dict:
             if order.status == "FAILED":
                 problems.append(f"The workflow failed: {run.last_error}. A manager can retry it on the order page.")
         meta = run.attempts or {}
-        if order.status == "EXTRACTED" and meta.get("po_review_complete") and meta.get("dfm_needed") is None:
-            problems.append("PO fields are confirmed; waiting for a choice on whether Designing (DFM) is needed.")
-        elif order.status == "DESIGNING":
+        if order.status == "DESIGNING":
             draft = meta.get("design_draft") or {}
-            if draft.get("missing_information") and not draft.get("missing_resolved"):
+            if meta.get("reuse_candidates"):
+                problems.append("Open Previous DFM to review the matching drawings and revisions.")
+            elif meta.get("reuse_selection"):
+                problems.append("Review the prefilled DFM and continue to Materials.")
+            elif draft.get("missing_information") and not draft.get("missing_resolved"):
                 problems.append("Waiting in Designing (DFM): resolve the missing design information.")
             elif draft.get("proposed_changes") and not draft.get("customer_approved"):
                 problems.append("Waiting in Designing (DFM): record customer approval for the proposed design changes.")

@@ -4,13 +4,12 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type { NotificationOut } from "../../api/types";
-import { AgentBadge, messageText } from "../../components/AgentBadge";
 import { itemsOf } from "../../components/api-helpers";
-import { timeSince } from "../../components/format";
 import { useText } from "../../i18n/locale";
-import { proposalLabels, proposalStatuses, type ActionProposal } from "../../pages/approvals/proposal-types";
+import { proposalLabels, type ActionProposal } from "../../pages/approvals/proposal-types";
 import { useAuthStore } from "../../shell/auth-store";
 import { Icon } from "../../shell/icons";
+import { NoticeCard, NotificationCard } from "../notifications/NoticeCard";
 
 export type ActionableNotification = NotificationOut & {
   actionable?: boolean;
@@ -32,6 +31,14 @@ export function useAssistantNotifications() {
   });
 }
 
+export function useMarkNotificationRead() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (notificationId: string) => apiFetch(`/notifications/${notificationId}/read`, { method: "POST" }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["notifications"] }),
+  });
+}
+
 export function AssistantFeed({
   notifications,
   isError,
@@ -44,7 +51,6 @@ export function AssistantFeed({
   onAcknowledge: (ids: string[]) => void;
 }) {
   const t = useText();
-  const queryClient = useQueryClient();
   const canViewProposals = useCan("assistant.actions");
   const [expanded, setExpanded] = useState(true);
 
@@ -55,10 +61,7 @@ export function AssistantFeed({
     refetchInterval: 60_000,
   });
 
-  const markRead = useMutation({
-    mutationFn: (notificationId: string) => apiFetch(`/notifications/${notificationId}/read`, { method: "POST" }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["notifications"] }),
-  });
+  const markRead = useMarkNotificationRead();
 
   const pendingProposals = itemsOf(proposalsQuery.data).filter((proposal) => proposal.status === "pending");
   const unreadNotifications = notifications.filter((item) => !item.read_at);
@@ -104,59 +107,12 @@ export function AssistantFeed({
         <div className="assistant-feed-list">
           {isError ? <p className="error-text small" role="alert">{t("Could not load notifications.")}</p> : null}
           {pendingProposals.map((proposal) => (
-            <Link
-              key={proposal.id}
-              className="assistant-feed-card assistant-feed-proposal"
-              to={`/approvals?proposal=${proposal.id}`}
-              onClick={onNavigate}
-            >
-              <div className="assistant-feed-card-head">
-                <strong>{t(proposalLabels[proposal.kind])} · {proposal.target_label}</strong>
-                <span className="badge badge-action">{t(proposalStatuses[proposal.status])}</span>
-              </div>
-              <span className="small muted">{t("Review proposal")} · {timeSince(proposal.created_at)} {t("ago")}</span>
-            </Link>
+            <NoticeCard key={proposal.id} category="Approval" title={`${t(proposalLabels[proposal.kind])} · ${proposal.target_label}`}
+              action={<Link className="button button-small" to={`/approvals?proposal=${proposal.id}`}
+                onClick={onNavigate}>{t("Review proposal")}</Link>} />
           ))}
-          {recentNotifications.map((notification) => {
-            const title = notification.message_template
-              ? messageText(notification.message_template)
-              : t(notification.title);
-            const body = notification.body
-              ? (notification.detail_template ? messageText(notification.detail_template) : t(notification.body))
-              : null;
-            const content = (
-              <>
-                <div className="assistant-feed-card-head">
-                  <span className="assistant-feed-title">
-                    {!notification.read_at ? <span className="assistant-unread-dot" aria-hidden="true" /> : null}
-                    <strong>{title}</strong>
-                  </span>
-                  <AgentBadge agent={notification.agent} link={false} />
-                </div>
-                {body ? <span className="small muted assistant-feed-body">{body}</span> : null}
-                <span className="small muted">{timeSince(notification.created_at)} {t("ago")}</span>
-              </>
-            );
-            return notification.link ? (
-              <Link
-                key={notification.id}
-                className={`assistant-feed-card${notification.read_at ? "" : " is-unread"}`}
-                to={notification.link}
-                onClick={() => handleNotificationClick(notification)}
-              >
-                {content}
-              </Link>
-            ) : (
-              <button
-                key={notification.id}
-                type="button"
-                className={`assistant-feed-card${notification.read_at ? "" : " is-unread"}`}
-                onClick={() => handleNotificationClick(notification)}
-              >
-                {content}
-              </button>
-            );
-          })}
+          {recentNotifications.map((notification) => <NotificationCard key={notification.id}
+            notice={notification} unread={!notification.read_at} onOpen={() => handleNotificationClick(notification)} />)}
           {!isError && pendingProposals.length === 0 && recentNotifications.length === 0 ? (
             <p className="muted small assistant-feed-empty">{t("No recent notifications or proposals.")}</p>
           ) : null}

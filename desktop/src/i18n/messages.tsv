@@ -1094,8 +1094,26 @@ Grade	等级	Gred
 DFM draft saved.	已保存 DFM 草稿.	Draf DFM disimpan.
 Complete DFM	完成 DFM	Lengkapkan DFM
 No DFM record for this order.	此订单没有 DFM 记录.	Tiada rekod DFM untuk pesanan ini.
-DFM needed?	需要 DFM 吗？	Perlu DFM?
-Your choice takes effect after the PO fields are confirmed.	采购订单字段确认后，该选择才会生效。	Pilihan anda digunakan selepas medan pesanan belian disahkan.
+Previous drawing	先前图纸	Lukisan terdahulu
+Previous DFM	以前的 DFM	DFM terdahulu
+Select a previous drawing	选择以前的图纸	Pilih lukisan terdahulu
+DFM form	DFM 表单	Borang DFM
+Continue to Materials	继续至物料	Pergi ke Bahan
+Reuse selected · review pending	已选择复用 · 待审核	Guna semula dipilih · semakan belum selesai
+New DFM in progress	新的 DFM 进行中	DFM baharu sedang dijalankan
+Recorded revision	已记录的修订版本	Semakan yang direkodkan
+Use this existing design?	使用此现有设计吗？	Gunakan reka bentuk sedia ada ini?
+Use existing design	使用现有设计	Gunakan reka bentuk sedia ada
+Start new DFM	开始新的 DFM	Mulakan DFM baharu
+Existing design reused.	已复用现有设计。	Reka bentuk sedia ada digunakan semula.
+Selected drawing for DFM	已选为 DFM 图纸	Lukisan dipilih untuk DFM
+Select as reviewed drawing	选为已审核图纸	Pilih sebagai lukisan yang disemak
+Master Sheet	主记录表	Lembaran Induk
+New DFM completed	已完成新的 DFM	DFM baharu selesai
+Existing design reused	已复用现有设计	Reka bentuk sedia ada digunakan semula
+Earlier DFM	早期 DFM	DFM terdahulu
+No design recorded	未记录设计	Tiada reka bentuk direkodkan
+Source order	来源订单	Pesanan sumber
 DFM not needed.	无需 DFM。	DFM tidak diperlukan.
 Drawings	图纸	Lukisan
 Upload drawing	上传图纸	Muat naik lukisan
@@ -1140,7 +1158,7 @@ Show me	带我去	Tunjukkan saya
 Needs you	需要你处理	Perlukan anda
 Fix it	去修复	Betulkan
 and {count} more	还有 {count} 个	dan {count} lagi
-Problem spots glow and Ping's badge shakes	问题位置会发光，Ping 的徽章会晃动	Tempat bermasalah bercahaya dan lencana Ping bergoyang
+Problem spots glow	问题位置会发光	Tempat bermasalah bercahaya
 {order} needs you: {problem}	{order} 需要你处理：{problem}	{order} perlukan anda: {problem}
 PO from a new sender	来自新发件人的 PO	PO daripada pengirim baharu
 Choose if DFM is needed	选择是否需要 DFM	Pilih sama ada DFM diperlukan
@@ -1156,3 +1174,24 @@ An agent is not answering	有代理没有响应	Satu ejen tidak menjawab
 Order records are out of step	订单记录不一致	Rekod pesanan tidak selari
 PO can't be confirmed yet	PO 暂时无法确认	PO belum boleh disahkan
 PO fields need a check	PO 字段需要检查	Medan PO perlu disemak
+Issue (notification)	问题	Isu
+Update	进展	Kemas kini
+View Materials	查看物料	Lihat Bahan
+View schedule	查看排程	Lihat jadual
+View order	查看订单	Lihat pesanan
+Mark as read	标为已读	Tandakan sebagai dibaca
+Decision for {order}	为 {order} 做决定	Keputusan untuk {order}
+Choose a conversation	选择会话	Pilih perbualan
+Start a new chat.	开始新聊天。	Mulakan sembang baharu.
+Schedule ready for review	排程等待审核	Jadual sedia untuk disemak
+Material shortage	物料短缺	Kekurangan bahan
+DFM completed	DFM 已完成	DFM selesai
+Awaiting your approval	等待您审批	Menunggu kelulusan anda
+Review Schedule	审核排程	Semak Jadual
+Notification filters	通知筛选	Penapis pemberitahuan
+Loading notifications…	正在加载通知…	Memuatkan pemberitahuan…
+No notices in this category.	此类别暂无通知。	Tiada notis dalam kategori ini.
+No PO chats yet.	暂无采购订单会话。	Belum ada sembang PO.
+Finding conversation…	正在查找会话…	Sedang mencari perbualan…
+No related conversation.	没有相关会话。	Tiada perbualan berkaitan.
+Linked message not found.	找不到链接的消息。	Mesej yang dipautkan tidak ditemui.

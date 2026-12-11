@@ -10,6 +10,7 @@ import { PROGRESS_FIXTURES, type ProgressFixtureName } from "../../src/pages/ord
 import { OrderDetailPage } from "../../src/pages/order-detail/OrderDetailPage";
 import { OrderProgress } from "../../src/pages/order-detail/OrderProgress";
 import { CompactStageCell, OrdersPage } from "../../src/pages/orders/OrdersPage";
+import { MasterSheet } from "../../src/pages/orders/MasterSheet";
 import { logInAs, renderPage } from "./helpers";
 
 vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-api")).mockedClient(importOriginal));
@@ -148,14 +149,19 @@ describe("OrderProgress across all 7 contract fixtures", () => {
     expect(screen.getByRole("tablist", { name: "Order stages" })).toHaveAttribute("aria-orientation", "vertical");
   });
 
-  it("opens Designing when the Yes handoff finishes", async () => {
+  it("opens Previous DFM after PO review and pre-fills the review of the exact selected drawing", async () => {
     logInAs("manager");
     const base = makeOrder("plan_review_waiting");
-    const order = { ...base, id: "dfm-handoff-demo", status: "NEEDS_FIELD_CHECK" as const };
-    const pending = { ...base.progress!, current_stage: "po_review" as const };
-    const choose = vi.fn(() => ({ status: "NEEDS_FIELD_CHECK" }));
-    registerMock("POST", `/orders/${order.id}/dfm-needed`, choose);
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const order = { ...base, id: "dfm-handoff-demo", status: "EXTRACTED" as const };
+    const stages = base.progress!.stages.map((stage) => stage.key === "designing" ? { ...stage, state: "waiting" as const } : stage);
+    const pending = { ...base.progress!, stages, current_stage: "po_review" as const };
+    const first = { source_order_id: "source-1", source_order_number: "SO-1", drawing_id: "drawing-1", revision: "A", file_name: "first.pdf" };
+    const second = { source_order_id: "source-2", source_order_number: "SO-2", drawing_id: "drawing-2", revision: "B", file_name: "second.pdf" };
+    const choose = vi.fn(() => ({ status: "DESIGNING" }));
+    registerMock("POST", `/orders/${order.id}/design/reuse`, choose);
+    const complete = vi.fn(() => ({ status: "VERIFIED" }));
+    registerMock("POST", `/orders/${order.id}/design/reuse/complete`, complete);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     const screenFor = (progress: NonNullable<OrderDetail["progress"]>, status: OrderDetail["status"]) => (
       <QueryClientProvider client={client}>
         <MemoryRouter>
@@ -165,13 +171,34 @@ describe("OrderProgress across all 7 contract fixtures", () => {
       </QueryClientProvider>
     );
     const { rerender } = render(screenFor(pending, order.status));
-    await userEvent.click(within(screen.getByRole("group", { name: "DFM needed?" })).getByRole("button", { name: "Yes" }));
-    await waitFor(() => expect(choose).toHaveBeenCalledWith(expect.objectContaining({ body: { needed: true } })));
-    expect(screen.getByTestId("stage-tab-po_review")).toHaveAttribute("aria-selected", "true");
-
-    rerender(screenFor({ ...pending, current_stage: "designing", dfm_needed: true }, "DESIGNING"));
-    await waitFor(() => expect(screen.getByTestId("stage-tab-designing")).toHaveAttribute("aria-selected", "true"));
+    expect(screen.queryByRole("group", { name: "Use this existing design?" })).not.toBeInTheDocument();
+    rerender(screenFor({ ...pending, current_stage: "designing", design_matches: [first, second] }, "DESIGNING"));
+    expect(await screen.findByRole("region", { name: "Previous DFM" })).toBeInTheDocument();
     expect(screen.getByTestId("loc")).toHaveTextContent("stage=designing");
+    await userEvent.selectOptions(screen.getByLabelText("Select a previous drawing"), "source-2:drawing-2");
+    const question = screen.getByRole("group", { name: "Use this existing design?" });
+    expect(screen.getByText("Recorded revision").parentElement).toHaveTextContent("Recorded revision B");
+    expect(screen.getByText("Previous drawing").parentElement).toHaveTextContent("second.pdf");
+    expect(screen.getByText("Recorded revision").compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const use = within(question).getByRole("button", { name: "Use existing design" });
+    await userEvent.click(use);
+    await waitFor(() => expect(choose).toHaveBeenCalledWith(expect.objectContaining({
+      body: { reuse: true, drawing_id: "drawing-2", source_order_id: "source-2" },
+    })));
+    await waitFor(() => expect(use).toBeEnabled());
+    client.setQueryData(["orders", order.id, "design", "source-2:drawing-2"], {
+      manufacturing_steps: "Mill and deburr", tooling: "Soft jaws", tolerances: "", finishes: "", inspection: "",
+      missing_information: "", proposed_changes: "", materials: [], routes: [],
+      drawing_id: "drawing-2", drawing_revision: "B", drawings_reviewed: true,
+      missing_resolved: false, customer_approved: false,
+    });
+    rerender(screenFor({ ...pending, current_stage: "designing", design_matches: [], design_selection: second }, "DESIGNING"));
+    expect(await screen.findByRole("region", { name: "DFM form" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Recorded revision")).toHaveValue("B");
+    expect(screen.getByLabelText("Tooling or fixtures")).toHaveValue("Soft jaws");
+    expect(complete).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Continue to Materials" }));
+    await waitFor(() => expect(complete).toHaveBeenCalledTimes(1));
   });
 
   it("saves a DFM review with material quantities and reviewed drawings", async () => {
@@ -373,6 +400,24 @@ describe("OrderProgress across all 7 contract fixtures", () => {
     await userEvent.click(screen.getByText(/Details \(3\)/));
     expect(screen.getAllByText("state_changed")).toHaveLength(3);
   });
+});
+
+it("shows a single Master Sheet row with the reused drawing revision and source order", async () => {
+  logInAs("manager");
+  registerMock("GET", "/master-sheet", () => ({
+    page: 1, page_size: 25, total: 1, items: [{
+      order_id: "current", order_number: "SO-REUSE", po_number: "PO-REUSE", customer: "Sample Customer",
+      status: "VERIFIED", due_date: null, lines: [], design_method: "reused_design", drawing_id: "drawing",
+      drawing_revision: "A", source_order_id: "previous", materials: [], purchase_requests: [],
+      plan_count: 0, approval_status: null, reply_status: null, production_slots: 0, production_slots_done: 0, issues: [],
+    }],
+  }));
+  renderPage(<MasterSheet />);
+  const table = await screen.findByRole("table");
+  expect(within(table).getAllByRole("row")).toHaveLength(2);
+  expect(within(table).getByText("Existing design reused")).toBeInTheDocument();
+  expect(within(table).getByRole("link", { name: "Recorded revision A" })).toHaveAttribute("href", "/orders/current?stage=designing");
+  expect(within(table).getByRole("link", { name: "Source order" })).toHaveAttribute("href", "/orders/previous?stage=designing");
 });
 
 describe("Orders list compact stage label and Needs decision filter", () => {

@@ -106,7 +106,7 @@ export function DurianPrincess({ launcher, expanded, listenDirection, sending, o
       origin: { x: bounds.left, y: bounds.top }, droppedAt: null,
     };
     suppressPointerClick.current = false;
-    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
   }
 
   function move(event: ButtonPointerEvent<HTMLButtonElement>) {
@@ -117,7 +117,6 @@ export function DurianPrincess({ launcher, expanded, listenDirection, sending, o
     if (!drag.droppedAt) {
       if (Math.hypot(dx, dy) <= dragThreshold) return;
       resetPose();
-      suppressPointerClick.current = true;
       setDragging(true);
     }
     drag.droppedAt = { x: drag.origin.x + dx, y: drag.origin.y + dy };
@@ -128,10 +127,25 @@ export function DurianPrincess({ launcher, expanded, listenDirection, sending, o
     const drag = gesture.current;
     if (!drag || drag.pointer !== event.pointerId) return;
     gesture.current = null;
-    if (drag.droppedAt) {
-      onMove(drag.droppedAt, true);
+    suppressPointerClick.current = true;
+    const released = event.type === "pointerup";
+    const dx = event.clientX - drag.start.x;
+    const dy = event.clientY - drag.start.y;
+    const droppedAt = released && (drag.droppedAt || Math.hypot(dx, dy) > dragThreshold)
+      ? { x: drag.origin.x + dx, y: drag.origin.y + dy } : drag.droppedAt;
+    if (droppedAt) {
+      onMove(droppedAt, true);
       setDragging(false);
+    } else if (released) {
+      const bounds = event.currentTarget.getBoundingClientRect();
+      if (event.clientX >= bounds.left && event.clientX <= bounds.right
+        && event.clientY >= bounds.top && event.clientY <= bounds.bottom) activate();
     }
+  }
+
+  function activate() {
+    resetPose();
+    onActivate();
   }
 
   const resting = dragging || reducedMotion;
@@ -145,9 +159,9 @@ export function DurianPrincess({ launcher, expanded, listenDirection, sending, o
     onFocus={() => { if (!expanded && !resting) blinkOnce(); }}
     onPointerDown={press} onPointerMove={move} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release}
     onClick={(event) => {
-      if (event.detail !== 0 && suppressPointerClick.current) return;
-      resetPose();
-      onActivate();
+      // Pointer up already handled the gesture. Native keyboard and assistive clicks still activate.
+      if (suppressPointerClick.current && (event.detail !== 0 || (event.nativeEvent as PointerEvent).pointerType)) return;
+      activate();
     }}>
     <img src={sprites[frame]} width={pingWidth} height={pingHeight} alt="" draggable={false} data-frame={frame} />
     {!expanded && <span className="ping-tooltip" aria-hidden="true">{t("Chat with Ping")}</span>}

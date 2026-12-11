@@ -40,12 +40,15 @@ async def test_restart_recovers_the_saved_turn_and_its_existing_proposal(
 ):
     manager = auth_headers("manager")
     thread = await create_thread(client, manager)
+    assert (await client.get("/api/chat/threads", headers=manager)).json()[0]["last_message_at"] is None
     request_id = uuid4()
     first = await send(client, manager, thread, "Count AL-01 at 12 kg", request_id)
     assert first.status_code == 202, first.text
     retry = await send(client, manager, thread, "Count AL-01 at 12 kg", request_id)
     assert retry.json() == first.json()
-    assert (await messages(client, manager, thread))[0]["status"] == "queued"
+    queued = (await messages(client, manager, thread))[0]
+    assert queued["status"] == "queued"
+    assert (await client.get("/api/chat/threads", headers=manager)).json()[0]["last_message_at"] == queued["created_at"]
     assert (await client.get(f"/api/chat/threads/{thread}/messages", headers=auth_headers("planner"))).status_code == 404
     teammate = User(name="Teammate", email="chat-mate@test.local", role="manager", password_hash=users["manager"].password_hash)
     db_session.add(teammate)
@@ -85,7 +88,11 @@ async def test_restart_recovers_the_saved_turn_and_its_existing_proposal(
     assert not await chat.process_chat_turn(create_app())
     entries = await messages(client, manager, thread)
     assert len(entries) == 1 and entries[0]["answer"] == "Review the saved count."
+    assert (await client.get("/api/chat/threads", headers=manager)).json()[0]["last_message_at"] == entries[0]["finished_at"]
     assert entries[0]["proposal"]["id"] == str(proposal.id)
+    related = f"/api/chat/threads/related?proposal_id={proposal.id}"
+    assert (await client.get(related, headers=manager)).json() == {"thread_id": thread, "message_id": entries[0]["id"]}
+    assert (await client.get(related, headers=other)).json() is None
     assert await db_session.scalar(select(func.count(ActionProposal.id))) == 1
 
 
@@ -117,6 +124,11 @@ async def test_po_threads_share_revisions_and_keep_independent_read_positions(
     ]
     assert await active_po_order(db_session, await po_thread(db_session, revision)) == first.id
     assert await create_thread(client, manager, revision.id) == str(thread.id)
+    related = f"/api/chat/threads/related?order_id={revision.id}"
+    assert (await client.get(related, headers=manager)).json() == {"thread_id": str(thread.id), "message_id": None}
+    assert (await client.get(related, headers=auth_headers("sales"))).json() is None
+    assert (await client.get(f"/api/chat/threads/related?order_id={uuid4()}", headers=manager)).json() is None
+    assert len((await client.get("/api/chat/threads", headers=manager)).json()) == 1
     cursor = f"/api/chat/threads/{thread.id}/read"
     for position in (entries[-1]["position"], entries[0]["position"]):
         assert (await client.patch(cursor, headers=manager, json={"position": position})).status_code == 204

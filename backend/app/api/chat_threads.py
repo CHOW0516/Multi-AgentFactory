@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, case, func, or_, select
 
 from app.api.action_proposals import can_review, describe_proposal
 from app.core.db import get_session
@@ -41,7 +41,13 @@ class ThreadOut(BaseModel):
     title: str | None
     customer: str | None
     updated_at: datetime
+    last_message_at: datetime | None
     unread: bool
+
+
+class RelatedThreadOut(BaseModel):
+    thread_id: UUID
+    message_id: UUID | None = None
 
 
 class EntryOut(BaseModel):
@@ -66,23 +72,63 @@ class MessagePage(BaseModel):
     before: int | None = None
 
 
-def show_thread(thread, customer, read_position):
+def last_message_time(thread_id):
+    reply_time = case((and_(ChatEntry.status == "complete", ChatEntry.answer.is_not(None)), ChatEntry.finished_at))
+    return select(func.max(func.greatest(ChatEntry.created_at, reply_time))).where(ChatEntry.thread_id == thread_id)
+
+
+def show_thread(thread, customer, read_position, last_message_at):
     return ThreadOut(
         id=thread.id, kind="private" if thread.owner_id else "po", title=thread.title,
-        customer=customer, updated_at=thread.updated_at, unread=thread.last_position > read_position,
+        customer=customer, updated_at=thread.updated_at, last_message_at=last_message_at,
+        unread=thread.last_position > read_position,
     )
 
 
 @router.get("/chat/threads", response_model=list[ThreadOut])
 async def list_threads(session=Depends(get_session), user=Depends(require("assistant.use"))):
     rows = await session.execute(
-        select(ChatThread, Customer.name, func.coalesce(ChatReadState.position, 0))
+        select(ChatThread, Customer.name, func.coalesce(ChatReadState.position, 0),
+               last_message_time(ChatThread.id).scalar_subquery())
         .outerjoin(Customer, ChatThread.customer_id == Customer.id)
         .outerjoin(ChatReadState, and_(ChatReadState.thread_id == ChatThread.id, ChatReadState.user_id == user.id))
         .where(thread_access(user))
         .order_by(ChatThread.updated_at.desc(), ChatThread.id)
     )
-    return [show_thread(thread, customer, position) for thread, customer, position in rows]
+    return [show_thread(thread, customer, position, last_message_at) for thread, customer, position, last_message_at in rows]
+
+
+@router.get("/chat/threads/related", response_model=RelatedThreadOut | None)
+async def related_thread(
+    order_id: UUID | None = None, proposal_id: UUID | None = None,
+    session=Depends(get_session), user=Depends(require("assistant.use")),
+):
+    """Find existing history without opening or creating a conversation."""
+    if proposal_id:
+        entry = await session.scalar(
+            select(ChatEntry)
+            .join(ChatThread, ChatThread.id == ChatEntry.thread_id)
+            .where(ChatEntry.proposal_id == proposal_id, thread_access(user))
+            .order_by(ChatEntry.created_at, ChatEntry.id)
+            .limit(1)
+        )
+        if entry:
+            return RelatedThreadOut(thread_id=entry.thread_id, message_id=entry.id)
+    if not order_id or not has(user, "orders.view"):
+        return None
+    order = await session.get(Order, order_id)
+    if order is None:
+        return None
+    thread_id = await session.scalar(
+        select(ChatThread.id).where(
+            thread_access(user),
+            or_(
+                ChatThread.private_key == str(order.id),
+                and_(ChatThread.customer_id == order.customer_id, ChatThread.po_key == po_identity(order)),
+            ),
+        ).order_by(ChatThread.owner_id.is_(None).desc(), ChatThread.id).limit(1)
+    )
+    return RelatedThreadOut(thread_id=thread_id) if thread_id else None
 
 
 @router.post("/chat/threads", response_model=ThreadOut)
@@ -105,8 +151,9 @@ async def create_thread(body: ThreadCreate, session=Depends(get_session), user=D
     position = await session.scalar(
         select(ChatReadState.position).where(ChatReadState.user_id == user.id, ChatReadState.thread_id == thread.id)
     )
+    last_message_at = await session.scalar(last_message_time(thread.id)) if thread.last_position else None
     await session.commit()
-    return show_thread(thread, customer.name if customer else None, position or 0)
+    return show_thread(thread, customer.name if customer else None, position or 0, last_message_at)
 
 
 @router.get("/chat/threads/{thread_id}/messages", response_model=MessagePage)

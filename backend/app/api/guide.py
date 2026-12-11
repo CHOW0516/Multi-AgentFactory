@@ -59,10 +59,10 @@ FIXES = {
         "Check who sent this PO. If it is a real customer, press “Sender checked, read this PO”. If not, cancel the order.",
         "orders.review", "po_review", "action:release_intake",
     ),
-    "dfm_choice_required": (
-        "Choose if DFM is needed",
-        "Pick Yes only when a part is new and has no machine steps yet. Otherwise pick No and the order goes to planning.",
-        "orders.review", "po_review", "dfm-choice",
+    "design_reuse_review": (
+        "Review a matching design",
+        "Check the drawings and revisions in Previous DFM. Select a drawing to prefill the DFM form, or start a new DFM.",
+        "orders.review", "designing", "dfm-choice",
     ),
     "design_review": (
         "DFM is waiting for you",
@@ -123,7 +123,7 @@ FIXES = {
 SYSTEM_CODES = {"worker_timeout", "workflow_inconsistent"}
 # Checked first: the earliest step in the order's journey is what blocks it.
 CODE_ORDER = [
-    "sender_review", "fields_need_review", "dfm_choice_required", "design_review", "material_shortage",
+    "sender_review", "fields_need_review", "design_reuse_review", "design_review", "material_shortage",
     "no_plan_options", "schedule_prerequisite", "stock_restored_plan_outdated", "plan_review_waiting",
     "customer_reply_needs_review", "reply_draft_unsent", "workflow_failed", "worker_timeout", "workflow_inconsistent",
 ]

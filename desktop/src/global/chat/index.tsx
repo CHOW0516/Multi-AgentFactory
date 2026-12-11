@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useLiveEvents } from "../../api/client";
 import { itemsOf } from "../../components/api-helpers";
 import { useCan } from "../../components/roles";
@@ -29,7 +30,7 @@ import {
 import { ChatPanel } from "./ChatPanel";
 import { QuickChat } from "./QuickChat";
 import { GuideOverlay } from "../guide/GuideOverlay";
-import { useChatAccount, useChatLiveUpdates, useCreateThread, useThreads } from "./threads";
+import { threadUrl, useChatAccount, useChatLiveUpdates, useCreateThread, useThreads } from "./threads";
 import "./chat.css";
 
 const SNAP_EDGE_PX = 24;
@@ -74,6 +75,8 @@ export default function ChatGlobal() {
 
 function AssistantWorkspace() {
   const t = useText();
+  const navigate = useNavigate();
+  const onAgentChatPage = useLocation().pathname === "/agent-chat";
   const queryClient = useQueryClient();
   const userId = useAuthStore((state) => state.user?.id);
   const showMascot = usePreferences().data?.show_ping_mascot ?? true;
@@ -93,7 +96,6 @@ function AssistantWorkspace() {
     liveAttentionPending,
     pulseNonce,
     pendingPrompt,
-    openChat,
     requestPrompt,
     minimizeChat,
     closeChat,
@@ -240,6 +242,14 @@ function AssistantWorkspace() {
   function handleMinimize() {
     setMenuOpen(false);
     minimizeChat();
+  }
+
+  function openAgentChat() {
+    if (open) {
+      suppressLauncherFocusRef.current = true;
+      handleMinimize();
+    }
+    if (!onAgentChatPage) navigate(open && selected ? threadUrl(selected.id) : "/agent-chat");
   }
 
   function handleClose() {
@@ -652,11 +662,10 @@ function AssistantWorkspace() {
         data-state={orbState}
         data-pulsing={isPulsing ? "true" : undefined}
         data-reduced-motion={reducedMotion ? "true" : undefined}
-        aria-expanded={open}
-        aria-controls={open ? "assistant-window" : undefined}
+        aria-current={onAgentChatPage ? "page" : undefined}
         aria-label={pillLabel}
-        data-tooltip={t("Ping (Ctrl+Shift+A)")}
-        onClick={() => { if (open) handleMinimize(); else openChat(); }}
+        data-tooltip={t("Agent Chat")}
+        onClick={openAgentChat}
       >
         <span className="assistant-ai-badge" data-state={orbState} aria-hidden="true">
           {isPulsing ? <span key={pulseKey} className="assistant-orb-pulse" /> : null}

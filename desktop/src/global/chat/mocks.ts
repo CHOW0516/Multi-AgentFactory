@@ -44,12 +44,23 @@ function getThread(inbox: MockThread[], id: string) {
   return thread;
 }
 
-function threadSummary({ id, kind, title, customer, updated_at, unread }: MockThread): ChatThread {
-  return { id, kind, title, customer, updated_at, unread };
+function threadSummary({ id, kind, title, customer, updated_at, unread, entries }: MockThread): ChatThread {
+  const latest = entries.at(-1);
+  return { id, kind, title, customer, updated_at, unread, last_message_at: latest
+    ? (latest.answer && latest.finished_at) || latest.created_at : null };
 }
 
 registerMock("GET", "/chat/threads", () =>
   mockInbox().inbox.slice().sort((first, second) => second.updated_at.localeCompare(first.updated_at)).map(threadSummary));
+
+registerMock("GET", "/chat/threads/related", ({ query }) => {
+  const { inbox } = mockInbox();
+  const proposal = query.get("proposal_id");
+  const entry = proposal ? inbox.flatMap((thread) => thread.entries).find((item) => item.proposal?.id === proposal) : undefined;
+  if (entry) return { thread_id: inbox.find((thread) => thread.entries.includes(entry))?.id, message_id: entry.id };
+  const thread = inbox.find((item) => item.orderId === query.get("order_id"));
+  return thread ? { thread_id: thread.id } : null;
+});
 
 registerMock("POST", "/chat/threads", ({ body }) => {
   const { order_id: orderId } = body as { order_id?: string };
