@@ -18,6 +18,7 @@ import base64
 import json
 import logging
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, time
 from decimal import Decimal
@@ -241,6 +242,85 @@ async def post_chat_completion(request: dict) -> dict:
     return response.json()
 
 
+_DEFAULT_POST_CHAT_COMPLETION = post_chat_completion
+
+
+async def post_chat_completion_stream(
+    request: dict,
+    on_token: Callable[[str], Awaitable[None]],
+) -> dict:
+    """POST /chat/completions with SSE streaming, emitting text deltas via on_token."""
+    headers = {"Authorization": f"Bearer {settings.ai_api_key}"} if settings.ai_api_key else {}
+    url = settings.ai_base_url.rstrip("/") + "/chat/completions"
+    stream_req = {**request, "stream": True, "stream_options": {"include_usage": True}}
+    text_parts: list[str] = []
+    tool_calls_acc: dict[int, dict[str, Any]] = {}
+    finish_reason: str | None = None
+    usage: dict[str, Any] = {}
+    try:
+        async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS) as client:
+            async with client.stream("POST", url, json=stream_req, headers=headers) as response:
+                if response.status_code >= 400:
+                    body = (await response.aread()).decode("utf-8", errors="replace")
+                    if response.status_code in (400, 422):
+                        # Provider rejected stream/stream_options: fall back cleanly to non-streaming call.
+                        return await post_chat_completion(request)
+                    retryable = response.status_code in (408, 409, 429) or response.status_code >= 500
+                    raise LlmUnavailable(
+                        f"AI provider returned {response.status_code}: {body[:300]}", retryable=retryable
+                    )
+                async for line in response.aiter_lines():
+                    if not line or not line.startswith("data:"):
+                        continue
+                    payload = line[5:].strip()
+                    if payload == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(payload)
+                    except json.JSONDecodeError:
+                        continue
+                    if isinstance(chunk.get("usage"), dict):
+                        usage = chunk["usage"]
+                    choices = chunk.get("choices") or []
+                    if not choices:
+                        continue
+                    choice = choices[0]
+                    if choice.get("finish_reason"):
+                        finish_reason = choice["finish_reason"]
+                    delta = choice.get("delta") or {}
+                    content_piece = delta.get("content")
+                    if isinstance(content_piece, str) and content_piece:
+                        text_parts.append(content_piece)
+                        if not tool_calls_acc:
+                            await on_token(content_piece)
+                    for tc in delta.get("tool_calls") or []:
+                        idx = tc.get("index", 0)
+                        acc = tool_calls_acc.setdefault(
+                            idx,
+                            {"id": "", "type": "function", "function": {"name": "", "arguments": ""}},
+                        )
+                        if tc.get("id"):
+                            acc["id"] = tc["id"]
+                        fn = tc.get("function") or {}
+                        if fn.get("name"):
+                            acc["function"]["name"] += fn["name"]
+                        if fn.get("arguments"):
+                            acc["function"]["arguments"] += fn["arguments"]
+                        for extra_key, extra_val in tc.items():
+                            if extra_key not in ("index", "id", "type", "function"):
+                                acc[extra_key] = extra_val
+    except httpx.HTTPError as error:
+        raise LlmUnavailable(f"AI provider not reachable: {error}") from error
+
+    message: dict[str, Any] = {"role": "assistant", "content": "".join(text_parts) or None}
+    if tool_calls_acc:
+        message["tool_calls"] = [tool_calls_acc[i] for i in sorted(tool_calls_acc)]
+    return {
+        "choices": [{"message": message, "finish_reason": finish_reason}],
+        "usage": usage,
+    }
+
+
 # ---------------------------------------------------------------- cost limit
 async def daily_limit_usd() -> Decimal:
     async with session_scope() as session:
@@ -328,6 +408,7 @@ async def call_ai(
     max_tokens: int | None = None,
     tool_choice: Literal["auto", "none"] | None = None,
     chat_entry_id: uuid.UUID | None = None,
+    on_token: Callable[[str], Awaitable[None]] | None = None,
 ) -> AiResult:
     """Call the agent's model once. Raises DailyCostLimitReached, LlmRefused or LlmUnavailable."""
     await check_daily_limit(purpose)
@@ -358,7 +439,15 @@ async def call_ai(
     if estimated_in + output_budget > limits.context:
         raise ContextTooLarge(estimated_in + output_budget, limits.context)
     started = perf_counter()
-    raw_reply = await post_chat_completion(request)
+    use_stream = (
+        on_token is not None
+        and response_schema is None
+        and post_chat_completion is _DEFAULT_POST_CHAT_COMPLETION
+    )
+    if use_stream:
+        raw_reply = await post_chat_completion_stream(request, on_token)
+    else:
+        raw_reply = await post_chat_completion(request)
     latency_ms = round((perf_counter() - started) * 1000)
     reply = from_provider_reply(raw_reply)
     tokens_in = reply.usage.get("prompt_tokens")

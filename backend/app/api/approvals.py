@@ -234,6 +234,24 @@ async def decide_approval(session, approval_id: uuid.UUID, body: ApprovalDecisio
             "option_id": str(option.id) if option else None,
         },
     )
+    if initial.decision == "reject" and (initial.comment or initial.reject_reason):
+        from app.models import Customer
+        from app.orchestrator.memory import record_memory
+
+        cust = await session.get(Customer, order.customer_id) if order.customer_id else None
+        scope_type = "customer" if cust else "general"
+        scope_key = cust.code if cust else order.order_number
+        detail = f": {initial.comment.strip()}" if initial.comment else ""
+        await record_memory(
+            session,
+            scope_type=scope_type,
+            scope_key=scope_key,
+            summary=f"Manager rejected plan on {order.order_number} ({initial.reject_reason or 'rejected'}){detail}",
+            source_type="approval_reject",
+            source_id=initial.id,
+            confidence=0.90,
+            created_by=user.id,
+        )
     await apply_decision(session, order, run, initial)
     return {"status": "decided", "order_id": order.id, "state": run.state}
 

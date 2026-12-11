@@ -1,6 +1,8 @@
 """Read-only Modbus source. Fixed signal layout; the mapping selects machine IDs, never addresses."""
 
 import json
+import math
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import UUID
@@ -11,6 +13,46 @@ from pymodbus.exceptions import ModbusException
 
 CHANNEL_COUNT = 8
 REGISTERS_PER_CHANNEL = 8
+SIGNATURE_V1 = 19782
+SIGNATURE_V2 = 19784
+MAX_FAULT_CODE = 99
+
+# Structured PLC fault code -> (human-readable label, default repair estimate in hours).
+FAULT_CATALOG: dict[int, tuple[str, float]] = {
+    1: ("E-Stop triggered", 0.5),
+    2: ("Motor overload", 2.0),
+    3: ("Tool or workpiece jam", 1.0),
+    4: ("Safety guard open", 0.5),
+    5: ("Spindle or hydraulic overtemperature", 3.0),
+    6: ("Servo or drive fault", 2.5),
+}
+_FAULT_NOTE_RE = re.compile(r"^PLC fault #(\d+):")
+
+
+def fault_label(code: int | None) -> str | None:
+    if not code or code <= 0:
+        return None
+    entry = FAULT_CATALOG.get(code)
+    return entry[0] if entry else f"Alarm code {code}"
+
+
+def fault_reason(code: int | None) -> str | None:
+    label = fault_label(code)
+    return f"PLC fault #{code}: {label}" if label else None
+
+
+def fault_repair_hours(code: int | None) -> float | None:
+    if not code or code <= 0:
+        return None
+    entry = FAULT_CATALOG.get(code)
+    return entry[1] if entry else None
+
+
+def fault_code_from_note(note: str | None) -> int | None:
+    if not note:
+        return None
+    match = _FAULT_NOTE_RE.match(note.strip())
+    return int(match.group(1)) if match else None
 
 
 class PlcSettings(BaseSettings):
@@ -24,6 +66,7 @@ class PlcSettings(BaseSettings):
     timeout_seconds: float = Field(default=2, gt=0, le=30)
     heartbeat_seconds: float = Field(default=5, gt=0, le=300)
     refresh_seconds: float = Field(default=60, ge=60, le=3600)
+    power_refresh_seconds: float = Field(default=60, ge=5, le=900)
     reconnect_seconds: float = Field(default=2, gt=0, le=60)
     max_count_step: int = Field(default=100, ge=1, le=2147483647)
 
@@ -56,6 +99,9 @@ class Reading:
     fault: bool
     heartbeat: int
     counter: int
+    fault_code: int = 0
+    power_kw: float | None = None
+    protocol_version: int = 1
 
     def __post_init__(self):
         if type(self.run) is not bool or type(self.fault) is not bool:
@@ -64,10 +110,27 @@ class Reading:
             raise ValueError("PLC heartbeat must be UINT16")
         if type(self.counter) is not int or not 0 <= self.counter < 2**32:
             raise ValueError("PLC counter must be UDINT")
+        if type(self.fault_code) is not int or not 0 <= self.fault_code <= MAX_FAULT_CODE:
+            raise ValueError("PLC fault_code must be an integer between 0 and 99")
+        if not self.fault and self.fault_code != 0:
+            raise ValueError("PLC fault_code must be 0 when fault is False")
+        if self.power_kw is not None and (
+            isinstance(self.power_kw, bool)
+            or not isinstance(self.power_kw, (int, float))
+            or not math.isfinite(self.power_kw)
+            or self.power_kw < 0
+        ):
+            raise ValueError("PLC power_kw must be a non-negative finite number")
+        if self.protocol_version not in (1, 2):
+            raise ValueError("PLC protocol_version must be 1 or 2")
 
     @property
     def status(self):
         return "down" if self.fault else "running" if self.run else "idle"
+
+    @property
+    def fault_reason(self) -> str | None:
+        return fault_reason(self.fault_code) if self.fault_code > 0 else None
 
 
 def decode(registers, channel: int) -> Reading:
@@ -77,10 +140,27 @@ def decode(registers, channel: int) -> Reading:
         or any(type(value) is not int or not 0 <= value <= 65535 for value in registers)
     ):
         raise ValueError("Invalid PLC register block")
-    run, fault, heartbeat, signature, high, low, reserved, identity = registers
-    if run not in (0, 1) or fault not in (0, 1) or signature != 19782 or reserved != 0 or identity != channel:
+    run, fault, heartbeat, signature, high, low, extra, identity = registers
+    if run not in (0, 1) or identity != channel:
         raise ValueError("PLC signal layout or value mismatch")
-    return Reading(bool(run), bool(fault), heartbeat, (high << 16) | low)
+    counter = (high << 16) | low
+    if signature == SIGNATURE_V1:
+        if fault not in (0, 1) or extra != 0:
+            raise ValueError("PLC signal layout or value mismatch")
+        return Reading(bool(run), bool(fault), heartbeat, counter, fault_code=fault, power_kw=None, protocol_version=1)
+    if signature == SIGNATURE_V2:
+        if fault > MAX_FAULT_CODE:
+            raise ValueError("PLC signal layout or value mismatch")
+        return Reading(
+            bool(run),
+            fault > 0,
+            heartbeat,
+            counter,
+            fault_code=fault,
+            power_kw=round(extra / 100, 2),
+            protocol_version=2,
+        )
+    raise ValueError("PLC signal layout or value mismatch")
 
 
 class ReadError(ValueError):

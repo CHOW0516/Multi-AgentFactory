@@ -254,6 +254,69 @@ async def machines_chart(session, name, start, end, now):
     ]
 
 
+@router.get("/dashboard/ai-impact")
+async def ai_impact(
+    session=Depends(get_session),
+    user=Depends(require("dashboards.view")),
+) -> dict:
+    """Real-data AI reliability, adaptive PLC scheduling, and multi-agent impact snapshot."""
+    from app.agents.monitoring.performance import is_drifting
+    from app.models import ChatEntry, ChatThread, FactoryMemory, Huddle, MachinePerformanceProfile
+
+    total_turns = await session.scalar(
+        select(func.count()).select_from(ChatEntry).where(ChatEntry.kind == "turn", ChatEntry.status == "complete")
+    ) or 0
+    avg_latency_ms = await session.scalar(
+        select(func.avg(LlmCall.latency_ms)).where(LlmCall.purpose == "orchestrator", LlmCall.latency_ms.is_not(None))
+    )
+    compacted_threads = await session.scalar(
+        select(func.count()).select_from(ChatThread).where(ChatThread.summary.is_not(None))
+    ) or 0
+    auto_ripples = await session.scalar(
+        select(func.count()).select_from(AuditLog).where(AuditLog.action == "auto_ripple_shift")
+    ) or 0
+    huddles = list(await session.scalars(select(Huddle).where(Huddle.status == "done")))
+    verified_huddles = len(huddles)
+    conflict_resolved = sum(
+        1
+        for h in huddles
+        if isinstance(h.rounds, list) and len(h.rounds) >= 2 and bool(h.rounds[-1].get("verified"))
+    )
+    profiles = list(
+        await session.scalars(
+            select(MachinePerformanceProfile).where(
+                MachinePerformanceProfile.part_id.is_(None),
+                MachinePerformanceProfile.sample_count > 0,
+            )
+        )
+    )
+    drifting = sum(1 for p in profiles if is_drifting(p))
+    memories = await session.scalar(
+        select(func.count()).select_from(FactoryMemory).where(FactoryMemory.active.is_(True))
+    ) or 0
+
+    total_cost = None
+    avg_cost = None
+    if has(user, "prices.view"):
+        raw_cost = await session.scalar(select(func.coalesce(func.sum(LlmCall.cost_usd), 0)))
+        total_cost = round(float(raw_cost or 0), 4)
+        avg_cost = round(total_cost / total_turns, 4) if total_turns else 0.0
+
+    return {
+        "chat_turns_total": int(total_turns),
+        "avg_latency_ms": round(float(avg_latency_ms)) if avg_latency_ms is not None else None,
+        "total_cost_usd": total_cost,
+        "avg_cost_per_turn_usd": avg_cost,
+        "compacted_threads": int(compacted_threads),
+        "auto_rippled_shifts": int(auto_ripples),
+        "verified_huddles": verified_huddles,
+        "huddles_resolved_conflicts": conflict_resolved,
+        "plc_profiles_learned": len(profiles),
+        "plc_drift_alerts": drifting,
+        "factory_memories_count": int(memories),
+    }
+
+
 @router.get("/dashboard/charts/{name}", response_model=ChartOut)
 async def chart(
     name: str,

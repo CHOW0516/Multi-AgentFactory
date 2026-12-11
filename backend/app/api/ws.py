@@ -39,6 +39,7 @@ EVENT_TYPES = {
         "factory_action.applied",
         "chat.thread_changed",
         "chat.proposal_changed",
+        "chat.progress",
         "permissions.changed",
     )
 }
@@ -96,6 +97,14 @@ def project_event(routing_key, envelope, user_id, role, capabilities=None):
         elif str(owner) != str(user_id) or data.get("owner_role") != role:
             return None
         data = {"thread_id": data["thread_id"]}
+    elif routing_key == "event.chat.progress":
+        owner = data.get("owner_id")
+        if owner is None:
+            if not (allows("assistant.actions") and allows("orders.view")):
+                return None
+        elif str(owner) != str(user_id) or data.get("owner_role") != role:
+            return None
+        data = {k: v for k, v in data.items() if k not in ("owner_id", "owner_role")}
     elif routing_key == "event.chat.proposal_changed":
         kind = data.get("kind")
         if kind is None:

@@ -41,6 +41,19 @@ const KPIS: KpiTile[] = [
 ];
 
 registerMock("GET", "/dashboard/kpis", () => KPIS);
+registerMock("GET", "/dashboard/ai-impact", () => ({
+  chat_turns_total: 42,
+  avg_latency_ms: 4800,
+  total_cost_usd: 0.49,
+  avg_cost_per_turn_usd: 0.0117,
+  compacted_threads: 4,
+  auto_rippled_shifts: 7,
+  verified_huddles: 3,
+  huddles_resolved_conflicts: 1,
+  plc_profiles_learned: 6,
+  plc_drift_alerts: 1,
+  factory_memories_count: 9,
+}));
 registerMock("GET", "/dashboard/charts/:chartName", ({ params }) => {
   const chart = CHARTS[params.chartName];
   if (!chart) throw new ApiError(404, "Unknown chart");

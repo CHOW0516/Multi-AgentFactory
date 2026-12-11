@@ -144,6 +144,8 @@ class ActionProposal(TableBase):
     change: Mapped[dict] = mapped_column(JSONB)
     baseline: Mapped[dict] = mapped_column(JSONB)
     result: Mapped[dict | None] = mapped_column(JSONB)
+    bundle_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    source: Mapped[str] = mapped_column(String(24), default="chat", server_default="chat")
 
 
 class AuditLog(TableBase):
@@ -177,5 +179,22 @@ class Huddle(TableBase):
     picks: Mapped[dict] = mapped_column(JSONB, default=dict)
     summary: Mapped[str | None] = mapped_column(Text)
     localizations: Mapped[dict | None] = mapped_column(JSONB)
+    rounds: Mapped[list | None] = mapped_column(JSONB)
     asked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class FactoryMemory(TableBase):
+    """Auditable, cited cross-thread operational memory for Ping and Agent Huddles."""
+
+    __tablename__ = "factory_memories"
+    __table_args__ = (Index("ix_factory_memories_scope", "scope_type", "scope_key"),)
+
+    scope_type: Mapped[str] = mapped_column(String(24))  # customer | machine | part | policy | general
+    scope_key: Mapped[str] = mapped_column(String(80))
+    summary: Mapped[str] = mapped_column(Text)
+    source_type: Mapped[str] = mapped_column(String(32))  # approval_reject | huddle | plc_drift | user_note
+    source_id: Mapped[uuid.UUID | None] = mapped_column()
+    confidence: Mapped[Decimal] = mapped_column(Numeric(4, 3), default=Decimal("0.800"), server_default="0.800")
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", index=True)

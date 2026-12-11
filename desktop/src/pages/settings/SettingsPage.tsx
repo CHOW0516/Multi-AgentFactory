@@ -3,7 +3,7 @@ import { useCan } from "../../components/roles";
 import { DatePicker } from "../../components/DatePicker";
 import { TimePicker } from "../../components/TimePicker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { apiFetch } from "../../api/client";
 import type { AssignableRole, HolidayOut, MachineOut, SettingsOut, ShiftOut, UserOut } from "../../api/types";
 import { ConfirmDialog } from "../../components/Dialog";
@@ -12,15 +12,17 @@ import { formatDate, nameLabel } from "../../components/format";
 import { PageHeader } from "../../components/PageHeader";
 import { QueryState } from "../../components/QueryState";
 import { MachineStatusBadge } from "../../components/StatusBadge";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Icon } from "../../shell/icons";
 import { useAuthStore } from "../../shell/auth-store";
 import { useText } from "../../i18n/locale";
 import { PreferencesTab, TeamApprovalsTab } from "./AccountSettings";
 import { PermissionsTab } from "./PermissionsTab";
 import { MailboxTab } from "./MailboxTab";
+import { PlcTab } from "./PlcTab";
 
-type Tab = "preferences" | "approvals" | "factory" | "users" | "permissions" | "machines" | "calendar" | "thresholds" | "energy" | "demo" | "mailbox";
+type Tab = "preferences" | "approvals" | "factory" | "users" | "permissions" | "machines" | "plc" | "calendar" | "thresholds" | "energy" | "demo" | "mailbox";
+const ALL_TABS = new Set<Tab>(["preferences", "approvals", "factory", "users", "permissions", "machines", "plc", "calendar", "thresholds", "energy", "demo", "mailbox"]);
 const ROLES: AssignableRole[] = ["manager", "sales", "planner", "store", "admin"];
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -35,10 +37,22 @@ function useSave(path: string, method: "POST" | "PATCH", invalidate: string) {
 export function SettingsPage() {
   const role = useAuthStore((state) => state.user?.role);
   const canDecide = useCan("approvals.decide");
-  const [tab, setTab] = useState<Tab>(() => role === "admin" ? "users" : "preferences");
+  const [searchParams] = useSearchParams();
+  const requestedTab = searchParams.get("tab") as Tab | null;
+  const [tab, setTab] = useState<Tab>(() => {
+    if (requestedTab && ALL_TABS.has(requestedTab) && (role === "admin" || requestedTab === "preferences" || requestedTab === "approvals")) {
+      return requestedTab;
+    }
+    return role === "admin" ? "users" : "preferences";
+  });
+  useEffect(() => {
+    if (requestedTab && ALL_TABS.has(requestedTab) && (role === "admin" || requestedTab === "preferences" || requestedTab === "approvals")) {
+      setTab(requestedTab);
+    }
+  }, [requestedTab, role]);
   const t = useText();
   const settingsQuery = useQuery({ queryKey: ["settings"], queryFn: () => apiFetch<SettingsOut>("/settings"), enabled: role === "admin" });
-  const factoryTabs: [Tab, string][] = [["users", "Users"], ["permissions", "Permissions"], ["machines", "Machines"], ["calendar", "Shifts and holidays"], ["thresholds", "Business rules"], ["energy", "Energy"]];
+  const factoryTabs: [Tab, string][] = [["users", "Users"], ["permissions", "Permissions"], ["machines", "Machines"], ["plc", "PLC"], ["calendar", "Shifts and holidays"], ["thresholds", "Business rules"], ["energy", "Energy"]];
   factoryTabs.push(["mailbox", "Mailbox"]);
   if (settingsQuery.data?.app_mode === "demo") factoryTabs.push(["demo", "Demo"]);
   const factory = role === "admin" && factoryTabs.some(([key]) => key === tab);
@@ -61,6 +75,7 @@ export function SettingsPage() {
         {tab === "permissions" && <PermissionsTab />}
         {tab === "mailbox" && <MailboxTab />}
         {tab === "machines" && <MachinesTab />}
+        {tab === "plc" && <PlcTab />}
         {tab === "calendar" && <CalendarTab />}
         {tab === "thresholds" && <QueryState query={settingsQuery}>{(settings) => <ThresholdsTab settings={settings} />}</QueryState>}
         {tab === "energy" && <QueryState query={settingsQuery}>{(settings) => <EnergyTab settings={settings} />}</QueryState>}

@@ -45,6 +45,10 @@ export default function NotificationsGlobal() {
     mutationFn: (notificationId: string) => apiFetch(`/notifications/${notificationId}/read`, { method: "POST" }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["notifications"] }),
   });
+  const markAllRead = useMutation({
+    mutationFn: () => apiFetch("/notifications/read-all", { method: "POST" }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["notifications"] }),
+  });
 
   useLiveEvents(["notification"], (event) => {
     if (!isForUser(event, userId)) return;
@@ -89,7 +93,14 @@ export default function NotificationsGlobal() {
       </button>
       {open ? (
         <div className="card notification-popover" ref={popoverRef} role="dialog" aria-label={t("Notifications")}>
-          <header><strong>{t("Notifications")}</strong><span className="small muted">{unread} {t("unread")}</span></header>
+          <header>
+            <strong>{t("Notifications")}</strong>
+            <span className="small muted">{unread} {t("unread")}</span>
+            {unread > 0 && (
+              <button type="button" className="link-button small" disabled={markAllRead.isPending}
+                onClick={() => markAllRead.mutate()}>{t("Mark all read")}</button>
+            )}
+          </header>
           {notifications.length === 0 ? <p className="empty-state">{t("Nothing yet.")}</p> : (
             <ul>{notifications.map((notification) => (
               <li key={notification.id} className={notification.read_at ? undefined : "unread"}>

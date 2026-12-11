@@ -8,14 +8,17 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.order.extraction import BLOCKING_HINTS, LINE_FIELD, field_title
+from app.agents.plc import telemetry
+from app.agents.plc.modbus import PlcSettings
 from app.core.db import get_session
 from app.core.permissions import has
 from app.core.security import current_user
-from app.models import CLOSED_ORDER_STATES, Order, User
+from app.models import CLOSED_ORDER_STATES, Machine, MaintenanceEvent, Order, User
+from app.models.factory import MachineTelemetryHealth
 
 router = APIRouter(tags=["guide"])
 
@@ -43,13 +46,16 @@ class Guide:
     owner: str = "person"  # "system" when the app itself needs attention, not a business decision
     steps: list[Step] = field(default_factory=list)
     glow: list[str] = field(default_factory=list)  # spots that show the problem on the order page
+    custom_link: str | None = None
 
     @property
     def link(self) -> str:
-        return f"/orders/{self.order_id}?guide=1"
+        return self.custom_link or f"/orders/{self.order_id}?guide=1"
 
     def out(self) -> dict:
-        return asdict(self) | {"link": self.link}
+        data = asdict(self)
+        data.pop("custom_link", None)
+        return data | {"link": self.link}
 
 
 # Blocker code -> (title, fix, who can fix it, stage, spot to point at)
@@ -236,14 +242,147 @@ def can_fix(user: User, guide: Guide) -> bool:
     return has(user, "orders.view") and has(user, guide.capability)
 
 
+def _machine_plc_guide(machine: Machine, state: str, last_error: str | None, *, is_admin: bool) -> Guide | None:
+    if state not in ("disconnected", "stale"):
+        return None
+    if state == "disconnected":
+        title = "PLC connection lost"
+        fix = (
+            f"{machine.code} lost its PLC connection (the displayed status is the last known value, "
+            "not a machine breakdown)."
+        )
+        if last_error:
+            fix += f" Last error: {last_error}."
+    else:
+        title = "PLC telemetry is stale"
+        fix = (
+            f"{machine.code} PLC heartbeat stopped advancing; the displayed status may be out of date "
+            "(not a machine breakdown)."
+        )
+    steps = [
+        Step(
+            f"/?machine={machine.code}",
+            fix,
+            f"machine:{machine.code}",
+            f"Check PLC status for {machine.code}",
+        )
+    ]
+    if is_admin:
+        steps.append(
+            Step(
+                "/settings?tab=plc",
+                "Open Settings -> PLC and press Test connection (Probe) to check OpenPLC.",
+                "plc-probe",
+            )
+        )
+    return Guide(
+        str(machine.id),
+        machine.code,
+        f"plc_{state}",
+        title,
+        fix,
+        "floor.view",
+        owner="system",
+        steps=steps,
+        glow=[f"machine:{machine.code}"],
+        custom_link=f"/?machine={machine.code}&guide=1",
+    )
+
+
+async def plc_guides(session: AsyncSession, user: User, now: datetime | None = None) -> list[Guide]:
+    if not has(user, "floor.view"):
+        return []
+    now = now or datetime.now(UTC)
+    machines = list(await session.scalars(select(Machine).where(Machine.data_source == "plc").order_by(Machine.code)))
+    if not machines:
+        return []
+    health_map = {
+        row.machine_id: row
+        for row in await session.scalars(
+            select(MachineTelemetryHealth).where(MachineTelemetryHealth.machine_id.in_([m.id for m in machines]))
+        )
+    }
+    stale_seconds = PlcSettings().heartbeat_seconds
+    is_admin = has(user, "settings.manage")
+    guides: list[Guide] = []
+    for machine in machines:
+        health = health_map.get(machine.id)
+        state = telemetry(health, machine.data_source, now, stale_seconds)["state"]
+        guide = _machine_plc_guide(machine, state, health.last_error if health else None, is_admin=is_admin)
+        if guide:
+            guides.append(guide)
+    return guides
+
+
 @router.get("/guide/problems")
 async def problems(session: AsyncSession = Depends(get_session), user: User = Depends(current_user)):
-    """Orders stuck on something this user can fix, for Ping's badge and its "Needs you" list."""
-    if not has(user, "orders.view"):
-        return []
-    waited_since = datetime.now(UTC) - STUCK_AFTER
-    guides = await guides_for(session, await open_orders(session, waited_since=waited_since))
-    return [guide.out() for guide in guides if can_fix(user, guide)]
+    """Orders and PLC feeds needing attention, for Ping's badge and its "Needs you" list."""
+    out: list[dict] = []
+    if has(user, "orders.view"):
+        waited_since = datetime.now(UTC) - STUCK_AFTER
+        guides = await guides_for(session, await open_orders(session, waited_since=waited_since))
+        out.extend(guide.out() for guide in guides if can_fix(user, guide))
+    if has(user, "floor.view"):
+        out.extend(guide.out() for guide in await plc_guides(session, user))
+    return out
+
+
+@router.get("/machines/{machine_ref}/guide")
+async def guide_for_machine(
+    machine_ref: str, session: AsyncSession = Depends(get_session), user: User = Depends(current_user)
+):
+    """Guide for a machine with a stale/disconnected PLC feed or active breakdown. Null when healthy."""
+    if not has(user, "floor.view"):
+        raise HTTPException(403, "Your department cannot view the factory floor")
+    machine = None
+    try:
+        machine = await session.get(Machine, UUID(machine_ref))
+    except ValueError:
+        machine = await session.scalar(select(Machine).where(func.upper(Machine.code) == machine_ref.strip().upper()))
+    if machine is None:
+        raise HTTPException(404, "Machine not found")
+    now = datetime.now(UTC)
+    if machine.data_source == "plc":
+        health = await session.get(MachineTelemetryHealth, machine.id)
+        state = telemetry(health, machine.data_source, now, PlcSettings().heartbeat_seconds)["state"]
+        guide = _machine_plc_guide(
+            machine, state, health.last_error if health else None, is_admin=has(user, "settings.manage")
+        )
+        if guide:
+            return guide.out()
+    if machine.status in ("down", "maintenance"):
+        breakdown = await session.scalar(
+            select(MaintenanceEvent)
+            .where(
+                MaintenanceEvent.machine_id == machine.id,
+                MaintenanceEvent.maintenance_type == "breakdown",
+                MaintenanceEvent.end_at.is_(None),
+            )
+            .order_by(MaintenanceEvent.start_at.desc())
+            .limit(1)
+        )
+        reason = breakdown.note if breakdown and breakdown.note else f"{machine.code} is {machine.status}"
+        fix = f"{reason}. Inspect the machine drawer and check replan approvals if jobs are impacted."
+        return Guide(
+            str(machine.id),
+            machine.code,
+            "machine_down",
+            f"{machine.code} is {machine.status}",
+            fix,
+            "floor.view",
+            owner="person",
+            steps=[
+                Step(
+                    f"/?machine={machine.code}",
+                    fix,
+                    f"machine:{machine.code}",
+                    f"Check PLC status for {machine.code}",
+                )
+            ],
+            glow=[f"machine:{machine.code}"],
+            custom_link=f"/?machine={machine.code}&guide=1",
+        ).out()
+    return None
 
 
 @router.get("/orders/{order_id}/guide")

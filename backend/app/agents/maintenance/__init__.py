@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import or_, select
 
 from app.agents.maintenance.repair import expected_end, typical_repair_hours
+from app.agents.plc.modbus import fault_code_from_note, fault_repair_hours
 from app.api.settings import effective_settings
 from app.core.audit import write_audit
 from app.core.db import session_scope
@@ -44,7 +45,8 @@ async def scan(now=None):
             if event.maintenance_type == "breakdown" and to is None:
                 if now - event.start_at < timedelta(minutes=min_minutes):
                     continue  # maybe just a short stop; look again on the next scan
-                to = expected_end(event.start_at, now, repairs.get(event.machine_id))
+                estimate = repairs.get(event.machine_id) or fault_repair_hours(fault_code_from_note(event.note))
+                to = expected_end(event.start_at, now, estimate)
             data = {
                 "machine_id": str(event.machine_id),
                 "from": event.start_at.isoformat(),
