@@ -339,8 +339,11 @@ class CustomerMessageOut(ApiModel):
     plan_option_id: uuid.UUID | None
     subject: str
     draft_text: str
-    status: Literal["draft", "sent_by_sales"]
+    status: Literal["draft", "sent_by_sales", "sent_by_gmail"]
     sent_at: datetime | None
+    # Filled on GET only: where "Send by Gmail" would write, and whether the shared Gmail can send now.
+    send_to: str | None = None
+    can_send_by_gmail: bool = False
 
 
 # ---- materials (P2) ----
@@ -810,9 +813,9 @@ BlockerCode = Literal[
     "dfm_choice_required",
 ]
 ActionCode = Literal[
-    "release_intake", "review_fields", "open_plan_review", "approve_plan", "replan", "counter_offer",
+    "release_intake", "treat_as_po", "review_fields", "open_plan_review", "approve_plan", "replan", "counter_offer",
     "decline", "ask_question", "customer_accepted", "customer_rejected", "handle_customer_reply",
-    "mark_reply_sent", "retry", "cancel", "open_simulator",
+    "mark_reply_sent", "send_reply", "retry", "cancel", "open_simulator",
 ]
 
 
@@ -857,7 +860,7 @@ class ActionOut(ApiModel):
 
 class OrderProgress(ApiModel):
     current_stage: StageKey | None
-    outcome: Literal["completed", "cancelled", "rejected", "declined", "failed"] | None
+    outcome: Literal["completed", "cancelled", "rejected", "declined", "failed", "not_po"] | None
     stages: list[StageOut]
     task: TaskOut | None
     blockers: list[BlockerOut]

@@ -1156,3 +1156,22 @@ An agent is not answering	有代理没有响应	Satu ejen tidak menjawab
 Order records are out of step	订单记录不一致	Rekod pesanan tidak selari
 PO can't be confirmed yet	PO 暂时无法确认	PO belum boleh disahkan
 PO fields need a check	PO 字段需要检查	Medan PO perlu disemak
+Not a PO	不是采购订单	Bukan PO
+Not a purchase order	不是采购订单	Bukan pesanan belian
+This is a PO, read it	这是采购订单，读取它	Ini PO, baca ia
+Emails that are not purchase orders	不是采购订单的邮件	E-mel yang bukan pesanan belian
+New emails are checked first: only emails with PO words or a real file become orders, and emails the AI finds no PO in go to Not a PO. Use this once to move older non-PO emails out of PO review. Nothing is deleted.	新邮件会先被检查：只有包含采购订单字眼或真实文件的邮件才会成为订单，AI 找不到采购订单的邮件会归入“不是采购订单”。用此按钮一次，把旧的非采购订单邮件移出采购订单审核。不会删除任何内容。	E-mel baharu disemak dahulu: hanya e-mel dengan perkataan PO atau fail sebenar menjadi pesanan, dan e-mel yang AI tidak jumpa PO pergi ke Bukan PO. Gunakan ini sekali untuk alihkan e-mel lama yang bukan PO keluar dari semakan PO. Tiada apa dipadam.
+Move non-PO emails out of review	把非采购订单邮件移出审核	Alihkan e-mel bukan PO keluar dari semakan
+See Not a PO emails	查看不是采购订单的邮件	Lihat e-mel Bukan PO
+No non-PO emails found.	没有找到非采购订单邮件。	Tiada e-mel bukan PO dijumpai.
+Moved {count} emails to Not a PO: {orders}	已把 {count} 封邮件移到“不是采购订单”：{orders}	{count} e-mel dialihkan ke Bukan PO: {orders}
+Move non-PO emails out of review?	把非采购订单邮件移出审核？	Alihkan e-mel bukan PO keluar dari semakan?
+Move them	移动	Alihkan
+Orders from emails with no PO words and no file, or where the AI found no PO number and no items, move to Not a PO. Each one can be brought back with “This is a PO, read it”.	来自没有采购订单字眼也没有文件的邮件，或 AI 找不到采购订单号和项目的订单，会移到“不是采购订单”。每一张都可以用“这是采购订单，读取它”找回。	Pesanan daripada e-mel tanpa perkataan PO dan tanpa fail, atau yang AI tidak jumpa nombor PO dan item, dialihkan ke Bukan PO. Setiap satu boleh dibawa balik dengan “Ini PO, baca ia”.
+Send to	发送给	Hantar kepada
+sent by Gmail {time}	已通过 Gmail 发送 {time}	dihantar melalui Gmail {time}
+marked sent {time}	已标记为已发送 {time}	ditanda dihantar {time}
+I sent it myself	我已自己发送	Saya sudah hantar sendiri
+Send by Gmail	通过 Gmail 发送	Hantar melalui Gmail
+Send reply by Gmail	通过 Gmail 发送回复	Hantar balasan melalui Gmail
+The app does not email this reply. Send it yourself, then press Mark as sent. Connect the shared Gmail (Settings, Mailbox) to send it from here.	应用不会自动发送此回复。请自己发送，然后按“标记为已发送”。连接共享 Gmail（设置，邮箱）即可从这里发送。	Aplikasi tidak menghantar balasan ini. Hantar sendiri, kemudian tekan Tanda sebagai dihantar. Sambungkan Gmail kongsi (Tetapan, Peti mel) untuk menghantar dari sini.

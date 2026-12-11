@@ -107,8 +107,9 @@ FIXES = {
     ),
     "reply_draft_unsent": (
         "Reply to customer not sent",
-        "Send the drafted reply to the customer, then press Mark reply sent.",
-        "orders.review", "schedule", "action:mark_reply_sent",
+        "Press Send reply by Gmail to email it to the customer. If you already sent it another way, "
+        "press I sent it myself (Mark reply sent).",
+        "orders.review", "schedule", "action:send_reply",
     ),
     "workflow_failed": (
         "A step failed",
@@ -154,8 +155,8 @@ async def field_check_guide(session: AsyncSession, order: Order) -> Guide:
         if match and match[2] == "part_number" and reason == "Part could not be uniquely matched":
             part = values.get(name) or "on this line"
             steps.append(Step(
-                path, f"Part {part} is not in the system yet. Ask Ping to add it: it copies the machine steps "
-                      "from a similar part, and you check them before it is saved.",
+                path, f"Part {part} is not in the system yet. Press “Ask Ping to do it”: Ping prepares a card that "
+                      "adds the part, copying the machine steps from a similar part. Check it and tap Apply.",
                 f"field:{name}", f"Add the missing part for {order.order_number}",
             ))
         elif name == "customer_name" and reason == "Customer could not be matched":
@@ -166,7 +167,8 @@ async def field_check_guide(session: AsyncSession, order: Order) -> Guide:
         else:
             hint = BLOCKING_HINTS.get(reason)
             steps.append(Step(path, f"{field_title(name)}: {reason}" + (f". Fix: {hint}." if hint else "."), f"field:{name}"))
-    if steps:
+    blocked = bool(steps)
+    if blocked:
         title = "PO can't be confirmed yet"
         fix = " ".join(step.text for step in steps[:2]) + " Then press Confirm fields."
     else:
@@ -177,7 +179,10 @@ async def field_check_guide(session: AsyncSession, order: Order) -> Guide:
         if flagged:
             steps.append(Step(path, "Compare the highlighted fields with the PO and correct any that are wrong.",
                               f"field:{flagged[0]}"))
-    steps.append(Step(path, "Press Confirm fields.", "field-check-confirm", f"Confirm the fields of {order.order_number}"))
+    if blocked:  # something must be fixed first: asking Ping to confirm now would fail
+        steps.append(Step(path, "When the steps above are done, press Confirm fields.", "field-check-confirm"))
+    else:
+        steps.append(Step(path, "Press Confirm fields.", "field-check-confirm", f"Confirm the fields of {order.order_number}"))
     glow.append("field-check-confirm")
     return Guide(str(order.id), order.order_number, "fields_need_review", title, fix, "orders.review",
                  steps=steps, glow=glow)

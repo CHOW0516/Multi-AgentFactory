@@ -37,6 +37,7 @@ export function QuickChat({ launcher, onOpen }: {
   const guideGaze = useGuide((state) => state.gaze);
   const pingPrompt = useGuide((state) => state.pingPrompt);
   const takePingPrompt = useGuide((state) => state.takePingPrompt);
+  const stopGuide = useGuide((state) => state.stop);
   const problems = useProblems().data ?? [];
   const effects = useGuideEffects();
   const ping = pingPosition(guideAt ?? position, viewport);
@@ -72,15 +73,15 @@ export function QuickChat({ launcher, onOpen }: {
 
   useEffect(() => { if (open) composer.current?.focus(); }, [open]);
 
-  // "Ask Ping to do it" from the guide: open the composer with the question ready to send.
+  // "Ask Ping to do it" from the guide: open the chat and send the question right away.
   useEffect(() => {
     if (!pingPrompt) return;
     const prompt = takePingPrompt();
     if (!prompt) return;
     onOpen();
     setOpen(true);
-    setInput(prompt);
-  }, [pingPrompt, takePingPrompt, onOpen]);
+    void submit(undefined, prompt);
+  });
 
   function movePing(point: Point, dropped: boolean) {
     const next = pingPosition(point, viewportSize());
@@ -97,14 +98,15 @@ export function QuickChat({ launcher, onOpen }: {
   }
 
   function activate() {
+    if (guideAt) stopGuide();  // opening Ping ends the walk-through so the two never overlap
     if (open) { dismiss(); return; }
     onOpen();
     setOpen(true);
   }
 
-  async function submit(event?: FormEvent) {
+  async function submit(event?: FormEvent, asked?: string) {
     event?.preventDefault();
-    const message = input.trim();
+    const message = (asked ?? input).trim();
     if (!message || waiting || pending.current || composing.current || !isCurrentChatAccount(account)) return;
     pending.current = true;
     composer.current?.focus();
@@ -157,7 +159,7 @@ export function QuickChat({ launcher, onOpen }: {
         <h2>{t("Chat with Ping")}</h2>
         <button className="icon-button" type="button" onClick={dismiss} aria-label={t("Close composer")}>×</button>
       </div>}
-      {open && problems.length > 0 && <div className="ping-needs-you" data-testid="ping-needs-you">
+      {open && problems.length > 0 && !chat && !waiting && <div className="ping-needs-you" data-testid="ping-needs-you">
         <strong>{t("Needs you")}</strong>
         <ul>{problems.slice(0, 3).map((problem) => <li key={problem.order_id}>
           <span><b>{problem.order_number}</b> · {t(problem.title)}</span>

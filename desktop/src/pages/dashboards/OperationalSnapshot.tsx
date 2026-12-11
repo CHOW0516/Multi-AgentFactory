@@ -18,7 +18,7 @@ import { Icon } from "../../shell/icons";
 import { sortApprovals } from "../approvals/ApprovalsPage";
 import { proposalLabels, type ActionProposal } from "../approvals/proposal-types";
 
-const CLOSED_ORDER_STATES = new Set<OrderState>(["COMPLETED", "CANCELLED", "REJECTED", "DECLINED"]);
+const CLOSED_ORDER_STATES = new Set<OrderState>(["COMPLETED", "CANCELLED", "REJECTED", "DECLINED", "NOT_PO"]);
 const INTAKE_ATTENTION_STATES = new Set<OrderState>([
   "RECEIVED", "EXTRACTED", "SENDER_REVIEW", "NEEDS_FIELD_CHECK",
   "FAILED", "REPLY_DRAFTED", "CUSTOMER_REPLIED", "WAITING_CUSTOMER",

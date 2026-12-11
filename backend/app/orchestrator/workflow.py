@@ -276,7 +276,12 @@ async def apply_result(session, order, run, action, data):
         if data["order_id"] != str(order.id):
             raise ValueError("Extraction result references a different order")
         await transition(session, order, run, "EXTRACTED")
-        if data["fields_needing_check"] or data["quotation_mismatches"]:
+        from app.agents.order.extraction import no_po_found
+
+        if await no_po_found(session, order):
+            # An email that is not a purchase order: no PO review, no alerts. Sales can bring it back.
+            await transition(session, order, run, "NOT_PO")
+        elif data["fields_needing_check"] or data["quotation_mismatches"]:
             await transition(session, order, run, "NEEDS_FIELD_CHECK")
             notify(
                 session,

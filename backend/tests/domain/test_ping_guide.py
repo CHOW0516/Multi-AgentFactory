@@ -28,7 +28,7 @@ async def test_guide_for_a_missing_part_points_at_the_field_and_offers_ping(cata
     assert first["target"] == "field:lines[0].part_number"
     assert first["ping_prompt"] == f"Add the missing part for {order.order_number}"
     assert first["path"] == f"/orders/{order.id}?stage=po_review"
-    assert last["target"] == "field-check-confirm"
+    assert last["target"] == "field-check-confirm" and last["ping_prompt"] is None  # confirm would fail until fixed
     assert "field:lines[0].part_number" in guide["glow"]
     assert guide["link"] == f"/orders/{order.id}?guide=1"
 
@@ -38,6 +38,7 @@ async def test_guide_without_blockers_asks_to_compare_and_confirm(catalog, fake_
     guide = (await client.get(f"/api/orders/{order.id}/guide", headers=auth_headers("sales"))).json()
     assert guide["title"] == "PO fields need a check"
     assert [step["target"] for step in guide["steps"]] == ["field:due_date", "field-check-confirm"]
+    assert guide["steps"][-1]["ping_prompt"] == f"Confirm the fields of {order.order_number}"
 
 
 async def test_sender_review_guide_points_at_its_button(db_session, client, auth_headers, catalog):
@@ -76,7 +77,7 @@ async def test_stuck_order_alerts_once_with_a_fix_it_link(catalog, fake_ai, db_s
     assert len(sales) == 1
     assert sales[0].title == f"{number} needs you: PO can't be confirmed yet"
     assert sales[0].link == f"/orders/{order_id}?guide=1" and sales[0].actionable
-    assert "Ask Ping to add it" in sales[0].body
+    assert "Ask Ping to do it" in sales[0].body
 
 
 async def test_diagnosis_gives_ping_the_show_me_link(catalog, fake_ai, db_session, users):
@@ -85,7 +86,7 @@ async def test_diagnosis_gives_ping_the_show_me_link(catalog, fake_ai, db_sessio
     await db_session.refresh(order)
     result = await diagnose_order(db_session, order, admin)
     assert result["fix"]["show_me_link"] == f"/orders/{order.id}?guide=1"
-    assert result["fix"]["steps"][-1] == "Press Confirm fields."
+    assert result["fix"]["steps"][-1] == "When the steps above are done, press Confirm fields."
 
 
 async def test_plan_waiting_guide_offers_ping_approval(db_session, fake_broker, client, auth_headers):

@@ -59,6 +59,10 @@ export function OrderDetailPage() {
     mutationFn: () => apiFetch(`/orders/${orderId}/customer-message/sent`, { method: "POST" }),
     onSuccess: () => { void refreshOrder(); void queryClient.invalidateQueries({ queryKey: ["orders"] }); },
   });
+  const sendByGmail = useMutation({
+    mutationFn: () => apiFetch(`/orders/${orderId}/customer-message/send`, { method: "POST" }),
+    onSettled: () => { void refreshOrder(); void queryClient.invalidateQueries({ queryKey: ["orders"] }); },
+  });
 
   const userName = (userId: string | null) => itemsOf(usersQuery.data).find((user) => user.id === userId)?.name;
 
@@ -164,15 +168,33 @@ export function OrderDetailPage() {
                 <h2 className="section-title">{t("Customer reply")}</h2>
                 {message ? (
                   <>
-                    <p className="small muted">{message.subject} · {message.status === "sent_by_sales" ? `sent ${formatDateTime(message.sent_at)}` : t("draft")}</p>
+                    <p className="small muted" data-testid="customer-reply-status">{message.subject} · {message.status === "draft" ? t("draft")
+                      : t(message.status === "sent_by_gmail" ? "sent by Gmail {time}" : "marked sent {time}", { time: formatDateTime(message.sent_at) })}</p>
+                    {message.status === "draft" && message.send_to ? <p className="small">{t("Send to")}: {message.send_to}</p> : null}
                     <pre className="message-preview" data-testid="customer-reply-draft">{message.draft_text}</pre>
                     {canMarkSent && message.status === "draft" ? (
                       <div className="dialog-footer">
-                        <button type="button" className="button button-primary" disabled={markSent.isPending} onClick={() => markSent.mutate()}>
-                          {t("Mark as sent")}
-                        </button>
+                        {message.can_send_by_gmail ? (
+                          <>
+                            <button type="button" className="button" disabled={markSent.isPending || sendByGmail.isPending} onClick={() => markSent.mutate()}>
+                              {t("I sent it myself")}
+                            </button>
+                            <button type="button" className="button button-primary" data-testid="send-reply-gmail"
+                              disabled={markSent.isPending || sendByGmail.isPending} onClick={() => sendByGmail.mutate()}>
+                              {t(sendByGmail.isPending ? "Sending…" : "Send by Gmail")}
+                            </button>
+                          </>
+                        ) : (
+                          <button type="button" className="button button-primary" disabled={markSent.isPending} onClick={() => markSent.mutate()}>
+                            {t("Mark as sent")}
+                          </button>
+                        )}
                       </div>
                     ) : null}
+                    {message.status === "draft" && !message.can_send_by_gmail && canMarkSent ? (
+                      <p className="small muted">{t("The app does not email this reply. Send it yourself, then press Mark as sent. Connect the shared Gmail (Settings, Mailbox) to send it from here.")}</p>
+                    ) : null}
+                    {sendByGmail.isError ? <p className="error-text" role="alert">{sendByGmail.error.message}</p> : null}
                   </>
                 ) : <p className="muted small">{t("No reply drafted yet.")}</p>}
               </section>

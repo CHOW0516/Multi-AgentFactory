@@ -51,6 +51,7 @@ export function OneTapActions({ proposalId }: { proposalId: string }) {
   </>;
 }
 
+/** Ping's proposal: one-tap kinds get Apply and Reject right here; others open the review page. */
 export function ProposalCard({ proposal, onNavigate }: { proposal: ActionProposal; onNavigate?: () => void }) {
   const t = useText();
   return <div className="card compact stack chat-proposal">
@@ -69,6 +70,8 @@ export function ProposalCard({ proposal, onNavigate }: { proposal: ActionProposa
     {proposal.status === "stale" && proposal.result?.reason && <p className="error-text" role="alert">{proposal.result.reason}</p>}
   </div>;
 }
+
+export const ChatProposalCard = ProposalCard;
 
 export function ProposalBundle({
   proposals,

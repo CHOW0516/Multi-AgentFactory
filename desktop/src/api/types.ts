@@ -16,7 +16,7 @@ export type OrderState =
   | "RECEIVED" | "EXTRACTED" | "NEEDS_FIELD_CHECK" | "DESIGNING" | "VERIFIED" | "MATERIALS_WAITING" | "MATERIAL_CHECKED" | "PLANNED"
   | "WAITING_APPROVAL" | "RECHECKING" | "CONFIRMED" | "REPLY_DRAFTED" | "CUSTOMER_REPLIED"
   | "IN_PRODUCTION" | "COMPLETED" | "REJECTED" | "DECLINED" | "REPLAN_NEEDED" | "SCHEDULE_BLOCKED" | "FAILED"
-  | "WAITING_CUSTOMER" | "CANCELLED" | "SENDER_REVIEW";
+  | "WAITING_CUSTOMER" | "CANCELLED" | "SENDER_REVIEW" | "NOT_PO";
 export type AgentName =
   | "orchestrator" | "order" | "material" | "planning" | "quality" | "plc" | "monitoring" | "maintenance" | "simulator" | "api";
 
@@ -52,7 +52,7 @@ export interface DeliveryConfidence { chance_on_time: number | null; likely_date
 export interface PlanOptionOut { id: Uuid; option_type: PlanOptionType; finish_date: IsoDate; split_quantity_first: DecimalString | null; split_finish_date_first: IsoDate | null; overtime_hours: DecimalString; extra_cost: DecimalString; energy_kwh?: DecimalString | null; energy_cost?: DecimalString | null; margin: DecimalString | null; machine_load: Record<string, number> | null; impacted_orders: ImpactedOrder[]; explanation: string | null; is_recommended: boolean; status: string; confidence?: DeliveryConfidence | null }
 export interface MaterialNeed { material_id: Uuid; material_code: string; material_name: string; unit: string; needed: DecimalString; available: DecimalString; held: DecimalString; short: DecimalString; arrives: IsoDate | null; last_counted_at: IsoDateTime | null }
 export interface MaterialStatusOut { material_ready_date: IsoDate | null; hold_expires_at: IsoDateTime | null; needs: MaterialNeed[]; data_warnings: string[] }
-export interface CustomerMessageOut { id: Uuid; order_id: Uuid; plan_option_id: Uuid | null; subject: string; draft_text: string; status: "draft" | "sent_by_sales"; sent_at: IsoDateTime | null }
+export interface CustomerMessageOut { id: Uuid; order_id: Uuid; plan_option_id: Uuid | null; subject: string; draft_text: string; status: "draft" | "sent_by_sales" | "sent_by_gmail"; sent_at: IsoDateTime | null; send_to?: string | null; can_send_by_gmail?: boolean }
 
 // ---- materials / quotations / planning (P2) ----
 export type MovementType = "receive" | "issue" | "scrap" | "return" | "adjust";
@@ -289,7 +289,7 @@ export type BlockerCode =
 export type ActionCode =
   | "release_intake" | "review_fields" | "open_plan_review" | "approve_plan" | "replan" | "counter_offer"
   | "decline" | "ask_question" | "customer_accepted" | "customer_rejected" | "handle_customer_reply"
-  | "mark_reply_sent" | "retry" | "cancel" | "open_simulator";
+  | "mark_reply_sent" | "send_reply" | "retry" | "cancel" | "open_simulator" | "treat_as_po";
 
 export interface StageOut {
   key: StageKey;
@@ -333,7 +333,7 @@ export interface ActionOut {
 export interface OrderProgress {
   dfm_needed?: boolean | null;
   current_stage: StageKey | null;
-  outcome: null | "completed" | "cancelled" | "rejected" | "declined" | "failed";
+  outcome: null | "completed" | "cancelled" | "rejected" | "declined" | "failed" | "not_po";
   stages: StageOut[];
   task: TaskOut | null;
   blockers: BlockerOut[];
