@@ -68,6 +68,7 @@ const OUTCOME_LABELS: Record<NonNullable<OrderProgressModel["outcome"]>, string>
   rejected: "Rejected",
   declined: "Declined",
   failed: "Failed",
+  not_po: "Not a purchase order",
 };
 
 function isStageKey(value: string | null): value is StageKey {
@@ -549,7 +550,7 @@ export function OrderProgress({
             {stageActions.map((action) => {
               const primary = action.code === "approve_plan" || action.code === "open_plan_review"
                 || action.code === "release_intake" || action.code === "review_fields"
-                || action.code === "mark_reply_sent" || action.code === "customer_accepted";
+                || action.code === "mark_reply_sent" || action.code === "customer_accepted" || action.code === "treat_as_po";
               const danger = action.code === "cancel" || action.code === "decline";
               return (
                 <button

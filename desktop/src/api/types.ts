@@ -16,7 +16,7 @@ export type OrderState =
   | "RECEIVED" | "EXTRACTED" | "NEEDS_FIELD_CHECK" | "DESIGNING" | "VERIFIED" | "MATERIALS_WAITING" | "MATERIAL_CHECKED" | "PLANNED"
   | "WAITING_APPROVAL" | "RECHECKING" | "CONFIRMED" | "REPLY_DRAFTED" | "CUSTOMER_REPLIED"
   | "IN_PRODUCTION" | "COMPLETED" | "REJECTED" | "DECLINED" | "REPLAN_NEEDED" | "SCHEDULE_BLOCKED" | "FAILED"
-  | "WAITING_CUSTOMER" | "CANCELLED" | "SENDER_REVIEW";
+  | "WAITING_CUSTOMER" | "CANCELLED" | "SENDER_REVIEW" | "NOT_PO";
 export type AgentName =
   | "orchestrator" | "order" | "material" | "planning" | "quality" | "plc" | "monitoring" | "maintenance" | "simulator" | "api";
 
@@ -211,7 +211,7 @@ export type BlockerCode =
 export type ActionCode =
   | "release_intake" | "review_fields" | "open_plan_review" | "approve_plan" | "replan" | "counter_offer"
   | "decline" | "ask_question" | "customer_accepted" | "customer_rejected" | "handle_customer_reply"
-  | "mark_reply_sent" | "retry" | "cancel" | "open_simulator";
+  | "mark_reply_sent" | "retry" | "cancel" | "open_simulator" | "treat_as_po";
 
 export interface StageOut {
   key: StageKey;
@@ -255,7 +255,7 @@ export interface ActionOut {
 export interface OrderProgress {
   dfm_needed?: boolean | null;
   current_stage: StageKey | null;
-  outcome: null | "completed" | "cancelled" | "rejected" | "declined" | "failed";
+  outcome: null | "completed" | "cancelled" | "rejected" | "declined" | "failed" | "not_po";
   stages: StageOut[];
   task: TaskOut | null;
   blockers: BlockerOut[];

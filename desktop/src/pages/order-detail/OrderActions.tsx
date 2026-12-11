@@ -8,7 +8,7 @@ import { Dialog } from "../../components/Dialog";
 import { useCan } from "../../components/roles";
 import { useText } from "../../i18n/locale";
 
-const CLOSED = ["COMPLETED", "REJECTED", "DECLINED", "CANCELLED"];
+const CLOSED = ["COMPLETED", "REJECTED", "DECLINED", "CANCELLED", "NOT_PO"];
 
 export function OrderActions({ order }: { order: OrderDetail }) {
   const t = useText();

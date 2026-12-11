@@ -784,7 +784,7 @@ BlockerCode = Literal[
     "dfm_choice_required",
 ]
 ActionCode = Literal[
-    "release_intake", "review_fields", "open_plan_review", "approve_plan", "replan", "counter_offer",
+    "release_intake", "treat_as_po", "review_fields", "open_plan_review", "approve_plan", "replan", "counter_offer",
     "decline", "ask_question", "customer_accepted", "customer_rejected", "handle_customer_reply",
     "mark_reply_sent", "retry", "cancel", "open_simulator",
 ]
@@ -831,7 +831,7 @@ class ActionOut(ApiModel):
 
 class OrderProgress(ApiModel):
     current_stage: StageKey | None
-    outcome: Literal["completed", "cancelled", "rejected", "declined", "failed"] | None
+    outcome: Literal["completed", "cancelled", "rejected", "declined", "failed", "not_po"] | None
     stages: list[StageOut]
     task: TaskOut | None
     blockers: list[BlockerOut]
