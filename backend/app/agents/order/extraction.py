@@ -287,14 +287,24 @@ def new_customer_code(name: str, taken: set[str]) -> str:
     return code
 
 
-async def customer_from_sender(session: AsyncSession, document: SourceDocument, rows: list[ExtractedField]) -> None:
+async def customer_from_sender(
+    session: AsyncSession, document: SourceDocument, rows: list[ExtractedField], linked_customer_id: UUID | None = None
+) -> None:
     """Email POs only (the sender was already trusted or accepted by sales). When the PO's customer name
-    is not in master data, use the one customer the sender's email belongs to, or add the customer."""
+    is not in master data, use the one customer the sender's email belongs to, or add the customer.
+    An order already linked to a customer gets no new customer: sales checks the name instead."""
     row = next((item for item in rows if item.field_name == "customer_name"), None)
     if row is None or not document.email_from:
         return
     name = (row.corrected_value if row.corrected_value is not None else row.value or "").strip()
     if name and await match_customer(session, name):
+        return
+    linked = await session.get(Customer, linked_customer_id) if linked_customer_id else None
+    if linked is not None:
+        # Sales picks: type the linked code to keep it, or the right customer. Never a silent new customer.
+        row.needs_check = True
+        note = f"Order is linked to {linked.code} ({linked.name}) but the PO names {name or 'no customer'}"
+        row.check_reason = "; ".join(filter(None, [note, row.check_reason]))[:200]
         return
     address = address_of(document.email_from)
     # Two POs from the same new sender at once must not add the customer twice.
@@ -339,7 +349,7 @@ async def add_customer_for_review(order_id: UUID) -> None:
         if document is None or not document.email_from:
             return
         rows = list(await session.scalars(select(ExtractedField).where(ExtractedField.order_id == order_id)))
-        await customer_from_sender(session, document, rows)
+        await customer_from_sender(session, document, rows, order.customer_id)
 
 
 async def match_part(

@@ -994,3 +994,6 @@ button.gantt-bar { cursor: pointer; }
 .size-boxes { display: inline-flex; align-items: center; gap: 4px; }
 .size-box { display: inline-flex; align-items: center; gap: 4px; }
 .size-box input { width: 4.5em; }
+
+/* Orders grouped by customer: a line above each customer's first order. */
+.row-group-start td { border-top: 2px solid var(--color-border-strong); }

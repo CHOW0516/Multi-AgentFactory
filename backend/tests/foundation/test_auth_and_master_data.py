@@ -107,3 +107,22 @@ async def test_update_writes_audit_with_new_updated_at(client, auth_headers, db_
     assert changed.status_code == 200, changed.text
     audit = await db_session.scalar(select(AuditLog).where(AuditLog.entity == "customers", AuditLog.action == "update"))
     assert audit is not None
+
+
+async def test_renaming_a_customer_with_orders_needs_confirmation(client, auth_headers, db_session):
+    from app.models import Customer, Order
+
+    customer = Customer(code="CORAL", name="Coral Electronics")
+    db_session.add(customer)
+    await db_session.flush()
+    db_session.add(Order(order_number="SO-RENAME-1", status="VERIFIED", customer_id=customer.id))
+    await db_session.commit()
+    url, headers = f"/api/customers/{customer.id}", auth_headers("planner")
+
+    blocked = await client.patch(url, json={"code": "CORAL", "name": "Louis Precision"}, headers=headers)
+    assert blocked.status_code == 409 and "1 orders use CORAL (Coral Electronics)" in blocked.json()["detail"]
+    # Other details can change freely.
+    email = await client.patch(url, json={"code": "CORAL", "name": "Coral Electronics", "email": "po@coral.test"}, headers=headers)
+    assert email.status_code == 200
+    renamed = await client.patch(url + "?confirm_rename=true", json={"code": "CORAL", "name": "Louis Precision"}, headers=headers)
+    assert renamed.status_code == 200 and renamed.json()["name"] == "Louis Precision"

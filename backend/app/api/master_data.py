@@ -17,7 +17,7 @@ from app.core.audit import write_audit
 from app.core.db import get_session
 from app.core.permissions import can, require
 from app.core.security import current_user, hash_password
-from app.models import BomLine, Customer, Holiday, Machine, Part, Routing, Shift, Supplier, User
+from app.models import BomLine, Customer, Holiday, Machine, Order, Part, Routing, Shift, Supplier, User
 from app.models.base import TableBase
 from app.schemas.api import (
     BomLineIn,
@@ -169,10 +169,22 @@ async def update_customer(
     body: CustomerIn,
     session: AsyncSession = Depends(get_session),
     user: User = Depends(require("master_data.manage")),
+    confirm_rename: bool = False,
 ):
-    return await update_row(
-        session, user, await get_or_404(session, Customer, customer_id), changed_values(body)
-    )
+    customer = await get_or_404(session, Customer, customer_id)
+    values = changed_values(body)
+    renamed = {key for key in ("code", "name") if key in values and values[key] != getattr(customer, key)}
+    if renamed and not confirm_rename:
+        # Renaming a customer moves all its orders with it, and PO emails stop matching the old name.
+        order_count = await session.scalar(select(func.count()).select_from(Order).where(Order.customer_id == customer.id))
+        if order_count:
+            raise HTTPException(
+                409,
+                f"{order_count} orders use {customer.code} ({customer.name}). Renaming changes the customer on all of "
+                "them, and new POs with the old name will no longer match. To test with another customer, add a new "
+                "one instead. To rename anyway, send confirm_rename=true.",
+            )
+    return await update_row(session, user, customer, values)
 
 
 # ---- parts, BOM, routing ----
