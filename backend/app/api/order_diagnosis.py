@@ -150,7 +150,7 @@ async def confirm_blocking_entries(order_id) -> list[str]:
             rows = await field_rows(session, order_id)
             document = await session.get(SourceDocument, order.source_document_id) if order.source_document_id else None
             if document is not None:
-                await customer_from_sender(session, document, rows)  # Confirm adds the customer first
+                await customer_from_sender(session, document, rows, order.customer_id)  # Confirm adds the customer first
             reconciled = await reconcile(session, order, rows, review=True)
             return list(reconciled.blocking)
         finally:

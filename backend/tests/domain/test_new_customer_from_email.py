@@ -106,3 +106,24 @@ async def test_confirm_adds_the_customer_for_an_order_read_before_the_update(
     assert "Customer" not in response.json()["detail"] and "part number" in response.json()["detail"]
     customer = await db_session.scalar(select(Customer).where(Customer.name == "Old Buyer Bhd"))
     assert customer is not None and customer.email == "buyer@oldbuyer.example"  # kept despite the 422
+
+
+async def test_confirm_adds_no_customer_when_the_order_already_has_one(catalog, fake_ai, db_session, client, auth_headers):
+    # The order was read for ACME; then ACME was renamed in master data (as the Gmail test setup did to CORAL).
+    order, _, _ = await read_po(fake_ai, db_session, extraction(customer="ACME"))
+    assert order.customer_id == catalog.customer.id
+    document = await db_session.get(SourceDocument, order.source_document_id)
+    document.email_from = "Buyer <buyer@acme-real.example>"
+    order.status = "NEEDS_FIELD_CHECK"
+    catalog.customer.code, catalog.customer.name = "LOUIS", "Louis Precision"
+    order_id = order.id
+    await db_session.commit()
+
+    response = await client.post(f"/api/orders/{order_id}/fields/confirm", headers=auth_headers("sales"))
+    assert response.status_code == 422 and "Customer" in response.json()["detail"]
+    assert await db_session.scalar(select(func.count()).select_from(Customer)) == 1  # no second customer
+    row = await db_session.scalar(
+        select(ExtractedField).where(ExtractedField.order_id == order_id, ExtractedField.field_name == "customer_name")
+    )
+    await db_session.refresh(row)
+    assert "linked to LOUIS (Louis Precision) but the PO names ACME" in row.check_reason
