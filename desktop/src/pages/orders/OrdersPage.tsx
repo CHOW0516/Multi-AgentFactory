@@ -17,6 +17,24 @@ import { UploadPoDrawer } from "./UploadPoDrawer";
 import { useText } from "../../i18n/locale";
 
 /** A name people can read and say: "Coral Sdn Bhd · PO CORAL-PO-20277". The order code shows underneath. */
+const GROUP_KEY = "orders-group-by-customer";
+
+function customerKey(order: Pick<OrderSummary, "customer_name">): string {
+  return (order.customer_name ?? "").trim().toLowerCase();
+}
+
+/** Orders of one customer together (A to Z, orders without a customer last), keeping the list order inside each. */
+export function groupedByCustomer<Row extends Pick<OrderSummary, "customer_name">>(orders: Row[]): Row[] {
+  return orders
+    .map((order, index) => ({ order, index }))
+    .sort((first, second) => {
+      const [left, right] = [customerKey(first.order), customerKey(second.order)];
+      if (left !== right) return !left ? 1 : !right ? -1 : left.localeCompare(right);
+      return first.index - second.index;
+    })
+    .map(({ order }) => order);
+}
+
 export function orderTitle(order: Pick<OrderSummary, "customer_name" | "po_number" | "order_number">): string {
   const parts = [order.customer_name, order.po_number ? `PO ${order.po_number}` : null].filter(Boolean);
   return parts.length ? parts.join(" · ") : order.order_number;
@@ -76,6 +94,8 @@ export function OrdersPage() {
     search: "",
   }));
   const [needsDecisionOnly, setNeedsDecisionOnly] = useState(() => searchParams.get("needs_decision") === "1");
+  const [groupByCustomer, setGroupByCustomer] = useState(() => localStorage.getItem(GROUP_KEY) === "on");
+  const toggleGroup = (on: boolean) => { setGroupByCustomer(on); localStorage.setItem(GROUP_KEY, on ? "on" : "off"); };
   const ordersPath = buildOrdersQuery(filters);
   const ordersQuery = useQuery({ queryKey: ["orders", ordersPath], queryFn: () => apiFetch<Page<OrderSummary>>(ordersPath) });
   const customersQuery = useQuery({ queryKey: ["customers"], queryFn: () => apiFetch<CustomerOut[] | Page<CustomerOut>>("/customers") });
@@ -102,10 +122,16 @@ export function OrdersPage() {
     if (needsDecisionOnly) {
       items = items.filter((order) => order.stage?.state === "waiting");
     }
-    if (!searchText) return items;
-    return items.filter((order) => [order.order_number, order.po_number, order.customer_name]
-      .some((value) => value?.toLowerCase().includes(searchText)));
-  }, [allItems, filters.search, needsDecisionOnly]);
+    if (searchText) {
+      items = items.filter((order) => [order.order_number, order.po_number, order.customer_name]
+        .some((value) => value?.toLowerCase().includes(searchText)));
+    }
+    return groupByCustomer ? groupedByCustomer(items) : items;
+  }, [allItems, filters.search, needsDecisionOnly, groupByCustomer]);
+  // First order of each customer gets a divider line when grouped.
+  const groupStarts = useMemo(() => new Set(groupByCustomer
+    ? rows.filter((order, index) => index === 0 || customerKey(rows[index - 1]) !== customerKey(order)).map((order) => order.id)
+    : []), [rows, groupByCustomer]);
 
   const columns: Column<OrderSummary>[] = [
     { key: "order", header: "Order", render: (order) => (
@@ -218,13 +244,21 @@ export function OrdersPage() {
           {t("Needs decision")}
         </label>
         <label className="row small">
+          <input type="checkbox" checked={groupByCustomer} data-testid="group-by-customer"
+            onChange={(event) => toggleGroup(event.target.checked)} />
+          {t("Group by customer")}
+        </label>
+        <label className="row small">
           <input type="checkbox" checked={filters.lateRiskOnly} onChange={(event) => update({ lateRiskOnly: event.target.checked })} />
           {t("Late risk only")}
         </label>
       </div>
       <DataTable columns={columns} rows={rows} rowKey={(order) => order.id}
         onRowClick={(order) => navigate(`/orders/${order.id}`)}
-        rowClassName={(order) => ((order.stage?.state === "waiting" || orderTone(order.status) === "action") ? "row-action" : order.late_risk ? "row-warning" : "")}
+        rowClassName={(order) => [
+          (order.stage?.state === "waiting" || orderTone(order.status) === "action") ? "row-action" : order.late_risk ? "row-warning" : "",
+          groupStarts.has(order.id) ? "row-group-start" : "",
+        ].join(" ").trim()}
         isLoading={ordersQuery.isPending} error={ordersQuery.error} onRetry={() => void ordersQuery.refetch()}
         emptyText={t("No orders match these filters.")} caption={t("Orders")} />
       <UploadPoDrawer open={uploadOpen} onClose={() => setUploadOpen(false)} />
