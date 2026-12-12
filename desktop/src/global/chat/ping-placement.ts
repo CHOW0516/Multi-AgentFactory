@@ -1,6 +1,5 @@
 export type Point = { x: number; y: number };
 export type Size = { width: number; height: number };
-type Bounds = Point & Size;
 type Side = "right" | "left" | "below" | "above";
 
 export const pingWidth = 88;
@@ -38,6 +37,22 @@ export function savePingPosition(point: Point) {
   catch { /* The current placement still works when browser storage is unavailable. */ }
 }
 
+export function placePreview(ping: Point, viewport: Size, size: Size): Point & { side: Side } {
+  const { width, height } = size;
+  const x = insideViewport(ping.x + (pingWidth - width) / 2, viewport.width, width);
+  const y = insideViewport(ping.y + (pingHeight - height) / 2, viewport.height, height);
+  const candidates: (Point & { side: Side })[] = [
+    { x, y: ping.y - gap - height, side: "above" },
+    { x, y: ping.y + pingHeight + gap, side: "below" },
+    { x: ping.x + pingWidth + gap, y, side: "right" },
+    { x: ping.x - gap - width, y, side: "left" },
+  ];
+  const fit = candidates.find((point) =>
+    point.x === insideViewport(point.x, viewport.width, width)
+    && point.y === insideViewport(point.y, viewport.height, height));
+  return fit ?? { x, y: insideViewport(candidates[0].y, viewport.height, height), side: "above" };
+}
+
 export function placeComposer(ping: Point, viewport: Size, height: number): Point & { side: Side; width: number } {
   const width = Math.min(composerWidth, Math.max(0, viewport.width - margin * 2));
   const right = ping.x + pingWidth + gap;
@@ -62,30 +77,4 @@ export function placeComposer(ping: Point, viewport: Size, height: number): Poin
     x: verticalX, y: insideViewport(useBelow ? below : above, viewport.height, height), width,
     side: useBelow ? "below" : "above",
   };
-}
-
-export function placeNotifications(ping: Point, viewport: Size, size: Size, composer?: Bounds) {
-  const centerX = ping.x + pingWidth / 2;
-  const centerY = ping.y + pingHeight / 2;
-  const x = insideViewport(centerX - size.width / 2, viewport.width, size.width);
-  const y = insideViewport(centerY - size.height / 2, viewport.height, size.height);
-  const placements = [
-    { x: ping.x + pingWidth + gap, y, side: "right" },
-    { x: ping.x - gap - size.width, y, side: "left" },
-    { x, y: ping.y - gap - size.height, side: "above" },
-    { x, y: ping.y + pingHeight + gap, side: "below" },
-  ] as const;
-  const fits = placements.filter((point) =>
-    point.x >= margin && point.x + size.width <= viewport.width - margin
-    && point.y >= margin && point.y + size.height <= viewport.height - margin);
-  const selected = fits.find((point) => !composer
-    || point.x + size.width <= composer.x || point.x >= composer.x + composer.width
-    || point.y + size.height <= composer.y || point.y >= composer.y + composer.height)
-    ?? fits[0] ?? placements[viewport.height - centerY >= centerY ? 3 : 2];
-  const left = insideViewport(selected.x, viewport.width, size.width);
-  const top = insideViewport(selected.y, viewport.height, size.height);
-  const alongEdge = selected.side === "left" || selected.side === "right";
-  const tail = insideViewport(alongEdge ? centerY - top - 5 : centerX - left - 5,
-    alongEdge ? size.height : size.width, 10);
-  return { left: left - ping.x, top: top - ping.y, side: selected.side, tail };
 }

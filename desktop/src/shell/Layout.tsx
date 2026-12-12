@@ -1,4 +1,4 @@
-// App frame: grouped sidebar (from discovered routes), breadcrumb top bar, Ctrl+K quick jump, and global overlays.
+// App frame: grouped sidebar, connection status, Ctrl+K quick jump, and global overlays.
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
@@ -8,6 +8,7 @@ import type { AttentionItem } from "../api/types";
 import { useText } from "../i18n/locale";
 import { preferenceKey, type Preferences } from "../i18n/preferences";
 import { useAssistantDock } from "../components/chat-store";
+import ConnectionStatus from "../global/connection-status";
 import { nameLabel } from "../components/format";
 import { useAuthStore } from "./auth-store";
 import { CommandPalette } from "./CommandPalette";
@@ -68,8 +69,7 @@ export function Layout({ routes, children }: { routes: PageRoute[]; children: Re
   const dock = useAssistantDock();
   const initials = user?.name.split(/\s+/).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("");
   const sidebarLabel = t(sidebarOpen ? "Collapse sidebar" : "Expand sidebar");
-  const chatGlobals = globals.filter((item) => item.name === "chat");
-  const rightGlobals = globals.filter((item) => item.name !== "chat");
+  const rightGlobals = globals.filter((item) => item.name !== "connection-status");
   const shellStyle = dock.side ? ({ "--assistant-dock-width": `${dock.width}px` } as CSSProperties) : undefined;
 
   // Lightweight live urgency badges for grouped sidebar links (reuses shared ["attention"] cache).
@@ -114,19 +114,6 @@ export function Layout({ routes, children }: { routes: PageRoute[]; children: Re
       .filter((group) => group.routes.length > 0);
   }, [visibleRoutes]);
 
-  const currentBreadcrumb = useMemo(() => {
-    const pathname = location.pathname;
-    const direct = routes.find((route) => route.path === pathname);
-    if (direct) {
-      const group = GROUP_ORDER.find((g) => g.key === groupForRoute(direct.path))?.label ?? "Operations";
-      return { group: t(group), page: t(direct.label) };
-    }
-    if (pathname.startsWith("/orders/")) return { group: t("Production"), page: t("Orders") };
-    if (pathname.startsWith("/materials/")) return { group: t("Production"), page: t("Materials") };
-    if (pathname.startsWith("/approvals")) return { group: t("Production"), page: t("Approvals") };
-    return { group: t("Operations"), page: t("Factory floor") };
-  }, [location.pathname, routes, t]);
-
   // Global Ctrl+K / Cmd+K quick-jump command palette shortcut
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -170,11 +157,7 @@ export function Layout({ routes, children }: { routes: PageRoute[]; children: Re
             <span className="shell-brand-icon"><Icon name="factory" size={17} /></span>
             Factory Commit
           </div>
-          <div className="shell-breadcrumb" aria-label={t("Current location")}>
-            <span>{currentBreadcrumb.group}</span>
-            <span className="shell-breadcrumb-sep" aria-hidden="true">/</span>
-            <strong>{currentBreadcrumb.page}</strong>
-          </div>
+          <ConnectionStatus />
         </div>
 
         <div className="shell-topbar-center">
@@ -194,7 +177,6 @@ export function Layout({ routes, children }: { routes: PageRoute[]; children: Re
 
         <div className="shell-topbar-right">
           {rightGlobals.map(({ name, Component }) => <Component key={name} />)}
-          {chatGlobals.map(({ name, Component }) => <Component key={name} />)}
           <button className="icon-button" type="button" onClick={() => void toggleTheme()} disabled={savingTheme}
             aria-label={t(theme === "light" ? "Switch to dark theme" : "Switch to light theme")}
             data-tooltip={t(theme === "light" ? "Dark theme" : "Light theme")}>

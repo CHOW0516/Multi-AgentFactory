@@ -5,16 +5,17 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import String, and_, case, cast, func, or_, select
 
 from app.api.action_proposals import can_review, describe_proposal
+from app.api.po_chat_notifications import (
+    ChatNotice, ChatWorkflowUpdate, linked_order, mark_notices_read, missing_notice_orders, notice_inbox, po_chat_activity,
+)
 from app.core.db import get_session
 from app.core.permissions import has, require
 from app.models import ActionProposal, ChatEntry, ChatReadState, ChatThread, Customer, Order, User
 from app.orchestrator.chat_threads import (
-    WAITING_FOR_PO_REVIEW,
     get_thread,
-    lock_po_identity,
     mark_read,
     po_identity,
     po_thread,
@@ -33,6 +34,7 @@ class ThreadCreate(BaseModel):
 
 class ThreadRead(BaseModel):
     position: int = Field(ge=0)
+    notification_ids: list[UUID] = Field(default_factory=list)
 
 
 class ThreadOut(BaseModel):
@@ -40,6 +42,9 @@ class ThreadOut(BaseModel):
     kind: str
     title: str | None
     customer: str | None
+    order_id: UUID | None = None
+    order_number: str | None = None
+    archived: bool = False
     updated_at: datetime
     last_message_at: datetime | None
     unread: bool
@@ -71,6 +76,8 @@ class EntryOut(BaseModel):
 class MessagePage(BaseModel):
     entries: list[EntryOut]
     before: int | None = None
+    notices: list[ChatNotice] = Field(default_factory=list)
+    updates: list[ChatWorkflowUpdate] = Field(default_factory=list)
 
 
 def last_message_time(thread_id):
@@ -78,25 +85,49 @@ def last_message_time(thread_id):
     return select(func.max(func.greatest(ChatEntry.created_at, reply_time))).where(ChatEntry.thread_id == thread_id)
 
 
-def show_thread(thread, customer, read_position, last_message_at):
+def show_thread(thread, customer, read_position, last_message_at, order=None, notice_unread=False):
     return ThreadOut(
-        id=thread.id, kind="private" if thread.owner_id else "po", title=thread.title,
+        id=thread.id, kind="po" if order or thread.owner_id is None else "private",
+        title=(order.po_number or order.order_number) if order else thread.title,
         customer=customer, updated_at=thread.updated_at, last_message_at=last_message_at,
-        unread=thread.last_position > read_position,
+        order_id=order.id if order else None, order_number=order.order_number if order else None,
+        archived=thread.owner_id is None and thread.order_id is None,
+        unread=thread.last_position > read_position or notice_unread,
     )
 
 
 @router.get("/chat/threads", response_model=list[ThreadOut])
-async def list_threads(session=Depends(get_session), user=Depends(require("assistant.use"))):
-    rows = await session.execute(
-        select(ChatThread, Customer.name, func.coalesce(ChatReadState.position, 0),
+async def list_threads(include_notices: bool = False, session=Depends(get_session), user=Depends(require("assistant.use"))):
+    inbox = notice_inbox(user) if include_notices and has(user, "orders.view") else None
+    if inbox is not None:
+        missing = await missing_notice_orders(session, user, inbox)
+        for order in missing:
+            await open_order_thread(session, user, order)
+        if missing:
+            await session.commit()
+    query = (
+        select(ChatThread, Customer.name, Order, func.coalesce(ChatReadState.position, 0),
                last_message_time(ChatThread.id).scalar_subquery())
         .outerjoin(Customer, ChatThread.customer_id == Customer.id)
+        .outerjoin(Order, or_(ChatThread.order_id == Order.id, ChatThread.private_key == cast(Order.id, String)))
         .outerjoin(ChatReadState, and_(ChatReadState.thread_id == ChatThread.id, ChatReadState.user_id == user.id))
-        .where(thread_access(user))
+        .where(thread_access(user), or_(ChatThread.owner_id.is_not(None), ChatThread.order_id.is_not(None), ChatThread.last_position > 0))
         .order_by(ChatThread.updated_at.desc(), ChatThread.id)
     )
-    return [show_thread(thread, customer, position, last_message_at) for thread, customer, position, last_message_at in rows]
+    if inbox is None:
+        return [show_thread(thread, customer, position, last_message_at, order)
+                for thread, customer, order, position, last_message_at in await session.execute(query)]
+    rows = (await session.execute(query.add_columns(inbox.c.latest, inbox.c.unread)
+                                  .outerjoin(inbox, inbox.c.order_id == Order.id))).all()
+    shared_orders = {thread.order_id for thread, *_ in rows if thread.order_id}
+    results = []
+    for thread, customer, order, position, last_message_at, latest, notice_unread in rows:
+        include = order and (thread.order_id or order.id not in shared_orders)
+        if include and latest and (not last_message_at or latest > last_message_at):
+            last_message_at = latest
+        results.append(show_thread(thread, customer, position, last_message_at, order,
+                                   bool(include and notice_unread)))
+    return results
 
 
 @router.get("/chat/threads/related", response_model=RelatedThreadOut | None)
@@ -125,11 +156,18 @@ async def related_thread(
             thread_access(user),
             or_(
                 ChatThread.private_key == str(order.id),
-                and_(ChatThread.customer_id == order.customer_id, ChatThread.po_key == po_identity(order)),
+                ChatThread.order_id == order.id,
             ),
         ).order_by(ChatThread.owner_id.is_(None).desc(), ChatThread.id).limit(1)
     )
     return RelatedThreadOut(thread_id=thread_id) if thread_id else None
+
+
+async def open_order_thread(session, user, order):
+    if has(user, "assistant.actions") and po_identity(order) and order.status not in {"NOT_PO", "NOT_A_PO"}:
+        thread = await po_thread(session, order)
+        return thread or await record_po(session, order)
+    return await private_thread(session, user, order)
 
 
 @router.post("/chat/threads", response_model=ThreadOut)
@@ -139,30 +177,24 @@ async def create_thread(body: ThreadCreate, session=Depends(get_session), user=D
     order = await session.get(Order, body.order_id) if body.order_id else None
     if body.order_id and not order:
         raise HTTPException(404, "Order not found")
-    thread = None
-    if order is not None and has(user, "assistant.actions") and po_identity(order):
-        await lock_po_identity(session, order)
-        thread = await po_thread(session, order)
-        # Orders identified before rollout get their conversation the first time it is opened.
-        if thread is None and order.status not in WAITING_FOR_PO_REVIEW:
-            thread = await record_po(session, order)
-    if thread is None:
-        thread = await private_thread(session, user, order)
+    thread = await open_order_thread(session, user, order) if order else await private_thread(session, user)
     customer = await session.get(Customer, thread.customer_id) if thread.customer_id else None
     position = await session.scalar(
         select(ChatReadState.position).where(ChatReadState.user_id == user.id, ChatReadState.thread_id == thread.id)
     )
     last_message_at = await session.scalar(last_message_time(thread.id)) if thread.last_position else None
     await session.commit()
-    return show_thread(thread, customer.name if customer else None, position or 0, last_message_at)
+    return show_thread(thread, customer.name if customer else None, position or 0, last_message_at, order)
 
 
 @router.get("/chat/threads/{thread_id}/messages", response_model=MessagePage)
 async def messages(
     thread_id: UUID, before: int | None = Query(default=None, ge=1),
+    include_notices: bool = False,
     session=Depends(get_session), user=Depends(require("assistant.use")),
 ):
-    if await get_thread(session, user, thread_id) is None:
+    thread = await get_thread(session, user, thread_id)
+    if thread is None:
         raise HTTPException(404, "Conversation not found")
     query = (
         select(ChatEntry, User.name, ActionProposal)
@@ -215,7 +247,10 @@ async def messages(
             proposal=primary_out,
             proposals=bundle_outs,
         ))
-    return MessagePage(entries=entries, before=entries[0].position if len(rows) > 40 else None)
+    order = await linked_order(session, user, thread) if include_notices and before is None else None
+    notices, updates = await po_chat_activity(session, user, order) if order else ([], [])
+    return MessagePage(entries=entries, before=entries[0].position if len(rows) > 40 else None,
+                       notices=notices, updates=updates)
 
 
 @router.patch("/chat/threads/{thread_id}/read", status_code=204)
@@ -224,5 +259,7 @@ async def read(thread_id: UUID, body: ThreadRead, session=Depends(get_session), 
     if thread is None:
         raise HTTPException(404, "Conversation not found")
     await mark_read(session, user.id, thread.id, min(body.position, thread.last_position))
+    if body.notification_ids and (order := await linked_order(session, user, thread)):
+        await mark_notices_read(session, user, order, body.notification_ids)
     await session.commit()
     return Response(status_code=204)

@@ -11,6 +11,7 @@ from app.agents.planning.__main__ import handle as planning
 from app.models import (
     AuditLog,
     BomLine,
+    ChatEntry,
     CustomerMessage,
     PurchaseRequest,
     SourceDocument,
@@ -43,6 +44,11 @@ async def test_dfm_stock_gate_and_schedule_reply(
         result = await client.get(base, headers=manager)
         assert result.status_code == 200, result.text
         return result.json()["progress"]
+
+    async def chat_updates():
+        return list(await db_session.scalars(
+            select(ChatEntry.kind).where(ChatEntry.order_id == order.id).order_by(ChatEntry.position)
+        ))
 
     async def perform(action, handler):
         fake_broker.published.clear()
@@ -89,6 +95,7 @@ async def test_dfm_stock_gate_and_schedule_reply(
     proposal["customer_approved"] = True
     finished = await client.patch(base + "/design", headers=planner, json=proposal)
     assert finished.status_code == 200, finished.text
+    assert await chat_updates() == ["po_received", "dfm_completed"]
 
     await perform("check_and_hold", material)
     await perform("create_purchase_requests", material)
@@ -98,6 +105,7 @@ async def test_dfm_stock_gate_and_schedule_reply(
     assert "material_shortage" in {blocker["code"] for blocker in waiting["blockers"]}
     request = await db_session.scalar(select(PurchaseRequest).where(PurchaseRequest.order_id == order.id))
     assert request.quantity == Decimal(5)
+    assert await chat_updates() == ["po_received", "dfm_completed"]
 
     await make_stock(5)
     await workflow.tick(datetime.now(UTC) + timedelta(seconds=16))
@@ -106,6 +114,7 @@ async def test_dfm_stock_gate_and_schedule_reply(
     assert (await progress())["current_stage"] == "schedule"
     hold = await db_session.scalar(select(StockHold).where(StockHold.order_id == order.id))
     assert hold.hold_type == "firm" and hold.quantity == Decimal(15)
+    assert await chat_updates() == ["po_received", "dfm_completed", "materials_ready"]
     await perform("plan_order", planning)
     approval = next(action["approval_id"] for action in (await progress())["actions"]
                     if action["code"] == "approve_plan")

@@ -1258,3 +1258,56 @@ Enter the revision shown on the drawing.	输入图纸上标注的版本。	Masuk
 Back to previous designs	返回以往设计	Kembali ke reka bentuk terdahulu
 Group by customer	按客户分组	Kumpulkan ikut pelanggan
 Looking at {order}	正在查看 {order}	Sedang melihat {order}
+You’re all caught up	你已看完所有未读内容	Anda sudah membaca semuanya
+Materials ready	物料已就绪	Bahan tersedia
+Archived PO chat	已归档的采购订单对话	Sembang PO diarkibkan
+Chats	聊天	Sembang
+Back to chats	返回聊天列表	Kembali ke senarai sembang
+{count} unread chats	{count} 个未读聊天	{count} sembang belum dibaca
+PO received	已收到采购订单	PO diterima
+PO revision received	已收到采购订单修订版	Semakan PO diterima
+Schedule review requested	已请求审核排程	Semakan jadual diminta
+PO reviewed	采购订单已审核	PO telah disemak
+PO fields ready for review	采购订单字段待审核	Medan PO sedia untuk disemak
+Review PO	审核采购订单	Semak PO
+Previous design reused	已复用以往设计	Reka bentuk terdahulu digunakan semula
+Previous design reused · Rev {revision}	已复用以往设计 · 修订版 {revision}	Reka bentuk terdahulu digunakan semula · Semakan {revision}
+Drawing needed for DFM	DFM 需要图纸	Lukisan diperlukan untuk DFM
+Open DFM	打开 DFM	Buka DFM
+Materials shortage	物料短缺	Kekurangan bahan
+Schedule approved	排程已批准	Jadual diluluskan
+Schedule email sent	排程邮件已发送	E-mel jadual dihantar
+Production started	生产已开始	Pengeluaran bermula
+Production completed	生产已完成	Pengeluaran selesai
+Production blocked	生产受阻	Pengeluaran tersekat
+View Production	查看生产	Lihat pengeluaran
+Resolved	已解决	Diselesaikan
+Approved	已批准	Diluluskan
+Reviewed	已审核	Disemak
+No longer pending	已不再等待处理	Tidak lagi menunggu
+I received this PO and extracted its details.	我收到了这份采购订单，并提取了订单详情。	Saya telah menerima PO ini dan mengekstrak butirannya.
+Please check the extracted PO details before the order can move forward.	请核对提取的采购订单详情后再继续处理订单。	Sila semak butiran PO yang diekstrak sebelum pesanan boleh diteruskan.
+PO review is complete. The order is ready for DFM.	采购订单审核已完成。订单可以进入 DFM。	Semakan PO selesai. Pesanan sedia untuk DFM.
+I found a previous design for this part. Open the order to review the drawing and its revision.	我找到了该零件的以往设计。请打开订单查看图纸及其修订版。	Saya menjumpai reka bentuk terdahulu untuk bahagian ini. Buka pesanan untuk menyemak lukisan dan semakannya.
+DFM is waiting for a drawing. Please upload it to the order.	DFM 正在等待图纸。请将图纸上传到订单。	DFM sedang menunggu lukisan. Sila muat naik lukisan pada pesanan.
+The previous design was reused with drawing revision {revision}. The order is now in Materials.	已复用以往设计的图纸修订版 {revision}。订单现已进入物料阶段。	Reka bentuk terdahulu digunakan semula dengan semakan lukisan {revision}. Pesanan kini dalam Bahan.
+The previous design was reused. The order is now in Materials.	已复用以往设计。订单现已进入物料阶段。	Reka bentuk terdahulu digunakan semula. Pesanan kini dalam Bahan.
+DFM is complete. The order is now in Materials.	DFM 已完成。订单现已进入物料阶段。	DFM selesai. Pesanan kini dalam Bahan.
+The order is short {quantity} {unit} of {material}. Scheduling is on hold until it’s available.	订单缺少 {quantity} {unit} 的 {material}。排程暂停，直至物料到位。	Pesanan kekurangan {quantity} {unit} bagi {material}. Penjadualan ditangguhkan sehingga bahan tersedia.
+The order is short {materials}. Scheduling is on hold until they’re available.	订单缺少 {materials}。排程暂停，直至物料到位。	Pesanan kekurangan {materials}. Penjadualan ditangguhkan sehingga bahan tersedia.
+The order is short on materials. Scheduling is on hold until they’re available.	订单物料不足。排程暂停，直至物料到位。	Pesanan kekurangan bahan. Penjadualan ditangguhkan sehingga bahan tersedia.
+{quantity} {unit} of {material}	{quantity} {unit} 的 {material}	{quantity} {unit} bagi {material}
+All required materials are available and allocated. The order is ready to schedule.	所需物料均已到位并分配。订单可以排程。	Semua bahan yang diperlukan telah tersedia dan diperuntukkan. Pesanan sedia untuk dijadualkan.
+The schedule is ready. Please review it before production can start.	排程已准备好。请在开始生产前审核。	Jadual telah tersedia. Sila semak sebelum pengeluaran bermula.
+Scheduling is on hold because {reason}.	排程暂停，原因是 {reason}。	Penjadualan ditangguhkan kerana {reason}.
+Scheduling is on hold.	排程已暂停。	Penjadualan ditangguhkan.
+The schedule was approved. Production is planned to start on {date}.	排程已批准。生产计划于 {date} 开始。	Jadual telah diluluskan. Pengeluaran dirancang bermula pada {date}.
+The schedule was approved.	排程已批准。	Jadual telah diluluskan.
+The schedule email was sent to {recipient}.	排程邮件已发送给 {recipient}。	E-mel jadual dihantar kepada {recipient}.
+The schedule email was sent.	排程邮件已发送。	E-mel jadual telah dihantar.
+Production has started.	生产已开始。	Pengeluaran telah bermula.
+Production is on hold because {reason}.	生产暂停，原因是 {reason}。	Pengeluaran ditangguhkan kerana {reason}.
+Production is on hold.	生产已暂停。	Pengeluaran ditangguhkan.
+Production is complete.	生产已完成。	Pengeluaran telah selesai.
+The order is waiting on materials. Scheduling is on hold.	订单正在等待物料，排程已暂停。	Pesanan sedang menunggu bahan. Penjadualan ditangguhkan.
+no schedule options are available	没有可用的排程选项	tiada pilihan jadual yang tersedia

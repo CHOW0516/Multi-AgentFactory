@@ -1,19 +1,17 @@
 .live-connection { display: flex; align-items: center; gap: var(--space-2); flex: none; font-size: 12px; }
-.live-connection-compact { display: none; }
 .live-connection [role="status"] {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  width: 30px;
   height: 30px;
-  padding: 0 10px;
   border-radius: 999px;
   border: 1px solid var(--color-border);
   background: var(--color-surface-muted);
   color: var(--color-text);
-  font-weight: 560;
-  white-space: nowrap;
 }
-.live-connection i { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--color-warning); }
+.live-connection i { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--color-warning); }
+.live-connection [role="status"]:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .live-connection[data-state="live"] [role="status"] {
   background: var(--color-success-soft);
   border-color: var(--color-success-border);
@@ -36,6 +34,4 @@
 .live-connection .button { padding: 4px 9px; font-size: 12px; }
 @media (max-width: 760px) {
   .shell-topbar:has(.live-connection) .shell-brand { display: none; }
-  .live-connection-label { display: none; }
-  .live-connection-compact { display: inline; }
 }

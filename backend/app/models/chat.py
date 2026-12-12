@@ -14,6 +14,7 @@ class ChatThread(TableBase):
     __tablename__ = "chat_threads"
     __table_args__ = (
         UniqueConstraint("customer_id", "po_key"),
+        UniqueConstraint("order_id"),
         UniqueConstraint("owner_id", "owner_role", "private_key"),
         CheckConstraint(
             "(owner_id IS NULL AND customer_id IS NOT NULL AND po_key IS NOT NULL) OR "
@@ -27,6 +28,7 @@ class ChatThread(TableBase):
     private_key: Mapped[str | None] = mapped_column(String(40))
     customer_id: Mapped[UUID | None] = mapped_column(ForeignKey("customers.id"))
     po_key: Mapped[str | None] = mapped_column(String(160))
+    order_id: Mapped[UUID | None] = mapped_column(ForeignKey("orders.id", ondelete="SET NULL"))
     title: Mapped[str | None] = mapped_column(String(120))
     last_position: Mapped[int] = mapped_column(default=0)
     # Derived context for the assistant, never instructions: see docs/ai-harness.md.

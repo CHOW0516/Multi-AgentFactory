@@ -1,17 +1,13 @@
-"""Shared PO conversations use the same customer and PO identity as order intake."""
+"""PO conversations are tied to a saved order record."""
 
 from datetime import UTC, datetime
-from hashlib import sha256
 
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from app.core.permissions import has
-from app.models import CLOSED_ORDER_STATES, ChatEntry, ChatReadState, ChatThread, Customer, Order
+from app.models import ChatEntry, ChatReadState, ChatThread, Customer
 from app.orchestrator.outbox import emit
-
-WAITING_FOR_PO_REVIEW = ("RECEIVED", "SENDER_REVIEW", "EXTRACTED", "NEEDS_FIELD_CHECK", "FAILED")
-
 
 def thread_access(user):
     private = (ChatThread.owner_id == user.id) & (ChatThread.owner_role == user.role)
@@ -85,58 +81,48 @@ async def lock_po_identity(session, order):
 
 
 async def po_thread(session, order, *, lock=False):
-    key = po_identity(order)
-    if not key:
-        return None
-    query = select(ChatThread).where(ChatThread.customer_id == order.customer_id, ChatThread.po_key == key)
+    query = select(ChatThread).where(ChatThread.order_id == order.id)
     return await session.scalar(query.with_for_update() if lock else query)
 
 
 async def record_po(session, order, previous=None):
-    """Called under the PO identity lock as part of extraction or field confirmation."""
+    if previous is not None:
+        await record_po(session, previous)
+    if not po_identity(order):
+        return None
+    await session.execute(
+        insert(ChatThread).values(customer_id=order.customer_id, po_key=f"order:{order.id}",
+                                  order_id=order.id, title=order.po_number)
+        .on_conflict_do_nothing(index_elements=[ChatThread.order_id])
+    )
     thread = await po_thread(session, order, lock=True)
-    if thread is None:
-        thread = ChatThread(customer_id=order.customer_id, po_key=po_identity(order), title=order.po_number)
-        session.add(thread)
-        await session.flush()
+    exists = await session.scalar(
+        select(ChatEntry.id).where(ChatEntry.thread_id == thread.id,
+                                   ChatEntry.kind.in_(("po_received", "po_revision"))).limit(1)
+    )
+    if exists:
+        return thread
     customer = await session.get(Customer, order.customer_id)
-    for item in (previous, order):
-        if item is None:
-            continue
-        revision = (item.po_revision or "").strip().casefold()
-        event_key = sha256(revision.encode()).hexdigest()[:40]
-        exists = await session.scalar(
-            select(ChatEntry.id).where(ChatEntry.thread_id == thread.id, ChatEntry.event_key == event_key)
+    session.add(
+        ChatEntry(
+            thread_id=thread.id, kind="po_received", position=next_position(thread), status="complete",
+            order_id=order.id, event_key="po_received", created_at=order.created_at,
+            details={"po": order.po_number, "customer": customer.name, "revision": order.po_revision,
+                     "order": order.order_number, "due_date": order.due_date.isoformat() if order.due_date else None},
         )
-        if exists is not None:
-            continue
-        session.add(
-            ChatEntry(
-                thread_id=thread.id, kind="po_revision" if thread.last_position else "po_received",
-                position=next_position(thread),
-                status="complete", order_id=item.id, event_key=event_key,
-                details={
-                    "po": item.po_number, "customer": customer.name, "revision": item.po_revision,
-                    "order": item.order_number, "due_date": item.due_date.isoformat() if item.due_date else None,
-                },
-            )
-        )
-        thread_changed(session, thread)
+    )
+    thread_changed(session, thread)
     return thread
 
 
-async def active_po_order(session, thread):
-    # Only orders attached by intake count. A new revision needing review must not replace a live order.
-    candidates = (
-        select(Order.id)
-        .join(ChatEntry, ChatEntry.order_id == Order.id)
-        .where(
-            ChatEntry.thread_id == thread.id, ChatEntry.event_key.is_not(None),
-            Order.customer_id == thread.customer_id, func.lower(func.trim(Order.po_number)) == thread.po_key,
-        )
-        .order_by(ChatEntry.position.desc())
-        .limit(1)
+async def record_po_update(session, order, kind):
+    thread = await record_po(session, order)
+    if not thread or await session.scalar(
+        select(ChatEntry.id).where(ChatEntry.thread_id == thread.id, ChatEntry.event_key == kind)
+    ):
+        return
+    session.add(
+        ChatEntry(thread_id=thread.id, kind=kind, position=next_position(thread),
+                  status="complete", order_id=order.id, event_key=kind, created_at=datetime.now(UTC))
     )
-    return await session.scalar(
-        candidates.where(Order.status.not_in((*CLOSED_ORDER_STATES, *WAITING_FOR_PO_REVIEW)))
-    ) or await session.scalar(candidates)
+    thread_changed(session, thread)

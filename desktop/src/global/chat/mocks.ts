@@ -8,7 +8,7 @@ const inboxes = new Map<string, MockThread[]>();
 
 function mockOrderThread(order: (typeof orders)[number], manager: boolean): MockThread {
   return {
-    id: order.id, kind: manager ? "po" : "private", title: manager ? order.po_number : order.order_number,
+    id: order.id, kind: "po", title: order.po_number ?? order.order_number,
     customer: manager ? order.customer_name : null, updated_at: order.created_at, unread: manager,
     orderId: order.id, requests: {}, entries: manager ? [{
       id: `receipt-${order.id}`, kind: "po_received", status: "complete", position: 1, reply_position: null,
@@ -44,9 +44,12 @@ function getThread(inbox: MockThread[], id: string) {
   return thread;
 }
 
-function threadSummary({ id, kind, title, customer, updated_at, unread, entries }: MockThread): ChatThread {
+function threadSummary({ id, kind, title, customer, updated_at, unread, entries, orderId }: MockThread): ChatThread {
   const latest = entries.at(-1);
-  return { id, kind, title, customer, updated_at, unread, last_message_at: latest
+  return { id, kind: orderId ? "po" : kind, title, customer, updated_at, unread,
+    order_id: orderId,
+    order_number: orderId ? findOrder(orderId)?.order_number : undefined,
+    last_message_at: latest
     ? (latest.answer && latest.finished_at) || latest.created_at : null };
 }
 

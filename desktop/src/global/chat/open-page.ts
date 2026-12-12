@@ -12,6 +12,7 @@ const PAGE_TITLES: Record<string, string> = {
   dashboards: "Dashboards",
   "line-simulator": "Line simulator",
   "agent-map": "Agent map",
+  "agent-chat": "Agent Chat",
   history: "History",
   approvals: "Approvals",
   settings: "Settings",

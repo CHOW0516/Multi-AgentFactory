@@ -60,13 +60,14 @@ async def find_run(session, order_id):
     return await session.scalar(select(WorkflowRun).where(WorkflowRun.order_id == order_id))
 
 
-async def transition(session, order, run, state):
+async def transition(session, order, run, state, *, details=None):
     previous = run.state
     if previous == state:
         return
     order.status = run.state = state
     audit = await write_audit(
-        session, "orchestrator", "state_changed", "order", order.id, {"state": previous}, {"state": state}
+        session, "orchestrator", "state_changed", "order", order.id, {"state": previous},
+        {"state": state, **jsonable_encoder(details or {})},
     )
     audit.created_at = datetime.now(UTC)
     emit(session, "event.order.state_changed", dict(order_id=order.id, from_state=previous, to_state=state))
@@ -124,7 +125,7 @@ async def advance_po_review(session, order, run, *, review_complete=False):
     candidates = await find_reusable_designs(session, order)
     update(run, design_lookup_complete=True, reuse_candidate=None, reuse_candidates=candidates)
     run.next_timeout_at = datetime.now(UTC) + timedelta(seconds=30) if candidates else None
-    await transition(session, order, run, "DESIGNING")
+    await transition(session, order, run, "DESIGNING", details={"previous_design_found": bool(candidates)})
 
 
 async def verify_reuse_candidates(session, order, run, now):
@@ -139,15 +140,18 @@ async def verify_reuse_candidates(session, order, run, now):
 
 
 async def plan_schedule(session, order, run, ready_date):
+    from .chat_threads import record_po_update
+
     update(run, schedule_blockers=[])
     await transition(session, order, run, "MATERIAL_CHECKED" if run.state == "VERIFIED" else "REPLAN_NEEDED")
+    await record_po_update(session, order, "materials_ready")
     order_task(run, "planning", "plan_order", material_ready_date=ready_date)
 
 
 async def block_schedule(session, order, run, changes):
     await cancel_approval(session, order.id)
     update(run, schedule_blockers=changes)
-    await transition(session, order, run, "SCHEDULE_BLOCKED")
+    await transition(session, order, run, "SCHEDULE_BLOCKED", details={"reason": " ".join(changes)})
 
 
 AUTO_REPLANS = 2
@@ -220,7 +224,7 @@ async def fail(session, order, run, error):
     update(run, failed_task=run.attempts.get("task"), failed_from=run.state)
     clear(run)
     run.last_error = error
-    await transition(session, order, run, "FAILED")
+    await transition(session, order, run, "FAILED", details={"reason": error})
     notify(
         session,
         await users_with(session, "orders.manage"),
@@ -332,7 +336,7 @@ async def apply_result(session, order, run, action, data):
             if run.state == "REPLAN_NEEDED":
                 await block_schedule(session, order, run, ["Required materials are no longer fully available."])
             else:
-                await transition(session, order, run, "MATERIALS_WAITING")
+                await transition(session, order, run, "MATERIALS_WAITING", details={"shortages": data["shortages"]})
                 order_task(run, "material", "create_purchase_requests")
         else:
             update(run, material_ready_date=data["material_ready_date"])

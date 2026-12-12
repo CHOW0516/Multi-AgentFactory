@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { apiFetch, useLiveEvents } from "../../api/client";
+import type { NotificationOut } from "../../api/types";
 import type { ActionProposal } from "../../pages/approvals/proposal-types";
 import { useAuthStore } from "../../shell/auth-store";
 import type { OpenPage } from "./open-page";
@@ -24,11 +25,14 @@ export interface ChatThread {
   updated_at: string;
   last_message_at?: string | null;
   unread: boolean;
+  order_id?: string | null;
+  order_number?: string | null;
+  archived?: boolean;
 }
 
 export interface ChatEntry {
   id: string;
-  kind: "turn" | "po_received" | "po_revision";
+  kind: "turn" | "po_received" | "po_revision" | "dfm_completed" | "materials_ready";
   status: "queued" | "running" | "complete" | "failed";
   position: number;
   reply_position: number | null;
@@ -60,6 +64,30 @@ export interface ChatEntry {
 interface MessagePage {
   entries: ChatEntry[];
   before: number | null;
+  notices?: POChatNotice[];
+  updates?: POChatUpdate[];
+}
+
+export interface POChatNotice extends NotificationOut {
+  action_label: string | null;
+  action_path?: string | null;
+  workflow_code?: string | null;
+  outcome?: string | null;
+  timeline_detail?: string | null;
+  duplicate?: boolean;
+  replaces: ChatEntry["kind"][];
+}
+
+export interface POChatUpdate {
+  id: string;
+  created_at: string;
+  kind: string;
+  revision?: string | null;
+  reason?: string | null;
+  planned_start?: string | null;
+  recipient?: string | null;
+  shortages?: { quantity: string; unit: string; material: string }[];
+  replaces: ChatEntry["kind"][];
 }
 
 function chatAccount({ user }: ReturnType<typeof useAuthStore.getState>) {
@@ -75,6 +103,7 @@ export function isCurrentChatAccount(account: string | null) {
 }
 
 export const threadsKey = (account: string | null) => ["chat", account, "threads"] as const;
+export const noticeThreadsKey = (account: string | null) => [...threadsKey(account), "notices"] as const;
 export const messagesKey = (account: string | null, threadId?: string) =>
   threadId ? ["chat", account, "messages", threadId] as const : ["chat", account, "messages"] as const;
 
@@ -96,23 +125,27 @@ export function cacheFirstMessage(cache: QueryClient, account: string | null, th
   });
 }
 
-export function useThreads() {
+export function useThreads(includeNotices = false) {
   const account = useChatAccount();
   return useQuery({
-    queryKey: threadsKey(account), enabled: Boolean(account),
-    queryFn: () => apiFetch<ChatThread[]>("/chat/threads"),
+    queryKey: includeNotices ? noticeThreadsKey(account) : threadsKey(account), enabled: Boolean(account),
+    queryFn: () => apiFetch<ChatThread[]>(includeNotices ? "/chat/threads?include_notices=true" : "/chat/threads"),
     refetchInterval: 12_000,
   });
 }
 
-export function useChatMessages(threadId: string | null) {
+export function useChatMessages(threadId: string | null, includeNotices = false) {
   const account = useChatAccount();
+  const key = messagesKey(account, threadId ?? undefined);
   return useInfiniteQuery({
-    queryKey: messagesKey(account, threadId ?? undefined), enabled: Boolean(account && threadId),
+    queryKey: includeNotices ? [...key, "notices"] : key, enabled: Boolean(account && threadId),
     initialPageParam: null as number | null,
-    queryFn: ({ pageParam }) => apiFetch<MessagePage>(
-      `/chat/threads/${threadId}/messages${pageParam === null ? "" : `?before=${pageParam}`}`,
-    ),
+    queryFn: ({ pageParam }) => {
+      const params = new URLSearchParams();
+      if (pageParam !== null) params.set("before", String(pageParam));
+      if (includeNotices) params.set("include_notices", "true");
+      return apiFetch<MessagePage>(`/chat/threads/${threadId}/messages${params.size ? `?${params}` : ""}`);
+    },
     getNextPageParam: (page) => page.before,
     refetchInterval: (query) => query.state.data?.pages[0]?.entries.some((entry) => entry.status === "queued" || entry.status === "running")
       ? 1_200 : 12_000,
@@ -181,6 +214,31 @@ export function useChatLiveUpdates() {
   });
 }
 
+export function usePOChatNoticeUpdates(orderWithoutChat?: string) {
+  const cache = useQueryClient();
+  const account = useChatAccount();
+  const userId = useAuthStore((state) => state.user?.id);
+  const refreshOrderChats = () => {
+    void cache.invalidateQueries({
+      queryKey: messagesKey(account),
+      predicate: (query) => query.queryKey.at(-1) === "notices",
+    });
+  };
+  useLiveEvents(["notification"], ({ data }) => {
+    if (data.user_ids.length && !data.user_ids.includes(userId ?? "")) return;
+    void cache.invalidateQueries({ queryKey: noticeThreadsKey(account) });
+    refreshOrderChats();
+  });
+  useLiveEvents(["approval_created"], refreshOrderChats);
+  useLiveEvents(["order_state_changed"], ({ data }) => {
+    if (data.order_id === orderWithoutChat) {
+      // Intake can receive a notice before the order is identified and eligible for a PO chat.
+      void cache.invalidateQueries({ queryKey: noticeThreadsKey(account) });
+    }
+    refreshOrderChats();
+  });
+}
+
 export function useCreateThread(onOpen?: (thread: ChatThread, orderId?: string) => void) {
   const account = useChatAccount();
   const cache = useQueryClient();
@@ -188,8 +246,10 @@ export function useCreateThread(onOpen?: (thread: ChatThread, orderId?: string) 
     mutationFn: (orderId: string | undefined) =>
       apiFetch<ChatThread>("/chat/threads", { method: "POST", body: { order_id: orderId } }),
     onSuccess: (thread, orderId) => {
-      cache.setQueryData<ChatThread[]>(threadsKey(account), (known = []) =>
-        [thread, ...known.filter((item) => item.id !== thread.id)]);
+      const add = (known: ChatThread[] = []) =>
+        [known.find((item) => item.id === thread.id) ?? thread, ...known.filter((item) => item.id !== thread.id)];
+      cache.setQueryData(threadsKey(account), add);
+      if (cache.getQueryState(noticeThreadsKey(account))) cache.setQueryData(noticeThreadsKey(account), add);
       void cache.invalidateQueries({ queryKey: threadsKey(account) });
       if (isCurrentChatAccount(account)) onOpen?.(thread, orderId);
     },

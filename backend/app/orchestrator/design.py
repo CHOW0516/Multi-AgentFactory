@@ -218,6 +218,7 @@ async def find_reusable_designs(session, order):
 
 async def record_design_handoff(session, order, run, user, plan, *, method, digest, source_order_id=None):
     from . import workflow
+    from .chat_threads import record_po_update
 
     provenance = {"method": method, "drawing_sha256": digest, "source_order_id": source_order_id,
                   "recorded_at": datetime.now(UTC)}
@@ -228,6 +229,7 @@ async def record_design_handoff(session, order, run, user, plan, *, method, dige
                           "drawing_id": str(plan.drawing_id), "revision": plan.drawing_revision,
                           "source_order_id": source_order_id,
                       })
+    await record_po_update(session, order, "dfm_completed")
     await workflow.check_material(session, order, run)
 
 
