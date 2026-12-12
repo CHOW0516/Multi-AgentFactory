@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import { useGuide, useProblems } from "../guide/guide-store";
@@ -10,6 +10,10 @@ import { DurianPrincess, sendNodDuration } from "./DurianPrincess";
 import { useAssistantNotifications, useMarkNotificationRead } from "./AssistantFeed";
 import { ConversationEntry, LiveReply } from "./ChatPanel";
 import { pingPosition, pingWidth, placeComposer, readPingPosition, savePingPosition, viewportSize, type Point } from "./ping-placement";
+import { apiFetch } from "../../api/client";
+import type { OrderDetail } from "../../api/types";
+import { useCan } from "../../components/roles";
+import { STAGE_NAMES, useOpenPage } from "./open-page";
 import { cacheFirstMessage, isCurrentChatAccount, messagesKey, postChatMessage, threadsKey, threadUrl, useChatAccount, useChatMessages, useCreateThread, useLiveChatProgress } from "./threads";
 
 const composerGaze = { left: "left", right: "right", above: "up", below: "down" } as const;
@@ -45,6 +49,15 @@ export function QuickChat({ launcher, onOpen }: {
   const takePingPrompt = useGuide((state) => state.takePingPrompt);
   const stopGuide = useGuide((state) => state.stop);
   const problems = useProblems().data ?? [];
+  const openPage = useOpenPage();
+  const canSeeOrders = useCan("orders.view");
+  const openOrderId = canSeeOrders ? openPage?.order_id : undefined;
+  // Same key as the order page, so this is normally already in the cache.
+  const openOrder = useQuery({
+    queryKey: ["orders", openOrderId], enabled: Boolean(openOrderId),
+    queryFn: () => apiFetch<OrderDetail>(`/orders/${openOrderId}`),
+  }).data;
+  const openStage = openPage?.stage && STAGE_NAMES[openPage.stage] ? t(STAGE_NAMES[openPage.stage]) : null;
   const notifications = useAssistantNotifications();
   const markRead = useMarkNotificationRead();
   const unread = itemsOf(notifications.data).filter((notice) => !notice.read_at).slice(0, 3);
@@ -133,7 +146,7 @@ export function QuickChat({ launcher, onOpen }: {
       const id = threadId.current ?? (await create(undefined)).id;
       threadId.current = id;
       if (!isCurrentChatAccount(account)) return;
-      const receipt = await postChatMessage(id, request);
+      const receipt = await postChatMessage(id, request, openPage);
       const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       const remaining = sendNodDuration - (performance.now() - began);
       if (!reducedMotion && remaining > 0) await new Promise((done) => window.setTimeout(done, remaining));
@@ -175,6 +188,9 @@ export function QuickChat({ launcher, onOpen }: {
         {chat && <Link className="ping-history-link" to={threadUrl(chat.id)} onClick={dismiss}>{t("View chat history")}</Link>}
         <button className="icon-button" type="button" onClick={dismiss} aria-label={t("Close composer")}>×</button>
       </div>}
+      {open && openOrder && openOrder.id === openOrderId && <p className="ping-open-page small muted" data-testid="ping-open-page">
+        {t("Looking at {order}", { order: openOrder.order_number })}{openStage ? ` · ${openStage}` : ""}
+      </p>}
       <div ref={log} className="chat-messages ping-quick-log" role="log" aria-label={t("Conversation history")} tabIndex={0}
         onScroll={(event) => {
           const view = event.currentTarget;

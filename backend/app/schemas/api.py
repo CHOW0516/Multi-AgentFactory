@@ -505,10 +505,19 @@ class ApprovalDecisionIn(BaseModel):
     comment: str | None = None
 
 
+class ChatPage(BaseModel):
+    """The screen the user has open when they send a message to Ping."""
+    title: str | None = Field(default=None, max_length=80)  # page name, e.g. "Orders"
+    order_id: uuid.UUID | None = None  # set on an order page
+    stage: str | None = Field(default=None, max_length=40)  # order page tab, e.g. "materials"
+
+
 class ChatRequest(BaseModel):
     message: str
     thread_id: uuid.UUID | None = None
     order_id: uuid.UUID | None = None
+    page: ChatPage | None = None
+    page_note: str | None = Field(default=None, exclude=True)  # server-built, never from the client
     request_id: uuid.UUID = Field(default_factory=uuid.uuid4)
     previous_proposal_id: uuid.UUID | None = None
     reply_language: ReplyLanguage | None = None
