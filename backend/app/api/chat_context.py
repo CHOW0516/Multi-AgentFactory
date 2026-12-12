@@ -205,11 +205,14 @@ def build_server_context_block(
     previous_proposal: dict | None = None,
     saved_proposal_json: str | None = None,
     memories: list[dict] | None = None,
+    page_note: str | None = None,
 ) -> str:
     """Build a separate, tagged server-context block so volatile fields stay out of the system prompt and user text."""
     lines = [f"Factory local time: {factory_now.isoformat()} ({timezone_name})"]
     if order_id is not None:
         lines.append(f"Open order context: {order_id}")
+    if page_note:
+        lines.append(page_note)
     if previous_proposal is not None:
         lines.append(
             "Previous pending proposal inputs for follow-up revision: "

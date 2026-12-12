@@ -1273,6 +1273,7 @@ async def respond(
             previous_proposal=previous_proposal_payload,
             saved_proposal_json=saved_proposal.model_dump_json() if saved_proposal else None,
             memories=memories,
+            page_note=body.page_note,
         )
         user_turn = {
             "role": "user",
@@ -1579,12 +1580,16 @@ async def queue_turn(body, user, actions):
             raise HTTPException(403, "Your department cannot see orders")
         if order_id and await session.get(Order, order_id) is None:
             raise HTTPException(404, "Order not found")
+        page = await page_context(session, user, thread, body.page)
+        if order_id is None and page.get("order_id"):
+            order_id = uuid.UUID(page["order_id"])
         entry = ChatEntry(
             thread_id=thread.id, position=next_position(thread), kind="turn", status="queued",
             author_id=user.id, content=body.message, request_id=body.request_id, order_id=order_id,
             details={
                 "reply_language": body.reply_language, "actions": actions,
                 "previous_proposal_id": str(body.previous_proposal_id) if body.previous_proposal_id else None,
+                "page": page or None,
             },
         )
         if not thread.title and thread.private_key != "legacy":
@@ -1593,6 +1598,37 @@ async def queue_turn(body, user, actions):
         await session.flush()
         thread_changed(session, thread)
         return entry
+
+
+async def page_context(session, user, thread, page) -> dict:
+    """What the user has open, kept only when it is safe to use. Never fails the message."""
+    if page is None or thread.owner_id is None or thread.private_key not in (None, "legacy"):
+        return {}  # PO and per-order conversations always talk about their own order
+    out = {}
+    if page.title and page.title.strip():
+        out["title"] = " ".join(page.title.split())[:80]
+    if page.order_id and has(user, "orders.view"):
+        order = await session.get(Order, page.order_id)
+        if order is not None:
+            out["order_id"] = str(order.id)
+            if page.stage and page.stage.strip():
+                out["stage"] = " ".join(page.stage.split())[:40]
+    return out
+
+
+def page_note(page: dict | None, order: Order | None) -> str | None:
+    """One line for the AI: the screen the user is looking at right now."""
+    if not page:
+        return None
+    if order is not None and page.get("order_id") == str(order.id):
+        where = f"order {order.order_number}" + (f" (PO {order.po_number})" if order.po_number else "")
+        if page.get("stage"):
+            where += f", {page['stage']} tab"
+        return (f"The user has {where} open on screen. When they say this order, this PO or it, "
+                "they mean this order unless they name another one.")
+    if page.get("title"):
+        return f"The user has the {page['title']} page open on screen."
+    return None
 
 
 async def previous_turns(session, entry):
@@ -1657,6 +1693,8 @@ async def _prepare_turn_inputs(entry_id: uuid.UUID, thread_id: uuid.UUID):
             and settings.can_use_chat_actions
         )
         memories = await relevant_memories_for(session, order_id=order_id, limit=5) if order_id else []
+        open_page = entry_details.get("page")
+        page_order = await session.get(Order, uuid.UUID(open_page["order_id"])) if (open_page or {}).get("order_id") else None
         # Detach a lightweight copy of user with capabilities for the lock-free respond() call.
         user_caps = set(user.capabilities)
         user_snapshot = User(
@@ -1674,6 +1712,7 @@ async def _prepare_turn_inputs(entry_id: uuid.UUID, thread_id: uuid.UUID):
             order_id=order_id,
             previous_proposal_id=previous_proposal_id,
             reply_language=entry_details.get("reply_language"),
+            page_note=page_note(open_page, page_order),
         )
         progress_ctx = {
             "thread_id": str(thread.id),
@@ -1927,6 +1966,7 @@ async def replay_turn(app, identifier, thread_id, structured, user):
 async def chat(request: Request, body: ChatRequest, user=Depends(require("assistant.use"))):
     if not body.message.strip() or len(body.message) > 8000:
         raise HTTPException(422, "Enter a message of 1 to 8,000 characters")
+    body.page_note = None  # built by the server from body.page, never taken from the client
     structured = "application/x-ndjson" in request.headers.get("accept", "")
     entry = await queue_turn(body, user, actions=structured or body.thread_id is not None)
     if body.thread_id and not structured:

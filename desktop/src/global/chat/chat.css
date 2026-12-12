@@ -502,6 +502,7 @@
 .ping-quick-header { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 12px; flex: none; border-bottom: 1px solid var(--color-border); }
 .ping-quick-header h2 { margin: 0; font-size: 14px; }
 .ping-quick-header .icon-button { min-width: 32px; min-height: 32px; margin-inline-start: auto; }
+.ping-open-page { margin: 0; padding: 4px 12px; flex: none; border-bottom: 1px solid var(--color-border); }
 .ping-quick-log { padding: 10px; }
 .ping-quick-log:empty { padding: 0; }
 .ping-quick-input { padding: 8px 10px; }

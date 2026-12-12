@@ -21,6 +21,7 @@ import {
   type ChatEntry,
   type LiveTurnProgress,
 } from "./threads";
+import { useOpenPage } from "./open-page";
 
 function PurchaseOrderUpdate({ entry, onNavigate }: { entry: ChatEntry; onNavigate?: () => void }) {
   const t = useText();
@@ -196,9 +197,11 @@ export function ChatPanel({ threadId, onNavigate, standalone = false, prompt, ta
   const sendKey = ["chat", account, "send", threadId];
   const isSending = useIsMutating({ mutationKey: sendKey }) > 0;
   const pendingPrompt = useChatPanel((state) => standalone ? null : state.pendingPrompt);
+  const openPage = useOpenPage();
   const send = useMutation({
     mutationKey: sendKey,
-    mutationFn: (body: { request_id: string; message: string }) => postChatMessage(threadId, body),
+    // The Agent Chat page itself says nothing useful; the top-bar window sends the page behind it.
+    mutationFn: (body: { request_id: string; message: string }) => postChatMessage(threadId, body, standalone ? null : openPage),
     onSuccess: (_result, body) => {
       if (attempt.current?.request_id === body.request_id) attempt.current = null;
       setInput((value) => value === body.message ? "" : value);

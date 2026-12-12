@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { apiFetch, useLiveEvents } from "../../api/client";
 import type { ActionProposal } from "../../pages/approvals/proposal-types";
 import { useAuthStore } from "../../shell/auth-store";
+import type { OpenPage } from "./open-page";
 
 export interface LiveToolStep {
   tool: string;
@@ -77,8 +78,10 @@ export const threadsKey = (account: string | null) => ["chat", account, "threads
 export const messagesKey = (account: string | null, threadId?: string) =>
   threadId ? ["chat", account, "messages", threadId] as const : ["chat", account, "messages"] as const;
 
-export function postChatMessage(threadId: string, body: { request_id: string; message: string }) {
-  return apiFetch<{ id: string; request_id: string }>("/chat", { method: "POST", body: { ...body, thread_id: threadId } });
+export function postChatMessage(threadId: string, body: { request_id: string; message: string }, page?: OpenPage | null) {
+  return apiFetch<{ id: string; request_id: string }>("/chat", {
+    method: "POST", body: { ...body, thread_id: threadId, ...(page ? { page } : {}) },
+  });
 }
 
 export function cacheFirstMessage(cache: QueryClient, account: string | null, threadId: string, id: string, content: string) {
