@@ -174,6 +174,7 @@ npm run dist
 
 ## Further reading
 
+- [Free cloud deployment and Windows releases](docs/cloud-deployment.md)
 - [Operations, backups, and recovery](docs/RUNBOOK.md)
 - [Runtime agent hierarchy](docs/agent-hierarchy.md)
 - [Visual floor editor](docs/floor-editor.md)
