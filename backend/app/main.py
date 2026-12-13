@@ -3,6 +3,7 @@
 import asyncio
 import importlib
 import logging
+import os
 import pkgutil
 from contextlib import asynccontextmanager
 
@@ -35,6 +36,10 @@ async def lifespan(application: FastAPI):
 
     setup_logging()
     workers = [asyncio.create_task(chat_worker(application)) for _ in range(2)]
+    if os.getenv("EMBED_WORKERS", "").strip().lower() in {"1", "true", "yes"}:
+        from app.cloud_workers import start_embedded_workers
+
+        workers.extend(await start_embedded_workers())
     try:
         yield
     finally:

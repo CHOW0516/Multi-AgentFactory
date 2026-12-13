@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: factory-commit-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: EMBED_WORKERS
+        value: "true"
+      - key: APP_MODE
+        value: demo
+      - key: IMAP_HOST
+        value: ""
+      - key: CORS_ALLOWED_ORIGINS
+        value: app://.,http://localhost:5173
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        value: admin@factory.local
+      - key: ADMIN_INITIAL_PASSWORD
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: RABBITMQ_URL
+        sync: false
+      - key: AI_API_KEY
+        sync: false
+      - key: LLM_DAILY_COST_LIMIT_USD
+        value: "2.0"
