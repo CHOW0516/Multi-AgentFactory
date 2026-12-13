@@ -98,3 +98,39 @@ async def test_plan_waiting_guide_offers_ping_approval(db_session, fake_broker, 
     assert guide["code"] == "plan_review_waiting" and guide["capability"] == "approvals.decide"
     assert guide["steps"][0]["target"] == "action:open_plan_review"
     assert guide["steps"][0]["ping_prompt"] == f"Approve the recommended plan for {order.order_number}"
+
+
+async def failed_order(db_session, catalog, number, failed_task):
+    from app.models import WorkflowRun
+
+    order = Order(order_number=number, status="FAILED", customer_id=catalog.customer.id)
+    db_session.add(order)
+    await db_session.flush()
+    attempts = {"failed_task": failed_task, "failed_from": "RECEIVED"} if failed_task else {}
+    db_session.add(WorkflowRun(order_id=order.id, state="FAILED", attempts=attempts,
+                               last_error="AI provider not reachable: connection timed out"))
+    await db_session.commit()
+    return order
+
+
+async def test_failed_order_shows_the_reason_and_points_at_retry(db_session, client, auth_headers, catalog):
+    task = {"agent": "order", "action": "extract_document", "payload": {"document_id": "x"}, "attempt": 3}
+    order = await failed_order(db_session, catalog, "SO-GUIDE-F1", task)
+    guide = (await client.get(f"/api/orders/{order.id}/guide", headers=auth_headers("manager"))).json()
+    assert guide["code"] == "workflow_failed"
+    assert "Reason: the AI service or an agent could not be reached (connection timed out)." in guide["fix"]
+    assert ". Press Retry the failed step." in guide["fix"]
+    assert guide["steps"][0]["target"] == "action:retry"
+    detail = (await client.get(f"/api/orders/{order.id}", headers=auth_headers("manager"))).json()
+    assert "retry" in [action["code"] for action in detail["progress"]["actions"]]
+
+
+async def test_failed_order_without_a_step_points_at_cancel(db_session, client, auth_headers, catalog):
+    order = await failed_order(db_session, catalog, "SO-GUIDE-F2", None)
+    guide = (await client.get(f"/api/orders/{order.id}/guide", headers=auth_headers("manager"))).json()
+    assert "connection timed out" in guide["fix"] and "cannot be run again" in guide["fix"]
+    assert "Press Retry" not in guide["fix"]
+    assert guide["steps"][0]["target"] == "action:cancel"
+    detail = (await client.get(f"/api/orders/{order.id}", headers=auth_headers("manager"))).json()
+    codes = [action["code"] for action in detail["progress"]["actions"]]
+    assert "retry" not in codes and "cancel" in codes

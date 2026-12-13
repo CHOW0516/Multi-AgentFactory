@@ -113,7 +113,7 @@ FIXES = {
     ),
     "workflow_failed": (
         "A step failed",
-        "{message} Press Retry. If it fails again, ask Ping why.",
+        "{message} Press Retry the failed step. If it fails again, ask Ping why.",
         "orders.manage", None, "action:retry",
     ),
     "worker_timeout": (
@@ -200,11 +200,16 @@ async def order_guide(session: AsyncSession, order: Order, progress) -> Guide | 
         return await field_check_guide(session, order)
     title, fix, capability, stage, target = FIXES[code]
     blocker = blockers[code]
+    if code == "workflow_failed" and not blocker.evidence.get("can_retry"):
+        # No failed step was recorded, so there is nothing to run again and no Retry button.
+        fix = ("{message} This step cannot be run again. Press Cancel order, then ask the customer "
+               "to send the PO again (or ask your admin to look at it).")
+        target = "action:cancel"
     if code == "material_shortage":
         message = " ".join(item.message for item in progress.blockers if item.code == "material_shortage")
     else:
         message = blocker.message
-    fix = fix.format(message=message.rstrip("."))
+    fix = fix.format(message=message.rstrip(".") + ".")
     stage = stage or blocker.stage
     path = "/materials" if code == "material_shortage" else order_page(order, stage)
     ping = f"Approve the recommended plan for {order.order_number}" if code == "plan_review_waiting" else None
