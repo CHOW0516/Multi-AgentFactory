@@ -10,6 +10,7 @@ import { preferenceKey, type Preferences } from "../i18n/preferences";
 import { useAssistantDock } from "../components/chat-store";
 import { nameLabel } from "../components/format";
 import { useAuthStore } from "./auth-store";
+import { BackButton } from "../global/guide/BackButton";
 import { CommandPalette } from "./CommandPalette";
 import { Icon } from "./icons";
 import { sidebarRoutes, type PageRoute } from "./routes";
@@ -247,7 +248,7 @@ export function Layout({ routes, children }: { routes: PageRoute[]; children: Re
       </aside>
 
       <div id="assistant-dock-slot" className="shell-assistant-dock" hidden={!dock.side} />
-      <main className="shell-content">{children}</main>
+      <main className="shell-content"><BackButton />{children}</main>
       <CommandPalette open={paletteOpen} routes={visibleRoutes} onClose={() => setPaletteOpen(false)} />
     </div>
   );

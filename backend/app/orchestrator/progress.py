@@ -275,6 +275,20 @@ async def load_facts(session, orders, now=None):
     return facts
 
 
+def failure_reason(error: str | None) -> str | None:
+    """A safe, plain reason for a failed step. The raw error is never shown: it can hold secrets or prices."""
+    text = (error or "").lower()
+    if not text:
+        return None
+    if any(word in text for word in ("not reachable", "timed out", "timeout", "connection")):
+        return "the AI service or an agent could not be reached (connection timed out)."
+    if "lost its pending task" in text:
+        return "the app lost track of the running step."
+    if "failed:" in text:
+        return "the agent could not use the data it was given."
+    return None
+
+
 def project(fact, now=None):
     now = now or datetime.now(UTC)
     order, run, meta = fact.order, fact.run, fact.meta
@@ -458,9 +472,10 @@ def project(fact, now=None):
             (
                 f"{TASK_LABELS.get(failed.get('action'), 'The workflow')} failed"
                 + (f" after {failed.get('attempt', 1)} attempts." if failed else ".")
+                + (f" Reason: {reason}" if (reason := failure_reason(run.last_error if run else None)) else "")
             ),
             "system",
-            evidence={"failed_task": failed.get("action")},
+            evidence={"failed_task": failed.get("action"), "can_retry": bool(failed)},
             state="failed",
         )
     task_out = None

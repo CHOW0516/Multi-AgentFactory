@@ -65,3 +65,4 @@
   .guide-spot, .guide-bubble, .guide-glow, .guide-glow-pointer { animation: none; }
   .guide-spot, .ping-launcher-area[data-follow-guide="true"] { transition: none; }
 }
+.back-button { margin-bottom: 12px; }
