@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type { MaterialOut, Page, StockMovementOut } from "../../api/types";
 import { itemsOf } from "../../components/api-helpers";
@@ -38,7 +38,6 @@ export function MaterialDetailPage() {
     <QueryState query={materialQuery}>
       {(material) => (
         <div className="stack">
-          <Link to="/materials" className="small">{t("← Materials")}</Link>
           <PageHeader title={`${material.code}`} subtitle={material.name} />
           {material.warnings.length > 0 ? <div className="banner banner-warning">{material.warnings.join(". ")}</div> : null}
           <div className="grid-tiles">

@@ -48,7 +48,11 @@ export function BackButton() {
   }, [location, navigationType]);
 
   const back = previousPage(index, location.pathname);
-  if (!back) return null;
+  // Opened straight on an order or material (no page before it): go up to its list instead.
+  const parent = back ? null : location.pathname.match(/^\/(orders|materials)\/[^/]+$/)?.[1];
+  if (!back && !parent) return null;
   return <button type="button" className="button button-small back-button" data-testid="page-back"
-    onClick={() => navigate(-back.steps)}>← {t("Back to {page}", { page: pageLabel(back.path) })}</button>;
+    onClick={() => back ? navigate(-back.steps) : navigate(`/${parent}`)}>
+    ← {t("Back to {page}", { page: back ? pageLabel(back.path) : pageLabel(`/${parent}`) })}
+  </button>;
 }
