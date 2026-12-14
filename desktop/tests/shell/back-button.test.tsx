@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { BackButton, backState } from "../../src/global/guide/BackButton";
 
@@ -29,5 +29,26 @@ describe("BackButton", () => {
 
   it("names a plain page when no order is known", () => {
     expect(backState({ pathname: "/schedule", search: "", state: null }).back.label).toBe("Schedule");
+  });
+});
+
+describe("BackButton after leaving an order by any link", () => {
+  it("offers the way back, keeps it on tab changes, drops it on the next page", () => {
+    function Go({ to }: { to: string }) {
+      const navigate = useNavigate();
+      return <button type="button" onClick={() => navigate(to)}>{to}</button>;
+    }
+    render(<MemoryRouter initialEntries={["/orders/o9?stage=materials"]}>
+      <BackButton />
+      <Go to="/materials" /><Go to="/materials?tab=holds" /><Go to="/schedule" />
+      <Routes><Route path="*" element={<Where />} /></Routes>
+    </MemoryRouter>);
+    expect(screen.queryByTestId("ping-back")).toBeNull();
+    fireEvent.click(screen.getByText("/materials"));
+    expect(screen.getByTestId("ping-back").textContent).toContain("Order");
+    fireEvent.click(screen.getByText("/materials?tab=holds"));
+    expect(screen.getByTestId("ping-back")).toBeTruthy();
+    fireEvent.click(screen.getByText("/schedule"));
+    expect(screen.queryByTestId("ping-back")).toBeNull();
   });
 });
