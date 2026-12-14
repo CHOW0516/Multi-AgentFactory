@@ -57,7 +57,6 @@ from app.models import (
 )
 from app.models.factory import MachineTelemetryHealth
 from app.orchestrator.chat_threads import (
-    active_po_order,
     get_thread,
     next_position,
     private_thread,
@@ -1572,7 +1571,9 @@ async def queue_turn(body, user, actions):
             if existing.thread_id != thread.id or existing.content != body.message:
                 raise HTTPException(409, "This request ID was already used for a different message")
             return existing
-        order_id = body.order_id if thread.private_key == "legacy" else None
+        if thread.owner_id is None and thread.order_id is None:
+            raise HTTPException(409, "Open the individual PO chat to ask a question about that order.")
+        order_id = body.order_id if thread.private_key == "legacy" else thread.order_id
         if thread.private_key and thread.private_key != "legacy":
             order_id = uuid.UUID(thread.private_key)
         # Same gate as order-bound thread creation; check before existence so IDs are not probed.
@@ -1654,12 +1655,12 @@ async def _prepare_turn_inputs(entry_id: uuid.UUID, thread_id: uuid.UUID):
         if user is not None:
             await load_capabilities(session, user)
         if thread.owner_id is None:
-            permitted = has(user, "assistant.actions") and has(user, "orders.view")
+            permitted = thread.order_id is not None and has(user, "assistant.actions") and has(user, "orders.view")
         else:
             permitted = user is not None and user.role == thread.owner_role and has(user, "assistant.use")
         if not user or not user.is_active or not permitted:
             return {"access_denied": True}
-        order_id = await active_po_order(session, thread) if thread.owner_id is None else entry.order_id
+        order_id = entry.order_id
         history_budget = max(
             0,
             settings.ai_chat_input_budget - CONTEXT_SYSTEM_AND_TOOLS_RESERVE - estimate_tokens(entry.content or ""),

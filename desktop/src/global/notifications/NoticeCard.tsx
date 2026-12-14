@@ -66,23 +66,26 @@ export function NoticeCard({ category, title, detail, action, dismiss, unread, c
   </article>;
 }
 
-export function NotificationCard({ notice, onOpen, dismiss, unread }: {
+export function NotificationCard({ notice, onOpen, dismiss, unread, titleLabel, linkLabel, children }: {
   notice: NoticeData;
   onOpen?: () => void;
   dismiss?: () => void;
   unread?: boolean;
+  titleLabel?: string;
+  linkLabel?: string;
+  children?: ReactNode;
 }) {
   const t = useText();
   const category = noticeCategory(notice);
   const order = category === "Approval" ? /^Approval (?:needed|pending)(?: for |:\s*)(.+)$/.exec(notice.title)?.[1] : undefined;
-  const title = order
+  const title = titleLabel ? t(titleLabel) : order
     ? t("Decision for {order}", { order })
     : notice.message_template ? messageText(notice.message_template) : t(notice.title);
   const detail = notice.detail_template ? messageText(notice.detail_template) : notice.body && t(notice.body);
   return <NoticeCard category={category} title={title} detail={detail} dismiss={dismiss} unread={unread}
     action={notice.link
-      ? <Link className="button button-small" to={notice.link} onClick={onOpen}>{t(actionLabel(notice.link, category))}</Link>
+      ? <Link className="button button-small" to={notice.link} onClick={onOpen}>{t(linkLabel ?? actionLabel(notice.link, category))}</Link>
       : unread && onOpen
         ? <button type="button" className="link-button small" onClick={onOpen}>{t("Mark as read")}</button>
-        : undefined} />;
+        : undefined}>{children}</NoticeCard>;
 }

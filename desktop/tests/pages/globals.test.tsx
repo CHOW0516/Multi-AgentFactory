@@ -1,18 +1,18 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as chatApi from "../../src/api/client";
 import { emitMockEvent, registerMock } from "../../src/api/client";
 import type { LiveEvent } from "../../src/api/types";
 import { useChatPanel } from "../../src/components/chat-store";
-import { orders } from "../../src/components/mock-data";
 import { ChatMarkdown, parseBlocks } from "../../src/global/chat/ChatMarkdown";
 import { ChatPanel } from "../../src/global/chat/ChatPanel";
-import type { ChatEntry } from "../../src/global/chat/threads";
+import type { ChatEntry, ChatThread, POChatNotice } from "../../src/global/chat/threads";
 import ChatGlobal from "../../src/global/chat";
 import { AgentChatPage } from "../../src/pages/agent-chat/AgentChatPage";
 import LiveRefresh, { queryKeysFor } from "../../src/global/live-refresh";
-import NotificationsGlobal, { isForUser } from "../../src/global/notifications";
+import { isForUser } from "../../src/global/notifications";
 import { QuotationsPage } from "../../src/pages/quotations/QuotationsPage";
 import { desktop } from "../../src/shell/desktop-bridge";
 import { notifications as mockNotifications } from "../../src/components/mock-data";
@@ -65,6 +65,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("chat", () => {
@@ -135,16 +136,19 @@ describe("chat", () => {
     fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true });
     const dock = document.getElementById("assistant-window");
     expect(dock).toBeInTheDocument();
-    const thread = (await within(dock!).findByRole("combobox", { name: "Conversation" }) as HTMLSelectElement).value;
+    const picker = await within(dock!).findByRole("combobox", { name: "Conversation" }) as HTMLSelectElement;
+    const title = picker.selectedOptions[0].text.replace(/ · Unread$/, '');
     await userEvent.click(button);
     expect(await screen.findByRole("heading", { name: "Agent Chat" })).toBeInTheDocument();
     expect(document.getElementById("assistant-window")).toBeNull();
-    expect(screen.getByRole("combobox", { name: "Conversation" })).toHaveValue(thread);
+    expect(await screen.findByRole("heading", { name: title })).toBeInTheDocument();
+    const active = within(screen.getByRole("tabpanel")).getByText(title);
+    expect(active.closest("button")).toHaveAttribute("aria-current", "true");
     expect(button).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("group", { name: "Notification filters" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Notifications" })).not.toBeInTheDocument();
   });
 
-  it("opens the requested conversation on the full Agent Chat page and filters notices", async () => {
+  it("opens the requested conversation and shows its latest message time", async () => {
     const user = logInAs("manager");
     registerMock("GET", "/notifications", () => []);
     const { client } = renderPage(
@@ -160,87 +164,143 @@ describe("chat", () => {
     expect(await screen.findByRole("heading", { name: "Agent Chat" })).toBeInTheDocument();
     await screen.findByText("Conversation not found");
     act(() => {
-      client.setQueryData(["chat", `${user.id}:${user.role}`, "threads"], [
+      client.setQueryData(["chat", `${user.id}:${user.role}`, "threads", "notices"], [
         { id: "page-thread", kind: "private", title: "Page conversation", unread: false, last_message_at: "2026-12-11T03:00:00Z" },
         { id: "empty-thread", kind: "private", title: "Empty conversation", unread: false, last_message_at: null },
       ]);
-      client.setQueryData(["notifications"], [
-        { id: "material", kind: "material_shortage", title: "Material shortage for PO-1042", body: "12 sheets still needed", link: "/orders/1042?stage=materials" },
-        { id: "schedule", kind: "approval_created", title: "Approval needed for PO-1046", body: null, link: "/orders/1046?stage=schedule" },
-        { id: "dfm", kind: "dfm_completed", title: "DFM completed for PO-1038 · Now in Materials", body: null, link: null },
-      ]);
     });
     expect(await screen.findByRole("log", { name: "Conversation history" })).toBeInTheDocument();
-    const picker = screen.getByRole("combobox", { name: "Conversation" });
-    await userEvent.click(picker);
-    const options = within(await screen.findByRole("listbox", { name: "Conversation" }));
-    expect(options.getByRole("option", { name: /^Page conversation/ }).querySelector(".select-option-detail")).toBeInTheDocument();
-    expect(options.getByRole("option", { name: "Empty conversation" }).querySelector(".select-option-detail")).toBeNull();
-    await userEvent.keyboard("{Escape}");
+    const items = within(screen.getByRole("tabpanel")).getAllByRole("button");
+    expect(items[0]).toHaveAccessibleName(/^Page conversation/);
+    expect(items[0]).toHaveAttribute("aria-current", "true");
+    expect(items[0].querySelector("time")).toHaveAttribute("datetime", "2026-12-11T03:00:00Z");
+    expect(items[1]).toHaveAccessibleName("Empty conversation");
+    expect(items[1].querySelector("time")).toBeNull();
+    expect(screen.queryByRole("link", { name: "View order" })).not.toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Message" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Workspace home" })).not.toBeInTheDocument();
-    const notices = within(screen.getByRole("region", { name: "Notifications" }));
-    expect(await notices.findByText("PO-1042 · 12 sheets still needed")).toBeInTheDocument();
-    expect(notices.getByText("PO-1038 · Now in Materials")).toBeInTheDocument();
-    await userEvent.click(notices.getByRole("button", { name: "Issue" }));
-    expect(notices.getByRole("link", { name: "View Materials" })).toHaveAttribute("href", "/orders/1042?stage=materials");
-    expect(notices.queryByText("DFM completed")).not.toBeInTheDocument();
-    await userEvent.click(notices.getByRole("button", { name: "Approval" }));
-    expect(notices.getByRole("link", { name: "Review Schedule" })).toHaveAttribute("href", "/orders/1046?stage=schedule");
-    expect(notices.queryByText("Material shortage")).not.toBeInTheDocument();
-    await userEvent.click(notices.getByRole("button", { name: "Update" }));
-    expect(notices.getByText("DFM completed")).toBeInTheDocument();
-    expect(notices.queryByText("Schedule ready for review")).not.toBeInTheDocument();
-    await userEvent.click(notices.getByRole("button", { name: "All" }));
-    expect(notices.getByText("Schedule ready for review")).toBeInTheDocument();
   });
 
-  it("switches tabs for saved and order notices while the notice action navigates independently", async () => {
+  it("filters the current tab to unread conversations", async () => {
+    const user = logInAs("manager");
+    const { client } = renderPage(<AgentChatPage />);
+    const key = ["chat", `${user.id}:${user.role}`, "threads", "notices"];
+    await waitFor(() => expect(client.getQueryState(key)?.status).toBe("success"));
+    const notificationDate = "2026-12-12T08:00:00Z";
+    act(() => {
+      client.setQueryData(key, [
+        { id: "read-thread", kind: "private", title: "Read conversation", updated_at: notificationDate, unread: false },
+        { id: "unread-thread", kind: "private", title: "Unread conversation", updated_at: notificationDate, unread: true },
+        { id: "po-thread", kind: "po", title: "PO-2026", updated_at: notificationDate, unread: true },
+      ]);
+    });
+    expect(await screen.findByRole("tab", { name: /My chats.*1 unread/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /PO chats.*1 unread/ })).toBeInTheDocument();
+    const unread = screen.getByRole("button", { name: "Unread" });
+    await userEvent.click(unread);
+    expect(unread).toHaveAttribute("aria-pressed", "true");
+    const list = within(screen.getByRole("tabpanel"));
+    expect(list.queryByRole("button", { name: "Read conversation" })).not.toBeInTheDocument();
+    expect(list.getByRole("button", { name: /^Unread conversation/ })).toHaveAttribute("data-unread", "true");
+    await userEvent.click(unread);
+    expect(list.getByRole("button", { name: "Read conversation" })).toHaveAttribute("data-unread", "false");
+    await userEvent.click(unread);
+    act(() => {
+      client.setQueryData(key, [{ id: "read-thread", kind: "private", title: "Read conversation", updated_at: notificationDate, unread: false }]);
+    });
+    expect(await within(screen.getByRole("tabpanel")).findByText("You’re all caught up")).toBeInTheDocument();
+  });
+
+  it("opens the selected record when two PO chats display the same PO number", async () => {
     logInAs("manager");
-    function Destination() {
-      const { pathname, search } = useLocation();
-      return <output>{pathname}{search}</output>;
-    }
-    const { client } = renderPage(<><ChatGlobal /><Routes>
+    const created_at = "2026-12-11T03:00:00Z";
+    const threads = ["first", "second"].map((id) => ({
+      id, kind: "po", title: "PO-1042", order_id: id, order_number: "SO-" + id,
+      updated_at: created_at, last_message_at: created_at, unread: false,
+    }));
+    const updates = (order: string, kind: ChatEntry["kind"]): ChatEntry => ({
+      id: order + kind, kind, status: "complete", position: 1, reply_position: null,
+      created_at, finished_at: null, author_id: null, author: null,
+      content: null, answer: null, order_id: order, details: null, proposal: null,
+    });
+    const hour = (value: string) => `2026-12-11T${value}:00:00Z`;
+    const first = [
+      updates("first", "po_received"),
+      { ...updates("first", "turn"), position: 2, reply_position: 3, created_at: hour("04"), finished_at: hour("06"),
+        content: "Is the plan ready?", answer: "Check the new schedule." },
+      { ...updates("first", "dfm_completed"), position: 4, created_at: hour("07") },
+    ];
+    const notices: POChatNotice[] = [
+      { id: "original-receipt", kind: "po_receipt", title: "Purchase order received", body: null,
+        link: "/orders/first", read_at: null, created_at, action_label: null, replaces: ["po_received"] },
+      { id: "schedule-notice", kind: "approval_created", title: "Approval needed", body: null,
+        link: "/orders/first?stage=schedule", workflow_code: "schedule_review", read_at: null,
+        created_at: hour("05"), action_label: "Review Schedule", replaces: [] },
+      { id: "material-notice", kind: "material_shortage", title: "Original shortage", body: "12 sheets still needed",
+        link: "/orders/first?stage=materials", workflow_code: "materials_shortage", outcome: "Resolved",
+        timeline_detail: "AL-SHEET: short 12.000 sheets.", read_at: null, created_at: hour("08"), action_label: null, replaces: [] },
+    ];
+    let second = [updates("second", "materials_ready")];
+    const realFetch = chatApi.apiFetch;
+    const fetch = vi.spyOn(chatApi, "apiFetch").mockImplementation(async (path, options) => {
+      if (path === "/chat/threads?include_notices=true") return threads as never;
+      if (path.startsWith("/chat/threads/first/messages")) return { entries: first, before: null, notices, updates: [
+        { id: "reuse-audit", kind: "previous_design_reused", revision: "B", created_at: hour("07"), replaces: ["dfm_completed"] },
+        { id: "prod-audit", kind: "production_started", created_at: hour("09"), replaces: [] },
+      ] } as never;
+      if (path.startsWith("/chat/threads/second/messages")) return { entries: second, before: null } as never;
+      if (path === "/chat" && options?.method === "POST") {
+        const body = options.body as { message: string; request_id: string };
+        const turn = { ...updates("second", "turn"), position: 2, content: body.message, answer: "Second order reply" };
+        second = [...second, turn];
+        return { id: turn.id, request_id: body.request_id } as never;
+      }
+      return realFetch(path, options);
+    });
+    renderPage(<Routes>
       <Route path="/agent-chat" element={<AgentChatPage />} />
-      <Route path="*" element={<Destination />} />
-    </Routes></>, { path: "/agent-chat", route: "/*" });
+      <Route path="/orders/first" element={<h1>First order record</h1>} />
+      <Route path="/orders/second" element={<h1>Second order record</h1>} />
+    </Routes>, { path: "/agent-chat", route: "/*" });
     expect(await screen.findByRole("tab", { name: "My chats" })).toHaveAttribute("aria-selected", "true");
-    await screen.findByText("Start a new chat.");
     await userEvent.click(screen.getByRole("tab", { name: "PO chats" }));
-    expect(await screen.findByText(`Purchase order ${orders[0].po_number} received`)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "New chat" }));
-    const composer = await screen.findByRole("textbox", { name: "Message" });
-    await userEvent.type(composer, "Check my private chat{Enter}");
-    expect(await within(screen.getByRole("log")).findByText("Check my private chat")).toBeInTheDocument();
-    const threadId = (screen.getByRole("combobox", { name: "Conversation" }) as HTMLSelectElement).value;
-    expect(screen.getByRole("tab", { name: "My chats" })).toHaveAttribute("aria-selected", "true");
-    const latestPage = client.getQueryCache().getAll().find((query) => query.queryKey.at(-1) === threadId)?.state.data as
-      { pages: { entries: ChatEntry[] }[] };
-    const messageId = latestPage.pages[0].entries[0].id;
-    const reviewPath = `/orders/${orders[0].id}?stage=schedule`;
-    act(() => client.setQueryData(["notifications"], [
-      { id: "saved", kind: "production_started", title: "Open my previous message", thread_id: threadId, message_id: messageId,
-        body: "Personal notice", link: null, read_at: "2026-12-11" },
-      { id: "order", kind: "approval_created", title: "PO approval", body: "Review the plan by Monday",
-        link: reviewPath, read_at: "2026-12-11" },
-      { id: "unlinked", kind: "order_stuck", title: "Unlinked order", body: null,
-        link: "/orders/no-matching-order", read_at: "2026-12-11" },
-    ]));
-    const notices = within(screen.getByRole("region", { name: "Notifications" }));
-    await userEvent.click(await notices.findByText("Review the plan by Monday"));
-    await waitFor(() => expect(screen.getByRole("tab", { name: "PO chats" })).toHaveAttribute("aria-selected", "true"));
-    const saved = notices.getByRole("button", { name: /Open my previous message/ });
-    saved.focus();
-    await userEvent.keyboard("{Enter}");
-    const message = await within(await screen.findByRole("log")).findByText("Check my private chat");
-    expect(message.closest(".agent-chat-linked-message")).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "My chats" })).toHaveAttribute("aria-selected", "true");
-    await userEvent.click(notices.getByRole("button", { name: "Unlinked order" }));
-    expect(await notices.findByText("No related conversation.")).toBeInTheDocument();
-    expect(notices.getByRole("link", { name: "View order" })).toHaveAttribute("href", "/orders/no-matching-order");
-    await userEvent.click(notices.getByRole("link", { name: "Review Schedule" }));
-    expect(await screen.findByText(reviewPath)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: /PO-1042.*SO-first/ }));
+    const reused = "The previous design was reused with drawing revision B. The order is now in Materials.";
+    const update = await screen.findByText(reused);
+    expect(update.closest("article")?.querySelector("time")).toHaveAttribute("datetime", hour("07"));
+    const log = within(screen.getByRole("log"));
+    const receipt = "I received this PO and extracted its details.";
+    expect(log.getAllByText(receipt)).toHaveLength(1);
+    const received = log.getByText(receipt).closest("article");
+    expect(received).toHaveClass("chat-bubble", "chat-reply");
+    expect(received).toHaveAccessibleName("Ping");
+    expect(received?.querySelector("time")).toHaveAttribute("datetime", created_at);
+    expect(received?.querySelector("a")).toBeNull();
+    const approval = "The schedule is ready. Please review it before production can start.";
+    const shortage = "The order is short 12 sheets of AL-SHEET. Scheduling is on hold until it’s available.";
+    expect(log.getByText(shortage).closest("article")).toHaveClass("chat-bubble", "chat-reply");
+    expect(log.queryByRole("link")).not.toBeInTheDocument();
+    expect(log.getAllByRole("article").map((article) => article.textContent)).toEqual([
+      expect.stringContaining(receipt), "Is the plan ready?", expect.stringContaining(approval), "Check the new schedule.",
+      expect.stringContaining(reused), expect.stringContaining(shortage), expect.stringContaining("Production has started."),
+    ]);
+    expect(screen.getByRole("region", { name: "PO-1042" }).querySelector("header a")).toHaveAttribute("href", "/orders/first");
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/chat/threads/first/read", expect.objectContaining({
+      body: expect.objectContaining({ notification_ids: ["original-receipt", "schedule-notice", "material-notice"] }),
+    })));
+    const secondRow = await screen.findByRole("button", { name: /PO-1042.*SO-second/ });
+    await userEvent.click(secondRow);
+    expect(secondRow).toHaveAttribute("aria-current", "true");
+    expect(await screen.findByText("All required materials are available and allocated. The order is ready to schedule.")).toBeInTheDocument();
+    expect(screen.queryByText(reused)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Review Schedule" })).not.toBeInTheDocument();
+    await userEvent.type(await screen.findByRole("textbox", { name: "Message" }), "Status for this order?{Enter}");
+    expect(await screen.findByText("Second order reply")).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith("/chat", expect.objectContaining({ body: expect.objectContaining({
+      thread_id: "second", message: "Status for this order?",
+    }) }));
+    await userEvent.click(screen.getByRole("link", { name: "View order" }));
+    expect(await screen.findByRole("heading", { name: "Second order record" })).toBeInTheDocument();
   });
 
   it("offers an Email summary quick action for email.view users and sends the summary prompt", async () => {
@@ -337,39 +397,17 @@ const notificationEvent = (userIds: string[]): LiveEvent<"notification"> => ({
 });
 
 describe("notifications", () => {
-  it("shows a live notification beside Ping without a desktop popup", async () => {
+  it("leaves live notifications out of the mascot", async () => {
     const user = logInAs("manager");
     const notify = vi.spyOn(desktop, "notify").mockResolvedValue();
-    renderPage(<><NotificationsGlobal /><ChatGlobal /></>);
-    await waitFor(() => expect(screen.getByRole("button", { name: /Notifications/ })).toBeInTheDocument());
+    renderPage(<ChatGlobal />);
+    await userEvent.click(await screen.findByRole("button", { name: "Chat with Ping" }));
+    const panel = await screen.findByRole("region", { name: "Chat with Ping" });
+    await within(panel).findByRole("textbox", { name: "Message" });
     act(() => emitMockEvent(notificationEvent([user.id])));
-    const bubble = (await screen.findByText("Decision for SO-9")).closest(".ping-notification-bubble");
-    expect(bubble?.parentElement).toContainElement(screen.getByRole("button", { name: "Chat with Ping" }));
+    expect(document.querySelector(".ping-notification-bubble")).toBeNull();
+    expect(within(panel).queryByText("Decision for SO-9")).not.toBeInTheDocument();
     expect(notify).not.toHaveBeenCalled();
-  });
-
-  it("expires each notification six seconds after it appears even when Ping is repositioned", async () => {
-    try {
-      const user = logInAs("manager");
-      renderPage(<ChatGlobal />);
-      await waitFor(() => expect(screen.getByRole("button", { name: "Chat with Ping" })).toBeInTheDocument());
-      vi.useFakeTimers();
-      const event = notificationEvent([user.id]);
-      act(() => emitMockEvent({ ...event, data: { ...event.data, actionable: true } }));
-      act(() => { vi.advanceTimersByTime(1000); });
-      act(() => emitMockEvent({ ...event, data: { ...event.data, kind: "production_started", title: "Just so you know", link: null } }));
-      act(() => setViewport(280, 500));
-      act(() => { vi.advanceTimersByTime(4999); });
-      expect(screen.getByText("Decision for SO-9").closest("[role=alert]")).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "Review" })).toBeInTheDocument();
-      act(() => { vi.advanceTimersByTime(1); });
-      expect(screen.queryByText("Decision for SO-9")).not.toBeInTheDocument();
-      expect(screen.getByText("Just so you know")).toBeInTheDocument();
-      act(() => { vi.advanceTimersByTime(1000); });
-      expect(screen.queryByText("Just so you know")).not.toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it("ignores notifications meant for someone else", () => {
@@ -378,28 +416,182 @@ describe("notifications", () => {
     expect(isForUser(notificationEvent(["me"]), "me")).toBe(true);
   });
 
-  it("keeps the categorized chat notice after the floating bubble expires", async () => {
+  it("previews a new reply from the current order before Ping has been opened", async () => {
+    logInAs("manager");
+    const old = "2020-01-01T00:00:00Z";
+    const thread: ChatThread = { id: "preview-po", kind: "po", title: "PO-1042", order_id: "order-a", order_number: "SO-A",
+      updated_at: old, unread: false, customer: null };
+    const reply = (id: string, answer: string, finished_at: string): ChatEntry => ({
+      id, kind: "turn", status: "complete", position: 1, reply_position: 2, created_at: old, finished_at,
+      author_id: null, author: null, order_id: "order-a", content: "What is due?", answer, details: null, proposal: null,
+    });
+    const entries = [reply("history", "A reply from the past.", old)];
+    const realFetch = chatApi.apiFetch;
+    const loadMessages = vi.fn(() => ({ entries: [...entries], before: null }));
+    const fetch = vi.spyOn(chatApi, "apiFetch").mockImplementation(async (path, options) => {
+      if (path === "/chat/threads?include_notices=true") return [thread] as never;
+      if (path.startsWith("/chat/threads/preview-po/messages")) return loadMessages() as never;
+      if (path.endsWith("/read")) return undefined as never;
+      return realFetch(path, options);
+    });
+    const changed = () => act(() => emitMockEvent({
+      type: "chat_thread_changed", at: new Date().toISOString(), data: { thread_id: thread.id },
+    }));
+    renderPage(<ChatGlobal />, { path: "/orders/order-a", route: "/*" });
+    await waitFor(() => expect(loadMessages).toHaveBeenCalledTimes(1));
+    const mascot = await screen.findByRole("button", { name: "Chat with Ping" });
+    act(() => mascot.focus());
+    expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "A reply from the past." })).toBeNull();
+
+    entries.push(reply("older-page", "An older reply loaded late.", old));
+    entries.push(reply("new-reply", "The materials are ready.", new Date().toISOString()));
+    changed();
+    await screen.findByRole("button", { name: "The materials are ready." });
+    expect(screen.queryByRole("region", { name: "Chat with Ping" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "An older reply loaded late." })).toBeNull();
+    await userEvent.click(mascot);
+
+    const panel = await screen.findByRole("region", { name: "Chat with Ping" });
+    expect(within(panel).getByRole("link", { name: "View chat history" })).toHaveAttribute("href", "/agent-chat?thread=preview-po");
+    expect(within(panel).getByRole("button", { name: "New chat" })).toBeVisible();
+    expect(await within(panel).findByText("The materials are ready.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "The materials are ready." })).toBeNull();
+
+    entries.push(reply("while-open", "The schedule is ready.", new Date().toISOString()));
+    changed();
+    expect(await within(panel).findByText("The schedule is ready.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "The schedule is ready." })).toBeNull();
+    const completedBeforeClose = new Date().toISOString();
+    const fetchesBeforeClose = loadMessages.mock.calls.length;
+    await userEvent.click(within(panel).getByRole("button", { name: "Close composer" }));
+    await waitFor(() => expect(loadMessages.mock.calls.length).toBeGreaterThan(fetchesBeforeClose));
+    expect(screen.queryByRole("button", { name: "The schedule is ready." })).toBeNull();
+
+    entries.push(reply("delivered-after-close", "The schedule was approved.", completedBeforeClose));
+    changed();
+    await userEvent.click(await screen.findByRole("button", { name: "The schedule was approved." }));
+    const reopened = await screen.findByRole("region", { name: "Chat with Ping" });
+    expect(within(reopened).getByRole("link", { name: "View chat history" })).toHaveAttribute("href", "/agent-chat?thread=preview-po");
+    expect(await within(reopened).findByText("The schedule was approved.")).toBeVisible();
+    expect(within(reopened).getByText("The schedule is ready.")).toBeVisible();
+    expect(fetch).not.toHaveBeenCalledWith("/chat/threads", expect.objectContaining({ method: "POST" }));
+  });
+
+  it("previews upload activity and keeps the PO preview through a workflow handoff", async () => {
+    logInAs("manager");
+    const startedAt = Date.now() - 3_000;
+    const receivedAt = new Date(startedAt + 1_000).toISOString();
+    const thread: ChatThread = { id: "uploaded-po", kind: "po", title: "PO-1042", order_id: "order-upload",
+      order_number: "SO-UPLOAD", updated_at: receivedAt, unread: true, customer: null };
+    const notices = [
+      { id: "old", kind: "order_update", title: "Old imported activity", created_at: new Date(startedAt - 1_000).toISOString(), replaces: [] },
+      { id: "received", kind: "po_receipt", workflow_code: "po_received", created_at: receivedAt, replaces: [] },
+    ];
+    const updates: { id: string; kind: string; created_at: string; replaces: [] }[] = [];
+    const realFetch = chatApi.apiFetch;
+    let identified = false;
+    const loadNoticeThreads = vi.fn(() => identified ? [thread] : []);
+    const fetch = vi.spyOn(chatApi, "apiFetch").mockImplementation(async (path, options) => {
+      if (path === "/chat/threads?include_notices=true") return loadNoticeThreads() as never;
+      if (path === "/chat/threads" && options?.method !== "POST") return [] as never;
+      if (path.startsWith("/chat/threads/uploaded-po/messages")) return { entries: [], before: null, notices, updates: [...updates] } as never;
+      if (path.endsWith("/read")) return undefined as never;
+      return realFetch(path, options);
+    });
+    renderPage(<>
+      <Link to="/orders/order-upload?stage=po_review" state={{ poUploadStartedAt: startedAt }}>Uploaded order</Link>
+      <Link to="/orders/order-upload?stage=designing" replace>Advance to DFM</Link>
+      <ChatGlobal />
+    </>, { path: "/orders", route: "/*" });
+
+    await userEvent.click(screen.getByRole("link", { name: "Uploaded order" }));
+    await waitFor(() => expect(loadNoticeThreads).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: "I received this PO and extracted its details." })).toBeNull();
+    identified = true;
+    act(() => emitMockEvent({ type: "order_state_changed", at: receivedAt,
+      data: { order_id: "order-upload", from_state: "RECEIVED", to_state: "NEEDS_FIELD_CHECK" } }));
+    const first = await screen.findByRole("button", { name: "I received this PO and extracted its details." });
+    expect(fetch).not.toHaveBeenCalledWith("/chat/threads", expect.objectContaining({ method: "POST" }));
+    expect(screen.queryByRole("button", { name: "Old imported activity" })).toBeNull();
+    await userEvent.click(screen.getByRole("link", { name: "Advance to DFM" }));
+    expect(screen.getByRole("button", { name: "I received this PO and extracted its details." })).toBe(first);
+    await userEvent.click(first);
+    const panel = await screen.findByRole("region", { name: "Chat with Ping" });
+    expect(within(panel).getByRole("link", { name: "View chat history" })).toHaveAttribute("href", "/agent-chat?thread=uploaded-po");
+    await userEvent.click(within(panel).getByRole("button", { name: "Close composer" }));
+
+    const at = new Date().toISOString();
+    updates.push({ id: "drawing-needed", kind: "dfm_drawing_needed", created_at: at, replaces: [] });
+    act(() => emitMockEvent({ type: "order_state_changed", at,
+      data: { order_id: "order-upload", from_state: "NEEDS_FIELD_CHECK", to_state: "DESIGNING" } }));
+    expect(await screen.findByRole("button", { name: "DFM is waiting for a drawing. Please upload it to the order." })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "I received this PO and extracted its details." })).toBeNull();
+  });
+
+  it("pins the current PO or fresh personal conversation until navigation", async () => {
     const user = logInAs("manager");
-    const data = { user_ids: [user.id], kind: "material_shortage", title: "Material shortage for PO-1042",
-      body: "20 mm steel bar needed by Friday.", link: "/orders/1042?stage=materials" };
-    const { client } = renderPage(<ChatGlobal />);
-    fireEvent.click(await screen.findByRole("button", { name: "Chat with Ping" }));
-    const log = await screen.findByRole("log", { name: "Conversation history" });
-    await within(log).findByRole("link", { name: "View schedule" });
-    act(() => client.setQueryData(["notifications"], [{ ...data, id: "material-notice", read_at: null, created_at: new Date().toISOString() }]));
-    expect(await within(log).findByText(data.body)).toBeInTheDocument();
-    expect(within(log).getByText("Issue")).toBeInTheDocument();
-    expect(within(log).getByRole("link", { name: "View Materials" })).toHaveAttribute("href", data.link);
-    vi.useFakeTimers();
-    try {
-      act(() => emitMockEvent({ type: "notification", at: new Date().toISOString(), data }));
-      expect(within(screen.getByRole("alert")).getByText(data.title)).toBeInTheDocument();
-      act(() => { vi.advanceTimersByTime(6000); });
-      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-      expect(within(log).getByText(data.title)).toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
+    const now = "2026-12-12T04:00:00Z";
+    const first: ChatThread = { id: "thread-a", kind: "po", title: "PO-1042", order_id: "order-a", order_number: "SO-A", updated_at: now, unread: false, customer: null };
+    const second = { ...first, id: "thread-b", order_id: "order-b", order_number: "SO-B" };
+    const personal: ChatThread = { id: "fresh-private", kind: "private", title: null, updated_at: now, unread: false, customer: null };
+    let inbox = [first, second];
+    const activity = {
+      id: "saved-update", kind: "po_receipt", workflow_code: "po_received", created_at: now, read_at: now,
+      title: "Purchase order received", replaces: [],
+    };
+    const realFetch = chatApi.apiFetch;
+    const fetch = vi.spyOn(chatApi, "apiFetch").mockImplementation(async (path, options) => {
+      if (path === "/chat/threads" && options?.method === "POST") {
+        inbox = [...inbox, personal];
+        return personal as never;
+      }
+      if (path === "/chat/threads" || path === "/chat/threads?include_notices=true") return inbox as never;
+      if (path.includes("/messages")) return {
+        entries: [], before: null, notices: path.includes("thread-a") ? [activity] : [],
+      } as never;
+      if (path.endsWith("/read")) return undefined as never;
+      if (path === "/chat" && options?.method === "POST") return { id: "sent" } as never;
+      return realFetch(path, options);
+    });
+    const { client } = renderPage(<>
+      <Link to="/orders/order-a">First PO</Link>
+      <Link to="/orders/order-b">Second PO</Link>
+      <Link to="/schedule">Go to schedule</Link>
+      <ChatGlobal />
+    </>, { path: "/orders/order-a", route: "/*" });
+    const mascot = () => screen.findByRole("button", { name: "Chat with Ping" });
+    const panel = () => within(screen.getByRole("region", { name: "Chat with Ping" }));
+    const expectHistory = async (id: string) =>
+      await waitFor(() => expect(panel().getByRole("link", { name: "View chat history" })).toHaveAttribute("href", "/agent-chat?thread=" + id));
+    await userEvent.click(await mascot());
+    await expectHistory("thread-a");
+    expect(await panel().findByText("I received this PO and extracted its details.")).toBeInTheDocument();
+    await userEvent.click(panel().getByRole("button", { name: "Close composer" }));
+    await userEvent.click(await mascot());
+    await expectHistory("thread-a");
+
+    await userEvent.click(screen.getByRole("link", { name: "Second PO" }));
+    await expectHistory("thread-b");
+    expect(panel().queryByText("I received this PO and extracted its details.")).not.toBeInTheDocument();
+    await userEvent.click(panel().getByRole("button", { name: "New chat" }));
+    await expectHistory("fresh-private");
+    expect(fetch).toHaveBeenCalledWith("/chat/threads", expect.objectContaining({ body: { order_id: undefined } }));
+    act(() => {
+      client.setQueryData(["chat", `${user.id}:${user.role}`, "threads"], [first, second, personal]);
+      emitMockEvent(notificationEvent([user.id]));
+    });
+    await userEvent.click(panel().getByRole("button", { name: "Close composer" }));
+    await userEvent.click(await mascot());
+    await expectHistory("fresh-private");
+    await userEvent.click(screen.getByRole("link", { name: "First PO" }));
+    await expectHistory("thread-a");
+    await userEvent.click(screen.getByRole("link", { name: "Go to schedule" }));
+    await expectHistory("fresh-private");
+    await userEvent.type(panel().getByRole("textbox", { name: "Message" }), "What is due?{Enter}");
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/chat", expect.objectContaining({
+      body: expect.objectContaining({ thread_id: "fresh-private", page: { title: "Schedule" } }),
+    })));
   });
 });
 

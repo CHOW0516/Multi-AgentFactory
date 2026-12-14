@@ -137,27 +137,6 @@ button { font: inherit; }
 }
 :root[data-theme="dark"] .shell-brand-icon { color: #0b111c; }
 
-.shell-breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding-left: 10px;
-  border-left: 1px solid var(--color-border);
-  font-size: 12.5px;
-  color: var(--color-text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-}
-.shell-breadcrumb strong {
-  color: var(--color-text);
-  font-weight: 600;
-}
-.shell-breadcrumb-sep {
-  opacity: 0.5;
-}
-
 /* Global Ctrl+K Command Trigger */
 .shell-cmd-trigger {
   display: inline-flex;
@@ -488,7 +467,6 @@ button { font: inherit; }
 }
 
 @media (max-width: 960px) {
-  .shell-breadcrumb { display: none; }
   .shell-cmd-trigger { width: 42px; padding: 0; justify-content: center; }
   .shell-cmd-trigger-left span, .shell-cmd-trigger kbd { display: none; }
   .login-screen { grid-template-columns: 1fr; }

@@ -9,6 +9,7 @@ describe("openPageFor", () => {
   it("names other pages and skips unknown ones", () => {
     expect(openPageFor("/", "")).toEqual({ title: "Factory floor" });
     expect(openPageFor("/orders", "")).toEqual({ title: "Orders" });
-    expect(openPageFor("/agent-chat", "")).toBeNull();
+    expect(openPageFor("/agent-chat", "")).toEqual({ title: "Agent Chat" });
+    expect(openPageFor("/unrecognized", "")).toBeNull();
   });
 });

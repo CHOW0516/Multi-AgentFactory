@@ -152,6 +152,7 @@ function AssistantWorkspace() {
   useLiveEvents(["notification"], (event) => {
     if (!isForUser(event, userId)) return;
     void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+    void queryClient.invalidateQueries({ queryKey: ["guide"] });
     const actionableFlag = (event.data as { actionable?: boolean }).actionable;
     if (actionableFlag !== false) {
       triggerAttentionPulse();

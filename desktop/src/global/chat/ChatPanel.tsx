@@ -1,18 +1,21 @@
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import { useChatPanel } from "../../components/chat-store";
-import { formatDate } from "../../components/format";
-import { useText } from "../../i18n/locale";
+import { formatDate, formatDateTime } from "../../components/format";
+import { useLocale, useText } from "../../i18n/locale";
 import { ProposalConflicts } from "../../pages/approvals/ProposalConflicts";
 import { oneTapKinds, proposalLabels, proposalStatusLabel, type ActionProposal } from "../../pages/approvals/proposal-types";
 import { ProposalChanges, useDecideBundle, useDecideProposal } from "../../pages/approvals/ChatProposals";
 import { useAuthStore } from "../../shell/auth-store";
 import { NoticeCard } from "../notifications/NoticeCard";
 import { ChatMarkdown } from "./ChatMarkdown";
+import { OrderNotice, WorkflowUpdate } from "./POChatActivity";
 import {
   messagesKey,
+  cacheFirstMessage,
+  isCurrentChatAccount,
   postChatMessage,
   threadsKey,
   useChatAccount,
@@ -20,11 +23,23 @@ import {
   useLiveChatProgress,
   type ChatEntry,
   type LiveTurnProgress,
+  type POChatNotice,
+  type POChatUpdate,
 } from "./threads";
 import { useOpenPage } from "./open-page";
 
-function PurchaseOrderUpdate({ entry, onNavigate }: { entry: ChatEntry; onNavigate?: () => void }) {
+function PurchaseOrderUpdate({ entry, onNavigate, compact }: {
+  entry: ChatEntry; onNavigate?: () => void; compact?: boolean;
+}) {
   const t = useText();
+  const timezone = useLocale((state) => state.timezone);
+  const timestamp = <time className="small muted" dateTime={entry.created_at}>{formatDateTime(entry.created_at, timezone)}</time>;
+  if (compact) return <WorkflowUpdate update={entry} />;
+  if (entry.kind === "dfm_completed" || entry.kind === "materials_ready") {
+    return <NoticeCard category="Update" title={t(entry.kind === "dfm_completed" ? "DFM completed" : "Materials ready")}>
+      {timestamp}
+    </NoticeCard>;
+  }
   const po = entry.details;
   if (!po) return null;
   const detail = [po.customer, po.revision && t("Revision {revision}", { revision: po.revision }),
@@ -32,7 +47,9 @@ function PurchaseOrderUpdate({ entry, onNavigate }: { entry: ChatEntry; onNaviga
   return <NoticeCard category="Update" title={t(entry.kind === "po_revision" ? "Revision received for PO {po}" : "Purchase order {po} received", {
     po: po.po ?? "",
   })} detail={detail}
-    action={entry.order_id && <Link className="button button-small" onClick={onNavigate} to={`/orders/${entry.order_id}`}>{t("View order {order}", { order: po.order ?? "" })}</Link>} />;
+    action={entry.order_id && <Link className="button button-small" onClick={onNavigate} to={`/orders/${entry.order_id}`}>{t("View order {order}", { order: po.order ?? "" })}</Link>}>
+    {timestamp}
+  </NoticeCard>;
 }
 
 export function OneTapActions({ proposalId }: { proposalId: string }) {
@@ -121,24 +138,25 @@ export function LiveReply({ live, onNavigate, quick }: {
   </>;
 }
 
-export function ConversationEntry({ entry, live, onNavigate, quick }: {
-  entry: ChatEntry; live?: LiveTurnProgress; onNavigate?: () => void; quick?: boolean;
+export function ConversationEntry({ entry, live, onNavigate, quick, compactUpdates, part }: {
+  entry: ChatEntry; live?: LiveTurnProgress; onNavigate?: () => void; quick?: boolean; compactUpdates?: boolean;
+  part?: "question" | "reply";
 }) {
   const t = useText();
   const userId = useAuthStore((state) => state.user?.id);
   const ownMessage = entry.author_id === userId;
-  if (entry.kind !== "turn") return <PurchaseOrderUpdate entry={entry} onNavigate={onNavigate} />;
+  if (entry.kind !== "turn") return <PurchaseOrderUpdate entry={entry} compact={compactUpdates} onNavigate={onNavigate} />;
   const proposals = entry.proposals?.length ? entry.proposals : entry.proposal ? [entry.proposal] : [];
   const inFlight = entry.status === "queued" || entry.status === "running";
   const usedTools = [...new Set(entry.details?.tools ?? [])];
   const links = entry.details?.links?.filter((link) => link.to.startsWith("/line-simulator?")) ?? [];
   const showReply = entry.answer || links.length > 0 || entry.details?.stop === "lookup_limit" || inFlight;
   return <>
-    <article className={`chat-bubble ${ownMessage ? "chat-you" : "chat-teammate"}`} aria-label={ownMessage ? t("You") : undefined}>
+    {part !== "reply" && <article className={`chat-bubble ${ownMessage ? "chat-you" : "chat-teammate"}`} aria-label={ownMessage ? t("You") : undefined}>
       {!ownMessage && entry.author && <small>{entry.author}</small>}
       <div>{entry.content}</div>
-    </article>
-    {showReply && <article className="chat-bubble chat-reply" aria-label="Ping">
+    </article>}
+    {part !== "question" && showReply && <article className="chat-bubble chat-reply" aria-label="Ping">
       {entry.answer && <ChatMarkdown text={entry.answer} onNavigate={onNavigate} />}
       {inFlight && !entry.answer && <LiveReply live={live} onNavigate={onNavigate} quick={quick} />}
       {!inFlight && usedTools.length > 0 && <details className="chat-tools-disclosure" data-testid="chat-tools-used">
@@ -155,8 +173,8 @@ export function ConversationEntry({ entry, live, onNavigate, quick }: {
         <p className="chat-status-note small muted" role="status">{t("Lookup limit reached")}</p>
       )}
     </article>}
-    {entry.status === "failed" && <NoticeCard category="Issue" title={t("Ping could not answer. Try again.")} />}
-    {proposals.length > 0 && <div data-testid={quick ? "quick-chat-proposals" : undefined}>
+    {part !== "question" && entry.status === "failed" && <NoticeCard category="Issue" title={t("Ping could not answer. Try again.")} />}
+    {part !== "question" && proposals.length > 0 && <div data-testid={quick ? "quick-chat-proposals" : undefined}>
       <ProposalBundle proposals={proposals} bundleId={entry.details?.bundle_id} onNavigate={onNavigate} />
     </div>}
   </>;
@@ -169,10 +187,41 @@ export function TypingIndicator() {
   </div>;
 }
 
-export function ChatPanel({ threadId, onNavigate, standalone = false, prompt, targetMessage, targetNavigation }: {
-  threadId: string;
+type TimelineItem = { key: string; time: string } & (
+  { notice: POChatNotice } | { update: POChatUpdate } | { entry: ChatEntry; part?: "question" | "reply" }
+);
+
+function chatTimeline(entries: ChatEntry[], notices: POChatNotice[], updates: POChatUpdate[],
+  replaces: Set<ChatEntry["kind"]>): TimelineItem[] {
+  const items: TimelineItem[] = notices.filter((notice) => !notice.duplicate)
+    .map((notice) => ({ key: notice.id, time: notice.created_at, notice }));
+  items.push(...updates.map((update) => ({ key: `${update.kind}-${update.id}`, time: update.created_at, update })));
+  for (const entry of entries) {
+    if (replaces.has(entry.kind)) continue;
+    if (entry.kind === "turn") {
+      items.push({ key: entry.id, time: entry.created_at, entry, part: "question" });
+      items.push({ key: `reply-${entry.id}`, time: entry.finished_at ?? entry.created_at, entry, part: "reply" });
+    } else {
+      items.push({ key: entry.id, time: entry.created_at, entry });
+    }
+  }
+  return items.sort((first, second) => Date.parse(first.time) - Date.parse(second.time));
+}
+
+export function ChatPanel({ threadId, onNavigate, standalone = false, compactUpdates, includeNotices = false, quick,
+  readOnly = false, prompt, targetMessage, targetNavigation }: {
+  threadId: string | null;
+  quick?: {
+    getThread: () => Promise<string>;
+    onThreadOpened: () => void;
+    onDraftChange: (typing: boolean) => void;
+    onSend: () => void;
+  };
   onNavigate?: () => void;
   standalone?: boolean;
+  compactUpdates?: boolean;
+  includeNotices?: boolean;
+  readOnly?: boolean;
   prompt?: { message: string; request_id: string };
   targetMessage?: string;
   targetNavigation?: string;
@@ -180,9 +229,20 @@ export function ChatPanel({ threadId, onNavigate, standalone = false, prompt, ta
   const t = useText();
   const account = useChatAccount();
   const cache = useQueryClient();
-  const messages = useChatMessages(threadId);
+  const messages = useChatMessages(threadId, includeNotices);
   const liveProgress = useLiveChatProgress(threadId);
-  const entries = messages.data?.pages.slice().reverse().flatMap((page) => page.entries) ?? [];
+  const entries = useMemo(() => messages.data?.pages.slice().reverse().flatMap((page) => page.entries) ?? [], [messages.data]);
+  const orderNotices = messages.data?.pages[0]?.notices;
+  const updates = messages.data?.pages[0]?.updates ?? [];
+  const oldest = messages.hasNextPage && entries.length ? Date.parse(entries[0].created_at) : -Infinity;
+  const visibleNotices = useMemo(() => {
+    return (orderNotices ?? []).filter((notice) => Date.parse(notice.created_at) >= oldest);
+  }, [oldest, orderNotices]);
+  const unreadNoticeIds = useMemo(() => visibleNotices.filter((notice) => !notice.read_at).map((notice) => notice.id), [visibleNotices]);
+  const replacements = new Set([...(orderNotices ?? []), ...updates].flatMap((item) => item.replaces));
+  const timeline: TimelineItem[] = includeNotices ? chatTimeline(entries, visibleNotices,
+    updates.filter((update) => Date.parse(update.created_at) >= oldest), replacements)
+    : entries.map((entry) => ({ key: entry.id, time: entry.created_at, entry }));
   const [input, setInput] = useState("");
   const [atEnd, setAtEnd] = useState(!targetMessage);
   const composer = useRef<HTMLTextAreaElement>(null);
@@ -191,6 +251,7 @@ export function ChatPanel({ threadId, onNavigate, standalone = false, prompt, ta
   const linkedMessage = useRef<HTMLDivElement>(null);
   const jumpedTo = useRef<string>();
   const lastRead = useRef(0);
+  const markedNotices = useRef(new Set<string>());
   const composing = useRef(false);
   const attempt = useRef<{ request_id: string; message: string } | null>(null);
   const submittedPrompt = useRef<string | null>(null);
@@ -201,20 +262,31 @@ export function ChatPanel({ threadId, onNavigate, standalone = false, prompt, ta
   const send = useMutation({
     mutationKey: sendKey,
     // The Agent Chat page itself says nothing useful; the top-bar window sends the page behind it.
-    mutationFn: (body: { request_id: string; message: string }) => postChatMessage(threadId, body, standalone ? null : openPage),
-    onSuccess: (_result, body) => {
+    mutationFn: async (body: { request_id: string; message: string }) => {
+      quick?.onSend();
+      const id = threadId ?? await quick?.getThread();
+      if (!id || !isCurrentChatAccount(account)) throw new Error("Chat is unavailable");
+      const receipt = await postChatMessage(id, body, !standalone || quick ? openPage : null);
+      return { id, receipt };
+    },
+    onSuccess: ({ id, receipt }, body) => {
+      if (!isCurrentChatAccount(account)) return;
+      if (!threadId && quick) {
+        cacheFirstMessage(cache, account, id, receipt.id, body.message);
+        quick.onThreadOpened();
+      }
       if (attempt.current?.request_id === body.request_id) attempt.current = null;
       setInput((value) => value === body.message ? "" : value);
       setAtEnd(true);
       void cache.invalidateQueries({ queryKey: threadsKey(account) });
-      void cache.invalidateQueries({ queryKey: messagesKey(account, threadId) });
+      void cache.invalidateQueries({ queryKey: messagesKey(account, id) });
     },
   });
   const newestPosition = Math.max(0, ...entries.map((entry) => entry.reply_position ?? entry.position));
   const hasQueued = entries.some((entry) => entry.status === "queued" || entry.status === "running");
   const isWorking = isSending || hasQueued;
   const hasError = send.isError || messages.isError;
-  const targetFound = Boolean(targetMessage && entries.some((entry) => entry.id === targetMessage));
+  const targetFound = Boolean(targetMessage && timeline.some((item) => item.key === targetMessage));
   const jump = targetMessage ? `${targetNavigation}:${targetMessage}` : undefined;
   const { fetchNextPage, hasNextPage, isFetching, isError } = messages;
 
@@ -253,25 +325,34 @@ export function ChatPanel({ threadId, onNavigate, standalone = false, prompt, ta
   }, [jump, targetFound]);
 
   useEffect(() => {
-    if (!newestPosition || !atEnd) return;
+    if (!atEnd || threadId === null) return;
     function markVisible() {
-      if (document.visibilityState === "hidden" || lastRead.current >= newestPosition) return;
+      if (document.visibilityState === "hidden") return;
+      const ids = unreadNoticeIds.filter((id) => !markedNotices.current.has(id));
+      if (!ids.length && lastRead.current >= newestPosition) return;
       lastRead.current = newestPosition;
-      void apiFetch(`/chat/threads/${threadId}/read`, { method: "PATCH", body: { position: newestPosition } })
-        .then(() => cache.invalidateQueries({ queryKey: threadsKey(account) }))
-        .catch(() => { if (lastRead.current === newestPosition) lastRead.current = 0; });
+      ids.forEach((id) => markedNotices.current.add(id));
+      void apiFetch(`/chat/threads/${threadId}/read`, { method: "PATCH", body: {
+        position: newestPosition, ...(ids.length ? { notification_ids: ids } : {}),
+      } }).then(() => {
+        void cache.invalidateQueries({ queryKey: threadsKey(account) });
+        if (ids.length) void cache.invalidateQueries({ queryKey: ["notifications"] });
+      }).catch(() => {
+        ids.forEach((id) => markedNotices.current.delete(id));
+        if (lastRead.current === newestPosition) lastRead.current = 0;
+      });
     }
     markVisible();
     document.addEventListener("visibilitychange", markVisible);
     return () => document.removeEventListener("visibilitychange", markVisible);
-  }, [account, atEnd, cache, newestPosition, threadId]);
+  }, [account, atEnd, cache, newestPosition, threadId, unreadNoticeIds]);
 
   const { mutate: sendMessage } = send;
   useEffect(() => {
-    if (!prompt || isSending || submittedPrompt.current === prompt.request_id) return;
+    if (readOnly || !prompt || isSending || submittedPrompt.current === prompt.request_id) return;
     submittedPrompt.current = prompt.request_id;
     sendMessage({ message: prompt.message, request_id: prompt.request_id });
-  }, [isSending, prompt, sendMessage]);
+  }, [isSending, prompt, readOnly, sendMessage]);
 
   useEffect(() => {
     if (!pendingPrompt || isSending) return;
@@ -295,7 +376,7 @@ export function ChatPanel({ threadId, onNavigate, standalone = false, prompt, ta
         const view = event.currentTarget;
         setAtEnd(view.scrollHeight - view.scrollTop - view.clientHeight < 48);
       }}>
-      {messages.isPending && <p className="muted" role="status">{t("Loading conversation…")}</p>}
+      {threadId && messages.isPending && <p className="muted" role="status">{t("Loading conversation…")}</p>}
       {messages.isError && <div className="stack"><p role="alert">{t("Could not load the conversation.")}</p>
         <button type="button" className="button" onClick={() => void messages.refetch()}>{t("Retry")}</button></div>}
       {messages.hasNextPage && <button className="button chat-older" type="button" disabled={messages.isFetchingNextPage}
@@ -306,19 +387,26 @@ export function ChatPanel({ threadId, onNavigate, standalone = false, prompt, ta
       {entries.some((entry) => entry.details?.summarised) && (
         <p className="chat-status-note chat-summary-note small muted" role="status">{t("Earlier conversation summarised")}</p>
       )}
-      {messages.isSuccess && !entries.length && <p className="muted">{t("Ask about orders, machine availability, stock, or the schedule.")}</p>}
+      {(threadId === null || messages.isSuccess) && !timeline.length && <p className="muted">{t("Ask about orders, machine availability, stock, or the schedule.")}</p>}
       {jump && messages.isSuccess && !hasNextPage && !targetFound && <p className="muted" role="status">{t("Linked message not found.")}</p>}
-      {entries.map((entry) => entry.id === targetMessage ? (
-        <div key={entry.id} className="agent-chat-linked-message" ref={linkedMessage}>
-          <ConversationEntry entry={entry} live={liveProgress[entry.id]} onNavigate={onNavigate} />
-        </div>
-      ) : <ConversationEntry key={entry.id} entry={entry} live={liveProgress[entry.id]} onNavigate={onNavigate} />)}
+      {timeline.map((item) => {
+        const message = "notice" in item ? <OrderNotice key={item.key} notice={item.notice} />
+          : "update" in item ? <WorkflowUpdate key={item.key} update={item.update} />
+          : <ConversationEntry key={item.key} entry={item.entry} part={item.part} live={liveProgress[item.entry.id]}
+              compactUpdates={compactUpdates} onNavigate={onNavigate} quick={Boolean(quick)} />;
+        return item.key === targetMessage
+          ? <div key={item.key} className="agent-chat-linked-message" ref={linkedMessage}>{message}</div>
+          : message;
+      })}
       {isSending && !hasQueued && <div className="chat-bubble chat-reply"><TypingIndicator /></div>}
     </div>
-    <form className="chat-input" onSubmit={submit}>
+    {!readOnly && <form className="chat-input" onSubmit={submit}>
       {send.isError && <p role="alert" className="error-text">{t("Could not send the message. Try again.")}</p>}
-      <textarea ref={composer} aria-label={t("Message")} rows={2} value={input} maxLength={8000}
-        placeholder={t("Ask Ping anything…")} onChange={(event) => setInput(event.target.value)}
+      <textarea ref={composer} aria-label={t("Message")} rows={2} value={input} maxLength={8000} autoFocus={Boolean(quick)}
+        placeholder={t("Ask Ping anything…")} onChange={(event) => {
+          setInput(event.target.value);
+          quick?.onDraftChange(Boolean(event.target.value.trim()));
+        }}
         onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.shiftKey && !composing.current && !event.nativeEvent.isComposing && event.keyCode !== 229) {
@@ -327,6 +415,6 @@ export function ChatPanel({ threadId, onNavigate, standalone = false, prompt, ta
           }
         }} />
       <button type="submit" className="button button-primary" disabled={!input.trim() || isSending || messages.isError}>{t("Send")}</button>
-    </form>
+    </form>}
   </div>;
 }

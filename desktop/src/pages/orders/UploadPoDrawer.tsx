@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type { OrderSummary } from "../../api/types";
 import { Drawer } from "../../components/Dialog";
+import { threadsKey, useChatAccount } from "../../global/chat/threads";
 import { desktop, isElectron } from "../../shell/desktop-bridge";
 import { useText } from "../../i18n/locale";
 
@@ -17,19 +18,21 @@ export function UploadPoDrawer({ open, onClose }: { open: boolean; onClose: () =
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const queryClient = useQueryClient();
+  const account = useChatAccount();
   const navigate = useNavigate();
 
   const upload = useMutation({
-    mutationFn: (chosen: File) => {
+    mutationFn: ({ chosen }: { chosen: File; startedAt: number }) => {
       const form = new FormData();
       form.append("file", chosen, chosen.name);
       return apiFetch<OrderSummary>("/orders/upload", { method: "POST", body: form });
     },
-    onSuccess: (order) => {
+    onSuccess: (order, { startedAt }) => {
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
+      void queryClient.invalidateQueries({ queryKey: threadsKey(account) });
       setFile(null);
       onClose();
-      if (order?.id) navigate(`/orders/${order.id}`);
+      if (order?.id) navigate(`/orders/${order.id}`, { state: { poUploadStartedAt: startedAt } });
     },
     onError: (caught) => setError(caught instanceof Error ? caught.message : "Upload failed"),
   });
@@ -70,7 +73,9 @@ export function UploadPoDrawer({ open, onClose }: { open: boolean; onClose: () =
       <div className="dialog-footer">
         <button type="button" className="button" onClick={onClose}>{t("Cancel")}</button>
         <button type="button" className="button button-primary" disabled={!file || upload.isPending}
-          onClick={() => file && upload.mutate(file)}>{upload.isPending ? t("Uploading…") : t("Upload")}</button>
+          onClick={() => file && upload.mutate({ chosen: file, startedAt: Date.now() })}>
+          {upload.isPending ? t("Uploading…") : t("Upload")}
+        </button>
       </div>
     </Drawer>
   );

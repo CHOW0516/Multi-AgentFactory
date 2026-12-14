@@ -240,17 +240,21 @@ it("uses the themed tooltip while preserving the accessible connection descripti
   render(<><ConnectionStatus /><TooltipLayer /></>);
   const status = screen.getByRole("status");
   const description = "Live updates are disconnected. Displayed data may be stale.";
+  const label = "Live disconnected";
   expect(status).not.toHaveAttribute("title");
-  expect(status).toHaveAttribute("data-tooltip", description);
+  expect(status).toHaveAttribute("data-tooltip", label);
+  expect(status).toHaveAttribute("tabindex", "0");
   expect(status.querySelector(".sr-only")).toHaveTextContent(description);
   fireEvent.pointerOver(status, { pointerType: "mouse" });
   await act(async () => vi.advanceTimersByTimeAsync(400));
   const tooltip = screen.getByRole("tooltip");
   expect(tooltip).toHaveClass("app-tooltip");
-  expect(tooltip).toHaveTextContent(description);
+  expect(tooltip).toHaveTextContent(label);
   expect(status).toHaveAttribute("aria-describedby", tooltip.id);
   fireEvent.keyDown(document, { key: "Escape" });
   expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  act(() => status.focus());
+  expect(screen.getByRole("tooltip")).toHaveTextContent(label);
   expect(status.querySelector(".sr-only")).toHaveTextContent(description);
 });
 
