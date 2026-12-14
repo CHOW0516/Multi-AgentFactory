@@ -60,7 +60,22 @@ export interface MaterialOut { id: Uuid; code: string; name: string; unit: strin
 export interface StockMovementIn { material_id: Uuid; quantity: DecimalString | number; movement_type: MovementType; reference?: string | null; reason?: string | null; order_id?: Uuid | null }
 export interface StockMovementOut { id: Uuid; material_id: Uuid; quantity: DecimalString; movement_type: MovementType; reference: string | null; reason: string | null; order_id: Uuid | null; user_id: Uuid | null; created_at: IsoDateTime }
 export interface StockHoldOut { id: Uuid; material_id: Uuid; order_id: Uuid; quantity: DecimalString; hold_type: "temporary" | "firm"; expires_at: IsoDateTime | null }
-export interface PurchaseRequestOut { id: Uuid; material_id: Uuid; supplier_id: Uuid | null; order_id: Uuid | null; quantity: DecimalString; needed_by: IsoDate | null; status: string }
+export type PurchaseStatus = "draft" | "sent" | "received" | "cancelled";
+export interface PurchaseRequestOut {
+  id: Uuid; material_id: Uuid; supplier_id: Uuid | null; order_id: Uuid | null; quantity: DecimalString; needed_by: IsoDate | null; status: PurchaseStatus | string;
+  created_at?: IsoDateTime | null; sent_at?: IsoDateTime | null; expected_on?: IsoDate | null; received_at?: IsoDateTime | null; received_quantity?: DecimalString | null;
+  material_code?: string | null; material_unit?: string | null; supplier_name?: string | null; order_number?: string | null;
+  expected_arrival?: IsoDate | null; arrival_is_estimate?: boolean; is_late?: boolean;
+  arrival_if_sent_today?: IsoDate | null; made_by?: string | null;
+}
+export interface PurchaseRequestIn { material_id: Uuid; supplier_id?: Uuid | null; order_id?: Uuid | null; quantity: DecimalString | number; needed_by?: IsoDate | null; send?: boolean; expected_on?: IsoDate | null }
+export interface SupplierChoice { supplier_id: Uuid; supplier_name: string; lead_time_days: number; unit_price: DecimalString | null }
+export interface OrderNeed { order_id: Uuid; order_number: string; needed: DecimalString; due_date: IsoDate | null }
+export interface MaterialSupplyOut {
+  available: DecimalString; min_stock: DecimalString; needed_by_orders: DecimalString; orders: OrderNeed[];
+  on_order: DecimalString; in_draft: DecimalString; next_arrival: IsoDate | null;
+  suggested_quantity: DecimalString; suggested_needed_by: IsoDate | null; suppliers: SupplierChoice[];
+}
 export interface CycleCountIn { material_id: Uuid; counted_quantity: DecimalString | number; note?: string | null }
 export interface QuotationOut { id: Uuid; quote_number: string; customer_id: Uuid; part_id: Uuid; quantity: DecimalString; unit_price: DecimalString; quoted_due_date: IsoDate | null; status: string }
 export interface QuotationIn { customer_id: Uuid; part_id: Uuid; quantity: DecimalString | number; unit_price: DecimalString | number; quoted_due_date?: IsoDate | null }

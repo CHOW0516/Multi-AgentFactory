@@ -1,0 +1,80 @@
+name: Build and Publish Windows Installer
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag name (e.g. v0.1.0)
+        required: true
+        default: v0.1.0
+      api_url:
+        description: Optional HTTPS backend URL override (defaults to CLOUD_API_URL repo variable)
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Resolve cloud backend URLs
+        shell: pwsh
+        env:
+          INPUT_API_URL: ${{ inputs.api_url }}
+          VAR_API_URL: ${{ vars.CLOUD_API_URL }}
+          VAR_WS_URL: ${{ vars.CLOUD_WS_URL }}
+        run: |
+          $apiUrl = if ($env:INPUT_API_URL) { $env:INPUT_API_URL.TrimEnd('/') } else { $env:VAR_API_URL.TrimEnd('/') }
+          if (-not $apiUrl) {
+            throw "Set the CLOUD_API_URL repository variable (e.g. https://factory-commit-api.onrender.com) or pass api_url."
+          }
+          $wsUrl = if ($env:VAR_WS_URL -and -not $env:INPUT_API_URL) {
+            $env:VAR_WS_URL
+          } else {
+            ($apiUrl -replace '^https://', 'wss://' -replace '^http://', 'ws://') + '/ws'
+          }
+          "VITE_API_BASE_URL=$apiUrl" >> $env:GITHUB_ENV
+          "VITE_WS_URL=$wsUrl" >> $env:GITHUB_ENV
+          "VITE_USE_MOCKS=false" >> $env:GITHUB_ENV
+
+      - name: Build Windows installer (.exe)
+        run: |
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx --no-install electron-builder --config electron-builder.yml --win nsis --x64 --publish never
+
+      - name: Determine release tag
+        shell: pwsh
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          $releaseTag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { $env:INPUT_TAG }
+          "RELEASE_TAG=$releaseTag" >> $env:GITHUB_ENV
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: Factory Commit ${{ env.RELEASE_TAG }}
+          generate_release_notes: true
+          files: |
+            desktop/release/*.exe

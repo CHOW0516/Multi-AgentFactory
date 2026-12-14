@@ -162,7 +162,7 @@ async def test_migration_separates_legacy_po_updates_and_preserves_unassigned_tu
     second = await make_order(po_number="PO-OLD")
     old_thread = uuid4()
     receipt, revision, question = uuid4(), uuid4(), uuid4()
-    run_alembic("downgrade", "0013")
+    run_alembic("downgrade", "0014")
     try:
         await db_session.execute(text("""
             INSERT INTO chat_threads (id, customer_id, po_key, title, last_position)

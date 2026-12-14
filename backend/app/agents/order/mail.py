@@ -123,7 +123,7 @@ def open_mailbox():
 
 
 async def poll_once() -> None:
-    if settings.mail_source != "imap":
+    if settings.mail_source != "imap" or not settings.imap_host.strip():
         return
     from sqlalchemy import select
 

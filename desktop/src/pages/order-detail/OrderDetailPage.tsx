@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type {
   CustomerMessageOut, ExtractedFieldOut, FieldCorrection, OrderDetail, PlanOptionOut, TimelineEntry, UserOut,
@@ -91,7 +91,6 @@ export function OrderDetailPage() {
           ?? planQuery.data?.find((option) => option.is_recommended);
         return (
           <div className="stack">
-            <Link to="/orders" className="small">{t("← Orders")}</Link>
             <PageHeader title={order.order_number}
               subtitle={
                 <div className="order-meta-chips">

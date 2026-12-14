@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
+import { useState } from "react";
+import { useParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
-import type { MaterialOut, Page, StockMovementOut } from "../../api/types";
+import type { MaterialOut, MaterialSupplyOut, Page, PurchaseRequestOut, StockMovementOut } from "../../api/types";
 import { itemsOf } from "../../components/api-helpers";
 import { DataTable, type Column } from "../../components/DataTable";
 import { formatDateTime, formatNumber, timeSince } from "../../components/format";
@@ -10,6 +11,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { QueryState } from "../../components/QueryState";
 import { useCan, useCanSeePrices } from "../../components/roles";
 import { MovementForm } from "../materials/MovementForm";
+import { OrderMoreForm, PurchaseTable, SupplySummary } from "../materials/Purchases";
 import { MOVEMENT_LABELS } from "../materials/movement-rules";
 import { useText } from "../../i18n/locale";
 
@@ -23,6 +25,12 @@ export function MaterialDetailPage() {
     queryKey: ["stock-movements", materialId],
     queryFn: () => apiFetch<StockMovementOut[] | Page<StockMovementOut>>(`/stock-movements?material_id=${materialId}`),
   });
+  const supplyQuery = useQuery({ queryKey: ["materials", materialId, "supply"], queryFn: () => apiFetch<MaterialSupplyOut>(`/materials/${materialId}/supply`) });
+  const purchasesQuery = useQuery({
+    queryKey: ["purchase-requests", materialId],
+    queryFn: () => apiFetch<PurchaseRequestOut[] | Page<PurchaseRequestOut>>(`/purchase-requests?material_id=${materialId}`),
+  });
+  const [ordering, setOrdering] = useState(false);
 
   const columns: Column<StockMovementOut>[] = [
     { key: "when", header: "When", render: (movement) => formatDateTime(movement.created_at), sortValue: (movement) => movement.created_at },
@@ -38,7 +46,6 @@ export function MaterialDetailPage() {
     <QueryState query={materialQuery}>
       {(material) => (
         <div className="stack">
-          <Link to="/materials" className="small">{t("← Materials")}</Link>
           <PageHeader title={`${material.code}`} subtitle={material.name} />
           {material.warnings.length > 0 ? <div className="banner banner-warning">{material.warnings.join(". ")}</div> : null}
           <div className="grid-tiles">
@@ -48,6 +55,17 @@ export function MaterialDetailPage() {
             <div className="card compact"><div className="kpi-label">{t("Last counted")}</div><div className="kpi-value" style={{ fontSize: 18 }}>{material.last_counted_at ? t("{time} ago", { time: timeSince(material.last_counted_at) }) : t("Never")}</div></div>
             {canSeePrices ? <div className="card compact"><div className="kpi-label">{t("Unit cost")}</div><div className="kpi-value" style={{ fontSize: 18 }}><Money value={material.unit_cost} /></div></div> : null}
           </div>
+          {supplyQuery.data ? <SupplySummary material={material} supply={supplyQuery.data} /> : null}
+          <section aria-label={t("Purchase history")} className="stack">
+            <div className="page-actions" style={{ justifyContent: "space-between" }}>
+              <h2 className="section-title">{t("Purchase history")}</h2>
+              {canEdit && supplyQuery.data && !ordering
+                ? <button type="button" className="button button-primary" onClick={() => setOrdering(true)}>{t("Order more")}</button> : null}
+            </div>
+            {ordering && supplyQuery.data ? <OrderMoreForm material={material} supply={supplyQuery.data} onDone={() => setOrdering(false)} /> : null}
+            <PurchaseTable requests={itemsOf(purchasesQuery.data)} showMaterial={false} isLoading={purchasesQuery.isPending}
+              error={purchasesQuery.error} onRetry={() => void purchasesQuery.refetch()} />
+          </section>
           <div className={canEdit ? "split-view" : undefined}>
             <section aria-label={t("Movement history")}>
               <h2 className="section-title">{t("Movement history")}</h2>

@@ -1,27 +1,53 @@
 """Inventory reads and store-ledger updates."""
 
-from datetime import UTC, datetime
-from decimal import Decimal
+from datetime import UTC, date, datetime, timedelta
+from decimal import ROUND_CEILING, Decimal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents.material.service import ZERO, active_holds, balances, load_materials, stock_warnings
+from app.agents.material.service import (
+    ZERO,
+    active_holds,
+    balances,
+    load_materials,
+    material_statuses,
+    stock_warnings,
+)
 from app.api.master_data import get_or_404
 from app.api.settings import effective_settings
 from app.core.audit import write_audit
+from app.core.config import settings
 from app.core.db import get_session
 from app.core.permissions import has, require
-from app.models import Material, Order, PurchaseRequest, StockHold, StockMovement, User
+from app.models import (
+    CLOSED_ORDER_STATES,
+    AuditLog,
+    Material,
+    Order,
+    PurchaseRequest,
+    StockHold,
+    StockMovement,
+    Supplier,
+    SupplierItem,
+    User,
+)
 from app.schemas.api import (
     CycleCountIn,
     MaterialOut,
+    MaterialSupplyOut,
+    OrderNeed,
+    PurchaseReceiveIn,
+    PurchaseRequestIn,
     PurchaseRequestOut,
+    PurchaseSendIn,
     StockHoldOut,
     StockMovementIn,
     StockMovementOut,
+    SupplierChoice,
 )
 
 router = APIRouter(tags=["materials"])
@@ -219,7 +245,246 @@ async def purchase_requests(
         query = query.where(PurchaseRequest.material_id == material_id)
     if order_id is not None:
         query = query.where(PurchaseRequest.order_id == order_id)
-    return list(await session.scalars(query))
+    return await purchase_rows(session, list(await session.scalars(query)))
+
+
+def local_today():
+    return datetime.now(ZoneInfo(settings.app_timezone)).date()
+
+
+async def lead_times(session: AsyncSession, material_ids) -> dict[tuple[UUID, UUID], int]:
+    rows = await session.scalars(select(SupplierItem).where(
+        SupplierItem.material_id.in_(material_ids), SupplierItem.lead_time_days >= 0))
+    return {(row.material_id, row.supplier_id): row.lead_time_days for row in rows}
+
+
+async def purchase_rows(session: AsyncSession, rows: list[PurchaseRequest]) -> list[PurchaseRequestOut]:
+    """Add names, order numbers and the expected arrival so the page needs no extra lookups."""
+    if not rows:
+        return []
+    material_ids = {row.material_id for row in rows}
+    materials = {row.id: row for row in await session.scalars(select(Material).where(Material.id.in_(material_ids)))}
+    supplier_ids = {row.supplier_id for row in rows if row.supplier_id}
+    suppliers = dict((await session.execute(
+        select(Supplier.id, Supplier.name).where(Supplier.id.in_(supplier_ids)))).all()) if supplier_ids else {}
+    order_ids = {row.order_id for row in rows if row.order_id}
+    orders = dict((await session.execute(
+        select(Order.id, Order.order_number).where(Order.id.in_(order_ids)))).all()) if order_ids else {}
+    leads = await lead_times(session, material_ids)
+    today = local_today()
+    makers = await purchase_makers(session, [row.id for row in rows])
+    result = []
+    for row in rows:
+        out = PurchaseRequestOut.model_validate(row)
+        material = materials.get(row.material_id)
+        out.material_code = material.code if material else None
+        out.material_unit = material.unit if material else None
+        out.supplier_name = suppliers.get(row.supplier_id)
+        out.order_number = orders.get(row.order_id)
+        out.made_by = makers.get(str(row.id))
+        if row.status == "draft" and row.supplier_id:
+            lead = leads.get((row.material_id, row.supplier_id))
+            out.arrival_if_sent_today = today + timedelta(days=lead) if lead is not None else None
+        if row.status == "sent":
+            if row.expected_on:
+                out.expected_arrival = row.expected_on
+            else:
+                lead = leads.get((row.material_id, row.supplier_id)) if row.supplier_id else None
+                ordered = row.sent_at or row.created_at
+                if lead is not None and ordered is not None:
+                    out.expected_arrival = ordered.astimezone(ZoneInfo(settings.app_timezone)).date() + timedelta(days=lead)
+                    out.arrival_is_estimate = True
+            out.is_late = out.expected_arrival is not None and out.expected_arrival < today
+        result.append(out)
+    return result
+
+
+async def purchase_makers(session: AsyncSession, request_ids: list[UUID]) -> dict[str, str]:
+    """Who made each purchase request, from the audit log: a person's name, or Ping for the material agent."""
+    rows = await session.execute(
+        select(AuditLog.entity_id, AuditLog.agent, User.name)
+        .outerjoin(User, User.id == AuditLog.user_id)
+        .where(AuditLog.entity == "purchase_requests", AuditLog.action == "create",
+               AuditLog.entity_id.in_([str(request_id) for request_id in request_ids]))
+    )
+    return {entity_id: name or ("Ping" if agent == "material" else agent or "System")
+            for entity_id, agent, name in rows}
+
+
+async def supplier_choices(session: AsyncSession, material_id: UUID, user: User) -> list[SupplierChoice]:
+    rows = await session.execute(
+        select(SupplierItem, Supplier.name)
+        .join(Supplier, Supplier.id == SupplierItem.supplier_id)
+        .where(SupplierItem.material_id == material_id, SupplierItem.lead_time_days >= 0)
+        .order_by(SupplierItem.lead_time_days, Supplier.name)
+    )
+    return [SupplierChoice(supplier_id=item.supplier_id, supplier_name=name, lead_time_days=item.lead_time_days,
+                           unit_price=item.unit_price if has(user, "prices.view") else None) for item, name in rows]
+
+
+@router.get("/materials/{material_id}/supply", response_model=MaterialSupplyOut)
+async def material_supply(
+    material_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("materials.view")),
+):
+    material = await get_or_404(session, Material, material_id)
+    stock, held = await balances(session, [material_id], datetime.now(UTC))
+    available = stock.get(material_id, ZERO) - held.get(material_id, ZERO)
+
+    # Orders that have not started production still need their material.
+    open_orders = list(await session.execute(select(Order.id, Order.order_number, Order.due_date).where(
+        Order.status.not_in((*CLOSED_ORDER_STATES, "FAILED", "IN_PRODUCTION")))))
+    statuses = await material_statuses(session, [row.id for row in open_orders])
+    needs = []
+    for row in open_orders:
+        for need in statuses[row.id].needs:
+            if need.material_id == material_id and need.needed > need.held:
+                needs.append(OrderNeed(order_id=row.id, order_number=row.order_number,
+                                       needed=need.needed - need.held, due_date=row.due_date))
+    needs.sort(key=lambda need: (need.due_date or date.max, need.order_number))
+    needed = sum((need.needed for need in needs), ZERO)
+
+    open_requests = list(await session.scalars(select(PurchaseRequest).where(
+        PurchaseRequest.material_id == material_id, PurchaseRequest.status.in_(("draft", "sent")))))
+    on_order = sum((row.quantity for row in open_requests if row.status == "sent"), ZERO)
+    in_draft = sum((row.quantity for row in open_requests if row.status == "draft"), ZERO)
+    arrivals = [row.expected_arrival for row in await purchase_rows(session, open_requests) if row.expected_arrival]
+
+    shortfall = needed + material.min_stock - available - on_order - in_draft
+    suggested = shortfall.to_integral_value(rounding=ROUND_CEILING) if shortfall > 0 else ZERO
+    return MaterialSupplyOut(
+        available=available, min_stock=material.min_stock, needed_by_orders=needed, orders=needs,
+        on_order=on_order, in_draft=in_draft, next_arrival=min(arrivals, default=None),
+        suggested_quantity=suggested,
+        suggested_needed_by=next((need.due_date for need in needs if need.due_date), None),
+        suppliers=await supplier_choices(session, material_id, user),
+    )
+
+
+async def expected_date(session: AsyncSession, row: PurchaseRequest, chosen: date | None) -> date | None:
+    if chosen is not None:
+        return chosen
+    if row.supplier_id is None:
+        return None
+    lead = (await lead_times(session, [row.material_id])).get((row.material_id, row.supplier_id))
+    return local_today() + timedelta(days=lead) if lead is not None else None
+
+
+async def lock_request(session: AsyncSession, request_id: UUID) -> PurchaseRequest:
+    row = await session.get(PurchaseRequest, request_id, with_for_update=True)
+    if row is None:
+        raise HTTPException(404, "Purchase request not found")
+    return row
+
+
+async def audit_request(session, user, action, row: PurchaseRequest, before: dict | None):
+    await write_audit(session, user, action, "purchase_requests", row.id, before, {
+        "status": row.status, "quantity": str(row.quantity),
+        "expected_on": row.expected_on.isoformat() if row.expected_on else None,
+    })
+
+
+@router.post("/purchase-requests", response_model=PurchaseRequestOut, status_code=201)
+async def create_purchase_request(
+    body: PurchaseRequestIn,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("materials.manage")),
+):
+    validate_quantity(body.quantity)
+    if body.quantity <= 0:
+        raise HTTPException(422, "Quantity must be more than zero")
+    await get_or_404(session, Material, body.material_id)
+    if body.supplier_id is not None:
+        await get_or_404(session, Supplier, body.supplier_id)
+    if body.order_id is not None:
+        await get_or_404(session, Order, body.order_id)
+    if body.send and body.supplier_id is None:
+        raise HTTPException(422, "Choose a supplier before marking the order as sent")
+    row = PurchaseRequest(material_id=body.material_id, supplier_id=body.supplier_id, order_id=body.order_id,
+                          quantity=body.quantity, needed_by=body.needed_by, status="draft")
+    session.add(row)
+    if body.send:
+        row.status = "sent"
+        row.sent_at = datetime.now(UTC)
+        row.expected_on = await expected_date(session, row, body.expected_on)
+    await session.flush()
+    await audit_request(session, user, "create", row, None)
+    await session.commit()
+    return (await purchase_rows(session, [row]))[0]
+
+
+@router.post("/purchase-requests/{request_id}/send", response_model=PurchaseRequestOut)
+async def send_purchase_request(
+    request_id: UUID,
+    body: PurchaseSendIn,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("materials.manage")),
+):
+    row = await lock_request(session, request_id)
+    if row.status not in ("draft", "sent"):
+        raise HTTPException(409, f"This purchase is already {row.status}")
+    if row.supplier_id is None:
+        raise HTTPException(422, "This purchase has no supplier yet. Add the material to a supplier first.")
+    before = {"status": row.status}
+    if row.status == "draft":
+        row.status = "sent"
+        row.sent_at = datetime.now(UTC)
+        row.expected_on = await expected_date(session, row, body.expected_on)
+    elif body.expected_on is not None:  # the supplier gave a new date
+        row.expected_on = body.expected_on
+    await audit_request(session, user, "send", row, before)
+    await session.commit()
+    return (await purchase_rows(session, [row]))[0]
+
+
+@router.post("/purchase-requests/{request_id}/receive", response_model=PurchaseRequestOut)
+async def receive_purchase_request(
+    request_id: UUID,
+    body: PurchaseReceiveIn,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("materials.manage")),
+):
+    row = await lock_request(session, request_id)
+    if row.status not in ("draft", "sent"):
+        raise HTTPException(409, f"This purchase is already {row.status}")
+    quantity = body.quantity if body.quantity is not None else row.quantity
+    validate_quantity(quantity)
+    if quantity <= 0:
+        raise HTTPException(422, "Received quantity must be more than zero")
+    reference = (body.reference or "").strip()
+    if len(reference) > 200:
+        raise HTTPException(422, "Reference is too long")
+    if not reference:
+        supplier = await session.get(Supplier, row.supplier_id) if row.supplier_id else None
+        reference = f"Supplier delivery{f' from {supplier.name}' if supplier else ''}"[:200]
+    before = {"status": row.status}
+    await lock_material(session, row.material_id)
+    await save_movement(session, StockMovement(material_id=row.material_id, quantity=quantity, movement_type="receive",
+                                               reference=reference, order_id=row.order_id, user_id=user.id), user)
+    row.status = "received"
+    row.received_at = datetime.now(UTC)
+    row.received_quantity = quantity
+    row.sent_at = row.sent_at or row.received_at
+    await audit_request(session, user, "receive", row, before)
+    await session.commit()
+    return (await purchase_rows(session, [row]))[0]
+
+
+@router.post("/purchase-requests/{request_id}/cancel", response_model=PurchaseRequestOut)
+async def cancel_purchase_request(
+    request_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("materials.manage")),
+):
+    row = await lock_request(session, request_id)
+    if row.status not in ("draft", "sent"):
+        raise HTTPException(409, f"This purchase is already {row.status}")
+    before = {"status": row.status}
+    row.status = "cancelled"
+    await audit_request(session, user, "cancel", row, before)
+    await session.commit()
+    return (await purchase_rows(session, [row]))[0]
 
 
 @router.post("/cycle-counts", response_model=StockMovementOut, status_code=201)

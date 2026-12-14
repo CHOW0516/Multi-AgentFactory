@@ -1,18 +1,19 @@
 import { Select } from "../../components/Select";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type { MaterialOut, OrderSummary, Page, PurchaseRequestOut, StockHoldOut } from "../../api/types";
 import { itemsOf } from "../../components/api-helpers";
 import { DataTable, type Column } from "../../components/DataTable";
 import { Drawer } from "../../components/Dialog";
-import { formatDate, formatDateTime, formatNumber, timeSince } from "../../components/format";
+import { formatDateTime, formatNumber, timeSince } from "../../components/format";
 import { Money } from "../../components/Money";
 import { PageHeader } from "../../components/PageHeader";
 import { useCan, useCanSeePrices } from "../../components/roles";
 import { Icon } from "../../shell/icons";
 import { MovementForm } from "./MovementForm";
+import { PurchaseTable } from "./Purchases";
 import { useText } from "../../i18n/locale";
 
 type Tab = "stock" | "holds" | "shortages" | "count";
@@ -114,7 +115,7 @@ export function MaterialsPage() {
         </>
       ) : null}
       {tab === "holds" ? <HoldsTab codeOf={codeOf} /> : null}
-      {tab === "shortages" ? <ShortagesTab materials={materials} codeOf={codeOf} /> : null}
+      {tab === "shortages" ? <ShortagesTab materials={materials} /> : null}
       {tab === "count" && canCount ? <CycleCountTab materials={materials} /> : null}
       <Drawer open={movementOpen} title={t("Record a stock movement")} onClose={() => setMovementOpen(false)}>
         <MovementForm materials={materials} />
@@ -139,30 +140,30 @@ function HoldsTab({ codeOf }: { codeOf: (materialId: string) => string }) {
     error={holdsQuery.error} onRetry={() => void holdsQuery.refetch()} emptyText={t("No stock is held.")} caption={t("Stock holds")} />;
 }
 
-function ShortagesTab({ materials, codeOf }: { materials: MaterialOut[]; codeOf: (materialId: string) => string }) {
+function ShortagesTab({ materials }: { materials: MaterialOut[] }) {
   const t = useText();
-  const requestsQuery = useQuery({ queryKey: ["materials", "purchase-requests"], queryFn: () => apiFetch<PurchaseRequestOut[] | Page<PurchaseRequestOut>>("/purchase-requests") });
+  const requestsQuery = useQuery({ queryKey: ["purchase-requests", "all"], queryFn: () => apiFetch<PurchaseRequestOut[] | Page<PurchaseRequestOut>>("/purchase-requests") });
   const short = materials.filter((material) => Number(material.available) < Number(material.min_stock));
-  const requestColumns: Column<PurchaseRequestOut>[] = [
-    { key: "material", header: "Material", render: (request) => codeOf(request.material_id) },
-    { key: "quantity", header: "Quantity", align: "right", render: (request) => formatNumber(request.quantity) },
-    { key: "needed", header: "Needed by", render: (request) => formatDate(request.needed_by), sortValue: (request) => request.needed_by ?? "9999" },
-    { key: "status", header: "Status", render: (request) => <span className="badge">{request.status}</span> },
-  ];
+  const [showClosed, setShowClosed] = useState(false);
+  const requests = itemsOf(requestsQuery.data).filter((request) => showClosed || request.status === "draft" || request.status === "sent");
   return (
     <div className="stack">
       <section className="card compact" aria-label={t("Below minimum stock")}>
         <h2 className="section-title">{t("Below minimum (")}{short.length})</h2>
         {short.length === 0 ? <p className="muted small">{t("Every material is above its minimum.")}</p> : (
           <ul className="small">{short.map((material) => (
-            <li key={material.id}><strong>{material.code}</strong> {material.name}: {formatNumber(material.available)} {t("available, minimum")} {formatNumber(material.min_stock)} {material.unit}</li>
+            <li key={material.id}><Link to={`/materials/${material.id}`}><strong>{material.code}</strong></Link> {material.name}: {formatNumber(material.available)} {t("available, minimum")} {formatNumber(material.min_stock)} {material.unit}</li>
           ))}</ul>
         )}
       </section>
       <section aria-label={t("Purchase requests")}>
-        <h2 className="section-title">{t("Purchase requests")}</h2>
-        <DataTable columns={requestColumns} rows={itemsOf(requestsQuery.data)} rowKey={(request) => request.id} isLoading={requestsQuery.isPending}
-          error={requestsQuery.error} onRetry={() => void requestsQuery.refetch()} emptyText={t("No open purchase requests.")} caption={t("Purchase requests")} />
+        <div className="page-actions" style={{ justifyContent: "space-between" }}>
+          <h2 className="section-title">{t("Purchase history")}</h2>
+          <label className="small"><input type="checkbox" checked={showClosed} onChange={(event) => setShowClosed(event.target.checked)} /> {t("Show received and cancelled")}</label>
+        </div>
+        <p className="small muted">{t("To order more of a material, open it and press Order more.")}</p>
+        <PurchaseTable requests={requests} showMaterial isLoading={requestsQuery.isPending}
+          error={requestsQuery.error} onRetry={() => void requestsQuery.refetch()} />
       </section>
     </div>
   );

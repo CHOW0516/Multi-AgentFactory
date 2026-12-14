@@ -23,7 +23,8 @@ export function OrderGuideBanner({ orderId }: { orderId: string }) {
   const wantsGuide = searchParams.get("guide") === "1";
 
   useEffect(() => {
-    if (!wantsGuide || !guideQuery.isSuccess || started.current === orderId) return;
+    if (!wantsGuide) { started.current = null; return; }  // so the next "Show me where" starts it again
+    if (!guideQuery.isSuccess || started.current === orderId) return;
     started.current = orderId;
     const next = new URLSearchParams(searchParams);
     next.delete("guide");

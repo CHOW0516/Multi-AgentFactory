@@ -35,9 +35,13 @@ class StockHold(TableBase):
 class PurchaseRequest(TableBase):
     __tablename__ = "purchase_requests"
 
-    material_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("materials.id"))
+    material_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("materials.id"), index=True)
     supplier_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("suppliers.id"))
     order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("orders.id"))
     quantity: Mapped[Decimal] = mapped_column(Quantity)
     needed_by: Mapped[date | None] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(20), default="draft")  # draft | sent | received | cancelled
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expected_on: Mapped[date | None] = mapped_column(Date)  # when the supplier said it will arrive
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    received_quantity: Mapped[Decimal | None] = mapped_column(Quantity)
