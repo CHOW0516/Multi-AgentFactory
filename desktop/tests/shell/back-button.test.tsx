@@ -21,7 +21,8 @@ describe("BackButton", () => {
       <Go to="/materials" /><Go to="/materials?tab=holds" /><Go to="/schedule" />
       <Routes><Route path="*" element={<Where />} /></Routes>
     </HashRouter>);
-    expect(screen.queryByTestId("page-back")).toBeNull();
+    // Opened straight on an order: the button goes up to the order list.
+    expect(screen.getByTestId("page-back").textContent).toContain("Back to Orders");
 
     fireEvent.click(screen.getByText("go /materials"));
     expect(screen.getByTestId("page-back").textContent).toContain("Back to Order");
@@ -40,6 +41,6 @@ describe("BackButton", () => {
       await new Promise((done) => setTimeout(done, 20));
     });
     expect(screen.getByTestId("where").textContent).toBe("/orders/o9");
-    expect(screen.queryByTestId("page-back")).toBeNull();
+    expect(screen.getByTestId("page-back").textContent).toContain("Back to Orders");
   });
 });
