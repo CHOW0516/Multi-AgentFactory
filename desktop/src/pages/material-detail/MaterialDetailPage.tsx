@@ -56,9 +56,9 @@ export function MaterialDetailPage() {
             {canSeePrices ? <div className="card compact"><div className="kpi-label">{t("Unit cost")}</div><div className="kpi-value" style={{ fontSize: 18 }}><Money value={material.unit_cost} /></div></div> : null}
           </div>
           {supplyQuery.data ? <SupplySummary material={material} supply={supplyQuery.data} /> : null}
-          <section aria-label={t("Orders from suppliers")} className="stack">
+          <section aria-label={t("Purchase history")} className="stack">
             <div className="page-actions" style={{ justifyContent: "space-between" }}>
-              <h2 className="section-title">{t("Orders from suppliers")}</h2>
+              <h2 className="section-title">{t("Purchase history")}</h2>
               {canEdit && supplyQuery.data && !ordering
                 ? <button type="button" className="button button-primary" onClick={() => setOrdering(true)}>{t("Order more")}</button> : null}
             </div>

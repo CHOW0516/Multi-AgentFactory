@@ -102,3 +102,19 @@ async def test_only_store_can_order(catalog, db_session, client, auth_headers):
     no_supplier = await client.post("/api/purchase-requests", headers=auth_headers("store"), json={
         "material_id": str(catalog.material.id), "quantity": "5", "send": True})
     assert no_supplier.status_code == 422
+
+
+async def test_shows_who_made_it_and_arrival_if_sent_today(catalog, db_session, client, auth_headers):
+    from app.core.audit import write_audit
+    supplier = await add_supplier(db_session, catalog, lead_days=4)
+    draft = PurchaseRequest(material_id=catalog.material.id, supplier_id=supplier.id, quantity=Decimal("9"))
+    db_session.add(draft)
+    await db_session.flush()
+    await write_audit(db_session, "material", "create", "purchase_requests", draft.id, None, {})
+    await db_session.commit()
+    rows = (await client.get(f"/api/purchase-requests?material_id={catalog.material.id}", headers=auth_headers("store"))).json()
+    assert rows[0]["made_by"] == "Ping"
+    assert rows[0]["arrival_if_sent_today"] == (local_today() + timedelta(days=4)).isoformat()
+    created = await client.post("/api/purchase-requests", headers=auth_headers("store"), json={
+        "material_id": str(catalog.material.id), "supplier_id": str(supplier.id), "quantity": "3"})
+    assert created.json()["made_by"]  # the store person's name

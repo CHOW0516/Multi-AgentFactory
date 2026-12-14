@@ -412,6 +412,8 @@ class PurchaseRequestOut(ApiModel):
     expected_arrival: date | None = None  # expected_on, or a guess from lead time
     arrival_is_estimate: bool = False
     is_late: bool = False
+    arrival_if_sent_today: date | None = None  # drafts: today + supplier lead time
+    made_by: str | None = None  # a person's name, or "Ping" when the material agent drafted it
 
 
 class PurchaseRequestIn(BaseModel):
