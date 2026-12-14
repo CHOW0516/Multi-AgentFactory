@@ -399,6 +399,66 @@ class PurchaseRequestOut(ApiModel):
     quantity: Decimal
     needed_by: date | None
     status: str
+    created_at: datetime | None = None
+    sent_at: datetime | None = None
+    expected_on: date | None = None
+    received_at: datetime | None = None
+    received_quantity: Decimal | None = None
+    # Filled in by the purchase list so the page needs no extra lookups.
+    material_code: str | None = None
+    material_unit: str | None = None
+    supplier_name: str | None = None
+    order_number: str | None = None
+    expected_arrival: date | None = None  # expected_on, or a guess from lead time
+    arrival_is_estimate: bool = False
+    is_late: bool = False
+
+
+class PurchaseRequestIn(BaseModel):
+    material_id: uuid.UUID
+    supplier_id: uuid.UUID | None = None
+    order_id: uuid.UUID | None = None
+    quantity: Decimal
+    needed_by: date | None = None
+    send: bool = False  # True: already ordered from the supplier
+    expected_on: date | None = None
+
+
+class PurchaseSendIn(BaseModel):
+    expected_on: date | None = None
+
+
+class PurchaseReceiveIn(BaseModel):
+    quantity: Decimal | None = None  # default: the ordered quantity
+    reference: str | None = None
+
+
+class SupplierChoice(BaseModel):
+    supplier_id: uuid.UUID
+    supplier_name: str
+    lead_time_days: int
+    unit_price: Decimal | None = None
+
+
+class OrderNeed(BaseModel):
+    order_id: uuid.UUID
+    order_number: str
+    needed: Decimal  # still needed, after what the order already holds
+    due_date: date | None = None
+
+
+class MaterialSupplyOut(BaseModel):
+    """What open orders still need of one material, what is coming, and a suggested order."""
+    available: Decimal
+    min_stock: Decimal
+    needed_by_orders: Decimal
+    orders: list[OrderNeed]
+    on_order: Decimal  # sent, not received yet
+    in_draft: Decimal  # drafted, not sent yet
+    next_arrival: date | None
+    suggested_quantity: Decimal
+    suggested_needed_by: date | None
+    suppliers: list[SupplierChoice]
 
 
 class CycleCountIn(BaseModel):
