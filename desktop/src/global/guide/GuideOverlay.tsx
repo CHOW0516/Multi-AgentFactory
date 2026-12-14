@@ -6,7 +6,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useText } from "../../i18n/locale";
 import { usePreferences } from "../../i18n/preferences";
 import { pingHeight, pingWidth } from "../chat/ping-placement";
-import { backState } from "./BackButton";
 import { findSpot, useGuide, type Gaze } from "./guide-store";
 import "./guide.css";
 
@@ -65,12 +64,8 @@ export function GuideOverlay() {
   locationRef.current = location;
   // Go to the step's page first (once per step, so the user can still leave).
   useEffect(() => {
-    if (step && !onPage(step.path, locationRef.current)) {
-      const from = locationRef.current;
-      const sameOrder = guide && from.pathname === `/orders/${guide.order_id}`;
-      navigate(step.path, { state: backState(from, sameOrder ? guide.order_number : undefined) });
-    }
-  }, [step, guide, navigate]);
+    if (step && !onPage(step.path, locationRef.current)) navigate(step.path);
+  }, [step, navigate]);
 
   // Find the spot, bring it into view, and follow it while the page moves.
   useEffect(() => {

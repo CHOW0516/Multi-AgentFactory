@@ -2,8 +2,7 @@
 // tables, **bold**, *italic*, `code` and in-app links [Show me where](/orders/...), which show as buttons.
 // Builds React elements only (no HTML injection).
 import { createContext, useContext, type ReactNode } from "react";
-import { Link, useLocation } from "react-router-dom";
-import { backState } from "../guide/BackButton";
+import { Link } from "react-router-dom";
 import { MachineStatusBadge } from "../../components/StatusBadge";
 import type { MachineStatus } from "../../api/types";
 
@@ -76,8 +75,7 @@ const NavigateContext = createContext<(() => void) | undefined>(undefined);
 /** A link inside the app (path starting with one /) becomes a button; anything else stays text. */
 function ChatLink({ label, to }: { label: string; to: string }) {
   const onNavigate = useContext(NavigateContext);
-  const location = useLocation();
-  return <Link className="button button-small chat-link" to={to} state={backState(location)} onClick={onNavigate}>{label}</Link>;
+  return <Link className="button button-small chat-link" to={to} onClick={onNavigate}>{label}</Link>;
 }
 
 const IN_APP_LINK = /^\[([^\]]+)\]\((\/(?!\/)[^)\s]*)\)$/;
