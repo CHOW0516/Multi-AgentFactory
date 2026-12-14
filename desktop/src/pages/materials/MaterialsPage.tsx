@@ -158,7 +158,7 @@ function ShortagesTab({ materials }: { materials: MaterialOut[] }) {
       </section>
       <section aria-label={t("Purchase requests")}>
         <div className="page-actions" style={{ justifyContent: "space-between" }}>
-          <h2 className="section-title">{t("Orders from suppliers")}</h2>
+          <h2 className="section-title">{t("Purchase history")}</h2>
           <label className="small"><input type="checkbox" checked={showClosed} onChange={(event) => setShowClosed(event.target.checked)} /> {t("Show received and cancelled")}</label>
         </div>
         <p className="small muted">{t("To order more of a material, open it and press Order more.")}</p>

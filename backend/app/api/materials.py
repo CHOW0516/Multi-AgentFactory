@@ -25,6 +25,7 @@ from app.core.db import get_session
 from app.core.permissions import has, require
 from app.models import (
     CLOSED_ORDER_STATES,
+    AuditLog,
     Material,
     Order,
     PurchaseRequest,
@@ -271,6 +272,7 @@ async def purchase_rows(session: AsyncSession, rows: list[PurchaseRequest]) -> l
         select(Order.id, Order.order_number).where(Order.id.in_(order_ids)))).all()) if order_ids else {}
     leads = await lead_times(session, material_ids)
     today = local_today()
+    makers = await purchase_makers(session, [row.id for row in rows])
     result = []
     for row in rows:
         out = PurchaseRequestOut.model_validate(row)
@@ -279,6 +281,10 @@ async def purchase_rows(session: AsyncSession, rows: list[PurchaseRequest]) -> l
         out.material_unit = material.unit if material else None
         out.supplier_name = suppliers.get(row.supplier_id)
         out.order_number = orders.get(row.order_id)
+        out.made_by = makers.get(str(row.id))
+        if row.status == "draft" and row.supplier_id:
+            lead = leads.get((row.material_id, row.supplier_id))
+            out.arrival_if_sent_today = today + timedelta(days=lead) if lead is not None else None
         if row.status == "sent":
             if row.expected_on:
                 out.expected_arrival = row.expected_on
@@ -291,6 +297,18 @@ async def purchase_rows(session: AsyncSession, rows: list[PurchaseRequest]) -> l
             out.is_late = out.expected_arrival is not None and out.expected_arrival < today
         result.append(out)
     return result
+
+
+async def purchase_makers(session: AsyncSession, request_ids: list[UUID]) -> dict[str, str]:
+    """Who made each purchase request, from the audit log: a person's name, or Ping for the material agent."""
+    rows = await session.execute(
+        select(AuditLog.entity_id, AuditLog.agent, User.name)
+        .outerjoin(User, User.id == AuditLog.user_id)
+        .where(AuditLog.entity == "purchase_requests", AuditLog.action == "create",
+               AuditLog.entity_id.in_([str(request_id) for request_id in request_ids]))
+    )
+    return {entity_id: name or ("Ping" if agent == "material" else agent or "System")
+            for entity_id, agent, name in rows}
 
 
 async def supplier_choices(session: AsyncSession, material_id: UUID, user: User) -> list[SupplierChoice]:

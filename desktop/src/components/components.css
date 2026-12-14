@@ -997,3 +997,6 @@ button.gantt-bar { cursor: pointer; }
 
 /* Orders grouped by customer: a line above each customer's first order. */
 .row-group-start td { border-top: 2px solid var(--color-border-strong); }
+
+/* Material supply tiles: the "Short" tile stands out */
+.supply-short { border-left: 4px solid var(--color-danger, #dc2626); }

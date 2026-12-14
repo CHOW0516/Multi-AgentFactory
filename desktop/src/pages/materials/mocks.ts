@@ -1,6 +1,6 @@
 import { ApiError, registerMock } from "../../api/client";
 import type { CycleCountIn, PurchaseRequestIn, PurchaseRequestOut, StockMovementIn, StockMovementOut } from "../../api/types";
-import { holds, materials, movements, purchaseRequests, users } from "../../components/mock-data";
+import { holds, materials, movements, orders, purchaseRequests, users } from "../../components/mock-data";
 
 function refreshTotals(materialId: string) {
   const material = materials.find((candidate) => candidate.id === materialId);
@@ -46,9 +46,9 @@ registerMock("GET", "/materials/:materialId/supply", ({ params }) => {
   const open = purchaseRequests.filter((request) => request.material_id === material.id);
   const onOrder = open.filter((request) => request.status === "sent").reduce((sum, request) => sum + Number(request.quantity), 0);
   const inDraft = open.filter((request) => request.status === "draft").reduce((sum, request) => sum + Number(request.quantity), 0);
-  const suggested = Math.max(Math.ceil(Number(material.min_stock) - Number(material.available) - onOrder - inDraft), 0);
+  const suggested = Math.max(Math.ceil(175 + Number(material.min_stock) - Number(material.available) - onOrder - inDraft), 0);
   return {
-    available: material.available, min_stock: material.min_stock, needed_by_orders: "0", orders: [],
+    available: material.available, min_stock: material.min_stock, needed_by_orders: "175", orders: orders.slice(0, 7).map((order) => ({ order_id: order.id, order_number: order.order_number, needed: "25", due_date: order.due_date })),
     on_order: String(onOrder), in_draft: String(inDraft), next_arrival: open.find((request) => request.expected_arrival)?.expected_arrival ?? null,
     suggested_quantity: String(suggested), suggested_needed_by: null,
     suppliers: [{ supplier_id: "5a000000-0000-4000-8000-000000000001", supplier_name: "Metal Supply Sdn Bhd", lead_time_days: 7, unit_price: material.unit_cost }],

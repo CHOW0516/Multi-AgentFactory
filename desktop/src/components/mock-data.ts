@@ -472,7 +472,7 @@ export const holds: StockHoldOut[] = orders.slice(5, 11).map((order, index) => (
 }));
 
 export const purchaseRequests: PurchaseRequestOut[] = [
-  { id: id("r0000001", 1), material_id: materials[3].id, supplier_id: null, order_id: orders[6].id, quantity: "10", needed_by: isoDay(5), status: "draft", material_code: materials[3].code, material_unit: materials[3].unit, order_number: orders[6].order_number },
+  { id: id("r0000001", 1), material_id: materials[3].id, supplier_id: null, order_id: orders[6].id, quantity: "10", needed_by: isoDay(5), status: "draft", made_by: "Ping", arrival_if_sent_today: isoDay(6), material_code: materials[3].code, material_unit: materials[3].unit, order_number: orders[6].order_number },
   { id: id("r0000001", 2), material_id: materials[1].id, supplier_id: null, order_id: null, quantity: "120", needed_by: isoDay(9), status: "sent", material_code: materials[1].code, material_unit: materials[1].unit, expected_arrival: isoDay(7), arrival_is_estimate: true },
 ];
 

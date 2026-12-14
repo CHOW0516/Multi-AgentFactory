@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../../api/client";
-import type { MaterialOut, MaterialSupplyOut, PurchaseRequestIn, PurchaseRequestOut } from "../../api/types";
+import type { MaterialOut, MaterialSupplyOut, OrderNeed, PurchaseRequestIn, PurchaseRequestOut } from "../../api/types";
 import { DataTable, type Column } from "../../components/DataTable";
 import { DatePicker } from "../../components/DatePicker";
 import { addDays, formatDate, formatMoney, todayIso } from "../../components/format";
@@ -18,7 +18,7 @@ function amount(value: string | number | null | undefined) {
   return Number(value).toLocaleString(formatLocale(), { maximumFractionDigits: 3 });
 }
 
-const STATUS_LABELS: Record<string, string> = { draft: "Draft, not sent", sent: "Ordered", received: "Received", cancelled: "Cancelled" };
+const STATUS_LABELS: Record<string, string> = { draft: "Draft", sent: "Ordered", received: "Received", cancelled: "Cancelled" };
 
 function refreshPurchases(queryClient: ReturnType<typeof useQueryClient>) {
   void queryClient.invalidateQueries({ queryKey: ["materials"] });
@@ -29,29 +29,53 @@ function refreshPurchases(queryClient: ReturnType<typeof useQueryClient>) {
 export function SupplySummary({ material, supply }: { material: MaterialOut; supply: MaterialSupplyOut }) {
   const t = useText();
   const canSeeOrders = useCan("orders.view");
+  const [showAll, setShowAll] = useState(false);
   const unit = material.unit;
   const needed = Number(supply.needed_by_orders);
-  const short = needed + Number(supply.min_stock) > Number(supply.available) + Number(supply.on_order) + Number(supply.in_draft);
+  const coming = Number(supply.on_order) + Number(supply.in_draft);
+  const short = Math.max(needed + Number(supply.min_stock) - Number(supply.available) - coming, 0);
+  const visibleOrders = showAll ? supply.orders : supply.orders.slice(0, 5);
+  const orderColumns: Column<OrderNeed>[] = [
+    { key: "order", header: "Order", render: (need) => canSeeOrders ? <Link to={`/orders/${need.order_id}`}>{need.order_number}</Link> : need.order_number },
+    { key: "needed", header: "Still needs", render: (need) => `${amount(need.needed)} ${unit}` },
+    { key: "due", header: "Due", render: (need) => formatDate(need.due_date) },
+  ];
   return (
-    <div className={short ? "banner banner-warning" : "card compact"} data-testid="supply-summary">
-      <div>
-        {t("Available")} <strong>{amount(supply.available)} {unit}</strong>
-        {Number(supply.min_stock) > 0 ? <> · {t("minimum")} {amount(supply.min_stock)} {unit}</> : null}
-        {" · "}{t("Needed by open orders")} <strong>{amount(needed)} {unit}</strong>
-        {" · "}{t("On order")} <strong>{amount(supply.on_order)} {unit}</strong>
-        {supply.next_arrival ? <>, {t("next arrives")} <strong>{formatDate(supply.next_arrival)}</strong></> : null}
-        {Number(supply.in_draft) > 0 ? <> · {t("Drafts not sent yet")} <strong>{amount(supply.in_draft)} {unit}</strong></> : null}
+    <section className="stack" aria-label={t("Supply")} data-testid="supply-summary">
+      <div className="grid-tiles">
+        <div className="card compact">
+          <div className="kpi-label">{t("Needed by open orders")}</div>
+          <div className="kpi-value">{amount(needed)} <span className="kpi-unit">{unit}</span></div>
+          <div className="small muted">{t("{count} order(s) not started yet", { count: supply.orders.length })}</div>
+        </div>
+        <div className="card compact">
+          <div className="kpi-label">{t("On the way")}</div>
+          <div className="kpi-value">{amount(supply.on_order)} <span className="kpi-unit">{unit}</span></div>
+          <div className="small muted">
+            {supply.next_arrival ? t("Next arrives {date}", { date: formatDate(supply.next_arrival) }) : t("Nothing ordered yet")}
+            {Number(supply.in_draft) > 0 ? <> · {t("{quantity} {unit} drafted, not sent", { quantity: amount(supply.in_draft), unit })}</> : null}
+          </div>
+        </div>
+        <div className={short > 0 ? "card compact supply-short" : "card compact"}>
+          <div className="kpi-label">{short > 0 ? t("Short") : t("Covered")}</div>
+          <div className={short > 0 ? "kpi-value mismatch" : "kpi-value"}>{amount(short)} <span className="kpi-unit">{unit}</span></div>
+          <div className="small muted">{Number(supply.suggested_quantity) > 0
+            ? t("Suggest ordering {quantity} {unit}", { quantity: amount(supply.suggested_quantity), unit }) : t("No need to order")}
+            {Number(supply.min_stock) > 0 ? <> · {t("keeps {quantity} {unit} minimum", { quantity: amount(supply.min_stock), unit })}</> : null}</div>
+        </div>
       </div>
       {supply.orders.length > 0 ? (
-        <div className="small muted">{t("For")}{" "}{supply.orders.map((need, index) => (
-          <span key={need.order_id}>{index > 0 ? ", " : ""}
-            {canSeeOrders ? <Link to={`/orders/${need.order_id}`}>{need.order_number}</Link> : need.order_number}
-            {" "}({amount(need.needed)} {unit}{need.due_date ? `, ${t("due")} ${formatDate(need.due_date)}` : ""})</span>
-        ))}</div>
+        <details className="card compact">
+          <summary><strong>{t("Orders that need it")}</strong> <span className="small muted">({supply.orders.length})</span></summary>
+          <DataTable columns={orderColumns} rows={visibleOrders} rowKey={(need) => need.order_id} caption={t("Orders that need it")} />
+          {supply.orders.length > 5 ? (
+            <button type="button" className="button button-small" onClick={() => setShowAll(!showAll)}>
+              {showAll ? t("Show fewer") : t("Show all {count}", { count: supply.orders.length })}
+            </button>
+          ) : null}
+        </details>
       ) : null}
-      {short && Number(supply.suggested_quantity) > 0
-        ? <div className="small">{t("Suggest ordering {quantity} {unit}.", { quantity: amount(supply.suggested_quantity), unit })}</div> : null}
-    </div>
+    </section>
   );
 }
 
@@ -158,6 +182,10 @@ export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetr
 
   function arrival(request: PurchaseRequestOut) {
     if (request.status === "received") return <span>{t("Arrived")} {formatDate(request.received_at)}</span>;
+    if (request.status === "draft") return (
+      <span className="muted">{t("Not sent yet")}{request.arrival_if_sent_today
+        ? <span className="small"> · {t("about {date} if sent today", { date: formatDate(request.arrival_if_sent_today) })}</span> : null}</span>
+    );
     if (request.status !== "sent") return "—";
     if (!request.expected_arrival) return <span className="muted">{t("Unknown")}</span>;
     return (
@@ -215,7 +243,11 @@ export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetr
   }
 
   const columns: Column<PurchaseRequestOut>[] = [
-    { key: "made", header: "Made", render: (request) => formatDate(request.created_at), sortValue: (request) => request.created_at ?? "" },
+    { key: "made", header: "Made", render: (request) => (
+      <span>{formatDate(request.created_at)}{request.made_by
+        ? <span className={request.made_by === "Ping" ? "badge badge-action" : "small muted"} style={{ marginLeft: 6 }}>
+            {request.made_by === "Ping" ? t("by Ping") : t("by {name}", { name: request.made_by })}</span> : null}</span>
+    ), sortValue: (request) => request.created_at ?? "" },
     { key: "material", header: "Material", hidden: !showMaterial, render: (request) => request.material_code ?? "—", sortValue: (request) => request.material_code ?? "" },
     { key: "supplier", header: "Supplier", render: (request) => request.supplier_name ?? <span className="muted">{t("No supplier")}</span> },
     { key: "quantity", header: "Quantity", align: "right", render: (request) => (
@@ -237,7 +269,7 @@ export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetr
   return (
     <>
       <DataTable columns={columns} rows={requests} rowKey={(request) => request.id} isLoading={isLoading} error={error}
-        onRetry={onRetry} emptyText={t("No supplier orders yet.")} caption={t("Orders from suppliers")} />
+        onRetry={onRetry} emptyText={t("No purchases yet. Ping drafts one here when an approved order is short, or press Order more.")} caption={t("Purchase history")} />
       {act.isError ? <p className="error-text" role="alert">{t("Could not save:")} {act.error.message}</p> : null}
     </>
   );

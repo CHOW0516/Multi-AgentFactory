@@ -15,9 +15,9 @@ describe("ordering material from a supplier", () => {
     logInAs("store");
     openPage();
     const summary = await screen.findByTestId("supply-summary");
-    expect(summary).toHaveTextContent("On order");
-    expect(summary).toHaveTextContent("next arrives");
-    const table = screen.getByRole("table", { name: "Orders from suppliers" });
+    expect(summary).toHaveTextContent("On the way");
+    expect(summary).toHaveTextContent("Next arrives");
+    const table = screen.getByRole("table", { name: "Purchase history" });
     expect(within(table).getByText("Ordered")).toBeInTheDocument();
     expect(within(table).getByText("(estimated)")).toBeInTheDocument();
   });
