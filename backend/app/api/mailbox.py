@@ -1,0 +1,202 @@
+"""Factory Mail: the shared Gmail inbox as conversations, with what each email became in the app.
+
+Read-only. Everything shown here is already saved by Gmail intake (inbound_messages), the order agent
+(orders, order lines, customer replies) and "Send by Gmail" (outbound_emails).
+"""
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import or_, select
+
+from app.core.config import settings
+from app.core.db import get_session
+from app.core.permissions import has, require
+from app.models import Customer, CustomerMessage, CustomerReply, Order, OrderLine, Part, SourceDocument, User
+from app.models.mail import InboundMessage, OutboundEmail
+
+router = APIRouter()
+
+LIST_LIMIT = 500
+SNIPPET_CHARS = 140
+
+
+def snippet(body: str | None) -> str:
+    return ' '.join((body or '').split())[:SNIPPET_CHARS]
+
+
+def thread_key(inbound: InboundMessage) -> str:
+    return inbound.thread_id or str(inbound.id)
+
+
+async def orders_by_message(session, inbound_rows) -> dict[str, list[Order]]:
+    """Orders created from each email (by RFC 822 Message-ID, so an email with two PO files gives two orders)."""
+    message_ids = [row.rfc822_message_id for row in inbound_rows if row.rfc822_message_id]
+    if not message_ids:
+        return {}
+    rows = await session.execute(
+        select(SourceDocument.email_message_id, Order)
+        .join(Order, Order.source_document_id == SourceDocument.id)
+        .where(SourceDocument.email_message_id.in_(message_ids))
+        .order_by(Order.created_at)
+    )
+    found: dict[str, list[Order]] = {}
+    for message_id, order in rows:
+        found.setdefault(message_id, []).append(order)
+    return found
+
+
+async def names(session, model, identifiers) -> dict:
+    identifiers = {identifier for identifier in identifiers if identifier}
+    if not identifiers:
+        return {}
+    return {row.id: row.name for row in await session.scalars(select(model).where(model.id.in_(identifiers)))}
+
+
+@router.get('/mailbox/threads')
+async def mailbox_threads(session=Depends(get_session), user=Depends(require('email.view'))):
+    """Recent conversations, newest first. The page filters them into folders by itself."""
+    inbound_rows = list(await session.scalars(
+        select(InboundMessage).order_by(InboundMessage.received_at.desc()).limit(LIST_LIMIT)))
+    outbound_rows = list(await session.scalars(
+        select(OutboundEmail).order_by(OutboundEmail.created_at.desc()).limit(LIST_LIMIT)))
+    created = await orders_by_message(session, inbound_rows)
+    reply_ids = [row.customer_reply_id for row in inbound_rows if row.customer_reply_id]
+    replies = {row.id: row for row in await session.scalars(
+        select(CustomerReply).where(CustomerReply.id.in_(reply_ids)))} if reply_ids else {}
+    linked_order_ids = {row.order_id for row in inbound_rows if row.order_id} | {row.order_id for row in outbound_rows}
+    orders = {row.id: row for row in await session.scalars(
+        select(Order).where(Order.id.in_(linked_order_ids)))} if linked_order_ids else {}
+    for order_list in created.values():
+        orders.update({order.id: order for order in order_list})
+    customers = await names(session, Customer, [order.customer_id for order in orders.values()])
+
+    threads: dict[str, dict] = {}
+    by_inbound_id: dict[uuid.UUID, str] = {}
+    for row in sorted(inbound_rows, key=lambda item: item.received_at):
+        key = thread_key(row)
+        by_inbound_id[row.id] = key
+        thread = threads.setdefault(key, {'id': str(row.id), 'subject': row.subject, 'messages': []})
+        thread['messages'].append(('received', row.received_at, row))
+    for row in sorted(outbound_rows, key=lambda item: item.created_at):
+        key = by_inbound_id.get(row.inbound_id) or (row.gmail_thread_id if row.gmail_thread_id in threads else None)
+        if key is None:
+            key = 'sent:' + str(row.id)
+            threads[key] = {'id': str(row.id), 'subject': row.subject, 'messages': []}
+        threads[key]['messages'].append(('sent', row.sent_at or row.created_at, row))
+
+    result = []
+    for thread in threads.values():
+        messages = sorted(thread['messages'], key=lambda item: item[1])
+        received = [row for kind, _, row in messages if kind == 'received']
+        sent = [row for kind, _, row in messages if kind == 'sent']
+        thread_orders = [order for row in received for order in created.get(row.rfc822_message_id, [])]
+        thread_orders += [orders[row.order_id] for row in received + sent
+                          if row.order_id in orders and orders[row.order_id] not in thread_orders]
+        order = thread_orders[-1] if thread_orders else None
+        reply = next((replies[row.customer_reply_id] for row in reversed(received) if row.customer_reply_id in replies), None)
+        last_kind, last_at, last = messages[-1]
+        result.append({
+            'id': thread['id'],
+            'subject': thread['subject'],
+            'sender': received[-1].sender if received else None,
+            'recipient': sent[-1].recipient if sent else None,
+            'snippet': snippet(last.body),
+            'last_at': last_at,
+            'last_from_us': last_kind == 'sent',
+            'message_count': len(messages),
+            'has_attachment': any(created.get(row.rfc822_message_id) for row in received),
+            'intake_error': any(row.status == 'error' for row in received),
+            'send_failed': any(row.status in ('failed', 'unknown') for row in sent),
+            'sent_count': len(sent),
+            'order': {'id': order.id, 'order_number': order.order_number, 'status': order.status,
+                      'customer_id': order.customer_id, 'customer_name': customers.get(order.customer_id)} if order else None,
+            'reply': {'verdict': reply.verdict, 'status': reply.status} if reply else None,
+        })
+    result.sort(key=lambda item: item['last_at'], reverse=True)
+    return {'source': settings.mail_source, 'threads': result}
+
+
+async def order_card(session, order: Order, show_prices: bool) -> dict:
+    lines = await session.execute(
+        select(OrderLine, Part).outerjoin(Part, OrderLine.part_id == Part.id)
+        .where(OrderLine.order_id == order.id).order_by(OrderLine.line_number))
+    customer = await session.get(Customer, order.customer_id) if order.customer_id else None
+    return {
+        'id': order.id, 'order_number': order.order_number, 'status': order.status,
+        'po_number': order.po_number, 'po_revision': order.po_revision,
+        'customer_name': customer.name if customer else None,
+        'due_date': order.due_date, 'promised_date': order.promised_date, 'read_at': order.created_at,
+        'lines': [{'line_number': line.line_number,
+                   'part_number': part.part_number if part else line.part_number_text,
+                   'revision': part.revision if part else line.revision_text,
+                   'quantity': line.quantity, 'unit_price': line.unit_price if show_prices else None} for line, part in lines],
+    }
+
+
+@router.get('/mailbox/threads/{identifier}')
+async def mailbox_thread(identifier: uuid.UUID, session=Depends(get_session), user=Depends(require('email.view'))):
+    """One conversation: each email received, what the order agent made of it, and every reply we sent."""
+    start = await session.get(InboundMessage, identifier)
+    if start is not None:
+        inbound_rows = list(await session.scalars(
+            select(InboundMessage).where(InboundMessage.thread_id == start.thread_id)
+            .order_by(InboundMessage.received_at))) if start.thread_id else [start]
+        inbound_ids = [row.id for row in inbound_rows]
+        sent_filter = OutboundEmail.inbound_id.in_(inbound_ids)
+        if start.thread_id:
+            sent_filter = or_(sent_filter, OutboundEmail.gmail_thread_id == start.thread_id)
+        outbound_rows = list(await session.scalars(select(OutboundEmail).where(sent_filter)))
+    else:
+        alone = await session.get(OutboundEmail, identifier)
+        if alone is None:
+            raise HTTPException(404, 'Email not found')
+        inbound_rows, outbound_rows = [], [alone]
+
+    created = await orders_by_message(session, inbound_rows)
+    message_ids = [row.rfc822_message_id for row in inbound_rows]
+    documents = list(await session.scalars(
+        select(SourceDocument).where(SourceDocument.email_message_id.in_(message_ids)))) if message_ids else []
+    reply_ids = [row.customer_reply_id for row in inbound_rows if row.customer_reply_id]
+    replies = {row.id: row for row in await session.scalars(
+        select(CustomerReply).where(CustomerReply.id.in_(reply_ids)))} if reply_ids else {}
+    order_ids = list(dict.fromkeys(
+        [order.id for row in inbound_rows for order in created.get(row.rfc822_message_id, [])]
+        + [row.order_id for row in inbound_rows + outbound_rows if row.order_id]))
+    # A reply marked "I sent it myself" never went through Gmail, but it is still part of the conversation.
+    outside = list(await session.scalars(
+        select(CustomerMessage).where(CustomerMessage.order_id.in_(order_ids), CustomerMessage.status == 'sent_by_sales')
+    )) if order_ids else []
+    people = await names(session, User, [row.created_by for row in outbound_rows] + [row.sent_by for row in outside])
+
+    messages = []
+    for row in inbound_rows:
+        reply = replies.get(row.customer_reply_id)
+        messages.append({
+            'kind': 'received', 'id': row.id, 'at': row.received_at, 'sender': row.sender, 'subject': row.subject,
+            'body': row.body, 'intake_error': row.last_error if row.status == 'error' else None,
+            'attachments': [{'id': document.id, 'name': document.file_name,
+                             'url': f'/emails/{row.id}/attachments/{document.id}'}
+                            for document in documents if document.email_message_id == row.rfc822_message_id
+                            and document.file_name != 'email-body.txt'],
+            'order_ids': [order.id for order in created.get(row.rfc822_message_id, [])],
+            'reply': {'order_id': reply.order_id, 'verdict': reply.verdict, 'confidence': reply.confidence,
+                      'quote': reply.quote, 'status': reply.status} if reply else None,
+        })
+    for row in outbound_rows:
+        messages.append({
+            'kind': 'sent', 'id': row.id, 'at': row.sent_at or row.created_at, 'recipient': row.recipient,
+            'subject': row.subject, 'body': row.body, 'status': row.status, 'last_error': row.last_error,
+            'by': people.get(row.created_by), 'order_id': row.order_id,
+        })
+    for row in outside:
+        messages.append({
+            'kind': 'sent_outside', 'id': row.id, 'at': row.sent_at or row.created_at, 'subject': row.subject,
+            'body': row.draft_text, 'by': people.get(row.sent_by), 'order_id': row.order_id,
+        })
+    messages.sort(key=lambda item: item['at'])
+    orders = []
+    if order_ids:
+        for order in await session.scalars(select(Order).where(Order.id.in_(order_ids)).order_by(Order.created_at)):
+            orders.append(await order_card(session, order, has(user, 'prices.view')))
+    first = inbound_rows[0] if inbound_rows else outbound_rows[0]
+    return {'id': identifier, 'subject': first.subject, 'messages': messages, 'orders': orders}

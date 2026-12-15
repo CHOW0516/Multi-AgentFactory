@@ -1,0 +1,68 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, expect, it, vi } from "vitest";
+import { registerMock } from "../../src/api/client";
+import { orders } from "../../src/components/mock-data";
+import { displayName, MailboxPage, threadChip, type ThreadSummary } from "../../src/pages/mailbox/MailboxPage";
+import "../../src/pages/mailbox/mocks";
+import { logInAs, renderPage } from "./helpers";
+
+vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-api")).mockedClient(importOriginal));
+
+beforeEach(() => { localStorage.clear(); logInAs("sales"); });
+
+it("lists emails like Gmail with what each one became", async () => {
+  renderPage(<MailboxPage />, { path: "/mailbox", route: "/mailbox" });
+  const rows = await screen.findAllByTestId("mail-row");
+  expect(rows).toHaveLength(6);
+  expect(rows[0]).toHaveTextContent(`${orders[0].customer_name}, me 2`);
+  expect(screen.getByText("Couldn't read")).toBeInTheDocument();
+  expect(screen.getByText("Reply · accepts")).toBeInTheDocument();
+});
+
+it("filters by folder and by search", async () => {
+  renderPage(<MailboxPage />, { path: "/mailbox", route: "/mailbox" });
+  await screen.findAllByTestId("mail-row");
+  const folders = within(screen.getByRole("navigation", { name: "Mail folders" }));
+  await userEvent.click(folders.getByRole("button", { name: /Not a PO/ }));
+  expect(screen.getAllByTestId("mail-row")).toHaveLength(1);
+  expect(screen.getByText("December price list")).toBeInTheDocument();
+  await userEvent.click(folders.getByRole("button", { name: /Failed/ }));
+  expect(screen.getAllByTestId("mail-row")).toHaveLength(1);
+  await userEvent.click(folders.getByRole("button", { name: /Inbox/ }));
+  await userEvent.type(screen.getByPlaceholderText(/Search mail/), orders[2].order_number);
+  expect(screen.getAllByTestId("mail-row")).toHaveLength(1);
+});
+
+it("opens a conversation: the email, what the agent read, and our Gmail reply", async () => {
+  renderPage(<MailboxPage />, { path: "/mailbox", route: "/mailbox" });
+  await userEvent.click((await screen.findAllByTestId("mail-row"))[0]);
+  const box = await screen.findByTestId("mail-read-box");
+  expect(within(box).getByText(orders[0].lines[0].part_number_text!)).toBeInTheDocument();
+  expect(within(box).getByRole("button", { name: `Open ${orders[0].order_number} →` })).toBeInTheDocument();
+  expect(screen.getByTestId("mail-sent")).toHaveTextContent("Sent by Gmail, on the same thread");
+  // Opened once, so it no longer counts as unread.
+  await userEvent.click(screen.getByRole("button", { name: "Back to inbox" }));
+  expect((await screen.findAllByTestId("mail-row"))[0]).not.toHaveClass("unread");
+});
+
+it("opens the right conversation from an order page link", async () => {
+  renderPage(<MailboxPage />, { path: `/mailbox?order=${orders[2].id}`, route: "/mailbox" });
+  expect(await screen.findByRole("heading", { name: new RegExp(`PO ${orders[2].po_number}`) })).toBeInTheDocument();
+});
+
+it("lets sales send a not-a-PO email back for reading", async () => {
+  const treat = vi.fn(() => ({}));
+  registerMock("POST", "/orders/:id/treat-as-po", () => treat());
+  renderPage(<MailboxPage />, { path: "/mailbox?thread=mail-not-po", route: "/mailbox" });
+  await userEvent.click(await screen.findByRole("button", { name: "This is a PO, read it" }));
+  expect(treat).toHaveBeenCalledTimes(1);
+});
+
+it("names senders and picks one tag per thread", () => {
+  expect(displayName('"Coral Buyer" <buyer@coral.example>')).toBe("Coral Buyer");
+  expect(displayName("buyer@coral.example")).toBe("buyer@coral.example");
+  const base = { intake_error: false, send_failed: true, order: null, reply: null } as unknown as ThreadSummary;
+  expect(threadChip(base)).toEqual({ text: "Reply not sent", tone: "red" });
+  expect(threadChip({ ...base, send_failed: false })).toBeNull();
+});

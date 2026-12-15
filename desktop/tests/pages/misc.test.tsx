@@ -25,11 +25,15 @@ describe("sidebar by role", () => {
       expect(labelsFor(role)).not.toContain("Approvals");
     }
   });
+  it("planner and store do not see Mail", () => {
+    expect(labelsFor("planner")).not.toContain("Mail");
+    expect(labelsFor("store")).not.toContain("Mail");
+  });
   it("store has materials and settings", () => {
     expect(labelsFor("store")).toEqual(["Materials", "Settings"]);
   });
-  it("sales sees orders, quotations, and personal settings", () => {
-    expect(labelsFor("sales")).toEqual(["Orders", "Quotations", "Settings"]);
+  it("sales sees orders, mail, quotations, and personal settings", () => {
+    expect(labelsFor("sales")).toEqual(["Orders", "Mail", "Quotations", "Settings"]);
   });
   it("manager sees orders first and both managers and admins have settings", () => {
     expect(labelsFor("manager")[0]).toBe("Orders");

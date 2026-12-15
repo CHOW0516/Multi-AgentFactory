@@ -30,6 +30,7 @@ const ROUTE_GROUP: Record<string, NavGroupKey> = {
   "/": "operations",
   "/dashboards": "operations",
   "/orders": "production",
+  "/mailbox": "production",
   "/schedule": "production",
   "/materials": "production",
   "/quotations": "production",
