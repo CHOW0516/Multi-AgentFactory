@@ -1,5 +1,6 @@
 """Async database engine and sessions."""
 
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from functools import lru_cache
@@ -11,7 +12,11 @@ from app.core.config import settings
 
 @lru_cache
 def get_engine() -> AsyncEngine:
-    return create_async_engine(settings.database_url, pool_pre_ping=True)
+    kwargs: dict = {"pool_pre_ping": True}
+    if os.getenv("EMBED_WORKERS", "").strip().lower() in {"1", "true", "yes"}:
+        # Lean pool for single-container free tiers (512 MB RAM + remote Postgres).
+        kwargs.update(pool_size=4, max_overflow=4, pool_recycle=180)
+    return create_async_engine(settings.database_url, **kwargs)
 
 
 @lru_cache

@@ -4,7 +4,9 @@ import logging
 import math
 import os
 import uuid
+import weakref
 from datetime import UTC, date, datetime, time, timedelta
+from time import monotonic
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -35,6 +37,7 @@ from app.api.orders import summary as order_summary
 from app.api.plc_status import plc_status
 from app.api.quotations import list_quotations
 from app.api.sim_lines import prepare_scenario
+from app.api.ws import broadcast_local
 from app.core.config import settings
 from app.core.db import session_scope
 from app.core.permissions import has, load_capabilities, require
@@ -82,7 +85,24 @@ from app.schemas.preferences import Preferences
 router = APIRouter(tags=["chat"])
 # Strong references to detached compaction tasks; maybe_compact logs and never raises.
 background_tasks: set[asyncio.Task] = set()
+_WAKE_EVENTS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Event] = weakref.WeakKeyDictionary()
+STREAM_FLUSH_INTERVAL_SECONDS = 0.08
+STREAM_FLUSH_CHARS = 64
 logger = logging.getLogger(__name__)
+
+
+def _embedded_workers() -> bool:
+    return os.getenv("EMBED_WORKERS", "").strip().lower() in {"1", "true", "yes"}
+
+
+def _wake_chat_worker() -> None:
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    event = _WAKE_EVENTS.get(loop)
+    if event is not None:
+        event.set()
 MAX_ROUNDS = 10
 MAX_PROPOSALS_PER_TURN = 4
 CLAIM_LEASE_SECONDS = 300
@@ -169,15 +189,20 @@ async def _emit_chat_progress(progress_ctx: dict | None, phase: str, **extra) ->
     if not progress_ctx:
         return
     try:
-        broker = get_broker()
         payload = {**progress_ctx, "phase": phase, **extra}
         envelope = {
             "payload": payload,
             "sent_at": datetime.now(UTC).isoformat(),
         }
+        body = json.dumps(envelope, default=str).encode("utf-8")
+        if _embedded_workers():
+            # Single-container Render mode: deliver ephemeral streaming frames directly to local WS sockets.
+            broadcast_local("event.chat.progress", body)
+            return
+        broker = get_broker()
         await broker.publish(
             "event.chat.progress",
-            json.dumps(envelope, default=str).encode("utf-8"),
+            body,
             persistent=False,
         )
     except Exception:
@@ -205,9 +230,13 @@ async def _emit_tool_hop(tool_name: str, order_id: uuid.UUID | None) -> None:
             "payload": {},
             "sent_at": datetime.now(UTC).isoformat(),
         }
+        body = json.dumps(frame).encode("utf-8")
+        if _embedded_workers():
+            broadcast_local("event.agent_message", body)
+            return
         await broker.publish(
             "event.agent_message",
-            json.dumps(frame).encode("utf-8"),
+            body,
             persistent=False,
         )
     except Exception:
@@ -1288,8 +1317,26 @@ async def respond(
     force_final = False
     hit_lookup_limit = False
 
+    token_buf: list[str] = []
+    token_buf_chars = 0
+    last_flush = monotonic()
+
+    async def _flush_tokens() -> None:
+        nonlocal token_buf_chars, last_flush
+        if not token_buf:
+            return
+        chunk = "".join(token_buf)
+        token_buf.clear()
+        token_buf_chars = 0
+        last_flush = monotonic()
+        await _emit_chat_progress(progress_ctx, "token_delta", delta=chunk)
+
     async def _on_token(delta: str) -> None:
-        await _emit_chat_progress(progress_ctx, "token_delta", delta=delta)
+        nonlocal token_buf_chars
+        token_buf.append(delta)
+        token_buf_chars += len(delta)
+        if token_buf_chars >= STREAM_FLUSH_CHARS or (monotonic() - last_flush) >= STREAM_FLUSH_INTERVAL_SECONDS:
+            await _flush_tokens()
 
     try:
         for round_number in range(MAX_ROUNDS):
@@ -1308,6 +1355,7 @@ async def respond(
                 chat_entry_id=chat_entry_id,
                 on_token=_on_token if progress_ctx else None,
             )
+            await _flush_tokens()
             finish_reason = reply.stop_reason
             blocks = [block for block in reply.message.content if block.type == "tool_use"]
             if not blocks or is_final:
@@ -1598,7 +1646,8 @@ async def queue_turn(body, user, actions):
         session.add(entry)
         await session.flush()
         thread_changed(session, thread)
-        return entry
+    _wake_chat_worker()
+    return entry
 
 
 async def page_context(session, user, thread, page) -> dict:
@@ -1744,6 +1793,7 @@ async def generate_reply(session, app, entry, thread):
         return
     entry.order_id = prep["order_id"]
     outcome = await _run_turn_lock_free(app, entry.id, prep)
+    await _emit_chat_progress(prep["progress_ctx"], "done", stop=outcome["details"]["stop"])
     entry.answer = outcome["answer"]
     entry.details = outcome["details"]
     entry.proposal_id = outcome["proposal_id"]
@@ -1781,8 +1831,6 @@ async def _run_turn_lock_free(app, entry_id: uuid.UUID, prep: dict) -> dict:
                 stop_reason = data
     except Exception:
         logger.exception("Could not generate reply for chat entry %s", entry_id)
-    finally:
-        await _emit_chat_progress(prep["progress_ctx"], "done", stop=stop_reason)
 
     primary_pid = uuid.UUID(proposal_ids[0]) if proposal_ids else None
     if primary_pid is None and prep["actions"]:
@@ -1853,6 +1901,7 @@ async def process_chat_turn(app, thread_id=None):
         claimed_thread_id = entry.thread_id
 
     # Phase 2: lock-free LLM & tool loop.
+    prep: dict | None = None
     token = current_chat_entry.set(claimed_entry_id)
     try:
         prep = await _prepare_turn_inputs(claimed_entry_id, claimed_thread_id)
@@ -1899,6 +1948,22 @@ async def process_chat_turn(app, thread_id=None):
         thread_changed(session, thread)
         compact_thread_id, compact_entry_id = entry.thread_id, entry.id
 
+    # Emit live completion AFTER commit so clients immediately fetch the persisted answer with zero flicker.
+    if prep is not None and not prep.get("access_denied"):
+        await _emit_chat_progress(prep["progress_ctx"], "done", stop=outcome["details"].get("stop", "error"))
+    if _embedded_workers():
+        from app.orchestrator.outbox import drain_events
+
+        async def _drain_soon() -> None:
+            try:
+                await drain_events(limit=10)
+            except Exception:
+                logger.debug("Post-turn outbox drain skipped", exc_info=True)
+
+        drain_task = asyncio.create_task(_drain_soon())
+        background_tasks.add(drain_task)
+        drain_task.add_done_callback(background_tasks.discard)
+
     # After commit and outside the turn lock: summarising never delays or blocks the next turn.
     token = current_chat_entry.set(compact_entry_id)
     try:
@@ -1911,13 +1976,20 @@ async def process_chat_turn(app, thread_id=None):
 
 
 async def chat_worker(app):
+    loop = asyncio.get_running_loop()
+    wake = _WAKE_EVENTS.setdefault(loop, asyncio.Event())
+    idle_sleep = 5.0 if _embedded_workers() else 1.0
     while True:
+        wake.clear()
         try:
             if await process_chat_turn(app):
                 continue
         except Exception:
             logger.exception("Chat queue temporarily unavailable")
-        await asyncio.sleep(1)
+        try:
+            await asyncio.wait_for(wake.wait(), timeout=idle_sleep)
+        except TimeoutError:
+            pass
 
 
 async def replay_turn(app, identifier, thread_id, structured, user):

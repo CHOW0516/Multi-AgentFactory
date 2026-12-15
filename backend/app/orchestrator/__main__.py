@@ -1,5 +1,7 @@
 import asyncio
 import logging
+import os
+from time import monotonic
 
 from app.agents.monitoring.watchdog import scan_silent_delays
 from app.core.logging import setup_logging
@@ -30,22 +32,24 @@ async def handle(message):
 
 
 async def poll():
+    embedded = os.getenv("EMBED_WORKERS", "").strip().lower() in {"1", "true", "yes"}
+    fast_interval = 3.0 if embedded else 1.0
+    slow_interval = 30.0
+    next_slow = 0.0
+    fast_ops = (workflow.tick, machine_replans.advance, huddles.advance, drain_events)
+    slow_ops = (action_reminders.advance, attention.send_morning_briefing, stuck_orders.advance, scan_silent_delays)
     while True:
-        for operation in (
-            workflow.tick,
-            machine_replans.advance,
-            huddles.advance,
-            action_reminders.advance,
-            attention.send_morning_briefing,
-            stuck_orders.advance,
-            scan_silent_delays,
-            drain_events,
-        ):
+        ops = fast_ops
+        now = monotonic()
+        if now >= next_slow:
+            ops = fast_ops + slow_ops
+            next_slow = now + slow_interval
+        for operation in ops:
             try:
                 await operation()
             except Exception:
                 logger.exception("Worker poll failed in %s", operation.__name__)
-        await asyncio.sleep(1)
+        await asyncio.sleep(fast_interval)
 
 
 async def main():

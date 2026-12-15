@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import uuid
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
@@ -17,6 +18,19 @@ from app.models import User
 from app.schemas.contracts import UI_ONLY_EVENTS
 
 logger = logging.getLogger(__name__)
+# Connected local WebSocket queues for zero-hop delivery of ephemeral frames in single-process deployments.
+_LOCAL_LISTENERS: set[Callable[[str, bytes], None]] = set()
+
+
+def broadcast_local(routing_key: str, body: bytes) -> int:
+    """Deliver a frame directly to all connected local WebSocket clients without a broker round-trip."""
+    listeners = list(_LOCAL_LISTENERS)
+    for deliver in listeners:
+        try:
+            deliver(routing_key, body)
+        except Exception:
+            logger.debug("Skipped local WS delivery for %s", routing_key, exc_info=True)
+    return len(listeners)
 
 
 @asynccontextmanager
@@ -152,31 +166,35 @@ async def subscribe():
                 logger.warning("Live event queue %s overflow: %d frames dropped", queue_name, dropped)
         frames.put_nowait((key, body))
 
-    if isinstance(broker, InMemoryBroker):
+    _LOCAL_LISTENERS.add(deliver)
+    try:
+        if isinstance(broker, InMemoryBroker):
 
-        async def on_delivery(message):
-            deliver(message.routing_key, message.body)
-            return True
+            async def on_delivery(message):
+                deliver(message.routing_key, message.body)
+                return True
 
-        entry = (queue_name, list(EVENT_TYPES), on_delivery)
-        broker.consumers.append(entry)
-        try:
+            entry = (queue_name, list(EVENT_TYPES), on_delivery)
+            broker.consumers.append(entry)
+            try:
+                yield frames
+            finally:
+                broker.consumers.remove(entry)
+            return
+
+        await broker.connect()
+        async with broker.connection.channel() as channel:
+            queue = await channel.declare_queue(queue_name, exclusive=True, auto_delete=True)
+            for key in EVENT_TYPES:
+                await queue.bind("factory", routing_key=key)
+
+            async def on_message(message):
+                deliver(message.routing_key, message.body)
+
+            await queue.consume(on_message, no_ack=True)
             yield frames
-        finally:
-            broker.consumers.remove(entry)
-        return
-
-    await broker.connect()
-    async with broker.connection.channel() as channel:
-        queue = await channel.declare_queue(queue_name, exclusive=True, auto_delete=True)
-        for key in EVENT_TYPES:
-            await queue.bind("factory", routing_key=key)
-
-        async def on_message(message):
-            deliver(message.routing_key, message.body)
-
-        await queue.consume(on_message, no_ack=True)
-        yield frames
+    finally:
+        _LOCAL_LISTENERS.discard(deliver)
 
 
 @router.websocket("/ws")

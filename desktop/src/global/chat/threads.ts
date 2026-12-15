@@ -130,7 +130,7 @@ export function useThreads(includeNotices = false) {
   return useQuery({
     queryKey: includeNotices ? noticeThreadsKey(account) : threadsKey(account), enabled: Boolean(account),
     queryFn: () => apiFetch<ChatThread[]>(includeNotices ? "/chat/threads?include_notices=true" : "/chat/threads"),
-    refetchInterval: 12_000,
+    refetchInterval: 20_000,
   });
 }
 
@@ -148,13 +148,15 @@ export function useChatMessages(threadId: string | null, includeNotices = false)
     },
     getNextPageParam: (page) => page.before,
     refetchInterval: (query) => query.state.data?.pages[0]?.entries.some((entry) => entry.status === "queued" || entry.status === "running")
-      ? 1_200 : 12_000,
+      ? 2_500 : 20_000,
   });
 }
 
 /** Tracks live WS tool-step progress and streamed tokens per in-flight entry in a thread. */
 export function useLiveChatProgress(threadId: string | null): Record<string, LiveTurnProgress> {
   const [byEntry, setByEntry] = useState<Record<string, LiveTurnProgress>>({});
+  const cache = useQueryClient();
+  const account = useChatAccount();
 
   useEffect(() => {
     setByEntry({});
@@ -164,12 +166,17 @@ export function useLiveChatProgress(threadId: string | null): Record<string, Liv
     if (!threadId || data.thread_id !== threadId) return;
     const entryId = data.entry_id;
     if (data.phase === "done") {
-      setByEntry((prev) => {
-        if (!(entryId in prev)) return prev;
-        const next = { ...prev };
-        delete next[entryId];
-        return next;
-      });
+      // Backend emits `done` after DB commit; refresh immediately while keeping streamed text visible until answer renders.
+      void cache.invalidateQueries({ queryKey: messagesKey(account, threadId) });
+      void cache.invalidateQueries({ queryKey: threadsKey(account) });
+      setTimeout(() => {
+        setByEntry((prev) => {
+          if (!(entryId in prev)) return prev;
+          const next = { ...prev };
+          delete next[entryId];
+          return next;
+        });
+      }, 3_000);
       return;
     }
     setByEntry((prev) => {

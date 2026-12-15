@@ -33,10 +33,13 @@ def discover_routers() -> list[tuple[str, APIRouter]]:
 @asynccontextmanager
 async def lifespan(application: FastAPI):
     from app.api.chat import chat_worker
+    from app.llm.client import close_http_client
 
     setup_logging()
-    workers = [asyncio.create_task(chat_worker(application)) for _ in range(2)]
-    if os.getenv("EMBED_WORKERS", "").strip().lower() in {"1", "true", "yes"}:
+    embed = os.getenv("EMBED_WORKERS", "").strip().lower() in {"1", "true", "yes"}
+    worker_count = 1 if embed else 2
+    workers = [asyncio.create_task(chat_worker(application)) for _ in range(worker_count)]
+    if embed:
         from app.cloud_workers import start_embedded_workers
 
         workers.extend(await start_embedded_workers())
@@ -51,6 +54,7 @@ async def lifespan(application: FastAPI):
         for worker in workers:
             worker.cancel()
         await asyncio.gather(*workers, return_exceptions=True)
+        await close_http_client()
         await get_broker().close()
 
 
