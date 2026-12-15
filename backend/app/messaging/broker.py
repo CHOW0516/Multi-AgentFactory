@@ -97,13 +97,17 @@ class RabbitBroker:
             await queue.bind(self.exchange, routing_key=binding)
         return queue
 
-    async def publish(self, routing_key: str, body: bytes, headers: dict | None = None) -> None:
+    async def publish(
+        self, routing_key: str, body: bytes, headers: dict | None = None, *, persistent: bool = True
+    ) -> None:
         await self.connect()
         message = aio_pika.Message(
             body=body,
             headers=headers or {},
             content_type="application/json",
-            delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
+            delivery_mode=(
+                aio_pika.DeliveryMode.PERSISTENT if persistent else aio_pika.DeliveryMode.NOT_PERSISTENT
+            ),
         )
         await self.exchange.publish(message, routing_key=routing_key)
 
@@ -151,7 +155,9 @@ class InMemoryBroker:
     async def declare_queue(self, queue_name: str, bindings: list[str], prefetch: int = 10) -> None:
         return None
 
-    async def publish(self, routing_key: str, body: bytes, headers: dict | None = None) -> None:
+    async def publish(
+        self, routing_key: str, body: bytes, headers: dict | None = None, *, persistent: bool = True
+    ) -> None:
         delivery = Delivery(routing_key, body, dict(headers or {}))
         self.published.append(delivery)
         if not self.deliver:

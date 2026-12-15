@@ -14,11 +14,13 @@ Callers write messages in one simple block format, and this module converts it t
 - result.message.content is a list of blocks with .type "text" (.text) or "tool_use" (.id, .name, .input).
 """
 
+import asyncio
 import base64
 import json
 import logging
 import uuid
 from collections.abc import Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, time
 from decimal import Decimal
@@ -225,12 +227,44 @@ def parse_json_text(text: str) -> Any:
 
 
 # ---------------------------------------------------------------- provider call
+_REAL_ASYNC_CLIENT = httpx.AsyncClient
+_SHARED_HTTP_CLIENT: httpx.AsyncClient | None = None
+_SHARED_HTTP_LOOP: asyncio.AbstractEventLoop | None = None
+
+
+@asynccontextmanager
+async def _http_client():
+    """Reuse a keep-alive AsyncClient across LLM rounds to avoid repeated TLS handshakes on low-CPU hosts."""
+    global _SHARED_HTTP_CLIENT, _SHARED_HTTP_LOOP
+    if httpx.AsyncClient is not _REAL_ASYNC_CLIENT:
+        async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS) as client:
+            yield client
+        return
+    loop = asyncio.get_running_loop()
+    if _SHARED_HTTP_CLIENT is None or _SHARED_HTTP_CLIENT.is_closed or _SHARED_HTTP_LOOP is not loop:
+        _SHARED_HTTP_CLIENT = httpx.AsyncClient(
+            timeout=REQUEST_TIMEOUT_SECONDS,
+            limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
+        )
+        _SHARED_HTTP_LOOP = loop
+    yield _SHARED_HTTP_CLIENT
+
+
+async def close_http_client() -> None:
+    global _SHARED_HTTP_CLIENT, _SHARED_HTTP_LOOP
+    client = _SHARED_HTTP_CLIENT
+    _SHARED_HTTP_CLIENT = None
+    _SHARED_HTTP_LOOP = None
+    if client is not None and not client.is_closed:
+        await client.aclose()
+
+
 async def post_chat_completion(request: dict) -> dict:
     """POST /chat/completions. Tests replace this function."""
     headers = {"Authorization": f"Bearer {settings.ai_api_key}"} if settings.ai_api_key else {}
     url = settings.ai_base_url.rstrip("/") + "/chat/completions"
     try:
-        async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS) as client:
+        async with _http_client() as client:
             response = await client.post(url, json=request, headers=headers)
     except httpx.HTTPError as error:
         raise LlmUnavailable(f"AI provider not reachable: {error}") from error
@@ -258,7 +292,7 @@ async def post_chat_completion_stream(
     finish_reason: str | None = None
     usage: dict[str, Any] = {}
     try:
-        async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS) as client:
+        async with _http_client() as client:
             async with client.stream("POST", url, json=stream_req, headers=headers) as response:
                 if response.status_code >= 400:
                     body = (await response.aread()).decode("utf-8", errors="replace")
@@ -343,6 +377,8 @@ async def spent_today_usd(purposes: set[str] | None = None) -> Decimal:
 
 
 async def check_daily_limit(purpose: Purpose) -> None:
+    zone = ZoneInfo(settings.app_timezone)
+    start_of_day = datetime.combine(datetime.now(zone).date(), time.min, tzinfo=zone)
     if purpose in CRITICAL_PURPOSES:
         # PO reading keeps working after the general limit, but has its own cap so a flood of
         # emails cannot spend without limit.
@@ -353,7 +389,16 @@ async def check_daily_limit(purpose: Purpose) -> None:
                 "AI daily cost limit for PO reading reached; new POs wait until tomorrow"
             )
         return
-    if await spent_today_usd() >= await daily_limit_usd():
+    # Single session checkout for both spend and override (avoids 2 WAN round-trips per LLM round).
+    async with session_scope() as session:
+        total = await session.scalar(
+            select(func.coalesce(func.sum(LlmCall.cost_usd), 0)).where(LlmCall.created_at >= start_of_day)
+        )
+        override = await session.scalar(
+            select(AppSetting.value).where(AppSetting.key == "llm_daily_cost_limit_usd")
+        )
+    limit = Decimal(override) if override is not None else Decimal(str(settings.llm_daily_cost_limit_usd))
+    if Decimal(total) >= limit:
         raise DailyCostLimitReached(
             f"AI daily cost limit reached; '{purpose}' calls are paused until tomorrow"
         )

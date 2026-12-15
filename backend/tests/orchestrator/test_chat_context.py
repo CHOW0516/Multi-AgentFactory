@@ -873,3 +873,34 @@ def test_oversized_error_result_stays_within_cap():
     text = serialize_tool_result("prepare_line_simulation", {"error": "No job named " + "x" * 20_000}, {"offset": "bad"})
     data = json.loads(text)
     assert len(text) <= MAX_TOOL_RESULT_CHARS and data["truncated"] is True and data["error"].startswith("No job named")
+
+
+async def test_chat_progress_publishes_and_delivers_locally_in_embedded_mode(fake_broker, monkeypatch):
+    from app.api import ws
+
+    ctx = {"thread_id": "t1", "entry_id": "e1", "owner_id": "u1", "owner_role": "manager"}
+    monkeypatch.delenv("EMBED_WORKERS", raising=False)
+    await chat._emit_chat_progress(ctx, "token_delta", delta="hello")
+    assert any(d.routing_key == "event.chat.progress" for d in fake_broker.published)
+
+    received: list[tuple[str, bytes]] = []
+    ws._LOCAL_LISTENERS.add(lambda key, body: received.append((key, body)))
+    try:
+        monkeypatch.setenv("EMBED_WORKERS", "true")
+        before_count = len(fake_broker.published)
+        await chat._emit_chat_progress(ctx, "token_delta", delta="fast")
+        assert len(fake_broker.published) == before_count  # zero broker round-trips
+        assert len(received) == 1 and received[0][0] == "event.chat.progress"
+        assert json.loads(received[0][1])["payload"]["delta"] == "fast"
+    finally:
+        ws._LOCAL_LISTENERS.clear()
+
+
+def test_estimate_tokens_fast_path_matches_exact_formula():
+    import math
+    from app.llm.tokens import estimate_tokens
+
+    for sample in ("", "hello world 123", "Order SO-2026-0001 状态：完成", "日本語とEnglish混合!"):
+        ascii_count = sum(ch.isascii() for ch in sample)
+        expected = math.ceil(ascii_count / 3) + sum(len(ch.encode("utf-8")) for ch in sample if not ch.isascii())
+        assert estimate_tokens(sample) == expected
