@@ -282,7 +282,8 @@ DESIGN_NOTES = (
 
 async def design_problems(session, record, lines, parts) -> list[str]:
     """Each thing that stops Complete DFM, in plain words, so the person knows exactly what to fix."""
-    problems = [f"fill in {label}" for key, label in DESIGN_NOTES if not getattr(record, key).strip()]
+    # The note fields (steps, tooling, tolerances, finishes, inspection) are optional.
+    problems = []
     if not record.drawings_reviewed:
         problems.append("tick \"I reviewed the drawings and specifications\"")
     if record.missing_information.strip() and not record.missing_resolved:
@@ -348,10 +349,13 @@ async def save_design(session, order, run, body, user):
     problems = await design_problems(session, record, lines, parts)
     if problems:
         raise HTTPException(422, "Before completing DFM: " + "; ".join(problems) + ".")
-    if not record.drawing_id or not record.drawing_revision:
-        raise HTTPException(422, "Select the reviewed drawing and enter its recorded revision.")
+    if not record.drawing_id:
+        raise HTTPException(422, "Select the reviewed drawing.")
     revisions = {normalized_revision(line.revision_text) for line in lines if line.revision_text}
-    if len(revisions) == 1 and normalized_revision(record.drawing_revision) not in revisions:
+    if not record.drawing_revision.strip():
+        # Revision is optional: take the one confirmed in PO review, if there is exactly one.
+        record.drawing_revision = next(iter(revisions)) if len(revisions) == 1 else "Not recorded"
+    elif len(revisions) == 1 and normalized_revision(record.drawing_revision) not in revisions:
         raise HTTPException(422, "The drawing revision must match the revision confirmed in PO review.")
     drawings = await drawing_documents(session, order, run, include_email=True, document_id=record.drawing_id)
     digest = await verify_drawing(drawings[0] if drawings else None)

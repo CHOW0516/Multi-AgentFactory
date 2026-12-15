@@ -383,7 +383,7 @@ async def create_purchase_requests(session: AsyncSession, order_id: UUID) -> Cre
         row.material_id: row
         for row in await session.scalars(
             select(PurchaseRequest)
-            .where(PurchaseRequest.order_id == order_id, PurchaseRequest.status != "cancelled")
+            .where(PurchaseRequest.order_id == order_id, PurchaseRequest.status.in_(("draft", "sent")))
             .order_by(PurchaseRequest.created_at, PurchaseRequest.id)
         )
     }

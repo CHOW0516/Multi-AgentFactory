@@ -107,8 +107,7 @@ FIXES = {
     ),
     "reply_draft_unsent": (
         "Reply to customer not sent",
-        "Press Send reply by Gmail to email it to the customer. If you already sent it another way, "
-        "press I sent it myself (Mark reply sent).",
+        "Review the recipient and customer reply. Approve and send by Gmail after checking the promised date.",
         "orders.review", "schedule", "action:send_reply",
     ),
     "workflow_failed": (
@@ -200,6 +199,9 @@ async def order_guide(session: AsyncSession, order: Order, progress) -> Guide | 
         return await field_check_guide(session, order)
     title, fix, capability, stage, target = FIXES[code]
     blocker = blockers[code]
+    if code == "reply_draft_unsent" and any(action.code == "mark_reply_sent" for action in progress.actions):
+        fix = "Review the customer reply. Send it yourself, then mark it sent."
+        target = "action:mark_reply_sent"
     if code == "workflow_failed" and not blocker.evidence.get("can_retry"):
         # No failed step was recorded, so there is nothing to run again and no Retry button.
         fix = ("{message} This step cannot be run again. Press Cancel order, then ask the customer "

@@ -18,12 +18,12 @@ function seedSnapshotMocks() {
     machines: [
       {
         id: "m-1", code: "CNC-01", name: "Mill 1", machine_type: "cnc_mill", status: "running",
-        floor_x: 0, floor_y: 0, current_order_number: "SO-100", part_count: 10, utilisation_today: 0.8,
+        floor_x: 0, floor_y: 0, current_order_number: "SO-100", part_count: 10, utilisation_today: 80,
         telemetry: { source: "plc", state: "disconnected", last_ok_at: new Date(now - 120_000).toISOString() },
       },
       {
         id: "m-2", code: "LATHE-02", name: "Lathe 2", machine_type: "lathe", status: "down",
-        floor_x: 2, floor_y: 0, current_order_number: "SO-101", part_count: 0, utilisation_today: 0.2,
+        floor_x: 2, floor_y: 0, current_order_number: "SO-101", part_count: 0, utilisation_today: 20,
         telemetry: { source: "simulator", state: "live", last_ok_at: new Date(now).toISOString() },
       },
     ],

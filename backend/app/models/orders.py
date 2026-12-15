@@ -10,6 +10,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Money, Quantity, TableBase
 
+RELEASED_FOR_PRODUCTION = ("CUSTOMER_REPLIED", "IN_PRODUCTION")
+
 ORDER_STATES = (
     "RECEIVED",
     "EXTRACTED",

@@ -612,6 +612,10 @@ Option	选项	Pilihan
 Why	原因	Sebab
 No plan yet.	暂无方案。	Belum ada pelan.
 Customer reply	客户回复	Balasan pelanggan
+Approve and send by Gmail	批准并通过 Gmail 发送	Luluskan dan hantar melalui Gmail
+Check the recipient, Gmail connection and sending permission before approving this reply.	批准此回复前，请检查收件人、Gmail 连接和发送权限。	Semak penerima, sambungan Gmail dan kebenaran menghantar sebelum meluluskan balasan ini.
+Review customer reply	审核客户回复	Semak balasan pelanggan
+Approve purchase	批准采购	Luluskan pembelian
 Mark as sent	标记为已发送	Tandakan sebagai dihantar
 No reply drafted yet.	暂无回复草稿。	Belum ada draf balasan.
 Customer replies	客户回复	Balasan pelanggan
@@ -1236,6 +1240,12 @@ This order needs no listed materials.	此订单不需要列出的材料。	Pesan
 Some material is short. The order waits for supplies; it is not rejected.	部分材料不足。订单会等待供应，不会被拒绝。	Sebahagian bahan tidak mencukupi. Pesanan menunggu bekalan; ia tidak ditolak.
 All material is reserved from stock for this order.	所有材料已从库存为此订单预留。	Semua bahan telah ditempah daripada stok untuk pesanan ini.
 Ready on {date}.	{date} 可用。	Sedia pada {date}.
+Predicted completion: {date}	预计完成：{date}	Jangkaan siap: {date}
+(estimate once the material arrives, based on the current schedule)	（按当前排程，物料到货后的估计）	(anggaran selepas bahan tiba, berdasarkan jadual semasa)
+This is later than the customer's due date. Let the customer know.	这晚于客户的交期。请通知客户。	Ini lewat daripada tarikh akhir pelanggan. Maklumkan kepada pelanggan.
+Draft delay email to customer	起草延误邮件给客户	Draf e-mel kelewatan kepada pelanggan
+Delay email sent to the customer.	延误邮件已发送给客户。	E-mel kelewatan telah dihantar kepada pelanggan.
+Delay email discarded.	延误邮件已放弃。	E-mel kelewatan dibuang.
 Reserved	已预留	Ditempah
 In stock	库存	Dalam stok
 What needs you today	今天需要你处理的事项	Perkara yang perlu anda uruskan hari ini

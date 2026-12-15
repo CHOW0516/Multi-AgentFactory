@@ -4,6 +4,7 @@ import { apiFetch } from "../../api/client";
 import type { MaterialStatusOut } from "../../api/types";
 import { formatDate, formatNumber } from "../../components/format";
 import { useText } from "../../i18n/locale";
+import { DelayEmail } from "./DelayEmail";
 
 export function MaterialSummary({ orderId }: { orderId: string }) {
   const t = useText();
@@ -12,7 +13,7 @@ export function MaterialSummary({ orderId }: { orderId: string }) {
     queryFn: () => apiFetch<MaterialStatusOut>(`/orders/${orderId}/material-status`),
   });
   if (!query.data) return null;
-  const { needs, material_ready_date: readyDate, data_warnings: warnings } = query.data;
+  const { needs, material_ready_date: readyDate, data_warnings: warnings, predicted_finish_date: finishDate, predicted_late: late } = query.data;
   if (!needs.length) return <p className="muted small">{t("This order needs no listed materials.")}</p>;
   const short = needs.some((need) => Number(need.short) > 0);
   return (
@@ -23,6 +24,14 @@ export function MaterialSummary({ orderId }: { orderId: string }) {
           : t("All material is reserved from stock for this order.")}
         {readyDate ? ` ${t("Ready on {date}.", { date: formatDate(readyDate) })}` : ""}
       </p>
+      {short && finishDate ? <p className="small" data-testid="predicted-finish">
+        <strong>{t("Predicted completion: {date}", { date: formatDate(finishDate) })}</strong>
+        {" "}{t("(estimate once the material arrives, based on the current schedule)")}
+      </p> : null}
+      {short && finishDate && late ? <div className="banner stack" role="status" data-testid="predicted-late">
+        <p className="small">{t("This is later than the customer's due date. Let the customer know.")}</p>
+        <DelayEmail orderId={orderId} />
+      </div> : null}
       <div className="table-scroll">
         <table className="field-table">
           <thead><tr>

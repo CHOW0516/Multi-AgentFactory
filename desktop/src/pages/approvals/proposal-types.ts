@@ -86,7 +86,7 @@ interface ProposalBase {
   status: ProposalStatus;
   target_label: string;
   bundle_id?: string | null;
-  source?: "chat" | "proactive";
+  source?: "chat" | "proactive" | "order_page";
   result: { reason?: string; outbound_id?: string; status?: EmailDeliveryStatus; error?: string | null } | null;
   conflicts?: { proposal_id: string; order: string; machine: string; start: string; end: string }[];
 }

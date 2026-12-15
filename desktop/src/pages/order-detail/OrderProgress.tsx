@@ -186,6 +186,7 @@ export function OrderProgress({
   timeline,
   onOpenPlanReview,
   onReviewFields,
+  onReviewReply,
   scheduleExtra,
 }: {
   order: OrderDetail;
@@ -193,6 +194,7 @@ export function OrderProgress({
   timeline: TimelineEntry[];
   onOpenPlanReview?: (approvalId: string) => void;
   onReviewFields?: () => void;
+  onReviewReply?: () => void;
   scheduleExtra?: ReactNode;
 }) {
   const t = useText();
@@ -315,6 +317,10 @@ export function OrderProgress({
     if (action.code === "open_plan_review" && action.approval_id && onOpenPlanReview) {
       if (selected !== "schedule") selectStage("schedule");
       onOpenPlanReview(action.approval_id);
+      return;
+    }
+    if (action.code === "send_reply" || action.code === "mark_reply_sent") {
+      onReviewReply?.();
       return;
     }
     if (action.code === "review_fields" && onReviewFields) {
@@ -548,7 +554,7 @@ export function OrderProgress({
                   disabled={runAction.isPending}
                   onClick={() => triggerAction(action)}
                 >
-                  {t(action.label)}
+                  {t(action.code === "send_reply" || action.code === "mark_reply_sent" ? "Review customer reply" : action.label)}
                 </button>
               );
             })}

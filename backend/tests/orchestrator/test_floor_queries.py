@@ -45,6 +45,25 @@ async def add_machines(session, order, start, count, now, kinds=KINDS):
     await session.commit()
 
 
+async def test_production_waits_for_reply_even_with_locked_slot(db_session):
+    from app.orchestrator import workflow
+
+    now = datetime.now(UTC)
+    order = await make_order(db_session, status="REPLY_DRAFTED")
+    run = workflow.WorkflowRun(order_id=order.id, state=order.status, attempts={})
+    db_session.add(run)
+    await add_machines(db_session, order, 0, 1, now, ("active",))
+    machine_id = await db_session.scalar(select(Machine.id).where(Machine.code == "M-000"))
+    assert await slot_for(db_session, machine_id, now) is None
+    assert not await jobs_for(db_session, [machine_id], now)
+    await workflow.production_progress(db_session, order, run, now)
+    assert order.status == "REPLY_DRAFTED"
+    order.status = run.state = "CUSTOMER_REPLIED"
+    await db_session.flush()
+    assert (await slot_for(db_session, machine_id, now)).order_id == order.id
+    assert machine_id in await jobs_for(db_session, [machine_id], now)
+
+
 async def statements(client, headers):
     seen = []
     engine = get_engine().sync_engine
@@ -64,7 +83,7 @@ async def statements(client, headers):
 @pytest.mark.parametrize("kinds", [("idle",), ("active",), ("late",), KINDS], ids=["no-job", "active", "running-late", "mixed"])
 async def test_floor_statement_count_is_independent_of_machine_count(client, auth_headers, db_session, kinds):
     now = datetime.now(UTC)
-    order = await make_order(db_session)
+    order = await make_order(db_session, status="IN_PRODUCTION")
     counts, added = {}, 0
     for total in (len(kinds) if kinds is KINDS else 2, 20, 50):  # the mixed set needs one of each kind
         await add_machines(db_session, order, added, total, now, kinds)
@@ -76,7 +95,7 @@ async def test_floor_statement_count_is_independent_of_machine_count(client, aut
 
 async def test_floor_matches_job_rules(client, auth_headers, db_session):
     now = datetime.now(UTC)
-    order = await make_order(db_session)
+    order = await make_order(db_session, status="IN_PRODUCTION")
     await add_machines(db_session, order, 0, 10, now)
     body, _ = await statements(client, auth_headers("planner"))
     by_code = {machine["code"]: machine for machine in body["machines"]}
@@ -97,7 +116,7 @@ async def test_floor_matches_job_rules(client, auth_headers, db_session):
 
 
 async def test_floor_releases_layout_lock_before_job_queries(client, auth_headers, db_session, monkeypatch):
-    await add_machines(db_session, await make_order(db_session), 0, 3, datetime.now(UTC))
+    await add_machines(db_session, await make_order(db_session, status="IN_PRODUCTION"), 0, 3, datetime.now(UTC))
     seen = []
     real = machine_ops.jobs_for
 

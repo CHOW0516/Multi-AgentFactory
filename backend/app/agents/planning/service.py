@@ -815,6 +815,23 @@ async def replan_for_machine(
     return result
 
 
+async def predicted_finish(session: AsyncSession, order_id: UUID, ready: date) -> date | None:
+    """Read-only estimate of when a waiting order would finish once its material arrives. Saves nothing."""
+    order = await session.get(Order, order_id)
+    if order is None or order.status in CLOSED_ORDER_STATES:
+        return None
+    lines = list(await session.scalars(select(OrderLine).where(OrderLine.order_id == order_id)))
+    if not lines or any(line.part_id is None or line.quantity <= 0 for line in lines):
+        return None
+    items = [(line.part_id, line.quantity) for line in lines]
+    try:
+        scenario = await load_scenario(session, items, ready, order.due_date, order=order)
+        options, _ = await asyncio.to_thread(propose, scenario, what_if=True)
+    except ValueError:
+        return None
+    return options[0].finish_date if options else None
+
+
 async def what_if(session: AsyncSession, request: WhatIfRequest) -> WhatIfResult:
     quantity = request.quantity
     if (

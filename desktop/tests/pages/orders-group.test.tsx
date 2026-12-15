@@ -1,5 +1,37 @@
-import { describe, expect, it } from "vitest";
-import { groupedByCustomer } from "../../src/pages/orders/OrdersPage";
+import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { orders } from "../../src/components/mock-data";
+import { logInAs, renderPage } from "./helpers";
+import { describe, expect, it, vi } from "vitest";
+import { groupedByCustomer, OrdersPage } from "../../src/pages/orders/OrdersPage";
+
+vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-api")).mockedClient(importOriginal));
+
+it("keeps late and production counts independent and shows both filters together", async () => {
+  logInAs("manager");
+  const job = orders.find(order => order.status === "IN_PRODUCTION")!;
+  const previous = job.late_risk;
+  job.late_risk = true;
+  try {
+    renderPage(<OrdersPage />);
+    await screen.findByText(job.order_number);
+    const production = screen.getByRole("button", { name: /^In production/ });
+    const risk = screen.getByRole("button", { name: /^Late risk/ });
+    const productionCount = production.textContent;
+    const riskCount = risk.textContent;
+    await userEvent.click(risk);
+    expect(production.textContent).toBe(productionCount);
+    await userEvent.click(production);
+    expect(risk.textContent).toBe(riskCount);
+    await userEvent.click(screen.getByLabelText("Late risk only"));
+    expect(risk).toHaveAttribute("aria-pressed", "true");
+    expect(production).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(job.order_number)).toBeInTheDocument();
+    expect(screen.queryByText(orders.find(order => order.status === "COMPLETED")!.order_number)).not.toBeInTheDocument();
+  } finally {
+    job.late_risk = previous;
+  }
+});
 
 describe("group orders by customer", () => {
   it("puts each customer's orders together, A to Z, keeping their order and unknown customers last", () => {

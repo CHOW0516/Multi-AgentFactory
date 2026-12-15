@@ -46,9 +46,17 @@ async def test_send_by_gmail_replies_on_the_po_thread_and_moves_the_order(
     assert preview['send_to'] == 'buyer@coral.example' and preview['can_send_by_gmail'] is True
     actions = (await client.get(f'/api/orders/{mail_order.id}', headers=auth_headers('sales'))).json()['progress']['actions']
     labels = {action['code']: action['label'] for action in actions}
-    assert labels['send_reply'] == 'Send reply by Gmail' and labels['mark_reply_sent'] == 'I sent it myself'
+    assert labels['send_reply'] == 'Approve and send by Gmail' and 'mark_reply_sent' not in labels
+    assert preview['requires_gmail']
+    assert (await client.post(base + '/sent', headers=auth_headers('sales'))).status_code == 409
+    await db_session.refresh(mail_order)
+    assert mail_order.status == 'REPLY_DRAFTED'
 
-    response = await client.post(base + '/send', headers=auth_headers('sales'))
+    approval = {'message_id': str(message.id), 'recipient': 'old@example.test'}
+    stale = await client.post(base + '/send', headers=auth_headers('sales'), json=approval)
+    assert stale.status_code == 409 and not seen
+    approval['recipient'] = preview['send_to']
+    response = await client.post(base + '/send', headers=auth_headers('sales'), json=approval)
     assert response.status_code == 200, response.text
     assert response.json()['status'] == 'sent_by_gmail'
     data, wire = sent_mail(seen[0])
@@ -132,7 +140,8 @@ async def test_refusals_send_nothing(client, auth_headers, db_session, mail_orde
     assert gmail.calls.count(SEND) == 0
 
 
-async def test_mark_sent_by_hand_still_works(client, auth_headers, db_session, mail_order, gmail):
+async def test_manual_confirmation_without_gmail(client, auth_headers, db_session, mail_order, gmail, monkeypatch):
+    monkeypatch.setattr(settings, 'mail_source', 'imap')
     await drafted(db_session, mail_order)
     response = await client.post(f'/api/orders/{mail_order.id}/customer-message/sent', headers=auth_headers('sales'))
     assert response.status_code == 200 and response.json()['status'] == 'sent_by_sales'

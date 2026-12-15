@@ -6,26 +6,28 @@
 stateDiagram-v2
     [*] --> RECEIVED
     RECEIVED --> EXTRACTED
-    EXTRACTED --> NEEDS_FIELD_CHECK: Fields or quote need review
-    EXTRACTED --> VERIFIED: Checks pass
-    NEEDS_FIELD_CHECK --> VERIFIED: Sales confirms corrections
-    VERIFIED --> MATERIAL_CHECKED
+    EXTRACTED --> NEEDS_FIELD_CHECK: Emailed PO or flagged fields
+    EXTRACTED --> DESIGNING: Clean manual upload
+    NEEDS_FIELD_CHECK --> DESIGNING: Sales confirms fields
+    DESIGNING --> VERIFIED: Manufacturing plan reviewed
+    VERIFIED --> MATERIALS_WAITING: Draft purchases for shortages
+    MATERIALS_WAITING --> VERIFIED: Recheck after receipt
+    VERIFIED --> MATERIAL_CHECKED: Confirm holds
     MATERIAL_CHECKED --> PLANNED
     PLANNED --> WAITING_APPROVAL
     WAITING_APPROVAL --> RECHECKING: Approve or choose
     WAITING_APPROVAL --> WAITING_APPROVAL: Ask a question
     WAITING_APPROVAL --> REPLAN_NEEDED: Reject and replan
     WAITING_APPROVAL --> DECLINED: Release holds and plan, then draft decline
-    WAITING_APPROVAL --> REPLY_DRAFTED: Draft counter-offer and retain holds
+    WAITING_APPROVAL --> WAITING_CUSTOMER: Draft counter-offer and retain holds
     RECHECKING --> REPLAN_NEEDED: Hold or plan changed
     REPLAN_NEEDED --> MATERIAL_CHECKED: Release stale resources and check again
     REPLAN_NEEDED --> WAITING_APPROVAL: Machine replan options ready
-    RECHECKING --> CONFIRMED: Confirm holds, lock plan, create purchase requests
-    CONFIRMED --> REPLY_DRAFTED: Create QC plan and draft reply
-    REPLY_DRAFTED --> CUSTOMER_REPLIED: Sales records sending
-    REPLY_DRAFTED --> IN_PRODUCTION: Machine output reported
-    CUSTOMER_REPLIED --> IN_PRODUCTION: Machine output reported
-    IN_PRODUCTION --> COMPLETED: Output complete, QC passes, close order succeeds
+    RECHECKING --> CONFIRMED: Confirm holds and lock plan
+    CONFIRMED --> REPLY_DRAFTED: Draft customer reply
+    REPLY_DRAFTED --> CUSTOMER_REPLIED: Sales approves and Gmail confirms send
+    CUSTOMER_REPLIED --> IN_PRODUCTION: Positive machine output or completed slot
+    IN_PRODUCTION --> COMPLETED: Output complete and close order succeeds
 ```
 
 ## Workflow recovery and decisions
@@ -33,7 +35,7 @@ stateDiagram-v2
 - A row lock on the order serializes decisions, result application, retries, and state changes for that order. The workflow persists the next action and attempt metadata before dispatch. On restart it recovers a logged task ID when necessary and retains the task deadline. Results must match the current attempt and the task they reply to.
 - An unanswered or failed task is retried up to `TASK_MAX_ATTEMPTS`, then the workflow records `FAILED` and notifies managers and administrators. Agent actions must be idempotent because a timeout can occur after an agent has already performed its work. The audit log retains state changes and decisions. Live events are staged in the same transaction and delivered at least once.
 - Each active approval accepts one decision. Questions leave the approval open. The manager's configured backup can decide once escalation has been sent. Rechecking collects changes from both Material and Planning. A follow-up pack displays those changes. A revised order waits for the previous order's release tasks. A machine outage requests new options for the orders Planning reports as affected.
-- Dates used for approval reminders and escalation come from the effective business settings. QC starts with a first-piece inspection for each line, then creates checks at the part's sampling interval. The latest record for each check must pass. After all locked slots have a full output count or are marked done, a missing or failed QC check keeps the order open.
+- Dates used for approval reminders and escalation come from the effective business settings. QC is handled outside the app. After all locked slots have a full output count or are marked done, the workflow requests order closure.
 
 ## API and reporting
 

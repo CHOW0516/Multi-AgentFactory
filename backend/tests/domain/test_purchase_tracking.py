@@ -51,6 +51,46 @@ async def test_supply_summary_suggests_what_open_orders_need(catalog, make_order
     assert body["next_arrival"] == (local_today() + timedelta(days=7)).isoformat()
 
 
+async def test_short_delivery_rechecks_and_proposes_only_remaining_stock(catalog, make_order, db_session, client, auth_headers):
+    from app.agents.material.service import create_purchase_requests
+    from app.models import WorkflowRun
+    from app.orchestrator import workflow
+
+    db_session.add(BomLine(part_id=catalog.part.id, material_id=catalog.material.id, quantity_per_part=1, scrap_rate=0))
+    await add_supplier(db_session, catalog)
+    order = await make_order(10, status="MATERIALS_WAITING")
+    run = WorkflowRun(order_id=order.id, state=order.status, attempts={})
+    db_session.add(run)
+    request_id, = (await create_purchase_requests(db_session, order.id)).purchase_request_ids
+    await db_session.commit()
+    headers = auth_headers("store")
+    url = f"/api/purchase-requests/{request_id}"
+    assert (await client.post(url + "/send", headers=headers, json={})).status_code == 200
+    assert (await client.post(url + "/receive", headers=headers, json={"quantity": 7})).status_code == 200
+    await workflow.tick()
+    await db_session.refresh(run)
+    assert run.attempts["task"]["action"] == "check_and_hold"
+    remaining, = (await create_purchase_requests(db_session, order.id)).purchase_request_ids
+    assert remaining != request_id
+    proposal = await db_session.get(PurchaseRequest, remaining)
+    assert proposal.quantity == 3 and proposal.status == "draft"
+    assert (await create_purchase_requests(db_session, order.id)).purchase_request_ids == [remaining]
+
+
+async def test_supplier_can_be_added_to_existing_draft(catalog, db_session, client, auth_headers):
+    draft = PurchaseRequest(material_id=catalog.material.id, quantity=Decimal("5"))
+    db_session.add(draft)
+    await db_session.commit()
+    url = f"/api/purchase-requests/{draft.id}/send"
+    headers = auth_headers("store")
+    invalid = await client.post(url, headers=headers, json={"supplier_id": str(catalog.material.id)})
+    assert invalid.status_code == 422
+    supplier = await add_supplier(db_session, catalog)
+    sent = await client.post(url, headers=headers, json={"supplier_id": str(supplier.id)})
+    assert sent.status_code == 200, sent.text
+    assert sent.json()["status"] == "sent" and sent.json()["supplier_id"] == str(supplier.id)
+
+
 async def test_send_receive_and_cancel(catalog, db_session, client, auth_headers):
     supplier = await add_supplier(db_session, catalog, lead_days=3)
     draft = PurchaseRequest(material_id=catalog.material.id, supplier_id=supplier.id, quantity=Decimal("50"))
@@ -60,6 +100,8 @@ async def test_send_receive_and_cancel(catalog, db_session, client, auth_headers
     headers = auth_headers("store")
 
     promised = (local_today() + timedelta(days=10)).isoformat()
+    premature = await client.post(f"/api/purchase-requests/{draft.id}/receive", headers=headers, json={})
+    assert premature.status_code == 409
     sent = await client.post(f"/api/purchase-requests/{draft.id}/send", headers=headers, json={"expected_on": promised})
     assert sent.status_code == 200, sent.text
     assert sent.json()["status"] == "sent"

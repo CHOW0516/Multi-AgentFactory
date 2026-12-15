@@ -381,6 +381,7 @@ async def lock_request(session: AsyncSession, request_id: UUID) -> PurchaseReque
 async def audit_request(session, user, action, row: PurchaseRequest, before: dict | None):
     await write_audit(session, user, action, "purchase_requests", row.id, before, {
         "status": row.status, "quantity": str(row.quantity),
+        "supplier_id": str(row.supplier_id) if row.supplier_id else None,
         "expected_on": row.expected_on.isoformat() if row.expected_on else None,
     })
 
@@ -424,9 +425,16 @@ async def send_purchase_request(
     row = await lock_request(session, request_id)
     if row.status not in ("draft", "sent"):
         raise HTTPException(409, f"This purchase is already {row.status}")
+    before = {"status": row.status, "supplier_id": str(row.supplier_id) if row.supplier_id else None}
+    if body.supplier_id is not None and body.supplier_id != row.supplier_id:
+        if row.status != "draft" or row.supplier_id is not None:
+            raise HTTPException(409, "The purchase supplier changed. Refresh the purchase before continuing.")
+        choices = await supplier_choices(session, row.material_id, user)
+        if not any(choice.supplier_id == body.supplier_id for choice in choices):
+            raise HTTPException(422, "Choose a supplier listed for this material.")
+        row.supplier_id = body.supplier_id
     if row.supplier_id is None:
         raise HTTPException(422, "This purchase has no supplier yet. Add the material to a supplier first.")
-    before = {"status": row.status}
     if row.status == "draft":
         row.status = "sent"
         row.sent_at = datetime.now(UTC)
@@ -448,6 +456,8 @@ async def receive_purchase_request(
     row = await lock_request(session, request_id)
     if row.status not in ("draft", "sent"):
         raise HTTPException(409, f"This purchase is already {row.status}")
+    if row.status == "draft":
+        raise HTTPException(409, "Approve the purchase and mark it sent before recording a delivery")
     quantity = body.quantity if body.quantity is not None else row.quantity
     validate_quantity(quantity)
     if quantity <= 0:

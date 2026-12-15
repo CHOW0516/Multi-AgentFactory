@@ -629,9 +629,50 @@ async def get_material_status(
 ):
     await get_or_404(session, Order, order_id)
     try:
-        return await material_status(session, order_id)
+        status = await material_status(session, order_id)
     except ValueError:
         return MaterialStatusOut(material_ready_date=None, hold_expires_at=None, needs=[], data_warnings=[])
+    if status.material_ready_date and any(need.short > 0 for need in status.needs):
+        from app.agents.planning.service import predicted_finish
+
+        status.predicted_finish_date = await predicted_finish(session, order_id, status.material_ready_date)
+        order = await session.get(Order, order_id)
+        status.predicted_late = bool(status.predicted_finish_date and order.due_date
+                                     and status.predicted_finish_date > order.due_date)
+    return status
+
+
+class DelayEmailIn(BaseModel):
+    request_id: UUID
+
+
+@router.post("/orders/{order_id}/delay-email")
+async def draft_delay_email(
+    order_id: UUID,
+    body: DelayEmailIn,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require_all("email.draft", "email.send", "email.view")),
+):
+    """Draft the fixed-wording material delay notice and put it up for one-click approval. Nothing is sent here."""
+    from app.agents.planning.service import predicted_finish
+    from app.api.action_proposals import describe_proposal, draft
+    from app.mail.outbound import delay_body, delay_facts, draft_email, po_email
+
+    order = await get_or_404(session, Order, order_id)
+    facts = await delay_facts(session, order)
+    finish = await predicted_finish(session, order_id, facts[0]) if facts else None
+    if not facts or not finish or finish <= facts[1]:
+        raise HTTPException(409, "This order is not predicted to be late because of material.")
+    try:
+        inbound = await po_email(session, order)  # reply on the customer's PO thread when there is one
+        email = await draft_email(session, user, order_id, body.request_id, inbound_id=inbound.id if inbound else None,
+                                  body=delay_body(order, facts[0], finish))
+        proposal = await draft(session, user, "send_email", {"outbound_id": str(email.id)}, order_id,
+                               body.request_id, source="order_page")
+    except ValueError as problem:
+        raise HTTPException(409, str(problem)) from None
+    await session.commit()
+    return await describe_proposal(session, proposal)
 
 
 async def latest_message(session: AsyncSession, order_id: UUID) -> CustomerMessage:
@@ -658,6 +699,7 @@ async def get_customer_message(
     result = CustomerMessageOut.model_validate(message)
     if message.status == "draft":
         order = await session.get(Order, order_id)
+        result.requires_gmail = settings.mail_source == "gmail"
         result.send_to = (await reply_recipient(session, order))[1]
         result.can_send_by_gmail = bool(result.send_to) and await gmail_ready(session) and has(user, "email.send")
     return result
@@ -688,19 +730,27 @@ async def mark_message_sent(
         raise HTTPException(404, "Order not found")
     message = await latest_message(session, order_id)
     if message.status == "draft":
+        if settings.mail_source == "gmail":
+            raise HTTPException(409, "Send the approved reply through the shared Gmail mailbox first.")
         await record_reply_sent(session, order, message, user, "sent_by_sales")
         await session.commit()
     return message
 
 
+class ReplyApproval(BaseModel):
+    message_id: UUID
+    recipient: str
+
+
 @router.post("/orders/{order_id}/customer-message/send", response_model=CustomerMessageOut)
 async def send_message_by_gmail(
     order_id: UUID,
+    approval: ReplyApproval | None = None,
     session: AsyncSession = Depends(get_session),
     user: User = Depends(require("orders.review")),
 ):
     """Send the reply to the customer from the shared Gmail, then mark it sent. Never sends twice."""
-    from app.mail.outbound import send_customer_reply
+    from app.mail.outbound import reply_recipient, send_customer_reply
 
     order = await workflow.lock_order(session, order_id)
     if order is None:
@@ -708,6 +758,10 @@ async def send_message_by_gmail(
     message = await latest_message(session, order_id)
     if message.status != "draft":
         return message
+    if order.status not in ("REPLY_DRAFTED", "WAITING_CUSTOMER", "DECLINED"):
+        raise HTTPException(409, "This order has changed. Review the current order before replying.")
+    if approval and (approval.message_id != message.id or approval.recipient != (await reply_recipient(session, order))[1]):
+        raise HTTPException(409, "The draft or recipient changed. Review the updated reply before sending.")
     try:
         email = await send_customer_reply(session, user, order, message)
     except ValueError as problem:

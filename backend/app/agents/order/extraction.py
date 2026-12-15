@@ -730,6 +730,13 @@ async def extract_document(document_id: UUID) -> ExtractDocumentResult:
             check_email_conflicts(rows, email_extraction, document.email_body or "", comparison_failed)
             await customer_from_sender(session, document, rows)
             reconciled = await reconcile(session, order, rows)
+            # Email arrives without an operator present. Always confirm delivery and quantities
+            # before a revision can displace the previous schedule, even on a confident read.
+            if document.email_message_id:
+                for row in rows:
+                    if not row.needs_check and (row.field_name == "due_date" or row.field_name.endswith(".quantity")):
+                        row.needs_check = True
+                        row.check_reason = "Confirm against the emailed PO"
             session.add_all(rows + reconciled.lines)
             await link_previous(session, order, rows, has_mismatches=bool(reconciled.mismatches))
             from app.mail.digest import notify_urgent_order

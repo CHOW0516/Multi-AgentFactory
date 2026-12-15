@@ -55,6 +55,23 @@ describe("movement form", () => {
   });
 });
 
+it("selects a cycle count material by part of its name", async () => {
+  logInAs("store");
+  renderPage(<MaterialsPage />);
+  await screen.findByText(materials[0].code);
+  await userEvent.click(screen.getByRole("tab", { name: "Cycle count" }));
+  const field = screen.getByLabelText("Material (oldest count first)");
+  await userEvent.click(field);
+  await userEvent.keyboard("316 sheet{Enter}");
+  expect(field).toHaveValue(materials[3].id);
+  const quantity = screen.getByLabelText(/Counted quantity/);
+  await userEvent.type(quantity, "5");
+  await userEvent.click(field);
+  await userEvent.keyboard("al6061-50{Enter}");
+  expect(field).toHaveValue(materials[0].id);
+  expect(quantity).toHaveValue("");
+});
+
 describe("prices by role", () => {
   it("store staff see no unit cost", async () => {
     logInAs("store");

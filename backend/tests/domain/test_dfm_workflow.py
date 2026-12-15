@@ -91,7 +91,7 @@ async def test_dfm_stock_gate_and_schedule_reply(
     empty = dict(proposal, tooling="", customer_approved=True)
     empty["routes"] = [dict(proposal["routes"][0], machine_type="laser")]
     detail = (await client.patch(base + "/design", headers=planner, json=empty)).json()["detail"]
-    assert "fill in Tooling or fixtures" in detail and "no machine of type laser is on the factory floor" in detail
+    assert "Tooling" not in detail and "no machine of type laser is on the factory floor" in detail
     proposal["customer_approved"] = True
     finished = await client.patch(base + "/design", headers=planner, json=proposal)
     assert finished.status_code == 200, finished.text
@@ -105,6 +105,9 @@ async def test_dfm_stock_gate_and_schedule_reply(
     assert "material_shortage" in {blocker["code"] for blocker in waiting["blockers"]}
     request = await db_session.scalar(select(PurchaseRequest).where(PurchaseRequest.order_id == order.id))
     assert request.quantity == Decimal(5)
+    status = (await client.get(base + "/material-status", headers=planner)).json()
+    if status["material_ready_date"]:  # a known arrival date gives a predicted completion on the order page
+        assert status["predicted_finish_date"] >= status["material_ready_date"]
     assert await chat_updates() == ["po_received", "dfm_completed"]
 
     await make_stock(5)

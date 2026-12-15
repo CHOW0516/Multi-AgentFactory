@@ -35,6 +35,7 @@ export function OrderDetailPage() {
   const canSeePrices = useCanSeePrices();
   const canReadMail = useCan("email.view");
   const huddle = useOrderHuddle(useCan("orders.view") ? orderId : undefined);
+  const replySectionRef = useRef<HTMLElement>(null);
   const fieldsSectionRef = useRef<HTMLElement>(null);
   const [planReviewApprovalId, setPlanReviewApprovalId] = useState<string | null>(null);
   const [detailFocus, setDetailFocus] = useState<"all" | "po" | "lines" | "comms">("all");
@@ -53,9 +54,10 @@ export function OrderDetailPage() {
   const confirmFields = useMutation({
     mutationFn: async (corrections: FieldCorrection[]) => {
       if (corrections.length > 0) await apiFetch(`/orders/${orderId}/fields`, { method: "PATCH", body: corrections });
-      clearFieldDraft(orderId);
       await apiFetch(`/orders/${orderId}/fields/confirm`, { method: "POST" });
+      clearFieldDraft(orderId);
     },
+    onError: () => { void queryClient.invalidateQueries({ queryKey: ["orders", orderId, "fields"] }); },
     onSuccess: () => { void refreshOrder(); void queryClient.invalidateQueries({ queryKey: ["orders"] }); },
   });
   const markSent = useMutation({
@@ -63,7 +65,9 @@ export function OrderDetailPage() {
     onSuccess: () => { void refreshOrder(); void queryClient.invalidateQueries({ queryKey: ["orders"] }); },
   });
   const sendByGmail = useMutation({
-    mutationFn: () => apiFetch(`/orders/${orderId}/customer-message/send`, { method: "POST" }),
+    mutationFn: (draft: CustomerMessageOut) => apiFetch(`/orders/${orderId}/customer-message/send`, {
+      method: "POST", body: { message_id: draft.id, recipient: draft.send_to },
+    }),
     onSettled: () => { void refreshOrder(); void queryClient.invalidateQueries({ queryKey: ["orders"] }); },
   });
 
@@ -115,6 +119,10 @@ export function OrderDetailPage() {
                 progress={order.progress}
                 timeline={timelineQuery.data ?? []}
                 onOpenPlanReview={(approvalId) => setPlanReviewApprovalId(approvalId)}
+                onReviewReply={() => {
+                  setDetailFocus("comms");
+                  requestAnimationFrame(() => replySectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" }));
+                }}
                 onReviewFields={() => {
                   setDetailFocus("po");
                   requestAnimationFrame(() => fieldsSectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }));
@@ -196,7 +204,7 @@ export function OrderDetailPage() {
                       </dl>
                     ) : <p className="muted small">{t("No plan yet.")}</p>}
                   </section>
-                  <section className="card compact" aria-label={t("Customer reply")}>
+                  <section ref={replySectionRef} className="card compact" aria-label={t("Customer reply")}>
                     <h2 className="section-title">{t("Customer reply")}</h2>
                     {message ? (
                       <>
@@ -207,15 +215,12 @@ export function OrderDetailPage() {
                         {canMarkSent && message.status === "draft" ? (
                           <div className="dialog-footer">
                             {message.can_send_by_gmail ? (
-                              <>
-                                <button type="button" className="button" disabled={markSent.isPending || sendByGmail.isPending} onClick={() => markSent.mutate()}>
-                                  {t("I sent it myself")}
-                                </button>
-                                <button type="button" className="button button-primary" data-testid="send-reply-gmail"
-                                  disabled={markSent.isPending || sendByGmail.isPending} onClick={() => sendByGmail.mutate()}>
-                                  {t(sendByGmail.isPending ? "Sending…" : "Send by Gmail")}
-                                </button>
-                              </>
+                              <button type="button" className="button button-primary" data-testid="send-reply-gmail"
+                                  disabled={markSent.isPending || sendByGmail.isPending} onClick={() => sendByGmail.mutate(message)}>
+                                  {t(sendByGmail.isPending ? "Sending…" : "Approve and send by Gmail")}
+                              </button>
+                            ) : message.requires_gmail ? (
+                              <p className="small muted">{t("Check the recipient, Gmail connection and sending permission before approving this reply.")}</p>
                             ) : (
                               <button type="button" className="button button-primary" disabled={markSent.isPending} onClick={() => markSent.mutate()}>
                                 {t("Mark as sent")}
@@ -223,9 +228,10 @@ export function OrderDetailPage() {
                             )}
                           </div>
                         ) : null}
-                        {message.status === "draft" && !message.can_send_by_gmail && canMarkSent ? (
+                        {message.status === "draft" && !message.can_send_by_gmail && !message.requires_gmail && canMarkSent ? (
                           <p className="small muted">{t("The app does not email this reply. Send it yourself, then press Mark as sent. Connect the shared Gmail (Settings, Mailbox) to send it from here.")}</p>
                         ) : null}
+                        {markSent.isError ? <p className="error-text" role="alert">{markSent.error.message}</p> : null}
                         {sendByGmail.isError ? <p className="error-text" role="alert">{sendByGmail.error.message}</p> : null}
                       </>
                     ) : <p className="muted small">{t("No reply drafted yet.")}</p>}

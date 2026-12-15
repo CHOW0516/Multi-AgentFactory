@@ -70,10 +70,11 @@ registerMock("POST", "/purchase-requests", ({ body }) => {
 registerMock("POST", "/purchase-requests/:requestId/:action", ({ params, body }) => {
   const request = purchaseRequests.find((candidate) => candidate.id === params.requestId);
   if (!request) throw new ApiError(404, "Purchase request not found");
-  const input = (body ?? {}) as { expected_on?: string; quantity?: string };
-  if (params.action === "send") { request.status = "sent"; request.expected_arrival = input.expected_on ?? request.expected_arrival ?? null; }
+  const input = (body ?? {}) as { expected_on?: string; quantity?: string; supplier_id?: string };
+  if (params.action === "send") { request.supplier_id = input.supplier_id ?? request.supplier_id; request.status = "sent"; request.expected_arrival = input.expected_on ?? request.expected_arrival ?? null; }
   if (params.action === "cancel") request.status = "cancelled";
   if (params.action === "receive") {
+    if (request.status !== "sent") throw new ApiError(409, "Approve the purchase first");
     request.status = "received"; request.received_at = new Date().toISOString(); request.received_quantity = input.quantity ?? request.quantity;
     const material = materials.find((candidate) => candidate.id === request.material_id);
     if (material) { material.stock = String(Number(material.stock) + Number(request.received_quantity)); refreshTotals(material.id); }

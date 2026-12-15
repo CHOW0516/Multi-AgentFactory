@@ -187,7 +187,7 @@ async def test_a_replan_is_dropped_when_the_machine_is_back_first(capacity, db_s
 
 async def test_counts_after_a_finished_job_belong_to_no_order(capacity, make_order, db_session):
     machine = await capacity()
-    first, second = await make_order(), await make_order()
+    first, second = await make_order(status="IN_PRODUCTION"), await make_order(status="CUSTOMER_REPLIED")
     for order, hour in ((first, 8), (second, 14)):
         db_session.add(
             ScheduleSlot(

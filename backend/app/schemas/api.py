@@ -331,6 +331,8 @@ class MaterialStatusOut(ApiModel):
     hold_expires_at: datetime | None
     needs: list[MaterialNeed]
     data_warnings: list[str]
+    predicted_finish_date: date | None = None  # only while material is short and its arrival date is known
+    predicted_late: bool = False  # the predicted completion is after the order's due date
 
 
 class CustomerMessageOut(ApiModel):
@@ -344,6 +346,7 @@ class CustomerMessageOut(ApiModel):
     # Filled on GET only: where "Send by Gmail" would write, and whether the shared Gmail can send now.
     send_to: str | None = None
     can_send_by_gmail: bool = False
+    requires_gmail: bool = False
 
 
 # ---- materials (P2) ----
@@ -427,6 +430,7 @@ class PurchaseRequestIn(BaseModel):
 
 
 class PurchaseSendIn(BaseModel):
+    supplier_id: uuid.UUID | None = None
     expected_on: date | None = None
 
 

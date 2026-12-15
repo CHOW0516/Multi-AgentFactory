@@ -28,7 +28,8 @@ from app.agents.planning.calendar import in_shift
 from app.core.config import settings
 from app.core.db import session_scope
 from app.messaging import publish_event
-from app.models import Customer, Holiday, Machine, Part, Quotation, ScheduleSlot, Shift
+from app.models import Customer, Holiday, Machine, Order, Part, Quotation, ScheduleSlot, Shift
+from app.models.orders import RELEASED_FOR_PRODUCTION
 from app.simulator.po_documents import DemoPurchaseOrder, demo_extraction, make_purchase_order, render_pdf
 
 logger = logging.getLogger(__name__)
@@ -133,7 +134,8 @@ class MachineSimulation:
             machines = (await session.scalars(select(Machine).where(Machine.data_source == "simulator"))).all()
             active_slots = (
                 await session.scalars(
-                    select(ScheduleSlot).where(
+                    select(ScheduleSlot).join(Order).where(
+                        Order.status.in_(RELEASED_FOR_PRODUCTION),
                         and_(
                             ScheduleSlot.status == "locked",
                             ScheduleSlot.start_at <= now,
