@@ -55,13 +55,13 @@ interface ThreadDetail { id: string; subject: string; messages: ThreadMessage[];
 // ---------------------------------------------------------------- folders
 
 export const FOLDERS = [
-  { key: "inbox", label: "Inbox", icon: "📥", match: () => true },
-  { key: "orders", label: "Orders created", icon: "📦", match: (thread: ThreadSummary) => Boolean(thread.order && thread.order.status !== "NOT_PO") },
-  { key: "review", label: "Needs review", icon: "⚠️", match: needsReview },
-  { key: "replies", label: "Customer replies", icon: "💬", match: (thread: ThreadSummary) => thread.reply !== null },
-  { key: "sent", label: "Sent", icon: "📤", match: (thread: ThreadSummary) => thread.sent_count > 0 },
-  { key: "not_po", label: "Not a PO", icon: "🚫", match: (thread: ThreadSummary) => thread.order?.status === "NOT_PO" },
-  { key: "failed", label: "Failed", icon: "❌", match: failed },
+  { key: "inbox", label: "Inbox", match: () => true },
+  { key: "orders", label: "Orders created", match: (thread: ThreadSummary) => Boolean(thread.order && thread.order.status !== "NOT_PO") },
+  { key: "review", label: "Needs review", match: needsReview },
+  { key: "replies", label: "Customer replies", match: (thread: ThreadSummary) => thread.reply !== null },
+  { key: "sent", label: "Sent", match: (thread: ThreadSummary) => thread.sent_count > 0 },
+  { key: "not_po", label: "Not a PO", match: (thread: ThreadSummary) => thread.order?.status === "NOT_PO" },
+  { key: "failed", label: "Failed", match: failed },
 ] as const;
 type FolderKey = (typeof FOLDERS)[number]["key"];
 
@@ -198,7 +198,7 @@ export function MailboxPage() {
             return (
               <button key={item.key} type="button" className={`fmail-nav${!customer && folder === item.key ? " on" : ""}`}
                 onClick={() => go({ folder: item.key, customer: null, thread: null })}>
-                <span><span aria-hidden="true">{item.icon}</span> {t(item.label)}</span>
+                <span>{t(item.label)}</span>
                 {count ? <span className="fmail-count">{count}</span> : null}
               </button>
             );
