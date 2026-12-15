@@ -48,7 +48,6 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Restart OCI Container Instance to pull latest image
-        if: ${{ secrets.OCI_CONTAINER_INSTANCE_ID != '' }}
         env:
           OCI_CLI_USER: ${{ secrets.OCI_USER_OCID }}
           OCI_CLI_TENANCY: ${{ secrets.OCI_TENANCY_OCID }}
@@ -57,6 +56,10 @@ jobs:
           OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
           OCI_CONTAINER_INSTANCE_ID: ${{ secrets.OCI_CONTAINER_INSTANCE_ID }}
         run: |
+          if [[ -z "${OCI_CONTAINER_INSTANCE_ID:-}" ]]; then
+            echo "OCI_CONTAINER_INSTANCE_ID not set yet; skipping restart."
+            exit 0
+          fi
           pip install --quiet oci-cli
           mkdir -p ~/.oci
           printf "%s\n" "$OCI_PRIVATE_KEY" > ~/.oci/oci_api_key.pem
