@@ -18,6 +18,7 @@ async def start(client, headers):
     query = parse_qs(urlsplit(response.json()['authorization_url']).query)
     assert set(query['scope'][0].split()) == set(google.SCOPES)
     assert query['code_challenge_method'] == ['S256']
+    assert set(query['prompt'][0].split()) == {'select_account', 'consent'}  # admin picks the account
     return query['state'][0]
 
 

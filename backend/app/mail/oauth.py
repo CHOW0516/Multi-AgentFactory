@@ -57,7 +57,7 @@ async def start(session, admin, redirect):
     return {'authorization_url': 'https://accounts.google.com/o/oauth2/v2/auth?' + urlencode({
         'client_id': settings.google_client_id, 'redirect_uri': redirect, 'response_type': 'code',
         'scope': ' '.join(SCOPES), 'state': state, 'code_challenge': challenge,
-        'code_challenge_method': 'S256', 'access_type': 'offline', 'prompt': 'consent',
+        'code_challenge_method': 'S256', 'access_type': 'offline', 'prompt': 'select_account consent',  # always let the admin pick which Google account to connect
         'include_granted_scopes': 'false',
     })}
 
