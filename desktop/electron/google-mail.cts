@@ -15,7 +15,14 @@ export async function connectGoogleMail(apiBase: string, sessionToken: string, o
       method: "POST", headers: { Authorization: `Bearer ${sessionToken}`, "Content-Type": "application/json" },
       body: JSON.stringify(body), signal: AbortSignal.timeout(30_000), redirect: "error",
     });
-    if (!response.ok) throw new Error("Google connection was refused. Check mailbox status and reconnect.");
+    if (!response.ok) {
+      let detail = "";
+      try {
+        const err = await response.json() as { detail?: unknown };
+        if (typeof err?.detail === "string") detail = err.detail;
+      } catch { /* ignore non-JSON error body */ }
+      throw new Error(detail || "Google connection was refused. Check mailbox status and reconnect.");
+    }
     return response.json() as Promise<Record<string, unknown>>;
   };
   return new Promise<void>((resolve, reject) => {
@@ -39,9 +46,10 @@ export async function connectGoogleMail(apiBase: string, sessionToken: string, o
         await post("connect/complete", { code, state: expectedState });
         response.end("Mailbox connected. Return to Factory Commit.");
         finish();
-      } catch {
-        response.writeHead(400).end("Connection did not complete. Return to the app and reconnect.");
-        finish(new Error("Connection did not complete. Check mailbox status and reconnect."));
+      } catch (err) {
+        const message = err instanceof Error && err.message ? err.message : "Connection did not complete. Check mailbox status and reconnect.";
+        response.writeHead(400).end(message);
+        finish(new Error(message));
       }
     });
     const finish = (error?: Error) => {

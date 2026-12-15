@@ -94,11 +94,14 @@ async def complete(session, admin, code, state):
     if row.expires_at <= datetime.now(UTC):
         raise ValueError('Google connection request expired or disconnected; start again')
     connection = await session.scalar(select(MailConnection).with_for_update())
-    if connection and connection.account_email.casefold() != address.casefold():
-        raise ValueError('Reconnect the existing organisation mailbox; account switching would mix mail histories')
     if connection is None:
         connection = MailConnection(account_email=address, scopes=list(SCOPES), status='connected')
         session.add(connection)
+    elif connection.account_email.casefold() != address.casefold():
+        connection.account_email = address
+        connection.scopes = list(SCOPES)
+        connection.history_id = None
+        connection.last_sync_at = None
     connection.encrypted_token, connection.status, connection.last_error = encrypt(token['refresh_token']), 'connected', None
     await session.flush()
     await write_audit(session, admin, 'connect_mailbox', 'mail_connection', connection.id,
