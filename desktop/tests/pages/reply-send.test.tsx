@@ -9,12 +9,13 @@ vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-
 
 const drafted = orders.find((order) => order.status === "REPLY_DRAFTED")!;
 
-it("sends the customer reply by Gmail, with sending it yourself as the other choice", async () => {
+it("requires approval and Gmail delivery for the customer reply", async () => {
   logInAs("sales");
   renderPage(<OrderDetailPage />, { path: `/orders/${drafted.id}`, route: "/orders/:orderId" });
   const card = await screen.findByRole("region", { name: "Customer reply" });
   expect(await within(card).findByText(/Send to: purchasing@example.test/)).toBeInTheDocument();
-  expect(within(card).getByRole("button", { name: "I sent it myself" })).toBeInTheDocument();
+  expect(within(card).queryByRole("button", { name: "I sent it myself" })).not.toBeInTheDocument();
+  expect(within(card).getByTestId("send-reply-gmail")).toHaveTextContent("Approve and send by Gmail");
   await userEvent.click(within(card).getByTestId("send-reply-gmail"));
   expect(await within(card).findByText(/sent by Gmail/)).toBeInTheDocument();
   expect(within(card).queryByTestId("send-reply-gmail")).not.toBeInTheDocument();

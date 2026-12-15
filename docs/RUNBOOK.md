@@ -20,9 +20,11 @@ docker compose ps                         # every service "running" or "healthy"
 curl http://localhost:8000/api/health     # {"status":"ok","database":true,...}
 ```
 
-Then open the desktop app and sign in. In production, set `APP_MODE=production` and stop the
-`simulator` and `greenmail` services (`docker compose stop simulator greenmail`); point
-`IMAP_*` and `SMTP_*` at the real mailbox.
+The steps above are for an empty demo environment. Do not seed an existing database.
+For production, use `APP_MODE=production`, disable the simulator and test mailbox, and verify
+the actual machine data sources. For the shared inbox, set `MAIL_SOURCE=gmail` on the API and
+workers and complete [Gmail setup](google-mail.md). Follow the [PO acceptance checks](po-release.md)
+before directing customer mail to the installation.
 
 ## 2. Daily start and stop
 

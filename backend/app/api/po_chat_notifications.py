@@ -350,7 +350,8 @@ async def po_chat_activity(session, user, order):
                 outcome = terminal or "Resolved"
             episode = row.dedupe_key or row.id
         elif row.kind in REVIEW_ACTIONS:
-            label = "Review" if REVIEW_ACTIONS[row.kind] in pending_actions else "View order"
+            pending = REVIEW_ACTIONS[row.kind] in pending_actions or (row.kind == "reply_drafted" and "send_reply" in pending_actions)
+            label = "Review" if pending else "View order"
         elif row.kind == "purchase_drafted":
             label = "View Materials"
         key = (code, episode)

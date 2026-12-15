@@ -20,6 +20,12 @@
         ],
         "createdAt": "2026-11-25T23:20:29.266Z",
         "reason": "Agent review: this booking edge exists unchanged in Git HEAD and encodes the status colors used by the schedule legend (locked, tentative, done, maintenance and breakdown). The user named Schedule as the incumbent visual reference; this is a functional calendar status cue, not a decorative card accent."
+      },
+      {
+        "rule": "overused-font",
+        "value": "roboto",
+        "createdAt": "2026-12-15T09:43:51.949Z",
+        "reason": "Claude: Factory Mail page is a Gmail-style inbox the user asked for and approved from a mockup; Roboto matches that requested look"
       }
     ]
   }

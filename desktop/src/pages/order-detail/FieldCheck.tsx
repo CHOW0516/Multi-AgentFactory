@@ -47,7 +47,10 @@ export function FieldCheck({ orderId, fields, editable, saving, error, onConfirm
 
   function confirm() {
     const corrections = Object.entries(edits)
-      .filter(([fieldId, value]) => value !== (fields.find((field) => field.id === fieldId)?.value ?? ""))
+      .filter(([fieldId, value]) => {
+        const field = fields.find(candidate => candidate.id === fieldId);
+        return field?.needs_check && value !== (field.corrected_value ?? field.value ?? "");
+      })
       .map(([fieldId, value]) => ({ field_id: fieldId, corrected_value: value }));
     onConfirm?.(corrections);
   }
@@ -77,7 +80,7 @@ export function FieldCheck({ orderId, fields, editable, saving, error, onConfirm
                 </td>
                 <td>
                   {editable && field.needs_check ? (
-                    <input aria-label={fieldLabel(field.field_name, t)} value={edits[field.id] ?? shownValue}
+                    <input disabled={saving} aria-label={fieldLabel(field.field_name, t)} value={edits[field.id] ?? shownValue}
                       onChange={(event) => setEdits({ ...edits, [field.id]: event.target.value })} />
                   ) : (
                     <span data-field={field.field_name}>{shownValue || "—"}</span>

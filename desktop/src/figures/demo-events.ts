@@ -30,7 +30,7 @@ const bays = [
 export const demoMachines: FloorMachine[] = bays.map(([code, name, machine_type, floor_x, floor_y, status, part_count], index) => ({
   id: demoId(index + 1), code, name, machine_type, floor_x, floor_y, status, part_count,
   current_order_number: status === "running" || status === "setup" || status === "down" ? demoOrders[index % 2].order_number : null,
-  utilisation_today: part_count ? Math.round((.42 + index * .065) * 100) / 100 : 0,
+  utilisation_today: part_count ? Math.min(100, Math.round(42 + index * 6.5)) : 0,
 }));
 
 let serial = 10_000;

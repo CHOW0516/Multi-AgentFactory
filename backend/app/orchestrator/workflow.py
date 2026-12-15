@@ -18,6 +18,7 @@ from app.models import (
     Approval,
     AuditLog,
     MachineEvent,
+    PurchaseRequest,
     Order,
     ScheduleSlot,
     User,
@@ -379,15 +380,16 @@ async def apply_result(session, order, run, action, data):
             order_task(run, "material", "create_purchase_requests")
     elif action == "create_purchase_requests":
         if data["purchase_request_ids"]:
-            # This step repeats while materials wait, so announce each order's drafts once.
+            # Retries reuse the same IDs. A short delivery can generate a new batch.
+            batch = uuid.uuid5(order.id, ",".join(sorted(map(str, data["purchase_request_ids"]))))
             await notify_once(
                 session,
                 await alert_users(session, "materials.view"),
                 "purchase_drafted",
                 f"Purchase requests drafted for {order.order_number}",
                 f"{len(data['purchase_request_ids'])} material(s) to order from the supplier.",
-                "/materials",
-                dedupe_key=f"purchase_drafted:{order.id}",
+                "/materials?tab=shortages",
+                dedupe_key=f"purchase_drafted:{order.id}:{batch}",
                 actionable=True,
             )
         if run.state == "MATERIALS_WAITING":
@@ -608,9 +610,9 @@ async def production_progress(session, order, run, now):
     if order.status == "CUSTOMER_REPLIED" and run.state == "REPLY_DRAFTED":
         await transition(session, order, run, "CUSTOMER_REPLIED")
     meta = run.attempts or {}
+    if run.state == "REPLY_DRAFTED":
+        return
     if meta.get("approved_design") or meta.get("dfm_needed") is False:
-        if run.state == "REPLY_DRAFTED":
-            return
         if run.state == "CUSTOMER_REPLIED":
             from app.agents.material.service import material_status
 
@@ -651,7 +653,7 @@ async def production_progress(session, order, run, now):
         reported = await session.scalar(
             select(MachineEvent.value).where(*filters).order_by(MachineEvent.happened_at.desc()).limit(1)
         )
-        started |= reported is not None
+        started |= reported is not None and int(reported) > 0
         finished &= reported is not None and int(reported) >= slot.quantity
     if started:
         await transition(session, order, run, "IN_PRODUCTION")
@@ -768,10 +770,21 @@ async def tick(now=None):
                 from app.agents.material.service import material_status
 
                 stock = await material_status(session, order.id)
-                if all(not row.short for row in stock.needs):
+                short = {row.material_id for row in stock.needs if row.short}
+                if not short:
                     await check_material(session, order, run)
                 else:
-                    run.next_timeout_at = now + timedelta(seconds=15)
+                    # A short delivery closes its request, but the outstanding balance still needs review.
+                    purchases = await session.execute(
+                        select(PurchaseRequest.material_id, PurchaseRequest.status)
+                        .where(PurchaseRequest.order_id == order.id, PurchaseRequest.material_id.in_(short))
+                        .order_by(PurchaseRequest.created_at, PurchaseRequest.id)
+                    )
+                    latest = {material_id: status for material_id, status in purchases}
+                    if "received" in latest.values():
+                        await check_material(session, order, run)
+                    else:
+                        run.next_timeout_at = now + timedelta(seconds=15)
             elif run.state == "WAITING_APPROVAL":
                 identifier = (run.attempts or {}).get("approval_id")
                 approval = await session.get(Approval, uuid.UUID(identifier)) if identifier else None

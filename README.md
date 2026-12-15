@@ -15,6 +15,8 @@ The AI assistant, **Ping**, helps users read POs, investigate order status, chec
 
 The desktop uses **Electron, React, TypeScript, and Vite**. The backend uses **Python 3.12, FastAPI, PostgreSQL 16, RabbitMQ, SQLAlchemy, Alembic, and OR-Tools**. AI requests use a configurable OpenAI-compatible endpoint; the example configuration uses Grafilab.
 
+For the shared Gmail workflow, see [PO review and production release](docs/po-release.md).
+
 ## Run locally
 
 These steps set up a **new local demo installation**. Commands run from the repository root unless stated otherwise. The examples use PowerShell; on macOS/Linux, use `cp .env.example .env` instead of `Copy-Item`.

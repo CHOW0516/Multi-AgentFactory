@@ -354,7 +354,7 @@ def project(fact, now=None):
 
     active = outcome is None
     material_stage = current if current in ("schedule", "production") else "materials"
-    check_production_stock = order.status == "CUSTOMER_REPLIED" and bool(meta.get("approved_design"))
+    check_production_stock = order.status == "CUSTOMER_REPLIED" and (bool(meta.get("approved_design")) or meta.get("dfm_needed") is False)
     material_needs = fact.material.needs if current in ("materials", "schedule") or check_production_stock else []
     if active:
         for need in material_needs:
@@ -768,9 +768,9 @@ async def actions_for(session, fact, user, progress):
     if fact.message and fact.message.status == "draft" and has(user, "orders.review"):
         from app.mail.outbound import gmail_ready
 
-        if has(user, "email.send") and await gmail_ready(session):
-            add("send_reply", "Send reply by Gmail", base + "/customer-message/send", key="schedule")
-            add("mark_reply_sent", "I sent it myself", base + "/customer-message/sent", key="schedule")
+        if settings.mail_source == "gmail":
+            if has(user, "email.send") and await gmail_ready(session):
+                add("send_reply", "Approve and send by Gmail", base + "/customer-message/send", key="schedule")
         else:
             add("mark_reply_sent", "Mark reply sent", base + "/customer-message/sent", key="schedule")
     return actions

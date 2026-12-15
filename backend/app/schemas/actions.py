@@ -119,7 +119,7 @@ class ProposalOut(BaseModel):
     change: dict
     result: dict | None
     bundle_id: UUID | None = None
-    source: Literal["chat", "proactive"] = "chat"
+    source: Literal["chat", "proactive", "order_page"] = "chat"
     conflicts: list[ScheduleConflict] = Field(default_factory=list)
 
 

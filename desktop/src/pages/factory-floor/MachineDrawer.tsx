@@ -195,8 +195,8 @@ export function MachineDrawer({
           <dl className="floor-inspector-metrics">
             <div>
               <dt>{t("Utilisation today")}</dt>
-              <dd>{percent(current.utilisation_today)}</dd>
-              <progress max={1} value={current.utilisation_today} aria-label={t("Machine utilisation")} />
+              <dd>{percent(current.utilisation_today / 100)}</dd>
+              <progress max={100} value={current.utilisation_today} aria-label={t("Machine utilisation")} />
             </div>
             <div>
               <dt>{t("Parts recorded")}</dt>

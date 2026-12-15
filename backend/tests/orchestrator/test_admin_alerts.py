@@ -46,5 +46,5 @@ async def test_purchase_drafts_alert_once(db_session, fake_broker, users):
         await db_session.commit()
     rows = list(await db_session.scalars(select(Notification).where(Notification.kind == "purchase_drafted")))
     store_rows = [row for row in rows if row.user_id == users["store"].id]
-    assert len(store_rows) == 1 and store_rows[0].actionable and store_rows[0].link == "/materials"
+    assert len(store_rows) == 1 and store_rows[0].actionable and store_rows[0].link == "/materials?tab=shortages"
     assert any(row.user_id == users["admin"].id for row in rows)

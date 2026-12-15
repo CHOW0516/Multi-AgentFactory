@@ -17,8 +17,10 @@ from app.models import (
     MachineEvent,
     MachinePerformanceProfile,
     MaintenanceEvent,
+    Order,
     ScheduleSlot,
 )
+from app.models.orders import RELEASED_FOR_PRODUCTION
 from app.orchestrator.outbox import emit
 from app.schemas.contracts import MachineRaw
 
@@ -78,8 +80,9 @@ async def slot_for(session, machine_id, at):
     PLC counts are never mis-attributed to the next order.
     """
     candidates = list(
-        await session.scalars(
-            select(ScheduleSlot)
+        await session.execute(
+            select(ScheduleSlot, Order.status)
+            .join(Order)
             .where(
                 ScheduleSlot.machine_id == machine_id,
                 ScheduleSlot.status == "locked",
@@ -91,7 +94,7 @@ async def slot_for(session, machine_id, at):
     )
     if not candidates:
         return None
-    latest = candidates[0]
+    latest, state = candidates[0]
 
     async def reported_for(slot_row: ScheduleSlot) -> int | None:
         val = await session.scalar(
@@ -109,14 +112,17 @@ async def slot_for(session, machine_id, at):
         return int(val) if val is not None else None
 
     if len(candidates) == 2:
-        prev = candidates[1]
-        if prev.end_at <= at and prev.order_id != latest.order_id:
+        prev, prev_state = candidates[1]
+        if prev_state in RELEASED_FOR_PRODUCTION and prev.end_at <= at and prev.order_id != latest.order_id:
             prev_reported = await reported_for(prev)
             if prev_reported is not None and 0 < prev_reported < prev.quantity:
                 latest_reported = await reported_for(latest)
                 if latest_reported is None or latest_reported <= 0:
                     return prev
 
+    # Test release after ranking so a held job cannot redirect counts to an older slot.
+    if state not in RELEASED_FOR_PRODUCTION:
+        return None
     if latest.end_at > at:
         return latest
     reported = await reported_for(latest)
@@ -156,7 +162,8 @@ async def jobs_for(session, machine_ids, at):
     )
     rows = list(
         await session.execute(
-            select(ScheduleSlot, ranked.c.rn)
+            select(ScheduleSlot, ranked.c.rn, Order.status)
+            .join(Order, Order.id == ScheduleSlot.order_id)
             .join(ranked, ScheduleSlot.id == ranked.c.slot_id)
             .where(ranked.c.rn <= 2)
         )
@@ -166,7 +173,10 @@ async def jobs_for(session, machine_ids, at):
 
     by_machine: dict = {}
     all_slots: list[ScheduleSlot] = []
-    for slot, rn in rows:
+    released = set()
+    for slot, rn, state in rows:
+        if state in RELEASED_FOR_PRODUCTION:
+            released.add(slot.id)
         by_machine.setdefault(slot.machine_id, {})[rn] = slot
         all_slots.append(slot)
 
@@ -202,7 +212,7 @@ async def jobs_for(session, machine_ids, at):
         if latest is None:
             continue
         chosen = latest
-        if prev is not None and prev.end_at <= at and prev.order_id != latest.order_id:
+        if prev is not None and prev.id in released and prev.end_at <= at and prev.order_id != latest.order_id:
             prev_val = counts_at.get(prev.id)
             latest_val = counts_at.get(latest.id)
             if (
@@ -211,6 +221,8 @@ async def jobs_for(session, machine_ids, at):
                 and (latest_val is None or int(latest_val) <= 0)
             ):
                 chosen = prev
+        if chosen.id not in released:
+            continue
         if chosen.end_at <= at:
             done = counts_at.get(chosen.id)
             if done is not None and int(done) >= chosen.quantity:

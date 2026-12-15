@@ -13,7 +13,8 @@ from sqlalchemy import select
 
 from app.agents.monitoring import expected_end, minutes_behind, recent_running_cycle_seconds
 from app.core.db import session_scope
-from app.models import AuditLog, MachineEvent, MachinePerformanceProfile, ScheduleSlot
+from app.models import AuditLog, MachineEvent, MachinePerformanceProfile, Order, ScheduleSlot
+from app.models.orders import RELEASED_FOR_PRODUCTION
 from app.orchestrator.outbox import emit
 
 logger = logging.getLogger(__name__)
@@ -39,8 +40,9 @@ async def scan_silent_delays(now: datetime | None = None, *, force: bool = False
     async with session_scope() as session:
         slots = list(
             await session.scalars(
-                select(ScheduleSlot)
+                select(ScheduleSlot).join(Order)
                 .where(
+                    Order.status.in_(RELEASED_FOR_PRODUCTION),
                     ScheduleSlot.status == "locked",
                     ScheduleSlot.start_at <= cutoff_start,
                     ScheduleSlot.end_at >= lookback_end,

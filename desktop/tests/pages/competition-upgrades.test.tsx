@@ -123,7 +123,7 @@ const MACHINE_OVERVIEW: MachineOverview = {
   },
   current_job: null,
   next_jobs: [],
-  utilisation_today: 0.72,
+  utilisation_today: 72,
   recent_events: [],
   maintenance_history: [],
 };
@@ -245,7 +245,7 @@ describe("competition upgrades UX", () => {
       <MachineDrawer
         machine={{
           id: "m-1", code: "LATHE-01", name: "CNC Lathe 1", machine_type: "cnc_lathe",
-          status: "running", floor_x: 0, floor_y: 0, current_order_number: null, part_count: 40, utilisation_today: 0.72,
+          status: "running", floor_x: 0, floor_y: 0, current_order_number: null, part_count: 40, utilisation_today: 72,
           telemetry: MACHINE_OVERVIEW.telemetry,
         }}
         onLocate={() => undefined}
@@ -253,6 +253,8 @@ describe("competition upgrades UX", () => {
       />,
     );
     expect(await screen.findByTestId("machine-plc-performance")).toBeInTheDocument();
+    expect(screen.getByText("72%")).toBeInTheDocument();
+    expect(screen.getByLabelText("Machine utilisation")).toHaveAttribute("max", "100");
     expect(screen.getByText("1.21×")).toBeInTheDocument();
     expect(screen.getByText("Drift alert")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Ask Ping to calibrate routing" })).toBeInTheDocument();

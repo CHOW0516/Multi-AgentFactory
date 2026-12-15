@@ -27,6 +27,15 @@ describe("field check", () => {
     expect(onConfirm).toHaveBeenCalledWith([{ field_id: dueField?.id, corrected_value: "2026-05-12" }]);
   });
 
+  it("can restore an original value after an earlier correction was saved", async () => {
+    const onConfirm = vi.fn();
+    const due = fields.find(field => field.field_name === "due_date")!;
+    render(<FieldCheck fields={[{ ...due, value: "2027-03-10", corrected_value: "2027-03-11" }]} editable onConfirm={onConfirm} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "2027-03-10" } });
+    await userEvent.click(screen.getByTestId("field-check-confirm"));
+    expect(onConfirm).toHaveBeenCalledWith([{ field_id: due.id, corrected_value: "2027-03-10" }]);
+  });
+
   it("shows the confirm error next to the button", () => {
     render(<FieldCheck fields={fields} editable onConfirm={() => {}} error="Cannot confirm yet. Customer name: Customer could not be matched" />);
     expect(screen.getByRole("alert")).toHaveTextContent("Could not save the field check: Cannot confirm yet. Customer name");

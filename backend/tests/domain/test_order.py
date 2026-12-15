@@ -55,6 +55,17 @@ def extraction(po="PO-100", *, customer="ACME", part="PX-14", quantity="10", pri
     }
 
 
+async def test_confident_email_still_requires_review(catalog, fake_ai, fake_broker, db_session):
+    fake_ai.add_response(text=json.dumps(extraction()))
+    fixture = FILES[0]
+    order, = await store_documents([Attachment(fixture.name, fixture.read_bytes())])
+    source = await db_session.get(SourceDocument, order.source_document_id)
+    source.email_message_id = "<po@example.test>"
+    await db_session.commit()
+    result = await extract_document(source.id)
+    assert {"due_date", "lines[0].quantity"} <= set(result.fields_needing_check)
+
+
 @pytest.mark.parametrize("fixture", FILES, ids=lambda path: path.name)
 async def test_extract_fixture(fixture, catalog, fake_ai, fake_broker, db_session):
     fake_ai.add_response(text=json.dumps(extraction(customer=" acme ", part=" pX-14 ")))

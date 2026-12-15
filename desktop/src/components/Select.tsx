@@ -7,8 +7,8 @@ import { translate } from "../i18n/locale";
 const SEARCH_FROM = 8;
 
 /** Keep native form/value semantics, but render and control the option menu ourselves. */
-export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select(
-  { children, onChange, onKeyDown, onBlur, disabled, ...props }, forwardedRef,
+export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement> & { alwaysSearchable?: boolean }>(function Select(
+  { children, alwaysSearchable, onChange, onKeyDown, onBlur, disabled, ...props }, forwardedRef,
 ) {
   const field = useRef<HTMLSelectElement>(null);
   const popup = useRef<HTMLDivElement>(null);
@@ -19,7 +19,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
   const search = useRef({ value: "", at: 0 });
   // Long lists can be narrowed by typing: the letters filter the options (match anywhere in the text).
   const [filter, setFilter] = useState("");
-  const searchable = () => options().length > SEARCH_FROM;
+  const searchable = () => alwaysSearchable || options().length > SEARCH_FROM;
   const matches = (index: number, text = filter) =>
     !text || (field.current?.options[index]?.text ?? "").toLocaleLowerCase().includes(text);
   useImperativeHandle(forwardedRef, () => field.current!);

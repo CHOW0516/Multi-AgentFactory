@@ -1,7 +1,7 @@
 import { Select } from "../../components/Select";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type { MaterialOut, OrderSummary, Page, PurchaseRequestOut, StockHoldOut } from "../../api/types";
 import { itemsOf } from "../../components/api-helpers";
@@ -22,11 +22,18 @@ const TAB_LABELS: Record<Tab, string> = { stock: "Stock", holds: "Holds", shorta
 export function MaterialsPage() {
   const t = useText();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<Tab>("stock");
+  const canCount = useCan("materials.count");
+  const [params, setParams] = useSearchParams();
+  const requested = params.get("tab");
+  const tab = requested === "shortages" || requested === "holds" || (requested === "count" && canCount) ? requested : "stock";
+  function setTab(value: Tab) {
+    const next = new URLSearchParams(params);
+    next.set("tab", value);
+    setParams(next, { replace: true });
+  }
   const [movementOpen, setMovementOpen] = useState(false);
   const [search, setSearch] = useState("");
   const canEdit = useCan("materials.manage");
-  const canCount = useCan("materials.count");
   const canSeePrices = useCanSeePrices();
   const materialsQuery = useQuery({ queryKey: ["materials"], queryFn: () => apiFetch<MaterialOut[] | Page<MaterialOut>>("/materials") });
   const materials = itemsOf(materialsQuery.data);
@@ -187,7 +194,7 @@ function CycleCountTab({ materials }: { materials: MaterialOut[] }) {
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!material) { setProblem("Choose a material."); return; }
-    if (counted.trim() === "" || Number.isNaN(Number(counted)) || Number(counted) < 0) { setProblem("Enter the counted quantity (0 or more)."); return; }
+    if (counted.trim() === "" || !Number.isFinite(Number(counted)) || Number(counted) < 0) { setProblem("Enter the counted quantity (0 or more)."); return; }
     setProblem(null);
     save.mutate();
   }
@@ -197,11 +204,18 @@ function CycleCountTab({ materials }: { materials: MaterialOut[] }) {
     <form className="card compact" style={{ maxWidth: 520 }} onSubmit={submit} aria-label={t("Cycle count")} noValidate>
       <div className="field">
         <label htmlFor="count-material">{t("Material (oldest count first)")}</label>
-        <Select id="count-material" value={materialId} onChange={(event) => setMaterialId(event.target.value)}>
+        <Select alwaysSearchable id="count-material" value={materialId} disabled={save.isPending} onChange={(event) => {
+          if (event.target.value === materialId) return;
+          setMaterialId(event.target.value);
+          setCounted("");
+          setNote("");
+          setProblem(null);
+          save.reset();
+        }}>
           <option value="">{t("Choose…")}</option>
           {byOldestCount.map((candidate) => (
             <option key={candidate.id} value={candidate.id}>
-              {candidate.code} {t("· counted")} {candidate.last_counted_at ? t("{time} ago", { time: timeSince(candidate.last_counted_at) }) : t("never")}
+              {candidate.code} · {candidate.name} {t("· counted")} {candidate.last_counted_at ? t("{time} ago", { time: timeSince(candidate.last_counted_at) }) : t("never")}
             </option>
           ))}
         </Select>

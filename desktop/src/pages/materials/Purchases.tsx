@@ -1,6 +1,6 @@
 // Ordering material from suppliers: the supply summary, the "Order more" form, and the purchase table
 // with Mark as sent / Change date / Mark received / Cancel.
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../../api/client";
@@ -163,7 +163,7 @@ export function OrderMoreForm({ material, supply, onDone }: { material: Material
   );
 }
 
-type Editing = { id: string; kind: "date" | "receive" | "cancel"; value: string } | null;
+type Editing = { id: string; kind: "date" | "receive" | "cancel"; value: string; supplierId?: string } | null;
 
 export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetry }: {
   requests: PurchaseRequestOut[]; showMaterial: boolean; isLoading?: boolean; error?: Error | null; onRetry?: () => void;
@@ -173,6 +173,13 @@ export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetr
   const canEdit = useCan("materials.manage");
   const canSeeOrders = useCan("orders.view");
   const [editing, setEditing] = useState<Editing>(null);
+  const draft = editing?.kind === "date" ? requests.find(row => row.id === editing.id && row.status === "draft") : undefined;
+  const missingSupplier = draft && !draft.supplier_id ? draft.material_id : undefined;
+  const supply = useQuery({
+    queryKey: ["materials", missingSupplier, "supply"],
+    enabled: Boolean(missingSupplier),
+    queryFn: () => apiFetch<MaterialSupplyOut>(`/materials/${missingSupplier}/supply`),
+  });
 
   const act = useMutation({
     mutationFn: ({ id, action, body }: { id: string; action: "send" | "receive" | "cancel"; body?: object }) =>
@@ -211,14 +218,23 @@ export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetr
       const isReceive = editing.kind === "receive";
       return (
         <span className="page-actions">
+          {missingSupplier && (supply.data?.suppliers.length ? (
+            <Select aria-label={t("Supplier")} value={editing.supplierId ?? ""}
+              onChange={event => setEditing({ ...editing, supplierId: event.target.value })}>
+              <option value="">{t("Choose…")}</option>
+              {supply.data.suppliers.map(choice => <option key={choice.supplier_id} value={choice.supplier_id}>
+                {choice.supplier_name} · {t("{days} days", { days: choice.lead_time_days })}
+              </option>)}
+            </Select>
+          ) : <span className="small muted">{supply.isPending ? "…" : supply.error?.message ?? t("Add a supplier for this material first")}</span>)}
           {isReceive
             ? <input aria-label={t("Quantity received")} inputMode="decimal" style={{ width: 90 }} value={editing.value}
                 onChange={(event) => setEditing({ ...editing, value: event.target.value })} />
             : <DatePicker aria-label={t("Expected arrival")} value={editing.value} onChange={(value) => setEditing({ ...editing, value })} />}
-          <button type="button" className="button button-small button-primary" disabled={act.isPending || !editing.value}
+          <button type="button" className="button button-small button-primary" disabled={act.isPending || (!!missingSupplier && !editing.supplierId) || (!editing.value && (isReceive || request.status !== "draft"))}
             onClick={() => act.mutate(isReceive
               ? { id: request.id, action: "receive", body: { quantity: editing.value } }
-              : { id: request.id, action: "send", body: { expected_on: editing.value } })}>
+              : { id: request.id, action: "send", body: { expected_on: editing.value || null, supplier_id: editing.supplierId } })}>
             {isReceive ? t("Receive") : request.status === "draft" ? t("Mark as sent") : t("Save date")}
           </button>
           <button type="button" className="button button-small" onClick={done}>{t("Back")}</button>
@@ -228,15 +244,14 @@ export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetr
     return (
       <span className="page-actions">
         {request.status === "draft" ? (
-          <button type="button" className="button button-small button-primary" disabled={act.isPending || !request.supplier_id}
-            title={request.supplier_id ? undefined : t("Add a supplier for this material first")}
-            onClick={() => act.mutate({ id: request.id, action: "send" })}>{t("Mark as sent")}</button>
+          <button type="button" className="button button-small button-primary" disabled={act.isPending}
+            onClick={() => setEditing({ id: request.id, kind: "date", value: request.expected_arrival ?? "" })}>{t("Approve purchase")}</button>
         ) : (
           <button type="button" className="button button-small"
             onClick={() => setEditing({ id: request.id, kind: "date", value: request.expected_arrival ?? "" })}>{t("Change date")}</button>
         )}
-        <button type="button" className="button button-small"
-          onClick={() => setEditing({ id: request.id, kind: "receive", value: String(Number(request.quantity)) })}>{t("Mark received")}</button>
+        {request.status === "sent" && <button type="button" className="button button-small"
+          onClick={() => setEditing({ id: request.id, kind: "receive", value: String(Number(request.quantity)) })}>{t("Mark received")}</button>}
         <button type="button" className="button button-small" onClick={() => setEditing({ id: request.id, kind: "cancel", value: "" })}>{t("Cancel")}</button>
       </span>
     );
@@ -269,7 +284,7 @@ export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetr
   return (
     <>
       <DataTable columns={columns} rows={requests} rowKey={(request) => request.id} isLoading={isLoading} error={error}
-        onRetry={onRetry} emptyText={t("No purchases yet. Ping drafts one here when an approved order is short, or press Order more.")} caption={t("Purchase history")} />
+        onRetry={onRetry} emptyText={t("No purchases yet. Ping drafts one here when an order is short, or press Order more.")} caption={t("Purchase history")} />
       {act.isError ? <p className="error-text" role="alert">{t("Could not save:")} {act.error.message}</p> : null}
     </>
   );

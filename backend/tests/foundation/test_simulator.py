@@ -72,6 +72,7 @@ async def _seeded_machine_with_slot(db_session, now, hours_left=1):
     await seed(reset=True)
     machine = (await db_session.scalars(select(Machine).order_by(Machine.code))).first()
     order = (await db_session.scalars(select(Order))).first()
+    order.status = "CUSTOMER_REPLIED"
     slot = ScheduleSlot(
         order_id=order.id,
         machine_id=machine.id,
@@ -93,6 +94,17 @@ def _events_for(fake_broker, machine):
         if payload["machine_id"] == str(machine.id):
             events.append((payload["kind"], payload["value"]))
     return events
+
+
+async def test_locked_slot_waits_for_customer_reply(db_session, fake_broker):
+    now = datetime.now(UTC)
+    machine = await _seeded_machine_with_slot(db_session, now)
+    await db_session.execute(update(Order).values(status="REPLY_DRAFTED"))
+    await db_session.commit()
+    await runtime.MachineSimulation(random.Random(7)).tick(now, 20)
+    events = _events_for(fake_broker, machine)
+    assert ("status", "idle") in events
+    assert not any(kind == "count" for kind, _ in events)
 
 
 async def test_machine_tick_publishes_running_count_and_idle(db_session, fake_broker, monkeypatch):

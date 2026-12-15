@@ -9,14 +9,14 @@ from email.message import EmailMessage
 from email.utils import getaddresses, make_msgid
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select, text
+from sqlalchemy import String, cast, or_, select, text
 
 from app.agents.order.intake import MAX_DOCUMENT_BYTES, Attachment, document_path
 from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import session_scope
 from app.core.permissions import can
-from app.models import ActionProposal, Approval, Customer, CustomerMessage, Order, PlanOption, SourceDocument
+from app.models import ActionProposal, Approval, AuditLog, Customer, CustomerMessage, Order, PlanOption, SourceDocument
 from app.models.mail import InboundMessage, MailConnection, OutboundEmail
 from app.orchestrator.outbox import emit
 
@@ -54,6 +54,48 @@ async def body_for(session, order):
     else:
         body += 'Your order is under review. No delivery date or commercial change is confirmed in this message.\n'
     return body + '\nPlease reply to this email if you have questions.'
+
+
+DELAY_FINISH = re.compile(r'completed around (\d{4}-\d{2}-\d{2})')
+
+
+async def delay_facts(session, order):
+    """(material ready date, due date) while the order waits for short material, else None. Rules only, no AI."""
+    from app.agents.material.service import material_status
+
+    if not order.due_date or order.status in ('CONFIRMED', 'REPLY_DRAFTED', 'CUSTOMER_REPLIED', 'IN_PRODUCTION',
+                                              'COMPLETED', 'CANCELLED', 'REJECTED', 'DECLINED', 'SENDER_REVIEW', 'NOT_PO', 'FAILED'):
+        return None
+    try:
+        status = await material_status(session, order.id)
+    except ValueError:
+        return None
+    if not status.material_ready_date or not any(need.short > 0 for need in status.needs):
+        return None
+    return status.material_ready_date, order.due_date
+
+
+def delay_body(order, ready, finish):
+    """Fixed wording for a material delay notice. The finish date is the planning estimate at draft time."""
+    return (f'Regarding purchase order {order.po_number or order.order_number} ({order.order_number}).\n\n'
+            f'Some material for this order is short. We expect it to arrive on {ready.isoformat()}.\n'
+            f'Based on our current production schedule, the order is estimated to be completed around '
+            f'{finish.isoformat()}, which is later than your requested date of {order.due_date.isoformat()}.\n'
+            'This is an estimate, not a confirmed delivery date. We will confirm the date once the material arrives.\n'
+            '\nPlease reply to this email if you have questions.')
+
+
+async def delay_body_still_true(session, order, body):
+    """A delay draft stays valid while the order is still short, late, and the material date is unchanged."""
+    found = DELAY_FINISH.search(body)
+    facts = await delay_facts(session, order)
+    if not found or not facts:
+        return False
+    try:
+        finish = datetime.strptime(found.group(1), '%Y-%m-%d').date()
+    except ValueError:
+        return False
+    return finish > facts[1] and body == delay_body(order, facts[0], finish)
 
 
 async def customer_reply_text(session, order_id):
@@ -103,9 +145,15 @@ async def send_customer_reply(session, user, order, message):
     connection = await session.scalar(select(MailConnection))
     if not connection or not connection.encrypted_token or connection.status in ('expired', 'revoked'):
         raise ValueError('Reconnect the shared Gmail mailbox first (Settings, Mailbox)')
-    earlier = await session.scalar(select(OutboundEmail).where(
-        OutboundEmail.order_id == order.id, OutboundEmail.body == message.draft_text, OutboundEmail.status != 'failed',
-    ).order_by(OutboundEmail.created_at.desc()).limit(1).with_for_update())
+    # Identical text in another email is not proof that this particular draft was sent.
+    earlier = await session.scalar(
+        select(OutboundEmail)
+        .join(AuditLog, AuditLog.entity_id == cast(OutboundEmail.id, String))
+        .where(OutboundEmail.order_id == order.id, OutboundEmail.status != 'failed',
+               AuditLog.entity == 'outbound_email', AuditLog.action == 'send_customer_reply',
+               AuditLog.after['customer_message_id'].as_string() == str(message.id))
+        .order_by(OutboundEmail.created_at.desc()).limit(1).with_for_update(of=OutboundEmail)
+    )
     if earlier:
         return earlier
     inbound, recipient = await reply_recipient(session, order)
@@ -148,7 +196,7 @@ async def deliver(session, user, row, connection, payload):
     return row
 
 
-async def draft_email(session, user, order_id, request_id, *, inbound_id=None, document_ids=()):
+async def draft_email(session, user, order_id, request_id, *, inbound_id=None, document_ids=(), body=None):
     if not await can(session, user, 'email.draft'):
         raise HTTPException(403, 'Your department cannot draft email')
     await session.execute(text('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))'),
@@ -165,11 +213,13 @@ async def draft_email(session, user, order_id, request_id, *, inbound_id=None, d
     inbound = await linked_inbound(session, order, inbound_id)
     recipient = address(inbound.sender if inbound else customer.email)
     subject = 'Re: ' + inbound.subject if inbound else f'Purchase order {order.po_number or order.order_number}'
+    if body is not None and not await delay_body_still_true(session, order, body):
+        raise ValueError('The order is no longer late because of material; prepare a fresh email draft')
     if '\r' in subject or '\n' in subject:
         raise ValueError('Invalid email subject')
     row = OutboundEmail(request_id=request_id, rfc822_message_id=make_msgid(domain='factory.local'),
                         order_id=order.id, inbound_id=inbound_id, recipient=recipient, subject=subject[:300],
-                        body=await body_for(session, order), document_ids=[str(item) for item in document_ids],
+                        body=body if body is not None else await body_for(session, order), document_ids=[str(item) for item in document_ids],
                         created_by=user.id, status='draft', attempts=0)
     session.add(row)
     await session.flush()
@@ -189,8 +239,8 @@ async def validate_email(session, row):
         allowed.add(address(inbound.sender))
     if address(row.recipient) not in allowed:
         raise ValueError('Recipient is not the customer on record or the linked original sender')
-    if row.body not in (await body_for(session, order), await customer_reply_text(session, order.id)) \
-            or len(row.body.encode()) > 100_000:
+    if (row.body not in (await body_for(session, order), await customer_reply_text(session, order.id))
+            and not await delay_body_still_true(session, order, row.body)) or len(row.body.encode()) > 100_000:
         raise ValueError('Order facts changed; prepare a fresh email draft')
     if any(char in row.subject for char in '\r\n'):
         raise ValueError('Invalid subject')

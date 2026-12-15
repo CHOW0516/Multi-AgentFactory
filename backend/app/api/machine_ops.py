@@ -18,6 +18,7 @@ from app.core.permissions import require
 from app.floor import read_layout_with_machines
 from app.models import Approval, Machine, MachineEvent, MaintenanceEvent, Order, ScheduleSlot
 from app.models.factory import MachineTelemetryHealth
+from app.models.orders import RELEASED_FOR_PRODUCTION
 from app.orchestrator.read_models import schedule_rows
 from app.schemas.api import (
     BreakdownIn,
@@ -150,6 +151,7 @@ async def overview(machine_id: uuid.UUID, session=Depends(get_session), user=Dep
         ScheduleSlot.machine_id == machine_id,
         ScheduleSlot.status == "locked",
         ScheduleSlot.end_at > now,
+        Order.status.in_(RELEASED_FOR_PRODUCTION),
         limit=11,
     )
     current = next((JobRef.model_validate(slot) for slot in slots if slot.start_at <= now), None)
