@@ -175,3 +175,15 @@ def test_html_and_signatures():
     assert signature_ok(Attachment('po.pdf', pdf()))
     assert not signature_ok(Attachment('po.pdf', b'MZ executable'))
     assert not signature_ok(Attachment('po.docx', b'PK fake zip'))
+
+
+async def test_own_sent_mail_is_not_taken_as_a_po(db_session, connection, gmail, users):
+    """A delay notice or reply the app sent shows up in the thread; it must never become a new order."""
+    data = message(attachment=pdf())
+    raw = base64.urlsafe_b64decode(data['raw']).replace(
+        b'From: Buyer <buyer@example.invalid>', f'From: {connection.account_email}'.encode())
+    data['raw'] = base64.urlsafe_b64encode(raw).decode()
+    await install_inbound(gmail, data)
+    await sync.poll_once()
+    assert await db_session.scalar(select(func.count()).select_from(InboundMessage)) == 0
+    assert await db_session.scalar(select(func.count()).select_from(Order)) == 0
