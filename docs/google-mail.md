@@ -18,6 +18,7 @@ Factory Commit supports one shared organisation Gmail mailbox, managed by Admin 
 Set these environment variables on the backend (and order-agent worker):
 
 - `MAIL_SOURCE=gmail` (default is `imap`)
+- `GMAIL_POLL_IN_API=true` if your local launcher runs the API without a separate order worker. Docker Compose and Render already start a mail worker.
 - `MAIL_TOKEN_KEY` — a valid Fernet key used to encrypt refresh tokens and PKCE verifiers at rest. Generate one with:
   ```bash
   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"

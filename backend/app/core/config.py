@@ -67,6 +67,7 @@ class Settings(BaseSettings):
 
     # Email: one ingress, selected explicitly; OAuth secrets stay on the backend.
     mail_source: Literal["imap", "gmail"] = "imap"
+    gmail_poll_in_api: bool = False
     mail_token_key: SecretStr = SecretStr("")
     google_client_id: str = ""
     google_client_secret: SecretStr = SecretStr("")

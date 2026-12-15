@@ -40,6 +40,11 @@ async def lifespan(application: FastAPI):
         from app.cloud_workers import start_embedded_workers
 
         workers.extend(await start_embedded_workers())
+    elif settings.gmail_poll_in_api and settings.mail_source == "gmail":
+        from app.agents.order.mail import poll_periodically
+
+        workers.append(asyncio.create_task(poll_periodically(), name="gmail.poll"))
+        logger.info("Gmail polling started in the API process")
     try:
         yield
     finally:
