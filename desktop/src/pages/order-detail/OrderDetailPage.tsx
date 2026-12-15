@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type {
   CustomerMessageOut, ExtractedFieldOut, FieldCorrection, OrderDetail, PlanOptionOut, TimelineEntry, UserOut,
@@ -33,6 +33,7 @@ export function OrderDetailPage() {
   const canCheckFields = useCan("orders.review");
   const canMarkSent = useCan("orders.review");
   const canSeePrices = useCanSeePrices();
+  const canReadMail = useCan("email.view");
   const huddle = useOrderHuddle(useCan("orders.view") ? orderId : undefined);
   const fieldsSectionRef = useRef<HTMLElement>(null);
   const [planReviewApprovalId, setPlanReviewApprovalId] = useState<string | null>(null);
@@ -142,7 +143,12 @@ export function OrderDetailPage() {
             {(detailFocus === "all" || detailFocus === "po") ? (
               <div className="split-view">
                 <section className="card compact" aria-label={t("Purchase order document")}>
-                  <h2 className="section-title">{t("Purchase order")}</h2>
+                  <h2 className="section-title">
+                    {t("Purchase order")}
+                    {canReadMail && order.source_document_id ? (
+                      <Link className="section-link small" style={{ marginLeft: 12 }} to={`/mailbox?order=${order.id}`} data-testid="view-in-mail">✉ {t("View in Mail")}</Link>
+                    ) : null}
+                  </h2>
                   <PdfViewer path={order.source_document_id ? `/orders/${order.id}/document` : null} title={`PO ${order.po_number ?? ""}`} />
                 </section>
                 <section ref={fieldsSectionRef} className="card compact" aria-label={needsFieldCheck ? t("Field check") : t("Extracted fields")}>

@@ -1,0 +1,421 @@
+// Factory Mail: the shared Gmail inbox, shown like Gmail, with what each email became in the app
+// (the order the Order agent read from it) and every reply we sent back. Read-only: replies are still
+// written and sent from the order page.
+import "./mailbox.css";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { apiFetch, fileUrl } from "../../api/client";
+import type { OrderState } from "../../api/types";
+import { AgentBadge } from "../../components/AgentBadge";
+import { formatDate, formatDateTime, formatMoney, formatNumber } from "../../components/format";
+import { useCan } from "../../components/roles";
+import { OrderStatusBadge, orderTone } from "../../components/StatusBadge";
+import { useText } from "../../i18n/locale";
+import { Icon } from "../../shell/icons";
+import { VERDICT_TEXT } from "../order-detail/CustomerReplies";
+
+type Verdict = keyof typeof VERDICT_TEXT;
+
+export interface ThreadSummary {
+  id: string;
+  subject: string;
+  sender: string | null;
+  recipient: string | null;
+  snippet: string;
+  last_at: string;
+  last_from_us: boolean;
+  message_count: number;
+  has_attachment: boolean;
+  intake_error: boolean;
+  send_failed: boolean;
+  sent_count: number;
+  order: { id: string; order_number: string; status: OrderState; customer_id: string | null; customer_name: string | null } | null;
+  reply: { verdict: Verdict; status: "open" | "accepted" | "rejected" | "ignored" } | null;
+}
+
+interface ThreadList { source: "gmail" | "imap"; threads: ThreadSummary[] }
+
+type ThreadMessage =
+  | { kind: "received"; id: string; at: string; sender: string; subject: string; body: string; intake_error: string | null;
+      attachments: { id: string; name: string; url: string }[]; order_ids: string[];
+      reply: { order_id: string; verdict: Verdict; confidence: string | null; quote: string | null; status: string } | null }
+  | { kind: "sent"; id: string; at: string; recipient: string; subject: string; body: string;
+      status: "draft" | "approved" | "sending" | "sent" | "failed" | "unknown"; last_error: string | null; by: string | null; order_id: string }
+  | { kind: "sent_outside"; id: string; at: string; subject: string; body: string; by: string | null; order_id: string };
+
+interface OrderCard {
+  id: string; order_number: string; status: OrderState; po_number: string | null; po_revision: string | null;
+  customer_name: string | null; due_date: string | null; promised_date: string | null; read_at: string;
+  lines: { line_number: number; part_number: string | null; revision: string | null; quantity: string; unit_price: string | null }[];
+}
+
+interface ThreadDetail { id: string; subject: string; messages: ThreadMessage[]; orders: OrderCard[] }
+
+// ---------------------------------------------------------------- folders
+
+export const FOLDERS = [
+  { key: "inbox", label: "Inbox", icon: "📥", match: () => true },
+  { key: "orders", label: "Orders created", icon: "📦", match: (thread: ThreadSummary) => Boolean(thread.order && thread.order.status !== "NOT_PO") },
+  { key: "review", label: "Needs review", icon: "⚠️", match: needsReview },
+  { key: "replies", label: "Customer replies", icon: "💬", match: (thread: ThreadSummary) => thread.reply !== null },
+  { key: "sent", label: "Sent", icon: "📤", match: (thread: ThreadSummary) => thread.sent_count > 0 },
+  { key: "not_po", label: "Not a PO", icon: "🚫", match: (thread: ThreadSummary) => thread.order?.status === "NOT_PO" },
+  { key: "failed", label: "Failed", icon: "❌", match: failed },
+] as const;
+type FolderKey = (typeof FOLDERS)[number]["key"];
+
+export function needsReview(thread: ThreadSummary): boolean {
+  return Boolean((thread.order && orderTone(thread.order.status) === "action") || thread.reply?.status === "open");
+}
+
+export function failed(thread: ThreadSummary): boolean {
+  return thread.intake_error || thread.send_failed || thread.order?.status === "FAILED";
+}
+
+/** The one coloured tag shown in front of the subject, like a Gmail label. */
+export function threadChip(thread: ThreadSummary): { text: string; tone: "green" | "red" | "amber" | "blue" | "grey" } | null {
+  if (thread.intake_error) return { text: "Couldn't read", tone: "red" };
+  if (thread.send_failed) return { text: "Reply not sent", tone: "red" };
+  if (thread.order?.status === "NOT_PO") return { text: "Not a PO", tone: "grey" };
+  if (thread.reply && thread.reply.status === "open") return { text: `Reply · ${thread.reply.verdict.replace(/_/g, " ")}`, tone: "blue" };
+  if (thread.order) {
+    const tone = orderTone(thread.order.status);
+    const label = thread.order.status.charAt(0) + thread.order.status.slice(1).toLowerCase().replace(/_/g, " ");
+    return { text: `${thread.order.order_number} · ${label}`,
+      tone: tone === "action" ? "amber" : tone === "problem" ? "red" : tone === "done" ? "green" : "blue" };
+  }
+  return null;
+}
+
+/** "Coral Buyer <buyer@coral.example>" -> "Coral Buyer"; a bare address stays as it is. */
+export function displayName(address: string | null): string {
+  if (!address) return "";
+  const match = address.match(/^\s*"?([^"<]+?)"?\s*<[^>]+>\s*$/);
+  return match ? match[1] : address.trim();
+}
+
+function emailOnly(address: string): string {
+  return address.match(/<([^>]+)>/)?.[1] ?? address;
+}
+
+function listTime(value: string, now = new Date()): string {
+  const date = new Date(value);
+  if (date.toDateString() === now.toDateString()) return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (date.getFullYear() === now.getFullYear()) return date.toLocaleDateString([], { day: "numeric", month: "short" });
+  return formatDate(value);
+}
+
+const AVATAR_COLOURS = ["#1a73e8", "#16a765", "#e8710a", "#a142f4", "#d93025", "#12b5cb", "#f538a0", "#5f6368"];
+function avatarColour(name: string): string {
+  let total = 0;
+  for (const character of name) total += character.charCodeAt(0);
+  return AVATAR_COLOURS[total % AVATAR_COLOURS.length];
+}
+
+function Avatar({ name }: { name: string }) {
+  return <span className="fmail-avatar" style={{ background: avatarColour(name) }} aria-hidden="true">{(name.trim()[0] ?? "?").toUpperCase()}</span>;
+}
+
+// "Read" marks stay on this computer only, like a personal view of the shared inbox.
+const SEEN_KEY = "factory-mail-seen";
+function loadSeen(): Record<string, string> {
+  try { return JSON.parse(localStorage.getItem(SEEN_KEY) ?? "{}") as Record<string, string>; } catch { return {}; }
+}
+
+// ---------------------------------------------------------------- page
+
+export function MailboxPage() {
+  const t = useText();
+  const [params, setParams] = useSearchParams();
+  const folder = (params.get("folder") ?? "inbox") as FolderKey;
+  const customer = params.get("customer");
+  const openId = params.get("thread");
+  const orderId = params.get("order");
+  const [search, setSearch] = useState("");
+  const [seen, setSeen] = useState(loadSeen);
+
+  const list = useQuery({
+    queryKey: ["mailbox", "threads"], refetchInterval: 60_000,
+    queryFn: () => apiFetch<ThreadList>("/mailbox/threads"),
+  });
+  const threads = useMemo(() => list.data?.threads ?? [], [list.data]);
+
+  // Opened from an order page: show that order's email conversation.
+  useEffect(() => {
+    if (!orderId || !list.data) return;
+    const match = threads.find((thread) => thread.order?.id === orderId);
+    const next = new URLSearchParams(params);
+    next.delete("order");
+    if (match) next.set("thread", match.id);
+    setParams(next, { replace: true });
+  }, [orderId, list.data, threads, params, setParams]);
+
+  const unread = (thread: ThreadSummary) => !thread.last_from_us && seen[thread.id] !== thread.last_at;
+  const customers = useMemo(() => {
+    const found = new Map<string, string>();
+    for (const thread of threads) if (thread.order?.customer_id && thread.order.customer_name) found.set(thread.order.customer_id, thread.order.customer_name);
+    return [...found.entries()].sort((first, second) => first[1].localeCompare(second[1]));
+  }, [threads]);
+
+  const words = search.trim().toLowerCase();
+  const shown = threads.filter((thread) => {
+    if (customer) { if (thread.order?.customer_id !== customer) return false; }
+    else if (!FOLDERS.find((item) => item.key === folder)?.match(thread)) return false;
+    if (!words) return true;
+    return [thread.subject, thread.sender, thread.recipient, thread.snippet, thread.order?.order_number, thread.order?.customer_name]
+      .some((text) => text?.toLowerCase().includes(words));
+  });
+
+  function go(changes: Record<string, string | null>) {
+    const next = new URLSearchParams(params);
+    for (const [key, value] of Object.entries(changes)) if (value === null) next.delete(key); else next.set(key, value);
+    setParams(next);
+  }
+
+  function open(thread: ThreadSummary) {
+    const marks = { ...seen, [thread.id]: thread.last_at };
+    setSeen(marks);
+    localStorage.setItem(SEEN_KEY, JSON.stringify(marks));
+    go({ thread: thread.id });
+  }
+
+  return (
+    <div className="fmail" data-testid="factory-mail">
+      <header className="fmail-top">
+        <div className="fmail-brand"><span aria-hidden="true">✉</span> <b>Factory</b> {t("Mail")}</div>
+        <label className="fmail-search">
+          <Icon name="search" />
+          <input type="search" placeholder={t("Search mail, PO, customer or SO number")} value={search}
+            onChange={(event) => { setSearch(event.target.value); if (openId) go({ thread: null }); }} />
+        </label>
+      </header>
+      <div className="fmail-body">
+        <nav className="fmail-side" aria-label={t("Mail folders")}>
+          {FOLDERS.map((item) => {
+            const count = item.key === "inbox" ? threads.filter(unread).length
+              : item.key === "review" || item.key === "failed" ? threads.filter(item.match).length : 0;
+            return (
+              <button key={item.key} type="button" className={`fmail-nav${!customer && folder === item.key ? " on" : ""}`}
+                onClick={() => go({ folder: item.key, customer: null, thread: null })}>
+                <span><span aria-hidden="true">{item.icon}</span> {t(item.label)}</span>
+                {count ? <span className="fmail-count">{count}</span> : null}
+              </button>
+            );
+          })}
+          {customers.length ? <div className="fmail-label-title">{t("Customers")}</div> : null}
+          {customers.map(([id, name]) => (
+            <button key={id} type="button" className={`fmail-nav${customer === id ? " on" : ""}`}
+              onClick={() => go({ customer: id, thread: null })}>
+              <span><i className="fmail-dot" style={{ background: avatarColour(name) }} />{name}</span>
+            </button>
+          ))}
+        </nav>
+        <section className="fmail-main">
+          {list.isError ? <p className="fmail-empty" role="alert">{t("Could not load the mailbox.")}</p>
+            : openId ? <ThreadView id={openId} onBack={() => go({ thread: null })} />
+            : (
+              <>
+                <div className="fmail-toolbar">
+                  <button type="button" className="fmail-icon-button" title={t("Refresh")} aria-label={t("Refresh")}
+                    onClick={() => void list.refetch()}>⟳</button>
+                  <span className="fmail-range">{shown.length ? `1–${shown.length} ${t("of")} ${shown.length}` : ""}</span>
+                </div>
+                {list.data?.source === "imap" ? (
+                  <p className="fmail-note">{t("Factory Mail shows the shared Gmail inbox. Connect Gmail in Settings, Mailbox to see emails here.")}</p>
+                ) : null}
+                {list.isLoading ? <p className="fmail-empty">{t("Loading…")}</p>
+                  : shown.length === 0 ? <p className="fmail-empty">{t(words ? "No emails match your search." : "No emails here.")}</p>
+                  : (
+                    <ul className="fmail-list">
+                      {shown.map((thread) => <ThreadRow key={thread.id} thread={thread} unread={unread(thread)} onOpen={() => open(thread)} />)}
+                    </ul>
+                  )}
+              </>
+            )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function ThreadRow({ thread, unread, onOpen }: { thread: ThreadSummary; unread: boolean; onOpen: () => void }) {
+  const t = useText();
+  const chip = threadChip(thread);
+  const people = thread.sender ? displayName(thread.sender) + (thread.sent_count ? `, ${t("me")}` : "")
+    : `${t("me")} → ${displayName(thread.recipient)}`;
+  return (
+    <li>
+      <button type="button" className={`fmail-row${unread ? " unread" : ""}`} onClick={onOpen} data-testid="mail-row">
+        <span className="fmail-from">{people}{thread.message_count > 1 ? <span className="fmail-n"> {thread.message_count}</span> : null}</span>
+        <span className="fmail-mid">
+          {chip ? <span className={`fmail-chip ${chip.tone}`}>{t(chip.text)}</span> : null}
+          <span className="fmail-subject">{thread.subject || t("(no subject)")}</span>
+          <span className="fmail-snippet"> – {thread.snippet}</span>
+        </span>
+        {thread.has_attachment ? <span className="fmail-clip" title={t("Has a PO file")} aria-label={t("Has a PO file")}>📎</span> : null}
+        <span className="fmail-time">{listTime(thread.last_at)}</span>
+      </button>
+    </li>
+  );
+}
+
+// ---------------------------------------------------------------- one conversation
+
+function ThreadView({ id, onBack }: { id: string; onBack: () => void }) {
+  const t = useText();
+  const navigate = useNavigate();
+  const detail = useQuery({ queryKey: ["mailbox", "thread", id], queryFn: () => apiFetch<ThreadDetail>(`/mailbox/threads/${id}`) });
+  if (detail.isLoading) return <p className="fmail-empty">{t("Loading…")}</p>;
+  if (!detail.data) return <p className="fmail-empty" role="alert">{t("This email could not be found.")}</p>;
+  const { messages, orders } = detail.data;
+  const orderFor = (orderId: string) => orders.find((order) => order.id === orderId);
+  const lastOrder = orders.at(-1);
+  return (
+    <div className="fmail-thread">
+      <div className="fmail-toolbar">
+        <button type="button" className="fmail-icon-button" onClick={onBack} aria-label={t("Back to inbox")} title={t("Back to inbox")}>←</button>
+      </div>
+      <h1 className="fmail-thread-title">
+        {detail.data.subject || t("(no subject)")}
+        {orders.map((order) => (
+          <span key={order.id} className="fmail-title-badge"><OrderStatusBadge state={order.status} /> {order.order_number}</span>
+        ))}
+      </h1>
+      {messages.map((message) => (
+        <div key={message.id}>
+          <MessageView message={message} />
+          {message.kind === "received" && message.intake_error ? (
+            <div className="fmail-box red" role="alert">{t("The app could not read this email.")} {message.intake_error}</div>
+          ) : null}
+          {message.kind === "received" ? message.order_ids.map((orderId) => {
+            const order = orderFor(orderId);
+            return order ? <ReadBox key={orderId} order={order} /> : null;
+          }) : null}
+          {message.kind === "received" && message.reply ? (
+            <div className="fmail-box blue">
+              <div className="fmail-box-title"><AgentBadge agent="order" /> {t(VERDICT_TEXT[message.reply.verdict])}
+                {message.reply.confidence !== null && message.reply.verdict !== "unread"
+                  ? ` (${Math.round(Number(message.reply.confidence) * 100)}% ${t("sure")})` : ""}
+              </div>
+              {message.reply.quote ? <blockquote className="fmail-quote">"{message.reply.quote}"</blockquote> : null}
+              {message.reply.status === "open" ? (
+                <button type="button" className="fmail-pill" onClick={() => navigate(`/orders/${message.reply!.order_id}`)}>
+                  {t("Confirm on the order page")} →
+                </button>
+              ) : <p className="fmail-muted">{t("Handled")}: {t(message.reply.status)}</p>}
+            </div>
+          ) : null}
+        </div>
+      ))}
+      {lastOrder ? (
+        <div className="fmail-actions">
+          <button type="button" className="fmail-pill" onClick={() => navigate(`/orders/${lastOrder.id}`)}
+            title={t("Replies are written and sent from the order page")}>↩ {t("Reply")}</button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function MessageView({ message }: { message: ThreadMessage }) {
+  const t = useText();
+  const from = message.kind === "received" ? displayName(message.sender) : message.by ?? t("Factory");
+  return (
+    <article className="fmail-msg" data-testid={`mail-${message.kind}`}>
+      <Avatar name={from} />
+      <div className="fmail-msg-main">
+        <div className="fmail-msg-head">
+          <span>
+            <b>{from}</b>{" "}
+            <span className="fmail-muted">
+              {message.kind === "received" ? `<${emailOnly(message.sender)}>` : t("via Factory Mail")}
+            </span>
+          </span>
+          <span className="fmail-muted">{formatDateTime(message.at)}</span>
+        </div>
+        <div className="fmail-muted fmail-to">
+          {message.kind === "received" ? t("to sales") : message.kind === "sent" ? `${t("to")} ${message.recipient}` : t("to the customer")}
+        </div>
+        <div className="fmail-text">{message.body}</div>
+        {message.kind === "received" && message.attachments.length ? (
+          <div className="fmail-files">
+            {message.attachments.map((file) => (
+              <a key={file.id} className="fmail-file" href={fileUrl(file.url)} target="_blank" rel="noreferrer">
+                <i>{file.name.split(".").at(-1)?.toUpperCase() ?? "FILE"}</i> {file.name}
+              </a>
+            ))}
+          </div>
+        ) : null}
+        {message.kind === "sent" ? <SendStatus status={message.status} error={message.last_error} /> : null}
+        {message.kind === "sent_outside" ? (
+          <p className="fmail-status grey">{t("Marked as sent outside the app (not sent from this mailbox).")}</p>
+        ) : null}
+      </div>
+    </article>
+  );
+}
+
+function SendStatus({ status, error }: { status: string; error: string | null }) {
+  const t = useText();
+  if (status === "sent") return <p className="fmail-status green">✓ {t("Sent by Gmail, on the same thread")}</p>;
+  if (status === "failed") return <p className="fmail-status red">✕ {t("Not sent.")} {error}</p>;
+  if (status === "unknown") return <p className="fmail-status amber">{t("Gmail did not confirm this send. Check the Gmail Sent folder.")}</p>;
+  return <p className="fmail-status amber">{t("Sending…")}</p>;
+}
+
+/** What the Order agent read from the email, with a link to the order it made. */
+function ReadBox({ order }: { order: OrderCard }) {
+  const t = useText();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const canReview = useCan("orders.review");
+  const treatAsPo = useMutation({
+    mutationFn: () => apiFetch(`/orders/${order.id}/treat-as-po`, { method: "POST" }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["mailbox"] });
+      void queryClient.invalidateQueries({ queryKey: ["orders"] });
+    },
+  });
+  if (order.status === "NOT_PO") {
+    return (
+      <div className="fmail-box grey">
+        <div className="fmail-box-title"><AgentBadge agent="order" /> {t("The Order agent decided this email is not a PO.")}</div>
+        {canReview ? (
+          <button type="button" className="fmail-pill" disabled={treatAsPo.isPending} onClick={() => treatAsPo.mutate()}>
+            {t("This is a PO, read it")}
+          </button>
+        ) : null}
+        {treatAsPo.isError ? <p className="fmail-status red" role="alert">{t("Could not send it for reading. Try again.")}</p> : null}
+      </div>
+    );
+  }
+  return (
+    <div className="fmail-box blue" data-testid="mail-read-box">
+      <div className="fmail-box-title">
+        <span><AgentBadge agent="order" /> {t("What the Order agent read from this email")}</span>
+        <button type="button" className="fmail-pill" onClick={() => navigate(`/orders/${order.id}`)}>{t("Open")} {order.order_number} →</button>
+      </div>
+      <table className="fmail-table">
+        <thead><tr><th>{t("PO no.")}</th><th>{t("Part")}</th><th>{t("Rev")}</th><th>{t("Qty")}</th><th>{t("Unit price")}</th><th>{t("Due date")}</th></tr></thead>
+        <tbody>
+          {order.lines.length ? order.lines.map((line) => (
+            <tr key={line.line_number}>
+              <td>{order.po_number ?? "—"}{order.po_revision ? ` (${order.po_revision})` : ""}</td>
+              <td>{line.part_number ?? "—"}</td><td>{line.revision ?? "—"}</td>
+              <td>{formatNumber(line.quantity)}</td>
+              <td>{line.unit_price === null ? "—" : formatMoney(line.unit_price)}</td>
+              <td>{formatDate(order.due_date)}</td>
+            </tr>
+          )) : (
+            <tr><td>{order.po_number ?? "—"}</td><td colSpan={5} className="fmail-muted">{t("No lines read yet.")}</td></tr>
+          )}
+        </tbody>
+      </table>
+      <p className="fmail-muted">
+        {order.customer_name ?? t("Customer not matched yet")} · {t("Read")} {formatDateTime(order.read_at)} · {t("Status")}: <OrderStatusBadge state={order.status} />
+        {order.promised_date ? ` · ${t("Promised")} ${formatDate(order.promised_date)}` : ""}
+      </p>
+    </div>
+  );
+}

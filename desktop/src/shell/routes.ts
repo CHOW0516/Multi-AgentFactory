@@ -38,6 +38,7 @@ export const ROUTE_CAPABILITIES: Record<string, Capability[]> = {
   "/approvals/:approvalId": ["approvals.view", "approvals.decide"],
   "/orders": ["orders.view"],
   "/orders/:orderId": ["orders.view"],
+  "/mailbox": ["email.view"],
   "/schedule": ["schedule.view"],
   "/materials": ["materials.view"],
   "/materials/:materialId": ["materials.view"],

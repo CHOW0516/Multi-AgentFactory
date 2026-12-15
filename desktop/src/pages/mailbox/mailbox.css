@@ -1,0 +1,95 @@
+/* Factory Mail: a Gmail-like look inside the app. Own colour set so it reads like Gmail in light mode
+   and stays readable in dark mode. */
+.fmail {
+  --fm-bg: #f6f8fc; --fm-panel: #ffffff; --fm-text: #202124; --fm-muted: #5f6368; --fm-line: #eceff1;
+  --fm-search: #eaf1fb; --fm-nav-on: #d3e3fd; --fm-row-read: #f2f6fc; --fm-row-hover: #ffffff;
+  --fm-blue: #0b57d0; --fm-box: #f8fbff; --fm-box-line: #d2e3fc;
+  font-family: Roboto, "Google Sans", Arial, sans-serif;
+  background: var(--fm-bg); color: var(--fm-text);
+  height: calc(100vh - var(--topbar-height) - 2 * var(--space-5));
+  min-height: 480px; display: flex; flex-direction: column; border-radius: 16px; overflow: hidden;
+}
+:root[data-theme="dark"] .fmail {
+  --fm-bg: #111827; --fm-panel: #1b2433; --fm-text: #e8eaed; --fm-muted: #9aa0a6; --fm-line: #2a3445;
+  --fm-search: #253247; --fm-nav-on: #2b4a77; --fm-row-read: #18202d; --fm-row-hover: #222c3d;
+  --fm-blue: #8ab4f8; --fm-box: #1a2740; --fm-box-line: #2f4a75;
+}
+.fmail button { font: inherit; color: inherit; }
+.fmail-top { height: 64px; display: flex; align-items: center; gap: 16px; padding: 0 16px; flex: none; }
+.fmail-brand { width: 224px; font-size: 22px; color: var(--fm-muted); white-space: nowrap; }
+.fmail-brand b { color: #1a73e8; font-weight: 500; }
+.fmail-search { flex: 1; max-width: 720px; height: 48px; border-radius: 24px; background: var(--fm-search);
+  display: flex; align-items: center; gap: 12px; padding: 0 20px; color: var(--fm-muted); }
+.fmail-search input { flex: 1; border: none; background: transparent; outline: none; font-size: 16px; color: var(--fm-text); }
+.fmail-body { flex: 1; display: flex; min-height: 0; }
+.fmail-side { width: 240px; flex: none; overflow-y: auto; padding: 4px 0 16px; }
+.fmail-nav { width: calc(100% - 12px); height: 32px; display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; padding: 0 12px 0 24px; border: none; background: none; border-radius: 0 16px 16px 0; cursor: pointer;
+  font-size: 14px; text-align: left; white-space: nowrap; overflow: hidden; }
+.fmail-nav:hover { background: var(--fm-line); }
+.fmail-nav.on { background: var(--fm-nav-on); font-weight: 700; }
+.fmail-count { font-size: 12px; font-weight: 700; }
+.fmail-label-title { padding: 16px 24px 6px; font-size: 15px; }
+.fmail-dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 12px; }
+.fmail-main { flex: 1; min-width: 0; background: var(--fm-panel); border-radius: 16px; margin: 0 16px 16px 0; overflow-y: auto; }
+.fmail-toolbar { height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 16px; color: var(--fm-muted);
+  position: sticky; top: 0; background: var(--fm-panel); z-index: 1; }
+.fmail-icon-button { width: 36px; height: 36px; border-radius: 50%; border: none; background: none; cursor: pointer; font-size: 18px; }
+.fmail-icon-button:hover { background: var(--fm-line); }
+.fmail-range { margin-left: auto; font-size: 12px; }
+.fmail-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--fm-line); }
+.fmail-row { width: 100%; display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 16px 0 24px;
+  border: none; border-bottom: 1px solid var(--fm-line); background: var(--fm-row-read); cursor: pointer; text-align: left; font-size: 14px; }
+.fmail-row.unread { background: var(--fm-panel); font-weight: 700; }
+.fmail-row:hover { box-shadow: inset 1px 0 0 #dadce0, inset -1px 0 0 #dadce0, 0 1px 2px rgba(60, 64, 67, 0.3); background: var(--fm-row-hover); position: relative; }
+.fmail-from { width: 200px; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fmail-n { color: var(--fm-muted); font-weight: 400; font-size: 12px; }
+.fmail-mid { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fmail-snippet { color: var(--fm-muted); font-weight: 400; }
+.fmail-clip { flex: none; font-size: 13px; }
+.fmail-time { width: 64px; flex: none; text-align: right; font-size: 12px; }
+.fmail-chip { display: inline-block; font-size: 12px; font-weight: 500; padding: 0 8px; border-radius: 4px; margin-right: 8px; line-height: 20px; }
+.fmail-chip.green { background: #e6f4ea; color: #137333; }
+.fmail-chip.red { background: #fce8e6; color: #c5221f; }
+.fmail-chip.amber { background: #fef7e0; color: #b06000; }
+.fmail-chip.blue { background: #e8f0fe; color: #1967d2; }
+.fmail-chip.grey { background: #f1f3f4; color: #5f6368; }
+.fmail-empty, .fmail-note { padding: 32px; text-align: center; color: var(--fm-muted); }
+.fmail-note { padding: 10px 16px; margin: 0 16px 8px; background: var(--fm-search); border-radius: 8px; text-align: left; }
+.fmail-thread { padding-bottom: 32px; }
+.fmail-thread-title { font-size: 22px; font-weight: 400; margin: 4px 24px 20px 72px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.fmail-title-badge { font-size: 13px; display: inline-flex; align-items: center; gap: 6px; color: var(--fm-muted); }
+.fmail-msg { display: flex; gap: 16px; padding: 12px 24px; }
+.fmail-msg + .fmail-msg, div + div > .fmail-msg { border-top: 1px solid var(--fm-line); }
+.fmail-avatar { width: 40px; height: 40px; flex: none; border-radius: 50%; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+.fmail-msg-main { flex: 1; min-width: 0; }
+.fmail-msg-head { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.fmail-muted { color: var(--fm-muted); font-size: 12px; font-weight: 400; }
+.fmail-to { margin: 2px 0 12px; }
+.fmail-text { white-space: pre-wrap; line-height: 1.5; font-size: 14px; overflow-wrap: anywhere; }
+.fmail-files { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.fmail-file { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid #dadce0; border-radius: 8px;
+  color: var(--fm-text); text-decoration: none; font-size: 13px; }
+.fmail-file:hover { background: var(--fm-line); }
+.fmail-file i { font-style: normal; font-size: 10px; font-weight: 700; color: #fff; background: #ea4335; padding: 2px 4px; border-radius: 2px; }
+.fmail-box { margin: 4px 24px 16px 80px; border: 1px solid var(--fm-box-line); background: var(--fm-box); border-radius: 12px; padding: 14px 18px; font-size: 13px; }
+.fmail-box.grey { border-color: var(--fm-line); background: var(--fm-row-read); }
+.fmail-box.red { border-color: #f4c7c3; background: #fce8e6; color: #a50e0e; }
+.fmail-box-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin-bottom: 10px; font-weight: 500; color: var(--fm-blue); }
+.fmail-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+.fmail-table th, .fmail-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--fm-line); }
+.fmail-table th { color: var(--fm-muted); font-weight: 500; }
+.fmail-quote { margin: 0 0 10px; padding-left: 10px; border-left: 3px solid var(--fm-box-line); color: var(--fm-muted); }
+.fmail-pill { border: 1px solid #747775; border-radius: 18px; padding: 6px 16px; background: var(--fm-panel); color: var(--fm-blue) !important;
+  font-weight: 500; cursor: pointer; }
+.fmail-pill:hover:not(:disabled) { background: var(--fm-line); }
+.fmail-status { font-size: 12px; margin: 10px 0 0; }
+.fmail-status.green { color: #137333; } .fmail-status.red { color: #c5221f; } .fmail-status.amber { color: #b06000; } .fmail-status.grey { color: var(--fm-muted); }
+.fmail-actions { margin: 12px 0 0 80px; display: flex; gap: 12px; }
+@media (max-width: 900px) {
+  .fmail-side, .fmail-brand { display: none; }
+  .fmail-main { margin-left: 16px; }
+  .fmail-from { width: 120px; }
+  .fmail-box, .fmail-actions { margin-left: 24px; }
+}
