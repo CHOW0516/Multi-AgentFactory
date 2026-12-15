@@ -1,6 +1,7 @@
 """Gmail ingress reuses the existing MIME, reply and document intake services."""
 import base64
 import re
+from email.utils import getaddresses
 from dataclasses import replace
 from datetime import UTC, datetime
 
@@ -13,19 +14,27 @@ from app.core.config import settings
 from app.core.db import session_scope
 from app.core.permissions import users_with
 from app.models import CustomerReply, Order, SourceDocument
-from app.models.mail import InboundMessage, MailConnection
+from app.models.mail import InboundMessage, MailConnection, OutboundEmail
 from app.orchestrator.outbox import notify_once
 
 from .content import html_body, signature_ok
 from .google import GMAIL_URL, GoogleError, authenticated, mailbox_problem, request
 
 
-async def process_message(client, identifier):
+def sender_address(value):
+    found = getaddresses([value or ''])
+    return found[0][1].casefold() if len(found) == 1 else ''
+
+
+async def process_message(client, identifier, own_address=None):
     if not isinstance(identifier, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', identifier):
         raise GoogleError('Invalid Gmail message identifier')
     async with session_scope() as session:
         previous = await session.scalar(select(InboundMessage).where(InboundMessage.gmail_message_id == identifier))
         if previous and previous.status == 'processed':
+            return
+        # Mail the app itself sent (customer replies, delay notices) is never a customer PO.
+        if await session.scalar(select(OutboundEmail.id).where(OutboundEmail.gmail_message_id == identifier)):
             return
     data = await request(client, 'GET', GMAIL_URL + f'/messages/{identifier}', params={'format': 'raw'})
     encoded = data.get('raw', '')
@@ -37,6 +46,8 @@ async def process_message(client, identifier):
         received = datetime.fromtimestamp(int(data['internalDate']) / 1000, UTC)
     except (ValueError, KeyError, TypeError, OverflowError):
         raise GoogleError('Gmail returned an invalid raw message') from None
+    if own_address and sender_address(metadata.sender) == own_address.casefold():
+        return  # sent from the shared mailbox itself, e.g. a reply that Gmail also shows in the thread
     # Demo JSON shortcuts are never accepted from a live Gmail message, even in a demo app.
     metadata = replace(metadata, body=metadata.body or html_body(raw), demo_data=None)
     accepted = []
@@ -139,7 +150,7 @@ async def poll_once():
                 if identifiers is None:
                     identifiers, cursor = await resync(client)
                 for identifier in identifiers:
-                    await process_message(client, identifier)
+                    await process_message(client, identifier, connection.account_email)
                 from .outbound import reconcile_unknown
                 await reconcile_unknown(client)
             connection.history_id, connection.last_sync_at = cursor, datetime.now(UTC)
