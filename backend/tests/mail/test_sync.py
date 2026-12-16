@@ -48,6 +48,60 @@ async def install_inbound(gmail, data, *, expired=False):
     gmail.routes[('GET', '/gmail/v1/users/me/messages/in-1')] = data
 
 
+async def test_release_notification_stays_in_mail(db_session, connection, gmail, users):
+    mail = EmailMessage()
+    mail["From"] = '"github-actions[bot]" <notifications@github.com>'
+    mail["Subject"] = "[CHOW0516/Multi-AgentFactory] Release v0.2.2"
+    mail.set_content("Pop out live PO notifications immediately on arrival. Fix purchase order intake.")
+    data = message()
+    data["raw"] = base64.urlsafe_b64encode(mail.as_bytes()).decode()
+    await install_inbound(gmail, data)
+    await sync.poll_once()
+    row = await db_session.scalar(select(InboundMessage))
+    assert row.status == "processed" and row.order_id is None
+    assert not await db_session.scalar(select(Order.id))
+    assert not await db_session.scalar(select(SourceDocument.id))
+
+
+async def test_subjectless_pdf_survives_restart_and_legacy_recovery(
+    client, auth_headers, db_session, connection, gmail, users
+):
+    from app.agents.order.intake import document_path
+
+    mail = EmailMessage()
+    mail["From"] = "Buyer <unknown@example.invalid>"
+    mail["Message-ID"] = "<subjectless@example.invalid>"
+    payload = pdf()
+    mail.add_attachment(payload, maintype="application", subtype="pdf", filename="ACME-PO-261216-7354.pdf")
+    data = message()
+    data["raw"] = base64.urlsafe_b64encode(mail.as_bytes()).decode()
+    await install_inbound(gmail, data)
+    await sync.poll_once()
+    row = await db_session.scalar(select(InboundMessage))
+    order = await db_session.get(Order, row.order_id)
+    assert order.status == "SENDER_REVIEW"
+    doc = await db_session.get(SourceDocument, order.source_document_id)
+    path = document_path(doc.file_path)
+    path.unlink()
+    route = ("GET", "/gmail/v1/users/me/messages/in-1")
+    gmail.routes.pop(route)
+    response = await client.get(f"/api/orders/{order.id}/document", headers=auth_headers("admin"))
+    assert response.content == payload
+    # A pre-upgrade file has no database copy. Only accept the verified original message.
+    path.unlink()
+    doc.file_content = None
+    await db_session.commit()
+    url = f"/api/emails/{row.id}/attachments/{doc.id}"
+    gmail.routes[route] = message(attachment=payload)
+    assert (await client.get(url, headers=auth_headers("admin"))).status_code == 404
+    gmail.routes[route] = data
+    assert (await client.get(url, headers=auth_headers("admin"))).content == payload
+    assert path.read_bytes() == payload
+    await db_session.refresh(order)
+    assert order.status == "SENDER_REVIEW"
+    assert await db_session.scalar(select(func.count()).select_from(Order)) == 1
+
+
 async def test_duplicate_gmail_delivery_and_rfc_dedupe(db_session, connection, gmail, users):
     db_session.add(Customer(code='BUYER', name='Buyer', email='buyer@example.invalid'))
     await db_session.commit()

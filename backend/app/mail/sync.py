@@ -28,16 +28,9 @@ def sender_address(value):
     return found[0][1].casefold() if len(found) == 1 else ''
 
 
-async def process_message(client, identifier, own_address=None):
+async def fetch_message(client, identifier):
     if not isinstance(identifier, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', identifier):
         raise GoogleError('Invalid Gmail message identifier')
-    async with session_scope() as session:
-        previous = await session.scalar(select(InboundMessage).where(InboundMessage.gmail_message_id == identifier))
-        if previous and previous.status == 'processed':
-            return
-        # Mail the app itself sent (customer replies, delay notices) is never a customer PO.
-        if await session.scalar(select(OutboundEmail.id).where(OutboundEmail.gmail_message_id == identifier)):
-            return
     data = await request(client, 'GET', GMAIL_URL + f'/messages/{identifier}', params={'format': 'raw'})
     encoded = data.get('raw', '')
     if not isinstance(encoded, str) or len(encoded) > 40 * 1024 * 1024:
@@ -48,8 +41,6 @@ async def process_message(client, identifier, own_address=None):
         received = datetime.fromtimestamp(int(data['internalDate']) / 1000, UTC)
     except (ValueError, KeyError, TypeError, OverflowError):
         raise GoogleError('Gmail returned an invalid raw message') from None
-    if own_address and sender_address(metadata.sender) == own_address.casefold():
-        return  # sent from the shared mailbox itself, e.g. a reply that Gmail also shows in the thread
     # Demo JSON shortcuts are never accepted from a live Gmail message, even in a demo app.
     metadata = replace(metadata, body=metadata.body or html_body(raw), demo_data=None)
     accepted = []
@@ -63,6 +54,20 @@ async def process_message(client, identifier, own_address=None):
         content = metadata.body.encode('utf-8')
         if len(content) <= MAX_DOCUMENT_BYTES:
             accepted.append(Attachment('email-body.txt', content))
+    return data, received, metadata, accepted, skipped
+
+
+async def process_message(client, identifier, own_address=None):
+    async with session_scope() as session:
+        previous = await session.scalar(select(InboundMessage).where(InboundMessage.gmail_message_id == identifier))
+        if previous and previous.status == 'processed':
+            return
+        # Mail the app itself sent (customer replies, delay notices) is never a customer PO.
+        if await session.scalar(select(OutboundEmail.id).where(OutboundEmail.gmail_message_id == identifier)):
+            return
+    data, received, metadata, accepted, skipped = await fetch_message(client, identifier)
+    if own_address and sender_address(metadata.sender) == own_address.casefold():
+        return
     async with session_scope() as session:
         await session.execute(text('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))'),
                               {'key': 'gmail.message:' + identifier})

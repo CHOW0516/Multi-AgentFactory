@@ -27,6 +27,10 @@ def body_only(text):
 
 
 def test_rules_keep_po_words_or_real_files_and_skip_the_rest():
+    for body in ("Live PO notifications", "PO notes", "PO novelty"):
+        assert not is_po_email(email("Release", body), [body_only(body)])
+    assert is_po_email(email("", ""), [pdf("ACME-PO-261216-7354.pdf")])
+    assert is_po_email(email("", "PO No1234"), [body_only("PO No1234")])
     phone_ad = "Your new Redmi Note 12 5G is waiting. Shop now."
     assert not is_po_email(email("Redmi Note 12 5G", phone_ad, "Google <no-reply@accounts.google.com>"), [body_only(phone_ad)])
     assert not is_po_email(email("Thanks!", "Thank you, received."), [body_only("Thank you, received.")])
@@ -135,15 +139,20 @@ async def test_cleanup_moves_only_junk_and_treat_as_po_brings_it_back(
     real = await junk_order(
         db_session, make_order, sender=KNOWN_SENDER, subject="Purchase order 4501", body="Please supply",
     )
+    github = await junk_order(
+        db_session, make_order, sender="notifications@github.com", subject="Release v0.2.2",
+        body="Live PO notifications. Purchase order review.",
+    )
     with_file = await junk_order(
-        db_session, make_order, sender=KNOWN_SENDER, subject="Order", body="", file_name="order.pdf",
+        db_session, make_order, sender=KNOWN_SENDER, subject="", body="", file_name="ACME-PO-261216-7354.pdf",
     )
     upload = await make_order(status="SENDER_REVIEW")  # no email: never touched
 
     assert (await client.post("/api/orders/not-po-cleanup", headers=auth_headers("sales"))).status_code == 403
     response = await client.post("/api/orders/not-po-cleanup", headers=auth_headers("admin"))
     assert response.status_code == 200, response.text
-    assert response.json() == {"moved": 1, "orders": [junk.order_number]}
+    assert response.json()["moved"] == 2
+    assert set(response.json()["orders"]) == {junk.order_number, github.order_number}
     for order, status in ((junk, "NOT_PO"), (real, "SENDER_REVIEW"), (with_file, "SENDER_REVIEW"), (upload, "SENDER_REVIEW")):
         await db_session.refresh(order)
         assert order.status == status

@@ -21,6 +21,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.order.events import flush_events, stage_event
+from app.agents.order.documents import ensure_document
 from app.agents.order.intake import address_of, document_path, sender_customer_ids
 from app.api.settings import effective_settings
 from app.core.audit import write_audit
@@ -719,7 +720,8 @@ async def extract_document(document_id: UUID) -> ExtractDocumentResult:
 
     # Step 2: read the PO (AI call, demo data or an earlier reading of the same file),
     # with no database transaction or lock held.
-    data = await asyncio.to_thread(document_path(document.file_path).read_bytes)
+    path = await ensure_document(document)
+    data = await asyncio.to_thread(path.read_bytes)
     digest = hashlib.sha256(data).hexdigest()
     blocks = await asyncio.to_thread(input_blocks, document)
     extraction, source = await read_purchase_order(document, order_id, blocks, digest)

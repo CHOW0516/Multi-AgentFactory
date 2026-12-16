@@ -244,6 +244,8 @@ async def test_dfm_stock_gate_and_schedule_reply(
     for document_id in (saved["drawing_id"], declined_record["drawing_id"]):
         document = await db_session.get(SourceDocument, UUID(document_id))
         document_path(document.file_path).unlink()
+        document.file_content = None  # Remove the durable copy too, simulating actual loss.
+    await db_session.commit()
     await workflow.tick(datetime.now(UTC) + timedelta(seconds=31))
     refreshed = (await client.get(offered_path, headers=manager)).json()
     assert refreshed["status"] == "DESIGNING" and refreshed["progress"]["design_matches"] == []

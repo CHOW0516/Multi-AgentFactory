@@ -14,6 +14,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.material.service import material_status
+from app.agents.order.documents import ensure_document
 from app.agents.order.events import flush_events, stage_event
 from app.agents.order.extraction import add_customer_for_review, explain_blocking, link_previous, reconcile
 from app.agents.order.intake import (
@@ -215,18 +216,18 @@ async def download_document(
     document = (
         await session.get(SourceDocument, order.source_document_id) if order.source_document_id else None
     )
-    return document_response(document)
+    return await document_response(document)
 
 
-def document_response(document):
+async def document_response(document):
     if document is None:
         raise HTTPException(404, "Order document not found")
     try:
-        path = document_path(document.file_path)
+        path = await ensure_document(document)
+    except FileNotFoundError as error:
+        raise HTTPException(404, "Original file unavailable. Check the connected Gmail account or upload the original PO.") from error
     except ValueError as error:
         raise HTTPException(404, "Order document not found") from error
-    if not path.is_file():
-        raise HTTPException(404, "Order document not found")
     return FileResponse(
         path, media_type=document.mime_type, filename=document.file_name, content_disposition_type="inline"
     )
@@ -266,7 +267,7 @@ async def download_order_attachment(
     documents = await related_documents(
         session, order_id, include_email=has(user, "prices.view"), document_id=document_id,
     )
-    return document_response(documents[0] if documents else None)
+    return await document_response(documents[0] if documents else None)
 
 
 @router.post("/orders/{order_id}/design/drawings", response_model=OrderAttachment, status_code=201)
@@ -308,6 +309,7 @@ async def upload_drawing(
     try:
         session.add(SourceDocument(
             id=identifier, file_path=stored, file_name=name, mime_type=DOCUMENT_TYPES[attachment.suffix],
+            file_content=attachment.content,
             uploaded_by=user.id,
         ))
         existing[digest] = str(identifier)
@@ -493,10 +495,10 @@ async def preview_design_reuse(
     order = await get_or_404(session, Order, order_id)
     run = await workflow.find_run(session, order_id)
     if not run or order.status != "DESIGNING" or run.state != "DESIGNING":
-        return document_response(None)
+        return await document_response(None)
     candidate = await offered_design(session, order, run.attempts or {}, drawing_id, source_order_id)
     resolved = await reusable_plan(session, order, candidate) if candidate else None
-    return document_response(resolved[1] if resolved else None)
+    return await document_response(resolved[1] if resolved else None)
 
 
 @router.post("/orders/{order_id}/design/reuse", response_model=OrderSummary)

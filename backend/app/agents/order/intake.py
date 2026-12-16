@@ -175,6 +175,7 @@ async def store_documents(
                     document = SourceDocument(
                         id=document_id,
                         file_path=stored_path,
+                        file_content=attachment.content,
                         file_name=Path(attachment.filename.replace("\\", "/")).name[:300],
                         mime_type=DOCUMENT_TYPES.get(attachment.suffix, "text/plain"),
                         email_message_id=email.message_id if email else None,

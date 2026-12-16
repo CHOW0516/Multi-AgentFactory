@@ -11,7 +11,8 @@ from email.utils import getaddresses, make_msgid
 from fastapi import HTTPException
 from sqlalchemy import String, cast, or_, select, text
 
-from app.agents.order.intake import MAX_DOCUMENT_BYTES, Attachment, document_path
+from app.agents.order.documents import ensure_document
+from app.agents.order.intake import MAX_DOCUMENT_BYTES, Attachment
 from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import session_scope
@@ -251,7 +252,8 @@ async def validate_email(session, row):
         document = await session.get(SourceDocument, uuid.UUID(identifier))
         if not document or order.source_document_id != document.id:
             raise ValueError('Attachment is not an app-stored document belonging to this order')
-        content = await asyncio.to_thread(document_path(document.file_path).read_bytes)
+        path = await ensure_document(document)
+        content = await asyncio.to_thread(path.read_bytes)
         item = Attachment(document.file_name, content)
         total += len(content)
         if not signature_ok(item) or total > MAX_DOCUMENT_BYTES:

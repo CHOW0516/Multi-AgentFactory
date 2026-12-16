@@ -4,7 +4,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, LargeBinary, Numeric, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -47,6 +47,8 @@ class SourceDocument(TableBase):
     __tablename__ = "source_documents"
 
     file_path: Mapped[str] = mapped_column(String(500))
+    # A durable copy for workers and cloud instances with ephemeral local storage.
+    file_content: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     file_name: Mapped[str] = mapped_column(String(300))
     mime_type: Mapped[str] = mapped_column(String(120))
     email_message_id: Mapped[str | None] = mapped_column(String(300), index=True)

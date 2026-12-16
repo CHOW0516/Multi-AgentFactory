@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 
-from app.agents.order.intake import document_path
+from app.agents.order.documents import ensure_document
 from app.core.config import settings
 from app.core.db import get_session
 from app.core.permissions import require
@@ -119,7 +119,8 @@ async def email_attachment(identifier: uuid.UUID, document_id: uuid.UUID, sessio
     document = await session.get(SourceDocument, document_id)
     if not document or document.email_message_id != row.rfc822_message_id:
         raise HTTPException(404, 'Attachment not found')
-    path = document_path(document.file_path)
-    if not path.is_file():
-        raise HTTPException(404, 'Attachment unavailable')
+    try:
+        path = await ensure_document(document)
+    except (FileNotFoundError, ValueError) as error:
+        raise HTTPException(404, 'Attachment unavailable') from error
     return FileResponse(path, media_type=document.mime_type, filename=document.file_name)

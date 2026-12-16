@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from sqlalchemy import and_, or_, select
 
+from app.agents.order.documents import ensure_document
 from app.agents.order.intake import MAX_DOCUMENT_BYTES, document_path
 from app.core.audit import write_audit
 from app.models import Machine, Material, Order, OrderLine, Part, Routing, SourceDocument, WorkflowRun
@@ -117,6 +118,7 @@ async def verify_drawing(document, expected=None):
     if not document or document.mime_type not in DRAWING_MIME_TYPES:
         return None
     try:
+        await ensure_document(document)
         digest = await asyncio.to_thread(file_digest, document.file_path)
     except (OSError, ValueError):
         return None

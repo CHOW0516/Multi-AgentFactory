@@ -16,7 +16,7 @@ AUTOMATED_SENDER = re.compile(
     re.IGNORECASE,
 )
 PO_WORDS = re.compile(
-    r"purchase\s*order|\bP\.?\s?O\.?\s*(?:no\.?|number|num|#|:)|\bPO[\s#:_-]*\d"
+    r"\bpurchase\s*orders?\b|\bP\.?\s?O\.?\s*(?:(?:no|number|num)(?:\b|(?=\d))|#|:)|\bPO[\s#:_-]*\d"
     r"|采购订单|采購訂單|订购单|訂購單|pesanan\s+belian",
     re.IGNORECASE,
 )
@@ -35,6 +35,8 @@ def document_like(attachment: Attachment) -> bool:
 
 
 def is_po_email(email: EmailMetadata, attachments: list[Attachment]) -> bool:
+    if address_of(email.sender) in {"notifications@github.com", "noreply@github.com"}:
+        return False
     documents = [attachment for attachment in attachments if document_like(attachment)]
     text = " ".join([email.subject or "", (email.body or "")[:BODY_CHARS], *(item.filename for item in documents)])
     if PO_WORDS.search(text):
