@@ -747,6 +747,9 @@ async def mark_message_sent(
     return message
 
 
+REPLY_STATES = ("REPLY_DRAFTED", "WAITING_CUSTOMER", "DECLINED")
+
+
 class ReplyApproval(BaseModel):
     message_id: UUID
     recipient: str
@@ -760,6 +763,11 @@ async def send_message_by_gmail(
     user: User = Depends(require("orders.review")),
 ):
     """Send the reply to the customer from the shared Gmail, then mark it sent. Never sends twice."""
+    return await send_reply_by_gmail(session, user, order_id, approval)
+
+
+async def send_reply_by_gmail(session: AsyncSession, user: User, order_id: UUID, approval: ReplyApproval | None):
+    """Shared by the order page button and Ping's one-tap card. Raises HTTPException with a plain reason."""
     from app.mail.outbound import reply_recipient, send_customer_reply
 
     order = await workflow.lock_order(session, order_id)
@@ -768,7 +776,7 @@ async def send_message_by_gmail(
     message = await latest_message(session, order_id)
     if message.status != "draft":
         return message
-    if order.status not in ("REPLY_DRAFTED", "WAITING_CUSTOMER", "DECLINED"):
+    if order.status not in REPLY_STATES:
         raise HTTPException(409, "This order has changed. Review the current order before replying.")
     if approval and (approval.message_id != message.id or approval.recipient != (await reply_recipient(session, order))[1]):
         raise HTTPException(409, "The draft or recipient changed. Review the updated reply before sending.")
