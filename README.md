@@ -104,10 +104,10 @@ flowchart LR
 
 Factory Commit is deployment-ready out of the box using [render.yaml](render.yaml) and [deploy/render/Dockerfile](deploy/render/Dockerfile).
 
-| Component | Recommended Provider | Role |
+| Component | Provider | Role |
 | :--- | :--- | :--- |
 | **Backend & Agents** | [Render](https://render.com) | Hosts FastAPI, WebSockets, and all embedded agents (`EMBED_WORKERS=true`) |
-| **PostgreSQL 16** | [Supabase](https://supabase.com) *(or [Neon](https://neon.tech))* | Shared relational database (use Session Pooler + `?ssl=require`) |
+| **PostgreSQL 16** | [Supabase](https://supabase.com) | Shared relational database (use Session Pooler + `?ssl=require`) |
 | **RabbitMQ** | [CloudAMQP](https://www.cloudamqp.com) | Managed AMQPS broker for agent orchestration |
 | **Desktop Distribution** | GitHub Actions & Releases | Builds and publishes signed/unsigned Windows `.exe` installers |
 
