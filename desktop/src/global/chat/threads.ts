@@ -134,7 +134,7 @@ export function useThreads(includeNotices = false) {
   });
 }
 
-export function useChatMessages(threadId: string | null, includeNotices = false) {
+export function useChatMessages(threadId: string | null, includeNotices = false, poll = true) {
   const account = useChatAccount();
   const key = messagesKey(account, threadId ?? undefined);
   return useInfiniteQuery({
@@ -147,17 +147,17 @@ export function useChatMessages(threadId: string | null, includeNotices = false)
       return apiFetch<MessagePage>(`/chat/threads/${threadId}/messages${params.size ? `?${params}` : ""}`);
     },
     getNextPageParam: (page) => page.before,
-    refetchInterval: (query) => query.state.data?.pages[0]?.entries.some((entry) => entry.status === "queued" || entry.status === "running")
-      ? 2_500 : 20_000,
+    refetchInterval: (query) => {
+      if (!poll) return false;
+      return query.state.data?.pages[0]?.entries.some((entry) => entry.status === "queued" || entry.status === "running")
+        ? 2_500 : 20_000;
+    },
   });
 }
 
 /** Tracks live WS tool-step progress and streamed tokens per in-flight entry in a thread. */
 export function useLiveChatProgress(threadId: string | null): Record<string, LiveTurnProgress> {
   const [byEntry, setByEntry] = useState<Record<string, LiveTurnProgress>>({});
-  const cache = useQueryClient();
-  const account = useChatAccount();
-
   useEffect(() => {
     setByEntry({});
   }, [threadId]);
@@ -166,9 +166,6 @@ export function useLiveChatProgress(threadId: string | null): Record<string, Liv
     if (!threadId || data.thread_id !== threadId) return;
     const entryId = data.entry_id;
     if (data.phase === "done") {
-      // Backend emits `done` after DB commit; refresh immediately while keeping streamed text visible until answer renders.
-      void cache.invalidateQueries({ queryKey: messagesKey(account, threadId) });
-      void cache.invalidateQueries({ queryKey: threadsKey(account) });
       setTimeout(() => {
         setByEntry((prev) => {
           if (!(entryId in prev)) return prev;
@@ -215,13 +212,18 @@ export function useChatLiveUpdates() {
     void cache.invalidateQueries({ queryKey: threadsKey(account) });
     void cache.invalidateQueries({ queryKey: messagesKey(account, data.thread_id) });
   });
+  useLiveEvents(["chat_progress"], ({ data }) => {
+    if (data.phase !== "done") return;
+    void cache.invalidateQueries({ queryKey: messagesKey(account, data.thread_id) });
+    void cache.invalidateQueries({ queryKey: threadsKey(account) });
+  });
   useLiveEvents(["chat_proposal_changed"], () => {
     void cache.invalidateQueries({ queryKey: messagesKey(account) });
     void cache.invalidateQueries({ queryKey: ["action-proposals"] });
   });
 }
 
-export function usePOChatNoticeUpdates(orderWithoutChat?: string) {
+export function usePOChatNoticeUpdates(discoverOrderChats = false) {
   const cache = useQueryClient();
   const account = useChatAccount();
   const userId = useAuthStore((state) => state.user?.id);
@@ -237,8 +239,8 @@ export function usePOChatNoticeUpdates(orderWithoutChat?: string) {
     refreshOrderChats();
   });
   useLiveEvents(["approval_created"], refreshOrderChats);
-  useLiveEvents(["order_state_changed"], ({ data }) => {
-    if (data.order_id === orderWithoutChat) {
+  useLiveEvents(["order_state_changed"], () => {
+    if (discoverOrderChats) {
       // Intake can receive a notice before the order is identified and eligible for a PO chat.
       void cache.invalidateQueries({ queryKey: noticeThreadsKey(account) });
     }

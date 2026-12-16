@@ -1,4 +1,5 @@
 """Gmail ingress reuses the existing MIME, reply and document intake services."""
+import asyncio
 import base64
 import re
 from email.utils import getaddresses
@@ -10,6 +11,7 @@ from sqlalchemy import select, text
 from app.agents.order import replies
 from app.agents.order.intake import MAX_DOCUMENT_BYTES, Attachment, store_documents
 from app.agents.order.mail import message_parts, report_skipped
+from app.agents.order.po_filter import gmail_po_attachments
 from app.core.config import settings
 from app.core.db import session_scope
 from app.core.permissions import users_with
@@ -76,7 +78,9 @@ async def process_message(client, identifier, own_address=None):
             await session.flush()
         try:
             if not await replies.capture(metadata, accepted):
-                await store_documents(accepted, email=metadata)
+                po_files = await asyncio.to_thread(gmail_po_attachments, metadata, accepted)
+                if po_files:
+                    await store_documents(po_files, email=metadata)
             if skipped:
                 await report_skipped(metadata, skipped, dedupe_key=f'gmail:{identifier}:skipped')
         except Exception:

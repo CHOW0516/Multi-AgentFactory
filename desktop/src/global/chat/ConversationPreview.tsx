@@ -1,11 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from "react";
+import { useLiveEvents } from "../../api/client";
 import { useText } from "../../i18n/locale";
 import { orderNoticeText, workflowText } from "./POChatActivity";
 import { pingWidth, placePreview, type Point, type Size } from "./ping-placement";
-import { useChatMessages, type ChatThread } from "./threads";
+import { useChatAccount, useChatMessages, type ChatThread } from "./threads";
 
 const previewDuration = 6_000;
 type PreviewMessage = { key: string; text: string; timestamp: string };
+export type ChatPreview = PreviewMessage & { thread: ChatThread; shownAt?: number };
 type MessagePage = NonNullable<ReturnType<typeof useChatMessages>["data"]>["pages"][number];
 
 function pingMessages(page: MessagePage, t: ReturnType<typeof useText>) {
@@ -31,65 +33,108 @@ function pingMessages(page: MessagePage, t: ReturnType<typeof useText>) {
   return messages;
 }
 
-export function ConversationPreview({ thread, ping, viewport, open, since, onOpen }: {
+function PreviewSource({ thread, poll, open, onMessages }: {
   thread: ChatThread;
+  poll: boolean;
+  open: boolean;
+  onMessages: (thread: ChatThread, messages: PreviewMessage[]) => void;
+}) {
+  const t = useText();
+  const { data, refetch } = useChatMessages(thread.id, Boolean(thread.order_id), poll);
+  const page = data?.pages[0];
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (poll && wasOpen.current && !open) void refetch({ cancelRefetch: false });
+    wasOpen.current = open;
+  }, [open, poll, refetch]);
+  useEffect(() => {
+    if (page) onMessages(thread, pingMessages(page, t));
+  }, [onMessages, page, t, thread]);
+  return null;
+}
+
+export function ConversationPreview({ selected, threads, ping, viewport, open, since, seen, pending, setPending, onOpen }: {
+  selected?: ChatThread | null;
+  threads: ChatThread[];
   ping: Point;
   viewport: Size;
   open: boolean;
   since: number;
-  onOpen: () => void;
+  seen: Set<string>;
+  pending: ChatPreview[];
+  setPending: Dispatch<SetStateAction<ChatPreview[]>>;
+  onOpen: (thread: ChatThread) => void;
 }) {
-  const t = useText();
-  const { data, refetch } = useChatMessages(thread.id, Boolean(thread.order_id));
-  const page = data?.pages[0];
-  const wasOpen = useRef(open);
-  const seen = useRef(new Set<string>());
-  const [pending, setPending] = useState<PreviewMessage[]>([]);
+  const account = useChatAccount();
+  const [watched, setWatched] = useState<Set<string>>(() => new Set());
   const preview = open ? undefined : pending[0];
   const [height, setHeight] = useState(64);
   const bubble = useRef<HTMLButtonElement>(null);
   const width = Math.min(260, Math.max(0, viewport.width - 16));
   const placement = placePreview(ping, viewport, { width, height });
 
-  useEffect(() => {
-    if (wasOpen.current && !open) void refetch({ cancelRefetch: false });
-    wasOpen.current = open;
-  }, [open, refetch]);
+  function watch(id: string) {
+    setWatched((current) => current.has(id) ? current : new Set([...current, id]));
+  }
+  useLiveEvents(["chat_thread_changed"], ({ data }) => watch(data.thread_id));
+  useLiveEvents(["chat_progress"], ({ data }) => { if (data.phase === "done") watch(data.thread_id); });
+  useLiveEvents(["order_state_changed", "approval_created"], ({ data }) => watch(data.order_id));
+  useLiveEvents(["notification"], ({ data }) => {
+    const userId = account?.split(":")[0];
+    if (data.user_ids.length && !data.user_ids.includes(userId ?? "")) return;
+    const orderId = data.link?.match(/^\/orders\/([^/?#]+)/)?.[1];
+    if (orderId) watch(orderId);
+  });
 
   useEffect(() => {
     if (open) setPending((current) => current.length ? [] : current);
-    if (!page) return;
-    const arrivals: PreviewMessage[] = [];
-    for (const message of pingMessages(page, t)) {
-      if (seen.current.has(message.key)) continue;
-      seen.current.add(message.key);
-      if (!open && Date.parse(message.timestamp) >= since) arrivals.push(message);
+  }, [open, setPending]);
+
+  const onMessages = useCallback((thread: ChatThread, messages: PreviewMessage[]) => {
+    const arrivals: ChatPreview[] = [];
+    for (const message of messages) {
+      const key = `${thread.id}:${message.key}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (!open && Date.parse(message.timestamp) >= since) arrivals.push({ ...message, thread });
     }
     if (arrivals.length) {
       arrivals.sort((first, second) => Date.parse(first.timestamp) - Date.parse(second.timestamp));
       setPending((current) => [...current, ...arrivals]);
     }
-  }, [open, page, since, t]);
+  }, [open, seen, setPending, since]);
 
   useEffect(() => {
     if (!preview) return;
+    if (preview.shownAt === undefined) {
+      const shownAt = Date.now();
+      setPending((current) => current[0] === preview ? [{ ...preview, shownAt }, ...current.slice(1)] : current);
+      return;
+    }
     const timer = window.setTimeout(() => {
       setPending((current) => current[0] === preview ? current.slice(1) : current);
-    }, previewDuration);
+    }, Math.max(0, preview.shownAt + previewDuration - Date.now()));
     return () => window.clearTimeout(timer);
-  }, [preview]);
+  }, [preview, setPending]);
 
   useLayoutEffect(() => {
     const element = bubble.current;
     if (element) setHeight(element.getBoundingClientRect().height);
   }, [preview, width]);
 
-  if (!preview) return null;
   const tailX = Math.max(10, Math.min(width - 18, ping.x + pingWidth / 2 - placement.x - 4));
   const style = { left: placement.x - ping.x, top: placement.y - ping.y, width, "--ping-tail-x": `${tailX}px` } as CSSProperties;
-  return <button ref={bubble} type="button" className="ping-conversation-preview" data-side={placement.side}
+  const activity = threads.filter((thread) => !thread.archived &&
+    (watched.has(thread.id) || Boolean(thread.order_id && watched.has(thread.order_id))
+      || Date.parse(thread.last_message_at ?? "") >= since));
+  const sources = selected ? [selected, ...activity.filter((thread) => thread.id !== selected.id)] : activity;
+  return <>
+    {sources.map((thread) => <PreviewSource key={thread.id} thread={thread}
+      poll={thread.id === selected?.id} open={open} onMessages={onMessages} />)}
+    {preview && <button ref={bubble} type="button" className="ping-conversation-preview" data-side={placement.side}
     style={style}
-    onClick={onOpen}>
+    onClick={() => onOpen(preview.thread)}>
     <span>{preview.text}</span>
-  </button>;
+  </button>}
+  </>;
 }

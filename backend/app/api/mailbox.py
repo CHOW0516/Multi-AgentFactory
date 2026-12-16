@@ -89,9 +89,9 @@ async def mailbox_threads(session=Depends(get_session), user=Depends(require('em
         messages = sorted(thread['messages'], key=lambda item: item[1])
         received = [row for kind, _, row in messages if kind == 'received']
         sent = [row for kind, _, row in messages if kind == 'sent']
-        thread_orders = [order for row in received for order in created.get(row.rfc822_message_id, [])]
-        thread_orders += [orders[row.order_id] for row in received + sent
-                          if row.order_id in orders and orders[row.order_id] not in thread_orders]
+        created_here = [order for row in received for order in created.get(row.rfc822_message_id, [])]
+        thread_orders = created_here + [orders[row.order_id] for row in received + sent
+                          if row.order_id in orders and orders[row.order_id] not in created_here]
         order = thread_orders[-1] if thread_orders else None
         reply = next((replies[row.customer_reply_id] for row in reversed(received) if row.customer_reply_id in replies), None)
         last_kind, last_at, last = messages[-1]
@@ -108,6 +108,7 @@ async def mailbox_threads(session=Depends(get_session), user=Depends(require('em
             'intake_error': any(row.status == 'error' for row in received),
             'send_failed': any(row.status in ('failed', 'unknown') for row in sent),
             'sent_count': len(sent),
+            'orders_created': len({order.id for order in created_here if order.status not in ('NOT_PO', 'NOT_A_PO')}),
             'order': {'id': order.id, 'order_number': order.order_number, 'status': order.status,
                       'customer_id': order.customer_id, 'customer_name': customers.get(order.customer_id)} if order else None,
             'reply': {'verdict': reply.verdict, 'status': reply.status} if reply else None,

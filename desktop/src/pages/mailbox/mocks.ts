@@ -10,7 +10,7 @@ function summary(index: number, extra: Partial<ThreadSummary>): ThreadSummary {
   return {
     id: `mail-${index}`, subject: `PO ${order.po_number}`, sender: `${order.customer_name} <purchasing@example.invalid>`,
     recipient: null, snippet: `Please find attached our PO ${order.po_number}.`, last_at: hoursAgo(index * 5 + 1),
-    last_from_us: false, message_count: 1, has_attachment: true, intake_error: false, send_failed: false, sent_count: 0,
+    last_from_us: false, message_count: 1, has_attachment: true, intake_error: false, send_failed: false, sent_count: 0, orders_created: 1,
     order: { id: order.id, order_number: order.order_number, status: order.status, customer_id: order.customer_id, customer_name: order.customer_name },
     reply: null, ...extra,
   };
@@ -18,13 +18,13 @@ function summary(index: number, extra: Partial<ThreadSummary>): ThreadSummary {
 
 const threads: ThreadSummary[] = [
   summary(0, { message_count: 2, sent_count: 1, last_from_us: true, snippet: "Thank you for your order. We confirm delivery…" }),
-  summary(1, { subject: "Re: New delivery date", message_count: 3, sent_count: 1, has_attachment: false,
+  summary(1, { subject: "Re: New delivery date", orders_created: 0, message_count: 3, sent_count: 1, has_attachment: false,
     reply: { verdict: "accepts", status: "open" }, snippet: "OK, the new date works for us." }),
   summary(2, {}),
-  { ...summary(3, {}), id: "mail-not-po", subject: "December price list", sender: "newsletter@supplier.example",
+  { ...summary(3, {}), id: "mail-not-po", orders_created: 0, subject: "December price list", sender: "newsletter@supplier.example",
     snippet: "Our new prices for steel bar…", has_attachment: false,
     order: { ...summary(3, {}).order!, status: "NOT_PO" } },
-  { ...summary(4, {}), id: "mail-error", subject: "Scanned PO", order: null, intake_error: true, snippet: "" },
+  { ...summary(4, {}), id: "mail-error", orders_created: 0, subject: "Scanned PO", order: null, intake_error: true, snippet: "" },
   summary(5, {}),
 ];
 

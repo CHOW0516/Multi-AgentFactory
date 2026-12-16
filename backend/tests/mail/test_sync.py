@@ -3,6 +3,7 @@ import secrets
 from datetime import UTC, datetime
 from email.message import EmailMessage
 from io import BytesIO
+from pathlib import Path
 
 import httpx
 import pytest
@@ -13,7 +14,7 @@ from app.agents.order import extraction
 from app.core.config import settings
 from app.mail import google, sync
 from app.mail.content import plain_html, signature_ok
-from app.models import Customer, DepartmentPermission, Notification, Order, SourceDocument
+from app.models import Customer, CustomerReply, DepartmentPermission, Notification, Order, SourceDocument
 from app.models.mail import InboundMessage, OutboundEmail
 
 
@@ -187,3 +188,53 @@ async def test_own_sent_mail_is_not_taken_as_a_po(db_session, connection, gmail,
     await sync.poll_once()
     assert await db_session.scalar(select(func.count()).select_from(InboundMessage)) == 0
     assert await db_session.scalar(select(func.count()).select_from(Order)) == 0
+
+
+async def test_gmail_counts_only_the_new_po(db_session, connection, gmail, users, mail_order, client, auth_headers):
+    mail_order.po_number = "PO-OLDER"
+    mail_order.status = "WAITING_CUSTOMER"
+    await db_session.commit()
+
+    def raw(identifier, subject, text, files=()):
+        msg = EmailMessage()
+        msg["From"], msg["To"], msg["Subject"] = "buyer@example.invalid", "organisation@example.invalid", subject
+        msg["Message-ID"] = f"<{identifier}@example.invalid>"
+        msg.set_content(text)
+        for filename, payload in files:
+            msg.add_attachment(payload, maintype="application", subtype="pdf", filename=filename)
+        return {"threadId": identifier, "internalDate": str(int(datetime.now(UTC).timestamp() * 1000)),
+                "raw": base64.urlsafe_b64encode(msg.as_bytes()).decode()}
+
+    sample = Path(__file__).parents[1] / "domain" / "fixtures" / "pos" / "01-standard.pdf"
+    ordinary_pdf = BytesIO()
+    canvas = Canvas(ordinary_pdf)
+    canvas.drawString(40, 600, "Meeting agenda: factory visit and next week's training session")
+    canvas.save()
+    agenda = ordinary_pdf.getvalue()
+    data = {
+        "new-po": raw("new-po", "Purchase order attached", "Please see the documents.",
+                      [("01-standard.pdf", sample.read_bytes()), ("agenda.pdf", agenda)]),
+        "ordinary": raw("ordinary", "Factory visit agenda", "See you next week.", [("agenda.pdf", agenda)]),
+        "reply": raw("reply", "Re: PO-OLDER", "The date works for us."),
+        "quoted": raw("quoted", "Re: Purchase order 123", "Thanks!\n> Purchase order 123"),
+    }
+    data["duplicate"] = data["new-po"]
+    gmail.routes[("GET", "/gmail/v1/users/me/history")] = {
+        "historyId": "101",
+        "history": [{"messagesAdded": [{"message": {"id": identifier}} for identifier in data]}],
+    }
+    for identifier, value in data.items():
+        gmail.routes[("GET", f"/gmail/v1/users/me/messages/{identifier}")] = value
+
+    await sync.poll_once()
+    await sync.poll_once()
+    assert await db_session.scalar(select(func.count()).select_from(Order)) == 2
+    assert await db_session.scalar(select(func.count()).select_from(CustomerReply)) == 1
+    assert await db_session.scalar(select(func.count()).select_from(InboundMessage)) == 5
+    result = await client.get("/api/mailbox/threads", headers=auth_headers("sales"))
+    assert result.status_code == 200
+    rows = {row["subject"]: row for row in result.json()["threads"]}
+    assert rows["Purchase order attached"]["orders_created"] == 1
+    assert rows["Factory visit agenda"]["orders_created"] == 0
+    assert rows["Re: Purchase order 123"]["orders_created"] == 0
+    assert rows["Re: PO-OLDER"]["orders_created"] == 0 and rows["Re: PO-OLDER"]["reply"]

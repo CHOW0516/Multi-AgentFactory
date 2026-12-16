@@ -60,7 +60,10 @@ export const useGuide = create<GuideState>((set, get) => ({
 
 /** The element a guide step or glow points at (HTML or SVG). */
 export function findSpot(target: string): Element | null {
-  return document.querySelector(`[data-guide="${target.replace(/["\\]/g, "\\$&")}"]`);
+  const selector = `[data-guide="${target.replace(/["\\]/g, "\\$&")}"]`;
+  return Array.from(document.querySelectorAll(selector)).find((element) =>
+    !element.closest("[hidden], [aria-hidden='true']") &&
+    (typeof element.checkVisibility !== "function" || element.checkVisibility({ visibilityProperty: true }))) ?? null;
 }
 
 /** Orders stuck on something this user can fix (Ping's badge and "Needs you" list). */

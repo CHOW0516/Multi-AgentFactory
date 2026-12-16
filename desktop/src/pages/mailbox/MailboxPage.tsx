@@ -30,6 +30,7 @@ export interface ThreadSummary {
   intake_error: boolean;
   send_failed: boolean;
   sent_count: number;
+  orders_created?: number;
   order: { id: string; order_number: string; status: OrderState; customer_id: string | null; customer_name: string | null } | null;
   reply: { verdict: Verdict; status: "open" | "accepted" | "rejected" | "ignored" } | null;
 }
@@ -56,7 +57,7 @@ interface ThreadDetail { id: string; subject: string; messages: ThreadMessage[];
 
 export const FOLDERS = [
   { key: "inbox", label: "Inbox", match: () => true },
-  { key: "orders", label: "Orders created", match: (thread: ThreadSummary) => Boolean(thread.order && thread.order.status !== "NOT_PO") },
+  { key: "orders", label: "Orders created", match: (thread: ThreadSummary) => (thread.orders_created ?? 0) > 0 },
   { key: "review", label: "Needs review", match: needsReview },
   { key: "replies", label: "Customer replies", match: (thread: ThreadSummary) => thread.reply !== null },
   { key: "sent", label: "Sent", match: (thread: ThreadSummary) => thread.sent_count > 0 },

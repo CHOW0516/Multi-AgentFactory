@@ -78,22 +78,35 @@ export function GuideOverlay() {
     }
     const target = step.target;
     const began = Date.now();
-    let scrolled = false;
+    let scrolled: Element | null = null;
     let clicked: Element | null = null;
     // Pressing the highlighted button is the step: move on. Typing in a highlighted field is not.
-    const advance = () => window.setTimeout(next, 250);
+    let advanceTimer: number | undefined;
+    const advance = () => {
+      window.clearTimeout(advanceTimer);
+      advanceTimer = window.setTimeout(next, 250);
+    };
     const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     const timer = window.setInterval(() => {
+      if (!onPage(step.path, locationRef.current)) return;
       const element = findSpot(target);
       if (!element) {
+        if (clicked) clicked.removeEventListener("click", advance);
+        clicked = null;
+        scrolled = null;
+        if (boxRef.current) {
+          boxRef.current = null;
+          setBox(null);
+          placeMascot(null, null);
+        }
         if (Date.now() - began > FIND_FOR_MILLISECONDS) setSearching(false);
         return;
       }
-      if (!scrolled) {
+      if (scrolled !== element) {
         if ("scrollIntoView" in element && typeof element.scrollIntoView === "function") {
           element.scrollIntoView({ block: "center", behavior: reducedMotion ? "auto" : "smooth" });
         }
-        scrolled = true;
+        scrolled = element;
       }
       if (element !== clicked && !target.startsWith("field:")) {
         clicked?.removeEventListener("click", advance);
@@ -112,6 +125,7 @@ export function GuideOverlay() {
     }, 150);
     return () => {
       window.clearInterval(timer);
+      window.clearTimeout(advanceTimer);
       clicked?.removeEventListener("click", advance);
     };
   }, [step, placeMascot, next]);
