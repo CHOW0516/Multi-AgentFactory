@@ -31,7 +31,13 @@
 }
 .live-connection[data-state="disconnected"] i,
 .live-connection[data-state="stale"] i { background: var(--color-danger); }
-.live-connection .button { padding: 4px 9px; font-size: 12px; }
+.app-refresh[data-result="success"] { color: var(--color-success); }
+.app-refresh[data-result="failed"] { color: var(--color-danger); }
+.app-refresh[aria-busy="true"] { cursor: progress; color: var(--color-accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .app-refresh[aria-busy="true"] svg { animation: app-refresh-spin 900ms linear infinite; }
+}
+@keyframes app-refresh-spin { to { transform: rotate(360deg); } }
 @media (max-width: 760px) {
   .shell-topbar:has(.live-connection) .shell-brand { display: none; }
 }

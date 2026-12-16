@@ -8,7 +8,7 @@
 // With VITE_USE_MOCKS=true every request is answered by a registered mock (404 if none),
 // and emitMockEvent() feeds useLiveEvents instead of the real WebSocket.
 
-import { QueryClient } from "@tanstack/react-query";
+import { onlineManager, QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useAuthStore } from "../shell/auth-store";
 import type { LiveEvent, LiveEventType } from "./types";
@@ -133,16 +133,25 @@ export function useLiveConnectionStatus(): LiveConnectionStatus {
   return useSyncExternalStore(subscribeConnection, () => connectionStatus);
 }
 
-async function resyncLiveQueries(current: WebSocket): Promise<void> {
+async function resyncLiveQueries(current: WebSocket | null): Promise<boolean> {
   const token = socketToken;
-  if (socket !== current || token !== useAuthStore.getState().token) return;
-  setConnectionStatus("recovering");
+  if (current && (socket !== current || token !== useAuthStore.getState().token)) return false;
+  if (current) setConnectionStatus("recovering");
   try {
     await queryClient.invalidateQueries({ refetchType: "active" }, { throwOnError: true });
-    if (socket === current && token === useAuthStore.getState().token) setConnectionStatus("live");
+    const refreshed = onlineManager.isOnline() && !queryClient.getQueryCache().findAll({ type: "active" })
+      .some((query) => query.state.fetchStatus === "paused");
+    if (current && socket === current && token === useAuthStore.getState().token) setConnectionStatus(refreshed ? "live" : "stale");
+    return refreshed;
   } catch {
-    if (socket === current && token === useAuthStore.getState().token) setConnectionStatus("stale");
+    if (current && socket === current && token === useAuthStore.getState().token) setConnectionStatus("stale");
+    return false;
   }
+}
+
+// HTTP reads can still succeed while the live event connection is reconnecting.
+export function refreshAppData(): Promise<boolean> {
+  return resyncLiveQueries(socket?.readyState === WebSocket.OPEN ? socket : null);
 }
 
 export function retryLiveSync(): void {

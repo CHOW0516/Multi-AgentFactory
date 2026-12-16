@@ -963,6 +963,9 @@ Disconnected	已断开	Terputus
 Connecting	正在连接	Menyambung
 Reconnecting	正在重连	Menyambung semula
 Refreshing	正在刷新	Memuat semula
+Refresh app data	刷新应用数据	Muat semula data aplikasi
+Data refreshed	数据已刷新	Data dimuat semula
+Some data could not be refreshed. Try again.	部分数据无法刷新，请重试。	Sesetengah data tidak dapat dimuat semula. Cuba lagi.
 Live	实时	Langsung
 Data stale	数据已过时	Data lapuk
 Breakdown	故障	Kerosakan

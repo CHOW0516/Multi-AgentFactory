@@ -77,6 +77,35 @@ it("keeps one current connection through StrictMode effect replay", async () => 
   expect(FakeWebSocket.instances).toHaveLength(2);
 });
 
+it("refreshes open data once while disconnected and leaves the current draft in place", async () => {
+  let finish!: (value: string) => void;
+  const load = vi.fn(() => new Promise<string>((resolve) => { finish = resolve; }));
+  queryClient.setQueryData(["orders", "repeat"], "old");
+  function View() {
+    useQuery({ queryKey: ["orders", "repeat"], queryFn: load });
+    return <><ConnectionStatus /><input aria-label="Draft" /></>;
+  }
+  render(<QueryClientProvider client={queryClient}><View /></QueryClientProvider>);
+  const button = screen.getByRole("button", { name: "Refresh app data" });
+  fireEvent.change(screen.getByLabelText("Draft"), { target: { value: "reuse drawing" } });
+  fireEvent.click(button);
+  expect(button).toBeDisabled();
+  fireEvent.click(button);
+  expect(load).toHaveBeenCalledOnce();
+  await act(async () => finish("fresh"));
+  expect(queryClient.getQueryData(["orders", "repeat"])).toBe("fresh");
+  expect(screen.getByLabelText("Draft")).toHaveValue("reuse drawing");
+  expect(screen.getByRole("status")).toHaveTextContent("Live disconnected");
+  expect(button).toHaveAttribute("data-tooltip", "Data refreshed");
+  act(() => vi.advanceTimersByTime(2000));
+  expect(button).toHaveAttribute("data-tooltip", "Refresh app data");
+  load.mockRejectedValueOnce(new Error("No service"));
+  await act(async () => { fireEvent.click(button); });
+  expect(button).toHaveAttribute("data-result", "failed");
+  expect(button).toBeEnabled();
+  expect(queryClient.getQueryData(["orders", "repeat"])).toBe("fresh");
+});
+
 it("refreshes active floor and open-inspector queries after reconnect", async () => {
   const floor = vi.fn(async () => "new floor");
   const inspector = vi.fn(async () => "new inspector");

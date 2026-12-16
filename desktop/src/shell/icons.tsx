@@ -44,6 +44,7 @@ const PATHS: Record<string, string> = {
   "stage-not-required": "M5 12h11m-3-3 3 3-3 3M19 7v10",
   warning: "M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0ZM12 9v4m0 4h.01",
   check: "M5 13l4 4L19 7",
+  refresh: "M20 10a8 8 0 0 0-13.7-3.7L4 9m0-5v5h5M4 14a8 8 0 0 0 13.7 3.7L20 15m0 5v-5h-5",
   play: "M6 4l14 8-14 8V4z",
   bolt: "M13 2L4 14h7l-1 8 9-12h-7l1-8z",
   help: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm-2.5 6.5a2.5 2.5 0 0 1 4.9.8c0 1.7-2.4 2-2.4 3.4m0 3.3h.01",
