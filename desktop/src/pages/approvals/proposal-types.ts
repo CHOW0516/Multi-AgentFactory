@@ -1,8 +1,8 @@
 import type { DesignMatch, DesignPlan } from "../../api/types";
 
-export type ProposalKind = "schedule" | "machine_status" | "breakdown" | "stock_count" | "send_email" | "confirm_fields" | "reuse_design" | "approve_plan" | "add_part" | "calibrate_routing";
+export type ProposalKind = "schedule" | "machine_status" | "breakdown" | "stock_count" | "send_email" | "confirm_fields" | "reuse_design" | "approve_plan" | "add_part" | "calibrate_routing" | "send_reply";
 /** Kinds that Ping's chat card can apply with one tap. */
-export const oneTapKinds: ProposalKind[] = ["confirm_fields", "reuse_design", "approve_plan", "add_part", "calibrate_routing"];
+export const oneTapKinds: ProposalKind[] = ["confirm_fields", "reuse_design", "approve_plan", "add_part", "calibrate_routing", "send_reply"];
 export type ProposalStatus = "pending" | "applied" | "rejected" | "stale" | "superseded";
 export type EmailDeliveryStatus = "draft" | "approved" | "sending" | "sent" | "failed" | "unknown";
 
@@ -68,6 +68,13 @@ interface ChangeByKind {
     document_ids: string[];
     delivery_policy: string;
   };
+  send_reply: {
+    po_number: string | null;
+    recipient: string;
+    subject: string;
+    body: string;
+    on_po_thread: boolean;
+  };
   calibrate_routing: {
     part_number: string;
     machine_code: string;
@@ -109,6 +116,7 @@ export const proposalLabels: Record<ProposalKind, string> = {
   approve_plan: "Approve plan",
   add_part: "Add part",
   calibrate_routing: "Calibrate routing",
+  send_reply: "Send customer reply",
 };
 
 export const proposalStatuses: Record<ProposalStatus, string> = {

@@ -169,3 +169,30 @@ it("shows which part an add-part card copies from, with one-tap Apply", async ()
   expect(screen.getByText(/AL-01 0\.5/)).toBeInTheDocument();
   expect(screen.getByTestId("chat-proposal-apply")).toBeInTheDocument();
 });
+
+{
+  let reply: ActionProposal = {
+    ...base, id: "reply-1", kind: "send_reply", target_label: "SO-2026-0090",
+    change: {
+      po_number: "ACME-QA1201-01", recipient: "buyer@example.test", subject: "Re: PO ACME-QA1201-01",
+      body: "We can deliver purchase order ACME-QA1201-01 by 22 January 2027.", on_po_thread: true,
+    },
+  };
+  registerMock("GET", "/chat/threads/reply-thread/messages", () => ({ entries: [{
+    id: "reply-turn", kind: "turn", status: "complete", position: 1, reply_position: 2,
+    created_at: base.created_at, finished_at: base.created_at, author: "Sales", author_id: base.requester_id,
+    order_id: null, content: "send the reply to the customer", answer: "Tap Send by Gmail.", details: null, proposal: reply,
+  }], before: null }));
+  const send = vi.fn(() => (reply = { ...reply, status: "applied", result: { status: "sent" } }));
+  registerMock("POST", "/action-proposals/reply-1/decision", send);
+  it("shows the customer reply in the chat and sends it only on tap", async () => {
+    logInAs("sales");
+    renderPage(<ChatPanel threadId="reply-thread" />);
+    expect(await screen.findByText(/by 22 January 2027/)).toBeVisible();
+    expect(screen.getByText("buyer@example.test")).toBeVisible();
+    expect(send).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Send by Gmail" }));
+    expect(await screen.findByText(/Sent to the customer by Gmail/)).toBeVisible();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+}

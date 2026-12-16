@@ -7,6 +7,7 @@ import { cancelGoogleMail, connectGoogleMail } from "./google-mail.cjs";
 
 const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL;
 const RENDERER_DIR = path.join(__dirname, "..", "dist");
+const BUILT_IN_UI_URL = "app://./index.html";
 const SECURE_STORE_FILE = () => path.join(app.getPath("userData"), "secure-store.json");
 
 // The production renderer is served from app://./ so the backend can allow the "app://." origin.
@@ -14,7 +15,21 @@ protocol.registerSchemesAsPrivileged([
   { scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 
-function createWindow(): void {
+// The server hosts the newest screens at <server>/app/ (redeployed on every merge). Use them when the
+// server answers; otherwise fall back to the screens built into this app.
+async function findServerUiUrl(): Promise<string | null> {
+  try {
+    const versionFile = JSON.parse(await fs.readFile(path.join(RENDERER_DIR, "version.json"), "utf8")) as { apiBaseUrl?: unknown };
+    if (typeof versionFile.apiBaseUrl !== "string" || !/^https?:\/\//.test(versionFile.apiBaseUrl)) return null;
+    const serverUiUrl = `${versionFile.apiBaseUrl}/app/`;
+    const response = await net.fetch(`${serverUiUrl}version.json`, { signal: AbortSignal.timeout(5000) });
+    return response.ok ? serverUiUrl : null;
+  } catch {
+    return null;
+  }
+}
+
+async function createWindow(): Promise<void> {
   const window = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -44,9 +59,17 @@ function createWindow(): void {
   });
   if (DEV_SERVER_URL) {
     void window.loadURL(DEV_SERVER_URL);
-  } else {
-    void window.loadURL("app://./index.html");
+    return;
   }
+  const serverUiUrl = await findServerUiUrl();
+  // Only our own screens may load in this window (built-in, or the server's /app/).
+  window.webContents.on("will-navigate", (event, url) => {
+    if (!url.startsWith("app://./") && !(serverUiUrl && url.startsWith(serverUiUrl))) event.preventDefault();
+  });
+  window.webContents.on("did-fail-load", (_event, _code, _description, url, isMainFrame) => {
+    if (isMainFrame && serverUiUrl && url.startsWith(serverUiUrl)) void window.loadURL(BUILT_IN_UI_URL);
+  });
+  void window.loadURL(serverUiUrl ? `${serverUiUrl}index.html` : BUILT_IN_UI_URL);
 }
 
 async function readSecureStore(): Promise<Record<string, string>> {
@@ -110,9 +133,9 @@ app.whenReady().then(() => {
     return net.fetch(pathToFileURL(filePath).toString());
   });
   registerIpc();
-  createWindow();
+  void createWindow();
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) void createWindow();
   });
 });
 

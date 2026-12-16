@@ -2,6 +2,7 @@
 import base64
 import email
 import json
+import uuid
 from datetime import UTC, datetime
 from email import policy
 
@@ -9,7 +10,7 @@ import httpx
 from sqlalchemy import func, select
 
 from app.core.config import settings
-from app.models import CustomerMessage, WorkflowRun
+from app.models import ActionProposal, CustomerMessage, WorkflowRun
 from app.models.mail import InboundMessage, OutboundEmail
 
 SEND = ('POST', '/gmail/v1/users/me/messages/send')
@@ -148,3 +149,91 @@ async def test_manual_confirmation_without_gmail(client, auth_headers, db_sessio
     await db_session.refresh(mail_order)
     assert mail_order.status == 'CUSTOMER_REPLIED'
     assert gmail.calls.count(SEND) == 0
+
+
+async def test_unknown_po_thread_still_sends_without_the_thread(client, auth_headers, db_session, mail_order, connection, gmail):
+    """The PO's Gmail thread is not in this mailbox (other Google account, or deleted): Google answers 404."""
+    await drafted(db_session, mail_order, inbound=True)
+    seen = []
+    def send(request):
+        seen.append(request)
+        if 'threadId' in json.loads(request.content):
+            return httpx.Response(404)
+        return httpx.Response(200, json={'id': 'sent-1', 'threadId': 'new-thread'})
+    gmail.routes[SEND] = send
+    response = await client.post(f'/api/orders/{mail_order.id}/customer-message/send', headers=auth_headers('sales'))
+    assert response.status_code == 200, response.text
+    assert len(seen) == 2
+    data, wire = sent_mail(seen[1])
+    assert 'threadId' not in data and wire['In-Reply-To'] == '<po-1@coral.example>'
+
+
+async def test_other_refusals_are_not_resent(client, auth_headers, db_session, mail_order, connection, gmail):
+    await drafted(db_session, mail_order, inbound=True)
+    gmail.routes[SEND] = lambda request: httpx.Response(403)
+    response = await client.post(f'/api/orders/{mail_order.id}/customer-message/send', headers=auth_headers('sales'))
+    assert response.status_code == 502
+    assert gmail.calls.count(SEND) == 1
+
+
+async def ask_ping_to_send(client, auth_headers, fake_ai, order, role='sales'):
+    fake_ai.add_response(tool_uses=[{'name': 'propose_send_reply', 'input': {'order_number': order.order_number}}])
+    fake_ai.add_response(text='Tap Send by Gmail on the card to send it.')
+    response = await client.post('/api/chat', headers=auth_headers(role) | {'accept': 'application/x-ndjson'},
+                                 json={'message': 'Send the reply to the customer', 'request_id': str(uuid.uuid4())})
+    assert response.status_code == 200, response.text
+
+
+async def test_ping_card_sends_the_reply_only_after_the_tap(
+    client, auth_headers, db_session, mail_order, connection, gmail, fake_ai, monkeypatch
+):
+    monkeypatch.setattr(settings, 'chat_actions_enabled', True)
+    message = await drafted(db_session, mail_order, inbound=True)
+    seen = []
+    gmail.routes[SEND] = lambda request: seen.append(request) or httpx.Response(200, json={'id': 'sent-9', 'threadId': 't-po'})
+    await ask_ping_to_send(client, auth_headers, fake_ai, mail_order)
+    proposal = await db_session.scalar(select(ActionProposal).where(ActionProposal.kind == 'send_reply'))
+    assert proposal is not None and proposal.status == 'pending'
+    assert proposal.change['recipient'] == 'buyer@coral.example' and proposal.change['body'] == TEXT
+    assert not seen  # Ping never sends by itself.
+
+    url = f'/api/action-proposals/{proposal.id}/decision'
+    assert (await client.post(url, headers=auth_headers('planner'), json={'decision': 'approve'})).status_code == 403
+    response = await client.post(url, headers=auth_headers('sales'), json={'decision': 'approve'})
+    assert response.status_code == 200, response.text
+    assert response.json()['status'] == 'applied'
+    data, wire = sent_mail(seen[0])
+    assert data['threadId'] == 't-po' and wire['To'] == 'buyer@coral.example'
+    await db_session.refresh(mail_order)
+    await db_session.refresh(message)
+    assert mail_order.status == 'CUSTOMER_REPLIED' and message.status == 'sent_by_gmail'
+    again = await client.post(url, headers=auth_headers('sales'), json={'decision': 'approve'})
+    assert again.status_code == 200 and gmail.calls.count(SEND) == 1
+
+
+async def test_ping_card_refused_by_google_can_be_tapped_again(
+    client, auth_headers, db_session, mail_order, connection, gmail, fake_ai, monkeypatch
+):
+    monkeypatch.setattr(settings, 'chat_actions_enabled', True)
+    await drafted(db_session, mail_order)
+    gmail.routes[SEND] = lambda request: httpx.Response(403)
+    await ask_ping_to_send(client, auth_headers, fake_ai, mail_order)
+    proposal = await db_session.scalar(select(ActionProposal).where(ActionProposal.kind == 'send_reply'))
+    url = f'/api/action-proposals/{proposal.id}/decision'
+    first = await client.post(url, headers=auth_headers('sales'), json={'decision': 'approve'})
+    assert first.status_code == 502 and 'nothing reached the customer' in first.json()['detail']
+    await db_session.refresh(proposal)
+    assert proposal.status == 'pending'
+    gmail.routes[SEND] = {'id': 'ok', 'threadId': 't'}
+    second = await client.post(url, headers=auth_headers('sales'), json={'decision': 'approve'})
+    assert second.status_code == 200 and second.json()['status'] == 'applied'
+    await db_session.refresh(mail_order)
+    assert mail_order.status == 'CUSTOMER_REPLIED'
+
+
+async def test_ping_card_is_not_offered_when_there_is_nothing_to_send(
+    client, auth_headers, db_session, mail_order, connection, gmail, fake_ai, monkeypatch
+):
+    monkeypatch.setattr(settings, 'chat_actions_enabled', True)
+    await ask_ping_to_send(client, auth_headers, fake_ai, mail_order)
+    assert await db_session.scalar(select(func.count()).select_from(ActionProposal)) == 0

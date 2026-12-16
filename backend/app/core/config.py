@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     api_host: str = "0.0.0.0"
     api_port: int = 8000
     cors_allowed_origins: str = "app://.,http://localhost:5173"
+    # Built desktop screens served at /app/ so installed apps pick up each deploy. Skipped when missing.
+    desktop_ui_dir: str = "/app/desktop-ui"
 
     # Security (required)
     jwt_secret: str
