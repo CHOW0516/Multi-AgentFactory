@@ -13,8 +13,13 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useAuthStore } from "../shell/auth-store";
 import type { LiveEvent, LiveEventType } from "./types";
 
-export const API_BASE_URL: string = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "http://localhost:8000";
-export const WS_URL: string = (import.meta.env.VITE_WS_URL as string | undefined) ?? "ws://localhost:8000/ws";
+// Screens hosted by the server at /app/ always talk to that same server, whatever address they were built with.
+const SERVED_ORIGIN = typeof window !== "undefined" && /^https?:$/.test(window.location.protocol)
+  && window.location.pathname.startsWith("/app/") ? window.location.origin : null;
+export const API_BASE_URL: string = SERVED_ORIGIN
+  ?? (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "http://localhost:8000";
+export const WS_URL: string = SERVED_ORIGIN ? SERVED_ORIGIN.replace(/^http/, "ws") + "/ws"
+  : (import.meta.env.VITE_WS_URL as string | undefined) ?? "ws://localhost:8000/ws";
 export const USE_MOCKS: boolean = import.meta.env.VITE_USE_MOCKS === "true";
 
 export class ApiError extends Error {
