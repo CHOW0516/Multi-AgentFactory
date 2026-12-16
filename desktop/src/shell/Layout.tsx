@@ -67,8 +67,12 @@ export function Layout({ routes, children }: { routes: PageRoute[]; children: Re
   const [paletteOpen, setPaletteOpen] = useState(false);
   const visibleRoutes = sidebarRoutes(routes, user?.role);
   const location = useLocation();
-  const [sidebarOpen, setSidebarOpen] = useState(() => !(window.matchMedia?.("(max-width: 760px)")?.matches));
   const dock = useAssistantDock();
+  const [normalSidebar, setNormalSidebar] = useState(() => !(window.matchMedia?.("(max-width: 760px)")?.matches));
+  const [splitSidebar, setSplitSidebar] = useState(false);
+  const split = dock.side !== null && dock.side !== "bottom" && location.pathname.startsWith("/orders/");
+  const sidebarOpen = split ? splitSidebar : normalSidebar;
+  const setSidebarOpen = split ? setSplitSidebar : setNormalSidebar;
   const initials = user?.name.split(/\s+/).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("");
   const sidebarLabel = t(sidebarOpen ? "Collapse sidebar" : "Expand sidebar");
   const rightGlobals = globals.filter((item) => item.name !== "connection-status");

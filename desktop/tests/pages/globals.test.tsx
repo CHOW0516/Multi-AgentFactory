@@ -49,6 +49,7 @@ beforeEach(() => {
   mockReducedMotion(false);
   useChatPanel.setState({
     open: false,
+    orderPanelId: null,
     orderId: null,
     threadId: null,
     mode: "floating",
@@ -124,6 +125,38 @@ describe("chat", () => {
     await userEvent.keyboard("{Escape}");
     expect(document.getElementById("assistant-window")).toBeNull();
     expect(button).toHaveFocus();
+  });
+
+  it("keeps the order and PO conversation together as the stage and window size change", async () => {
+    logInAs("manager");
+    const realFetch = chatApi.apiFetch;
+    const thread = { id: "repeat", kind: "po", order_id: "order-a", order_number: "SO-2026-0075", unread: false };
+    const fetch = vi.spyOn(chatApi, "apiFetch").mockImplementation(async (path, options) => {
+      if (path === "/chat/threads?include_notices=true") return [thread] as never;
+      if (path === "/chat/threads" && options?.method === "POST") return thread as never;
+      if (path.startsWith("/chat/threads/repeat/messages")) return { entries: [], before: null } as never;
+      return realFetch(path, options);
+    });
+    renderPage(<><ChatGlobal /><div id="assistant-dock-slot" />
+      <Routes><Route path="/orders/order-a" element={<Link to="?stage=materials">Order progress</Link>} /></Routes>
+    </>, { path: "/orders/order-a?stage=designing", route: "/*" });
+    await userEvent.click(await screen.findByRole("button", { name: /^Ping(,|$)/ }));
+    const dock = document.getElementById("assistant-dock-slot")!;
+    await within(dock).findByRole("heading", { name: "Ping · SO-2026-0075" });
+    const panel = within(dock).getByRole("complementary");
+    expect(panel).toHaveAttribute("data-mode", "dock-right");
+    const input = await within(panel).findByRole("textbox");
+    fireEvent.change(input, { target: { value: "reuse drawing" } });
+    await userEvent.click(screen.getByRole("link", {name: "Order progress"}));
+    act(() => setViewport(760));
+    expect(panel).toHaveAttribute("data-mode", "dock-bottom");
+    expect(document.querySelector(".assistant-sheet-scrim")).toBeNull();
+    expect(within(panel).getByRole("textbox")).toHaveValue("reuse drawing");
+    expect(screen.getByRole("link", {name: "Order progress"})).toBeVisible();
+    await userEvent.click(within(panel).getByRole("button", {name: "Close Ping"}));
+    expect(dock).toBeEmptyDOMElement();
+    expect(useChatPanel.getState().mode).toBe("floating");
+    fetch.mockRestore();
   });
 
   it("opens the full Agent Chat page from the top bar and closes the dock", async () => {

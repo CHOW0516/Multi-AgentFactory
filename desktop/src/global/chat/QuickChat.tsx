@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatc
 import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useGuide } from "../guide/guide-store";
 import { useCan } from "../../components/roles";
+import { useChatPanel } from "../../components/chat-store";
 import { useText } from "../../i18n/locale";
 import { ChatPanel } from "./ChatPanel";
 import { ConversationPreview, type ChatPreview } from "./ConversationPreview";
@@ -26,6 +27,8 @@ export function QuickChat(props: Launcher) {
   const uploadedAt = navigation === "PUSH" && typeof state?.poUploadStartedAt === "number"
     ? state.poUploadStartedAt : undefined;
   const [open, setOpen] = useState(false);
+  const panelOpen = useChatPanel((state) => state.open);
+  useEffect(() => { if (panelOpen) setOpen(false); }, [panelOpen]);
   const [sessionStarted] = useState(Date.now);
   const [pending, setPending] = useState<ChatPreview[]>([]);
   const [watched, setWatched] = useState<Set<string>>(() => new Set());
@@ -272,7 +275,13 @@ function PingScreen({ launcher, onOpen, open, setOpen, requestedThread, since, s
       {(openPage || selected) && <p className="ping-open-page small muted">
         {openOrder?.order_number ? t("Looking at {order}", { order: openOrder.order_number }) : openPage && t(openPage.title)}
         {openStage ? ` · ${t(openStage)}` : ""}
-        {selected && <Link className="ping-history-link" to={threadUrl(selected.id)} onClick={dismiss}>{t("View chat history")}</Link>}
+        {selected && <Link className="ping-history-link" to={threadUrl(selected.id)} onClick={(event) => {
+          dismiss();
+          if (orderId && selected.order_id === orderId && !selected.archived && !event.ctrlKey && !event.metaKey) {
+            event.preventDefault();
+            useChatPanel.getState().openChat({ id: orderId });
+          }
+        }}>{t("View chat history")}</Link>}
       </p>}
       {(error || inbox.isError && selected === undefined) && <div className="ping-open-page" role="alert">
         {t("Could not open the conversation.")} <button type="button" className="button button-small"

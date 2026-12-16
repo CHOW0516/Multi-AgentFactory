@@ -109,6 +109,7 @@ function saveLayout(userId: string | undefined, layout: PersistedLayout) {
 
 interface ChatPanelState {
   open: boolean;
+  orderPanelId: string | null;
   orderId: string | null;
   threadId: string | null;
   mode: AssistantMode;
@@ -149,6 +150,7 @@ export const useChatPanel = create<ChatPanelState>((set, get) => {
 
   return {
     open: false,
+    orderPanelId: null,
     orderId: null,
     threadId: null,
     mode: initialLayout.mode,
@@ -162,7 +164,7 @@ export const useChatPanel = create<ChatPanelState>((set, get) => {
     pulseNonce: 0,
     pendingPrompt: null,
     openChat(order) {
-      set(order ? { open: true, orderId: order.id } : { open: true });
+      set(order ? { open: true, orderId: order.id, orderPanelId: order.id } : { open: true });
     },
     requestPrompt(prompt) {
       set({ open: true, pendingPrompt: prompt });
@@ -176,7 +178,7 @@ export const useChatPanel = create<ChatPanelState>((set, get) => {
       set({ open: false });
     },
     closeChat() {
-      set({ open: false, orderId: null });
+      set({ open: false, orderId: null, orderPanelId: null });
     },
     toggleChat() {
       set((state) => ({ open: !state.open }));
@@ -185,7 +187,7 @@ export const useChatPanel = create<ChatPanelState>((set, get) => {
       set({ threadId, orderId: null });
     },
     setMode(mode) {
-      set({ mode });
+      set(mode === "floating" ? { mode, orderPanelId: null } : { mode });
       persist();
     },
     setBounds(bounds) {
@@ -205,7 +207,7 @@ export const useChatPanel = create<ChatPanelState>((set, get) => {
     },
     applyPreset(preset) {
       const { mode, bounds, viewportWidth } = get();
-      if (mode === "floating" || viewportWidth < DOCK_MIN_VIEWPORT) {
+      if ((mode === "floating" && !get().orderPanelId) || viewportWidth < DOCK_MIN_VIEWPORT) {
         const size = FLOATING_PRESETS[preset];
         set({ bounds: clampBounds({ ...bounds, width: size.width, height: size.height }) });
       } else {
@@ -232,11 +234,18 @@ export const useChatPanel = create<ChatPanelState>((set, get) => {
   };
 });
 
-export function useAssistantDock(): { side: "left" | "right" | null; width: number } {
+export function useAssistantDock(): { side: "left" | "right" | "bottom" | null; width: number } {
   const open = useChatPanel((state) => state.open);
   const mode = useChatPanel((state) => state.mode);
   const dockWidth = useChatPanel((state) => state.dockWidth);
   const viewportWidth = useChatPanel((state) => state.viewportWidth);
+  const orderPanel = useChatPanel((state) => state.orderPanelId);
+  // Order conversations share the workspace without changing the saved layout elsewhere.
+  if (open && orderPanel) {
+    if (viewportWidth < DOCK_MIN_VIEWPORT) return { side: "bottom", width: 0 };
+    const width = Math.min(clampDockWidth(dockWidth, viewportWidth), Math.floor(viewportWidth * 0.4));
+    return { side: mode === "dock-left" ? "left" : "right", width };
+  }
   if (!open || viewportWidth < DOCK_MIN_VIEWPORT || mode === "floating") {
     return { side: null, width: 0 };
   }
@@ -248,6 +257,7 @@ useAuthStore.subscribe(({ user }, previous) => {
     const layout = loadLayout(user?.id);
     useChatPanel.setState({
       open: false,
+      orderPanelId: null,
       orderId: null,
       threadId: null,
       mode: layout.mode,

@@ -29,6 +29,7 @@ import {
 } from "./AssistantFeed";
 import { ChatPanel } from "./ChatPanel";
 import { QuickChat } from "./QuickChat";
+import { useOpenPage } from "./open-page";
 import { GuideOverlay } from "../guide/GuideOverlay";
 import { threadUrl, useChatAccount, useChatLiveUpdates, useCreateThread, useThreads } from "./threads";
 import "./chat.css";
@@ -77,6 +78,9 @@ function AssistantWorkspace() {
   const t = useText();
   const navigate = useNavigate();
   const onAgentChatPage = useLocation().pathname === "/agent-chat";
+  const page = useOpenPage();
+  const canSeeOrders = useCan("orders.view");
+  const pageOrder = canSeeOrders ? page?.order_id : undefined;
   const queryClient = useQueryClient();
   const userId = useAuthStore((state) => state.user?.id);
   const showMascot = usePreferences().data?.show_ping_mascot ?? true;
@@ -86,7 +90,9 @@ function AssistantWorkspace() {
     open,
     orderId,
     threadId,
-    mode,
+    mode: savedMode,
+    orderPanelId,
+    openChat,
     bounds,
     dockWidth,
     viewportWidth,
@@ -111,6 +117,11 @@ function AssistantWorkspace() {
 
   const canViewEmail = useCan("email.view");
   const dock = useAssistantDock();
+  const mode = dock.side === "right" ? "dock-right" : savedMode;
+  const orderPanel = Boolean(orderPanelId && orderPanelId === pageOrder);
+  useEffect(() => {
+    if (orderPanelId && orderPanelId !== pageOrder) closeChat();
+  }, [orderPanelId, pageOrder, closeChat]);
   const isBottomSheet = viewportWidth < DOCK_MIN_VIEWPORT;
 
   const launcherRef = useRef<HTMLButtonElement>(null);
@@ -125,9 +136,11 @@ function AssistantWorkspace() {
   const [dragBounds, setDragBounds] = useState<AssistantBounds | null>(null);
   const [snapCandidate, setSnapCandidate] = useState<"dock-left" | "dock-right" | null>(null);
   const [dragging, setDragging] = useState(false);
-  const threads = useThreads();
+  const threads = useThreads(orderPanel);
   const inbox = threads.data ?? [];
-  const selected = inbox.find((thread) => thread.id === threadId) ?? inbox.find((thread) => thread.unread) ?? inbox[0];
+  const selected = orderPanel
+    ? inbox.find((thread) => thread.order_id === pageOrder && !thread.archived)
+    : inbox.find((thread) => thread.id === threadId) ?? inbox.find((thread) => thread.unread) ?? inbox[0];
   const unreadThreads = inbox.filter((thread) => thread.unread).length;
 
   const notificationsQuery = useAssistantNotifications();
@@ -186,8 +199,10 @@ function AssistantWorkspace() {
   }, [open]);
 
   useEffect(() => {
-    if (open && orderId) create(orderId);
-  }, [create, open, orderId]);
+    if (!open || !orderId) return;
+    if (selected?.order_id === orderId && !selected.archived) selectThread(selected.id);
+    else create(orderId);
+  }, [create, open, orderId, selectThread, selected?.id, selected?.order_id, selected?.archived]);
 
   useEffect(() => {
     if (open && !orderId && selected && threadId !== selected.id) selectThread(selected.id);
@@ -221,7 +236,7 @@ function AssistantWorkspace() {
           state.minimizeChat();
           setMenuOpen(false);
         } else {
-          state.openChat();
+          state.openChat(pageOrder ? { id: pageOrder } : undefined);
         }
         return;
       }
@@ -232,13 +247,13 @@ function AssistantWorkspace() {
           event.preventDefault();
           const state = useChatPanel.getState();
           state.setMode(event.key === "ArrowLeft" ? "dock-left" : "dock-right");
-          if (!state.open) state.openChat();
+          if (!state.open) state.openChat(pageOrder ? { id: pageOrder } : undefined);
         }
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [pageOrder]);
 
   function handleMinimize() {
     setMenuOpen(false);
@@ -246,6 +261,11 @@ function AssistantWorkspace() {
   }
 
   function openAgentChat() {
+    if (pageOrder) {
+      if (open && orderPanel && selected?.order_id === pageOrder) handleMinimize();
+      else openChat({ id: pageOrder });
+      return;
+    }
     if (open) {
       suppressLauncherFocusRef.current = true;
       handleMinimize();
@@ -266,7 +286,7 @@ function AssistantWorkspace() {
   }
 
   function handleNavigate() {
-    if (isBottomSheet || mode === "floating") {
+    if (!orderPanel && (isBottomSheet || mode === "floating")) {
       handleMinimize();
     }
   }
@@ -354,7 +374,7 @@ function AssistantWorkspace() {
     const startX = event.clientX;
     const startY = event.clientY;
     const startBounds = bounds;
-    const startDockWidth = dockWidth;
+    const startDockWidth = dock.width || dockWidth;
     let latestRect: typeof startBounds | null = null;
 
     const onMove = (moveEvent: PointerEvent) => {
@@ -425,7 +445,7 @@ function AssistantWorkspace() {
           : t("Ping");
 
   const activeBounds = dragBounds ?? bounds;
-  const isDocked = !isBottomSheet && dock.side !== null && !dragBounds;
+  const isDocked = dock.side !== null && !dragBounds;
   const [dockSlot, setDockSlot] = useState<HTMLElement | null>(null);
 
   useLayoutEffect(() => {
@@ -447,7 +467,7 @@ function AssistantWorkspace() {
 
   const windowClass = [
     "assistant-window",
-    isBottomSheet ? "is-sheet" : isDocked ? `is-docked is-${dock.side}` : "is-floating",
+    isDocked ? `is-docked is-${dock.side}` : isBottomSheet ? "is-sheet" : "is-floating",
     dragging ? "is-dragging" : "",
   ].filter(Boolean).join(" ");
 
@@ -466,14 +486,14 @@ function AssistantWorkspace() {
 
   const windowNode = open ? (
     <>
-      {isBottomSheet ? (
+      {isBottomSheet && !isDocked ? (
         <div className="assistant-sheet-scrim" aria-hidden="true" onClick={handleMinimize} />
       ) : null}
       <aside
         id="assistant-window"
         className={windowClass}
         style={windowStyle}
-        data-mode={isBottomSheet ? "sheet" : mode}
+        data-mode={dock.side === "bottom" ? "dock-bottom" : isBottomSheet ? "sheet" : mode}
         data-reduced-motion={reducedMotion ? "true" : undefined}
         aria-labelledby="assistant-window-title"
         onKeyDown={(event) => {
@@ -497,7 +517,7 @@ function AssistantWorkspace() {
             <span className="assistant-orb" data-state={orbState} aria-hidden="true">
               <span className="assistant-orb-core" />
             </span>
-            <h2 id="assistant-window-title" ref={titleRef} tabIndex={-1}>{t("Ping")}</h2>
+            <h2 id="assistant-window-title" ref={titleRef} tabIndex={-1}>{t("Ping")}{orderPanel && selected?.order_number ? ` · ${selected.order_number}` : ""}</h2>
           </div>
 
           <div className="assistant-header-actions">
@@ -570,12 +590,12 @@ function AssistantWorkspace() {
           </div>
         </header>
 
-        <AssistantFeed
+        {!orderPanel && <AssistantFeed
           notifications={notifications}
           isError={notificationsQuery.isError}
           onNavigate={handleNavigate}
           onAcknowledge={acknowledgeNotifications}
-        />
+        />}
 
         {orderId || creation.isPending ? (
           <div className="chat-widget-notice">
@@ -590,7 +610,7 @@ function AssistantWorkspace() {
           </div>
         ) : (
           <div className="assistant-chat-section">
-            <div className="chat-widget-tools">
+            {!orderPanel && <div className="chat-widget-tools">
               <Select
                 aria-label={t("Conversation")}
                 value={selected?.id ?? ""}
@@ -622,11 +642,12 @@ function AssistantWorkspace() {
               <button type="button" className="button button-small" onClick={() => create(undefined)}>
                 {t("New chat")}
               </button>
-            </div>
+            </div>}
             {creation.isError ? <p className="chat-widget-notice" role="alert">{t("Could not open the conversation.")}</p> : null}
             {threads.isError ? <p className="chat-widget-notice" role="alert">{t("Could not load conversations.")}</p> : null}
             {selected ? (
-              <ChatPanel key={selected.id} threadId={selected.id} onNavigate={handleNavigate} />
+              <ChatPanel key={selected.id} threadId={selected.id} onNavigate={handleNavigate}
+                includeNotices={orderPanel && selected.kind === "po"} readOnly={selected.archived} />
             ) : (
               <div className="assistant-chat-empty">
                 <p className="muted small">{t("Start a new chat to ask about orders, machines, stock, or schedule.")}</p>
@@ -665,7 +686,7 @@ function AssistantWorkspace() {
         data-reduced-motion={reducedMotion ? "true" : undefined}
         aria-current={onAgentChatPage ? "page" : undefined}
         aria-label={pillLabel}
-        data-tooltip={t("Agent Chat")}
+        data-tooltip={t(pageOrder ? "Ask Ping" : "Agent Chat")}
         onClick={openAgentChat}
       >
         <span className="assistant-ai-badge" data-state={orbState} aria-hidden="true">

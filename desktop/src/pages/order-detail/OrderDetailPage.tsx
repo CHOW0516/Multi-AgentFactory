@@ -48,7 +48,12 @@ export function OrderDetailPage() {
     }
   }, [guideTarget]);
 
-  const orderQuery = useQuery({ queryKey: ["orders", orderId], queryFn: () => apiFetch<OrderDetail>(`/orders/${orderId}`) });
+  const watchingWithPing = useChatPanel((state) => state.open && state.orderPanelId === orderId);
+  const orderQuery = useQuery({
+    queryKey: ["orders", orderId], queryFn: () => apiFetch<OrderDetail>(`/orders/${orderId}`),
+    // The live feed normally refreshes this immediately. Catch missed changes after a disconnect.
+    refetchInterval: watchingWithPing ? 15_000 : false,
+  });
   const fieldsQuery = useQuery({ queryKey: ["orders", orderId, "fields"], enabled: canSeePrices, queryFn: () => apiFetch<ExtractedFieldOut[]>(`/orders/${orderId}/fields`) });
   const timelineQuery = useQuery({ queryKey: ["orders", orderId, "timeline"], queryFn: () => apiFetch<TimelineEntry[]>(`/orders/${orderId}/timeline`) });
   const planQuery = useQuery({ queryKey: ["orders", orderId, "plan-options"], enabled: canSeePrices, queryFn: () => fetchOrNull<PlanOptionOut[]>(`/orders/${orderId}/plan-options`) });
