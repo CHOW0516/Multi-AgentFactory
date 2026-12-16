@@ -315,6 +315,11 @@ async def upload_drawing(
         existing[digest] = str(identifier)
         files = [identifier for identifier in meta.get("design_documents", []) if identifier != previous_id]
         workflow.update(run, design_documents=[*files, identifier], design_upload_hashes=existing)
+        if meta.get("missing_design_file") and not meta.get("reuse_decision"):
+            await session.flush()
+            if await workflow.refresh_design_matches(session, order, run):
+                workflow.emit(session, "event.order.state_changed",
+                              dict(order_id=order.id, from_state=run.state, to_state=run.state))
         await write_audit(session, user, "upload_drawing", "orders", order.id,
                           after={"document_id": str(identifier), "file_name": name})
         await session.commit()
@@ -466,7 +471,10 @@ class DesignReuseDecision(BaseModel):
 async def offered_design(session, order, meta, drawing_id, source_order_id):
     if not drawing_id or not source_order_id:
         return None
-    candidates = meta.get("reuse_candidates") or await find_reusable_designs(session, order)
+    candidates = meta.get("reuse_candidates") or []
+    if not any(item["drawing_id"] == str(drawing_id) and item["source_order_id"] == str(source_order_id)
+               for item in candidates):
+        candidates = await find_reusable_designs(session, order)
     return next((item for item in candidates
                  if item["drawing_id"] == str(drawing_id) and item["source_order_id"] == str(source_order_id)), None)
 

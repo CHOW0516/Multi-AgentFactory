@@ -14,6 +14,7 @@ ActionKind = Literal[
     "stock_count",
     "send_email",
     "confirm_fields",
+    "reuse_design",
     "approve_plan",
     "add_part",
     "calibrate_routing",
@@ -62,6 +63,10 @@ class ConfirmFieldsInput(ActionInput):
     order_number: str | None = Field(default=None, min_length=1, max_length=80)
 
 
+class ReuseDesignInput(ConfirmFieldsInput):
+    source_order_number: str | None = Field(default=None, min_length=1, max_length=80)
+
+
 class ApprovePlanInput(ActionInput):
     order_number: str | None = Field(default=None, min_length=1, max_length=80)
     # Leave empty for the recommended option.
@@ -92,6 +97,7 @@ ACTION_INPUTS = {
     "breakdown": BreakdownInput,
     "stock_count": StockCountInput,
     "confirm_fields": ConfirmFieldsInput,
+    "reuse_design": ReuseDesignInput,
     "approve_plan": ApprovePlanInput,
     "add_part": AddPartInput,
     "calibrate_routing": CalibrateRoutingInput,

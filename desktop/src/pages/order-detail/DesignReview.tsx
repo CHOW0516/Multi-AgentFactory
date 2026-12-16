@@ -125,7 +125,7 @@ function Drawings({ orderId, editable, reviewedId, onReview, children }: {
     onSuccess: (drawing) => {
       setSelected(drawing.id);
       onReview(drawing.id);
-      return client.invalidateQueries({ queryKey });
+      return client.invalidateQueries({ queryKey: ["orders", orderId] });
     },
   });
   return (

@@ -108,6 +108,41 @@ it("applies a Ping approve-plan card with one tap in the chat", async () => {
   expect(screen.queryByTestId("chat-proposal-apply")).not.toBeInTheDocument();
 });
 
+{
+  let card: ActionProposal = {
+    ...base, id: "dfm-1", kind: "reuse_design", target_label: "SO-2026-0075",
+    change: {
+      order_id: "repeat", drawing_id: "drawing", source_order_id: "prior", source_order_number: "SO-2026-0074",
+      revision: "A", quantity: "2000", file_name: "DFM-ACME-1000-A-DEMO.pdf",
+      plan: {
+        manufacturing_steps: "Mill", tooling: "Soft jaws", tolerances: "", finishes: "", inspection: "",
+        missing_information: "", proposed_changes: "", missing_resolved: false, customer_approved: false,
+        drawings_reviewed: true, materials: [{ material_id: "al", code: "AL-01", quantity: "120", unit: "kg", grade: "", size: "" }],
+        routes: [{part_id: "part", part_number: "ACME-1000", step_number: 1, machine_type: "cnc_mill",
+                  setup_minutes: 10, cycle_seconds_per_part: "60"}],
+      },
+    },
+  };
+  registerMock("GET", "/chat/threads/dfm-thread/messages", () => ({ entries: [{
+    id: "dfm-turn", kind: "turn", status: "complete", position: 1, reply_position: 2,
+    created_at: base.created_at, finished_at: base.created_at, author: "Manager", author_id: base.requester_id,
+    order_id: "repeat", content: "reuse drawing", answer: "Review the previous drawing.", details: null, proposal: card,
+  }], before: null }));
+  const apply = vi.fn(() => (card = { ...card, status: "applied" }));
+  registerMock("POST", "/action-proposals/dfm-1/decision", apply);
+  it("previews a repeat drawing and approves DFM without leaving the PO chat", async () => {
+    logInAs("manager");
+    renderPage(<ChatPanel threadId="dfm-thread" />);
+    await userEvent.click(await screen.findByRole("button", {name: "Preview drawing"}));
+    expect(screen.getByTitle("DFM-ACME-1000-A-DEMO.pdf").getAttribute("src")).toContain("/orders/repeat/design/reuse/drawing?");
+    expect(screen.getByText(/AL-01/)).toBeVisible();
+    expect(apply).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByTestId("chat-proposal-apply"));
+    expect(await screen.findByText(/DFM approved/)).toBeVisible();
+    expect(apply).toHaveBeenCalledTimes(1);
+  });
+}
+
 const partCard: ActionProposal = {
   ...base, id: "part-1", kind: "add_part", target_label: "SO-2026-0043",
   change: {

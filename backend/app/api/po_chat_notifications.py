@@ -14,6 +14,7 @@ from app.models import (
     Approval, AuditLog, ChatThread, CustomerMessage, Material, Notification, Order, OutboundEmail, ScheduleSlot, WorkflowRun,
 )
 from app.orchestrator.chat_threads import po_thread, thread_access
+from app.orchestrator.design import drawing_issue
 from app.orchestrator.progress import order_progress
 from app.schemas.api import NotificationOut
 
@@ -156,10 +157,12 @@ async def recorded_updates(session, user, order, audits, approvals):
             if state == "DESIGNING" or state == "VERIFIED" and previous in {"EXTRACTED", "NEEDS_FIELD_CHECK"}:
                 updates.setdefault("po_reviewed", workflow_update(row, "po_reviewed"))
             if state == "DESIGNING":
-                if after.get("previous_design_found", found):
+                if found or (order.status != "DESIGNING" and after.get("previous_design_found")):
                     updates.setdefault("previous_design_found", workflow_update(row, "previous_design_found"))
-                elif after.get("previous_design_found") is False:
-                    updates.setdefault("dfm_drawing_needed", workflow_update(row, "dfm_drawing_needed"))
+                elif after.get("previous_design_found") is False and not run_meta.get("design_documents"):
+                    updates.setdefault("dfm_drawing_needed", workflow_update(
+                        row, "dfm_drawing_needed", reason=drawing_issue(run_meta)
+                    ))
             if state == "MATERIAL_CHECKED":
                 updates.setdefault("materials_ready", workflow_update(row, "materials_ready"))
                 shortages = []
@@ -316,6 +319,8 @@ async def po_chat_activity(session, user, order):
             else:
                 outcome = terminal
         elif code == "dfm_drawing_needed":
+            if order.status == "DESIGNING" and any(item.kind == "previous_design_found" for item in updates):
+                continue
             if later & {"dfm_completed", "previous_design_reused"} or any(
                 audit.action == "upload_drawing" and audit.created_at >= row.created_at for audit in audits
             ):

@@ -121,22 +121,38 @@ async def advance_po_review(session, order, run, *, review_complete=False):
     meta = run.attempts or {}
     if not meta.get("po_review_complete") or run.state not in ("EXTRACTED", "NEEDS_FIELD_CHECK"):
         return
+    candidates = await refresh_design_matches(session, order, run)
+    await transition(session, order, run, "DESIGNING", details={"previous_design_found": bool(candidates)})
+
+
+async def refresh_design_matches(session, order, run):
     from .design import find_reusable_designs
 
-    candidates = await find_reusable_designs(session, order)
-    update(run, design_lookup_complete=True, reuse_candidate=None, reuse_candidates=candidates)
+    missing = []
+    candidates = await find_reusable_designs(session, order, unavailable=missing)
+    update(run, design_lookup_complete=True, drawing_recovery_checked=True, reuse_candidate=None,
+           reuse_candidates=candidates, missing_design_file=missing[0] if missing and not candidates else None)
     run.next_timeout_at = datetime.now(UTC) + timedelta(seconds=30) if candidates else None
-    await transition(session, order, run, "DESIGNING", details={"previous_design_found": bool(candidates)})
+    return candidates
 
 
 async def verify_reuse_candidates(session, order, run, now):
     from .design import reusable_plan
 
-    candidates = (run.attempts or {}).get("reuse_candidates", [])
-    remaining = [item for item in candidates if await reusable_plan(session, order, item)]
+    meta = run.attempts or {}
+    candidates = meta.get("reuse_candidates", [])
+    if not meta.get("drawing_recovery_checked"):
+        update(run, drawing_recovery_checked=True)
+        if not any(meta.get(key) for key in ("reuse_selection", "reuse_decision", "design_draft", "approved_design")):
+            remaining = await refresh_design_matches(session, order, run)
+            if remaining != candidates:
+                emit(session, "event.order.state_changed", dict(order_id=order.id, from_state=run.state, to_state=run.state))
+            return
+    missing = []
+    remaining = [item for item in candidates if await reusable_plan(session, order, item, unavailable=missing)]
     run.next_timeout_at = now + timedelta(seconds=30) if remaining else None
     if remaining != candidates:
-        update(run, reuse_candidates=remaining)
+        update(run, reuse_candidates=remaining, missing_design_file=missing[0] if missing and not remaining else None)
         emit(session, "event.order.state_changed", dict(order_id=order.id, from_state=run.state, to_state=run.state))
 
 
@@ -746,7 +762,8 @@ async def tick(now=None):
                     | ((WorkflowRun.state == "EXTRACTED")
                        & WorkflowRun.attempts["po_review_complete"].as_boolean().is_(True))
                     | ((WorkflowRun.state == "DESIGNING")
-                       & (WorkflowRun.next_timeout_at <= now))
+                       & ((WorkflowRun.next_timeout_at <= now)
+                          | WorkflowRun.attempts["drawing_recovery_checked"].as_boolean().is_(None)))
                 )
             )
         )

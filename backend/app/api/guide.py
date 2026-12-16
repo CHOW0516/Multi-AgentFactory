@@ -67,7 +67,7 @@ FIXES = {
     ),
     "design_reuse_review": (
         "Review a matching design",
-        "Check the drawings and revisions in Previous DFM. Select a drawing to prefill the DFM form, or start a new DFM.",
+        "Reply “reuse drawing” in this PO chat to review the drawing and DFM. Tap Apply to continue to Materials, or open Previous DFM to start a new design.",
         "orders.review", "designing", "dfm-choice",
     ),
     "design_review": (

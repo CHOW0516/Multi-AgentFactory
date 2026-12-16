@@ -1,6 +1,8 @@
-export type ProposalKind = "schedule" | "machine_status" | "breakdown" | "stock_count" | "send_email" | "confirm_fields" | "approve_plan" | "add_part" | "calibrate_routing";
+import type { DesignMatch, DesignPlan } from "../../api/types";
+
+export type ProposalKind = "schedule" | "machine_status" | "breakdown" | "stock_count" | "send_email" | "confirm_fields" | "reuse_design" | "approve_plan" | "add_part" | "calibrate_routing";
 /** Kinds that Ping's chat card can apply with one tap. */
-export const oneTapKinds: ProposalKind[] = ["confirm_fields", "approve_plan", "add_part", "calibrate_routing"];
+export const oneTapKinds: ProposalKind[] = ["confirm_fields", "reuse_design", "approve_plan", "add_part", "calibrate_routing"];
 export type ProposalStatus = "pending" | "applied" | "rejected" | "stale" | "superseded";
 export type EmailDeliveryStatus = "draft" | "approved" | "sending" | "sent" | "failed" | "unknown";
 
@@ -34,6 +36,7 @@ interface ChangeByKind {
   breakdown: { before: string; after: string; expected_hours: number | null; note: string | null; bookings: Booking[] };
   stock_count: { before: string; after: string; unit: string; adjustment: string; note: string | null };
   confirm_fields: { status_before: string };
+  reuse_design: DesignMatch & { order_id: string; quantity: string; plan: DesignPlan };
   add_part: {
     line: number;
     part_number: string;
@@ -102,6 +105,7 @@ export const proposalLabels: Record<ProposalKind, string> = {
   stock_count: "Physical stock count",
   send_email: "Send client email",
   confirm_fields: "Confirm PO fields",
+  reuse_design: "Reuse drawing and DFM",
   approve_plan: "Approve plan",
   add_part: "Add part",
   calibrate_routing: "Calibrate routing",

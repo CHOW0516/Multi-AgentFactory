@@ -126,6 +126,11 @@ def project_event(routing_key, envelope, user_id, role, capabilities=None):
         if kind == "send_email":
             if not (allows("email.send") and allows("email.view")):
                 return None
+        elif kind == "reuse_design":
+            if not allows("assistant.actions") or not any(
+                allows(cap) for cap in ("orders.review", "approvals.decide", "master_data.manage")
+            ):
+                return None
         elif not allows("assistant.actions") or (kind in KIND_CAPABILITY and not allows(KIND_CAPABILITY[kind])):
             return None
     elif routing_key == "event.notification":

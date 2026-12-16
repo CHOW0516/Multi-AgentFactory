@@ -76,9 +76,11 @@ export function ProposalCard({ proposal, onNavigate }: { proposal: ActionProposa
       : <Link className="button button-small" to={`/approvals?proposal=${proposal.id}`} onClick={onNavigate}>{t("Review proposal")}</Link>}>
     {proposal.source === "proactive" && <span className="badge">{t("Proactive")}</span>}
     <ProposalConflicts proposal={proposal} />
-    {(proposal.kind === "add_part" || proposal.kind === "calibrate_routing") && proposal.status === "pending" && (
+    {(proposal.kind === "add_part" || proposal.kind === "reuse_design" || proposal.kind === "calibrate_routing") && proposal.status === "pending" && (
       <ProposalChanges proposal={proposal} />
     )}
+    {proposal.kind === "reuse_design" && proposal.status === "applied" &&
+      <p>{t("DFM approved. The material check has been requested.")}</p>}
     {proposal.status === "stale" && proposal.result?.reason && <p className="error-text" role="alert">{proposal.result.reason}</p>}
   </NoticeCard>;
 }

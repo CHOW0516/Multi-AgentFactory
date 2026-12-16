@@ -10,7 +10,7 @@ const routineMessages: Record<string, string> = {
   po_revision: "I received this PO and extracted its details.",
   po_fields_review: "Please check the extracted PO details before the order can move forward.",
   po_reviewed: "PO review is complete. The order is ready for DFM.",
-  previous_design_found: "I found a previous design for this part. Open the order to review the drawing and its revision.",
+  previous_design_found: "I found a previous design for this part. Reply “reuse drawing” to review it here.",
   dfm_drawing_needed: "DFM is waiting for a drawing. Please upload it to the order.",
   dfm_completed: "DFM is complete. The order is now in Materials.",
   materials_ready: "All required materials are available and allocated. The order is ready to schedule.",
@@ -39,6 +39,8 @@ function PingEventMessage({ text, timestamp }: { text: string; timestamp: string
 
 export function workflowText(update: WorkflowMessage, t: ReturnType<typeof useText>) {
   switch (update.kind) {
+    case "dfm_drawing_needed":
+      return update.reason || t(routineMessages.dfm_drawing_needed);
     case "previous_design_reused":
       return update.revision
         ? t("The previous design was reused with drawing revision {revision}. The order is now in Materials.", { revision: update.revision })

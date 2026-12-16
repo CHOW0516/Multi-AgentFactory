@@ -17,7 +17,7 @@ from app.api.approvals import allowed as approval_allowed
 from app.api.approvals import decide_approval, options_for
 from app.api.materials import lock_material, record_cycle_count
 from app.api.order_diagnosis import confirm_blockers
-from app.api.orders import confirm_field_review
+from app.api.orders import confirm_field_review, locked_run
 from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import get_session
@@ -36,6 +36,9 @@ from app.models import (
     User,
 )
 from app.orchestrator.chat_schedule import apply_schedule, preview_schedule
+from app.orchestrator.design import (
+    DesignPlan, drawing_issue, find_reusable_designs, order_lines, record_design_handoff, reusable_plan,
+)
 from app.orchestrator.outbox import emit
 from app.orchestrator.workflow import find_run
 from app.schemas.actions import ACTION_INPUTS, BundleDecision, ProposalDecision, ProposalOut, ScheduleConflict
@@ -138,6 +141,7 @@ KIND_CAPABILITY = {
     "breakdown": "machines.report",
     "stock_count": "materials.count",
     "confirm_fields": "orders.review",
+    "reuse_design": "orders.review",
     "approve_plan": "approvals.decide",
     "add_part": "master_data.manage",
     "calibrate_routing": "master_data.manage",
@@ -145,6 +149,10 @@ KIND_CAPABILITY = {
 
 
 def check_kind(user, kind) -> None:
+    if kind == "reuse_design":
+        if not has(user, "assistant.actions") or not has(user, "orders.review", "approvals.decide", "master_data.manage"):
+            raise HTTPException(403, "Your department cannot approve DFM reuse")
+        return
     if kind == "send_email":
         if not (has(user, "email.send") and has(user, "email.view")):
             raise HTTPException(403, "Your department cannot send email")
@@ -213,7 +221,7 @@ async def draft(
         change = {"outbound_id": str(email.id), "recipient": email.recipient, "subject": email.subject,
                   "body": email.body, "document_ids": email.document_ids,
                   "delivery_policy": "At-most-once automatically. Unknown delivery is reconciled, never automatically resent."}
-    elif kind in ("confirm_fields", "approve_plan", "add_part"):
+    elif kind in ("confirm_fields", "approve_plan", "add_part", "reuse_design"):
         order = (
             await by_code(session, Order, Order.order_number, request.order_number)
             if request.order_number
@@ -224,7 +232,11 @@ async def draft(
         if order is None:
             raise ValueError("Open an order or provide its order number.")
         target, label = order.id, order.order_number
-        if kind == "confirm_fields":
+        if kind == "reuse_design":
+            if order_id and str(order.id) != str(order_id):
+                raise ValueError("Use this PO as the target and specify the previous PO as source_order_number.")
+            baseline, change = await preview_reuse(session, order, await find_run(session, order.id), request)
+        elif kind == "confirm_fields":
             baseline, change = await preview_confirm_fields(order)
         elif kind == "add_part":
             baseline, change = await preview_add_part(session, order, request)
@@ -332,6 +344,36 @@ async def draft(
     return proposal
 
 
+async def preview_reuse(session, order, run, request):
+    if order.status != "DESIGNING" or not run or run.state != "DESIGNING":
+        raise ValueError("This order is no longer waiting for DFM review.")
+    meta = run.attempts or {}
+    selected = meta.get("reuse_selection")
+    if not selected and (meta.get("design_documents") or meta.get("design_draft")) and not meta.get("reuse_candidates"):
+        raise ValueError("A new DFM is in progress. Review the existing draft before replacing it.")
+    matches = [selected] if selected else await find_reusable_designs(session, order)
+    if not matches:
+        raise ValueError(drawing_issue(meta) or "No verified drawing matches this customer, part and revision.")
+    choices = [item for item in matches if not request.source_order_number or
+               item["source_order_number"].casefold() == request.source_order_number.casefold()]
+    if len(choices) != 1:
+        options = "\n".join(f"- {m['source_order_number']} · {m['file_name']} · rev {m['revision']}" for m in matches)
+        raise ValueError(f"Which drawing should I use? Reply with ‘Reuse from {matches[0]['source_order_number']}’ "
+                         f"or another listed order.\n{options}")
+    candidate = choices[0]
+    resolved = await reusable_plan(session, order, candidate)
+    if not resolved:
+        raise ValueError("The original drawing or DFM is no longer available. Ask for a fresh review.")
+    plan, _, digest = resolved
+    lines = await order_lines(session, order.id)
+    change = {**candidate, "order_id": str(order.id), "quantity": str(sum(line.quantity for line in lines)),
+              "plan": plan.model_dump(mode="json")}
+    baseline = {"customer": str(order.customer_id), "digest": digest, "selection": selected,
+                "decision": meta.get("reuse_decision"), "draft": meta.get("design_draft"),
+                "documents": meta.get("design_documents", [])}
+    return baseline, change
+
+
 async def preview_confirm_fields(order):
     if order.status != "NEEDS_FIELD_CHECK":
         raise ValueError(f"{order.order_number} is not waiting for a field check (it is {order.status}).")
@@ -384,6 +426,16 @@ async def preview_approve_plan(session, user, order, option_type):
 
 
 async def apply_proposal(session, proposal, user):
+    if proposal.kind == "reuse_design":
+        order, run = await locked_run(session, proposal.target_id)
+        request = ACTION_INPUTS["reuse_design"].model_validate(proposal.change["request"])
+        baseline, change = await preview_reuse(session, order, run, request)
+        if baseline != proposal.baseline or change != {k: v for k, v in proposal.change.items() if k != "request"}:
+            raise ValueError("The order, drawing or DFM changed. Ask Ping for a fresh review.")
+        await record_design_handoff(session, order, run, user, DesignPlan.model_validate(change["plan"]),
+                                    method="reused_design", digest=baseline["digest"],
+                                    source_order_id=change["source_order_id"])
+        return {"order_id": str(order.id), "source_order_number": change["source_order_number"]}
     if proposal.kind == "schedule":
         return await apply_schedule(session, proposal, user)
     if proposal.kind == "confirm_fields":

@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import aliased
 
 from app.core.config import settings
+from app.orchestrator.design import drawing_issue
 from app.models import (
     AgentMessage,
     Approval,
@@ -406,6 +407,8 @@ def project(fact, now=None):
                 message = "Review the previous drawings and recorded revisions."
             elif meta.get("reuse_selection"):
                 message = "Review the prefilled DFM to continue to Materials."
+            elif issue := drawing_issue(meta):
+                message = issue
             elif meta.get("reuse_unverified"):
                 message = "The previous drawing could not be verified. Complete a new DFM."
             elif draft.get("missing_information") and not draft.get("missing_resolved"):

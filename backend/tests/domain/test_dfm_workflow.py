@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
@@ -256,6 +257,70 @@ async def test_dfm_stock_gate_and_schedule_reply(
     result = await client.get(f"/api/orders/{fallback.id}", headers=manager)
     assert result.json()["status"] == "DESIGNING" and result.json()["progress"]["design_matches"] == []
     assert (await master("PO-UNVERIFIED"))["design_method"] == "not_recorded"
+
+    # A lost legacy upload does not erase the DFM. A different file cannot restore it.
+    path = f"/api/orders/{fallback.id}"
+    assert "could not verify" in result.json()["progress"]["blockers"][0]["message"]
+    upload = await client.post(path + "/design/drawings", headers=planner,
+                               files={"file": ("different.pdf", sample + b"changed")})
+    assert upload.status_code == 201
+    assert (await client.get(path, headers=manager)).json()["progress"]["design_matches"] == []
+    upload = await client.post(path + "/design/drawings", headers=planner,
+                               files={"file": ("restored.pdf", sample)})
+    assert upload.status_code == 201
+    matches = (await client.get(path, headers=manager)).json()["progress"]["design_matches"]
+    assert {item["drawing_id"] for item in matches} == {saved["drawing_id"], declined_record["drawing_id"]}
+    assert (await client.post(path + "/design/reuse", headers=manager, json=decision)).status_code == 200
+    assert (await client.get(path + "/design", headers=manager)).json()["tooling"] == "Soft jaws"
+
+    # Existing orders that entered DFM before recovery was enabled get a fresh lookup.
+    from app.orchestrator.design import order_lines
+
+    old_line, = await order_lines(db_session, order.id)
+    old_line.revision_text = None
+    pending = await make_order(quantity=25, status="DESIGNING", po_number="PO-LEGACY-LOOKUP")
+    earlier = WorkflowRun(order_id=pending.id, state=pending.status, attempts={"reuse_candidates": []})
+    db_session.add(earlier)
+    await db_session.commit()
+    await workflow.tick()
+    await db_session.refresh(earlier)
+    assert match in earlier.attempts["reuse_candidates"]
+    old_line.revision_text = "B"
+    await db_session.commit()
+    await workflow.tick(datetime.now(UTC) + timedelta(seconds=31))
+    await db_session.refresh(earlier)
+    assert match not in earlier.attempts["reuse_candidates"]
+
+    from tests.domain.test_chat_actions import decide
+    from tests.domain.test_chat_approvals import proposal_of
+
+    async def ping(message):
+        response = await client.post("/api/chat", headers=manager | {"Accept": "application/x-ndjson"},
+                                     json={"message": message, "order_id": str(pending.id)})
+        assert response.status_code == 200, response.text
+        return [json.loads(line) for line in response.text.splitlines()]
+
+    card = proposal_of(await ping("select the drawing and proceed"))
+    assert card["kind"] == "reuse_design" and card["status"] == "pending"
+    assert card["change"]["source_order_number"] == declined.order_number
+    assert card["change"]["plan"]["tooling"] == "Soft jaws"
+    assert (await decide(client, auth_headers("store"), card["id"])).status_code == 403
+    old_line.revision_text = "A"
+    await db_session.commit()
+    assert (await decide(client, manager, card["id"])).json()["status"] == "stale"
+    choices = await ping("reuse drawing")
+    assert not any(frame["type"] == "proposal" for frame in choices)
+    assert order.order_number in str(choices) and declined.order_number in str(choices)
+    chosen = proposal_of(await ping(f"Reuse from {order.order_number}"))
+    await db_session.refresh(pending)
+    assert pending.status == "DESIGNING"
+    for _ in range(2):
+        applied = await decide(client, manager, chosen["id"])
+        assert applied.json()["status"] == "applied", applied.text
+    await db_session.refresh(earlier)
+    assert earlier.state == "VERIFIED" and earlier.attempts["task"]["action"] == "check_and_hold"
+    assert earlier.attempts["design_record"]["source_order_id"] == str(order.id)
+    assert Decimal(earlier.attempts["approved_design"]["materials"][0]["quantity"]) == Decimal("37.5")
 
 
 async def test_failed_schedule_recheck_replans_by_itself(db_session, make_order, users):

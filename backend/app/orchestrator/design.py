@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from sqlalchemy import and_, or_, select
 
-from app.agents.order.documents import ensure_document
+from app.agents.order.documents import ensure_document, restore
 from app.agents.order.intake import MAX_DOCUMENT_BYTES, document_path
 from app.core.audit import write_audit
 from app.models import Machine, Material, Order, OrderLine, Part, Routing, SourceDocument, WorkflowRun
@@ -129,16 +129,48 @@ def normalized_revision(value):
     return (value or "").strip().casefold()
 
 
-def product_key(lines):
+def product_key(lines, *, reviewed_revision=None):
     """Only reuse automatically when every line refers to the same verified part and revision."""
-    products = {(line.part_id, normalized_revision(line.revision_text)) for line in lines}
+    products = {(line.part_id, normalized_revision(line.revision_text) or normalized_revision(reviewed_revision))
+                for line in lines}
     if len(products) != 1 or any(line.quantity <= 0 for line in lines):
         return None
     part_id, revision = next(iter(products))
     return (part_id, revision) if part_id and revision else None
 
 
-async def reusable_plan(session, order, candidate, lines=None):
+async def recover_drawing(session, customer_id, drawing, digest):
+    """An old cloud upload can be gone even though another order saved identical bytes."""
+    if not drawing or not digest or drawing.mime_type not in DRAWING_MIME_TYPES:
+        return False
+    try:
+        path = document_path(drawing.file_path)
+    except ValueError:
+        return False
+    if path.exists():  # Never replace a file that failed its integrity check.
+        return False
+    ids = await session.scalars(
+        select(WorkflowRun.attempts["design_upload_hashes"][digest].as_string())
+        .join(Order, Order.id == WorkflowRun.order_id)
+        .where(Order.customer_id == customer_id,
+               WorkflowRun.attempts["design_upload_hashes"][digest].as_string().is_not(None))
+    )
+    for identifier in ids:
+        copy = await session.get(SourceDocument, UUID(identifier))
+        if not copy or copy.id == drawing.id or copy.mime_type != drawing.mime_type:
+            continue
+        try:
+            copy_path = await ensure_document(copy)
+            data = await asyncio.to_thread(copy_path.read_bytes)
+            if sha256(data).hexdigest() == digest:
+                await asyncio.to_thread(restore, path, data)
+                return True
+        except (ValueError, OSError):
+            continue
+    return False
+
+
+async def reusable_plan(session, order, candidate, lines=None, *, unavailable=None):
     lines = await order_lines(session, order.id) if lines is None else lines
     key = product_key(lines)
     source_order = await session.get(Order, UUID(candidate["source_order_id"]))
@@ -158,11 +190,18 @@ async def reusable_plan(session, order, candidate, lines=None):
     ):
         return None
     previous = await order_lines(session, source_order.id)
-    if product_key(previous) != key:
+    # An older PO may omit a revision which the engineer supplied at DFM sign-off.
+    # Never infer the new order's revision or override an explicit disagreement.
+    if product_key(previous, reviewed_revision=design["drawing_revision"]) != key:
         return None
     drawing = await session.get(SourceDocument, UUID(candidate["drawing_id"]))
-    if not origin.get("drawing_sha256") or not await verify_drawing(drawing, origin["drawing_sha256"]):
-        return None
+    digest = origin.get("drawing_sha256")
+    if not digest or not await verify_drawing(drawing, digest):
+        if not await recover_drawing(session, order.customer_id, drawing, digest):
+            if unavailable is not None and drawing and digest:
+                unavailable.append({"order": source_order.order_number, "revision": candidate["revision"],
+                                    "file": drawing.file_name})
+            return None
     try:
         plan = DesignPlan.model_validate(design)
     except ValidationError:
@@ -191,7 +230,7 @@ async def reusable_plan(session, order, candidate, lines=None):
     return plan, drawing, origin["drawing_sha256"]
 
 
-async def find_reusable_designs(session, order):
+async def find_reusable_designs(session, order, *, unavailable=None):
     lines = await order_lines(session, order.id)
     key = product_key(lines)
     if not key or not order.customer_id:
@@ -213,9 +252,17 @@ async def find_reusable_designs(session, order):
             continue
         candidate = {"source_order_id": str(previous.order_id), "source_order_number": order_number,
                      "drawing_id": design["drawing_id"], "revision": design["drawing_revision"]}
-        if resolved := await reusable_plan(session, order, candidate, lines):
+        if resolved := await reusable_plan(session, order, candidate, lines, unavailable=unavailable):
             matches.append(candidate | {"file_name": resolved[1].file_name})
     return matches
+
+
+def drawing_issue(meta):
+    missing = meta.get("missing_design_file")
+    if missing and not meta.get("reuse_decision") and not meta.get("design_documents"):
+        return (f"Found a matching DFM from {missing['order']} for revision {missing['revision']}. "
+                f"Ping could not verify {missing['file']}. Upload the original file to check for a match.")
+    return None
 
 
 async def record_design_handoff(session, order, run, user, plan, *, method, digest, source_order_id=None):

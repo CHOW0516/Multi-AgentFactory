@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { apiFetch } from "../../api/client";
 import { ConfirmDialog } from "../../components/Dialog";
+import { PdfViewer } from "../../components/PdfViewer";
 import { formatDate, formatDateTime, formatMoney, formatNumber, stateLabel } from "../../components/format";
 import { QueryState } from "../../components/QueryState";
 import { formatLocale, useText } from "../../i18n/locale";
@@ -25,8 +26,34 @@ function Slots({ slots, timeZone }: { slots: ProposedSlot[]; timeZone: string })
   </table></div>;
 }
 
+function ReuseDesignReview({ change }: Extract<ActionProposal, { kind: "reuse_design" }>) {
+  const t = useText();
+  const [preview, setPreview] = useState(false);
+  const { plan, drawing_id, source_order_id } = change;
+  return <div className="stack">
+    <p><strong>{plan.routes[0]?.part_number} · {t("Rev")} {change.revision}</strong> · {t("Qty")} {formatNumber(change.quantity, 3)}</p>
+    <p>{change.source_order_number} · {change.file_name}</p>
+    <button type="button" className="button button-small" aria-expanded={preview} onClick={() => setPreview(!preview)}>
+      {preview ? t("Hide drawing") : t("Preview drawing")}
+    </button>
+    {preview && <PdfViewer title={change.file_name}
+      path={`/orders/${change.order_id}/design/reuse/drawing?${new URLSearchParams({ drawing_id, source_order_id })}`} />}
+    <p>{t("Machine steps")} · {plan.routes.map(step => stateLabel(step.machine_type)).join(" → ")}</p>
+    <p>{t("Materials")} · {plan.materials.map(m => [m.code, m.grade, m.size, formatNumber(m.quantity, 3), m.unit].filter(Boolean).join(" ")).join(", ")}</p>
+    <details><summary>{t("DFM details")}</summary>
+      {plan.routes.map(step => <p key={step.step_number}>{step.step_number}. {stateLabel(step.machine_type)} · {step.setup_minutes} min + {step.cycle_seconds_per_part} s/{t("part")}</p>)}
+      {[[ "Manufacturing steps", plan.manufacturing_steps ], ["Tooling or fixtures", plan.tooling],
+        ["Critical tolerances", plan.tolerances], ["Finishes", plan.finishes], ["Inspection requirements", plan.inspection],
+        ["Missing information", plan.missing_information], ["Proposed changes", plan.proposed_changes]]
+        .map(([label, value]) => value && <p key={label}><strong>{t(label)}</strong> · {value}</p>)}
+    </details>
+    <p className="small muted">{t("Apply approves this drawing and DFM and starts the material check.")}</p>
+  </div>;
+}
+
 export function ProposalChanges({ proposal }: { proposal: ActionProposal }) {
   const t = useText();
+  if (proposal.kind === "reuse_design") return <ReuseDesignReview {...proposal} />;
   if (proposal.kind === "schedule") {
     const { change } = proposal;
     return <div className="stack">
@@ -62,7 +89,7 @@ export function ProposalChanges({ proposal }: { proposal: ActionProposal }) {
     </div>;
   }
   if (proposal.kind === "confirm_fields") {
-    return <p>{t("Confirms the PO fields as they are now. The order then moves on to the material check.")}</p>;
+    return <p>{t("Confirms the PO fields and checks for a matching previous design.")}</p>;
   }
   if (proposal.kind === "add_part") {
     const { change } = proposal;

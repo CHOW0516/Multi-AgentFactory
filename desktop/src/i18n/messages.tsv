@@ -1298,7 +1298,12 @@ No longer pending	已不再等待处理	Tidak lagi menunggu
 I received this PO and extracted its details.	我收到了这份采购订单，并提取了订单详情。	Saya telah menerima PO ini dan mengekstrak butirannya.
 Please check the extracted PO details before the order can move forward.	请核对提取的采购订单详情后再继续处理订单。	Sila semak butiran PO yang diekstrak sebelum pesanan boleh diteruskan.
 PO review is complete. The order is ready for DFM.	采购订单审核已完成。订单可以进入 DFM。	Semakan PO selesai. Pesanan sedia untuk DFM.
-I found a previous design for this part. Open the order to review the drawing and its revision.	我找到了该零件的以往设计。请打开订单查看图纸及其修订版。	Saya menjumpai reka bentuk terdahulu untuk bahagian ini. Buka pesanan untuk menyemak lukisan dan semakannya.
+I found a previous design for this part. Reply “reuse drawing” to review it here.	我找到了该零件的以往设计。回复“reuse drawing”即可在这里查看。	Saya menjumpai reka bentuk terdahulu untuk bahagian ini. Balas “reuse drawing” untuk menyemaknya di sini.
+Reuse drawing and DFM	复用图纸和 DFM	Guna semula lukisan dan DFM
+Hide drawing	收起图纸	Sembunyikan lukisan
+Apply approves this drawing and DFM and starts the material check.	点击应用即可批准图纸和 DFM 并开始物料检查。	Tekan Guna untuk meluluskan lukisan dan DFM serta memulakan semakan bahan.
+DFM approved. The material check has been requested.	DFM 已批准。已请求检查物料。	DFM diluluskan. Semakan bahan telah diminta.
+Confirms the PO fields and checks for a matching previous design.	确认采购订单字段并查找匹配的以往设计。	Sahkan medan PO dan semak reka bentuk terdahulu yang sepadan.
 DFM is waiting for a drawing. Please upload it to the order.	DFM 正在等待图纸。请将图纸上传到订单。	DFM sedang menunggu lukisan. Sila muat naik lukisan pada pesanan.
 The previous design was reused with drawing revision {revision}. The order is now in Materials.	已复用以往设计的图纸修订版 {revision}。订单现已进入物料阶段。	Reka bentuk terdahulu digunakan semula dengan semakan lukisan {revision}. Pesanan kini dalam Bahan.
 The previous design was reused. The order is now in Materials.	已复用以往设计。订单现已进入物料阶段。	Reka bentuk terdahulu digunakan semula. Pesanan kini dalam Bahan.
