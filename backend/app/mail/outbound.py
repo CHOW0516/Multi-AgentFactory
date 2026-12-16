@@ -179,7 +179,15 @@ async def deliver(session, user, row, connection, payload):
     error, result = None, None
     try:
         async with authenticated(connection) as client:
-            result = await request(client, 'POST', GMAIL_URL + '/messages/send', sending=True, json=payload)
+            try:
+                result = await request(client, 'POST', GMAIL_URL + '/messages/send', sending=True, json=payload)
+            except GoogleError as refused:
+                # 404 = this mailbox has no such thread (PO read under another Google account, or deleted).
+                # Google sent nothing, so send once more without the thread; In-Reply-To still links the reply.
+                if refused.http_status != 404 or 'threadId' not in payload:
+                    raise
+                payload = {key: value for key, value in payload.items() if key != 'threadId'}
+                result = await request(client, 'POST', GMAIL_URL + '/messages/send', sending=True, json=payload)
             if not isinstance(result.get('id'), str) or not result['id']:
                 raise GoogleError('Google delivery confirmation is missing', uncertain=True)
     except GoogleError as problem:

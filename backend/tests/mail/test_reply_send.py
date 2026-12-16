@@ -148,3 +148,28 @@ async def test_manual_confirmation_without_gmail(client, auth_headers, db_sessio
     await db_session.refresh(mail_order)
     assert mail_order.status == 'CUSTOMER_REPLIED'
     assert gmail.calls.count(SEND) == 0
+
+
+async def test_unknown_po_thread_still_sends_without_the_thread(client, auth_headers, db_session, mail_order, connection, gmail):
+    """The PO's Gmail thread is not in this mailbox (other Google account, or deleted): Google answers 404."""
+    await drafted(db_session, mail_order, inbound=True)
+    seen = []
+    def send(request):
+        seen.append(request)
+        if 'threadId' in json.loads(request.content):
+            return httpx.Response(404)
+        return httpx.Response(200, json={'id': 'sent-1', 'threadId': 'new-thread'})
+    gmail.routes[SEND] = send
+    response = await client.post(f'/api/orders/{mail_order.id}/customer-message/send', headers=auth_headers('sales'))
+    assert response.status_code == 200, response.text
+    assert len(seen) == 2
+    data, wire = sent_mail(seen[1])
+    assert 'threadId' not in data and wire['In-Reply-To'] == '<po-1@coral.example>'
+
+
+async def test_other_refusals_are_not_resent(client, auth_headers, db_session, mail_order, connection, gmail):
+    await drafted(db_session, mail_order, inbound=True)
+    gmail.routes[SEND] = lambda request: httpx.Response(403)
+    response = await client.post(f'/api/orders/{mail_order.id}/customer-message/send', headers=auth_headers('sales'))
+    assert response.status_code == 502
+    assert gmail.calls.count(SEND) == 1
