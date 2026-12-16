@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import select
 
 from app.api.action_proposals import draft
-from app.models import AuditLog, BomLine, Part, Routing, User
+from app.models import AuditLog, BomLine, Customer, ExtractedField, OrderLine, Part, Routing, User
 from tests.domain.test_chat_actions import ask, decide
 from tests.domain.test_chat_approvals import field_check_order, proposal_of
 from tests.domain.test_order import extraction
@@ -52,10 +52,55 @@ async def test_add_part_card_copies_the_most_similar_part(catalog, fake_ai, db_s
         select(AuditLog.id).where(AuditLog.entity == "parts", AuditLog.entity_id == str(part.id))
     )
 
+
     # Now the field check passes.
     confirm = proposal_of(await ask(client, fake_ai, admin, "confirm_fields", {}, order_id=str(order.id)))
     assert (await decide(client, admin, confirm["id"])).json()["status"] == "applied"
 
+
+async def test_chow_part_can_be_added_and_confirmed_without_changing_acme(catalog, fake_ai, db_session, client, auth_headers):
+    catalog.part.part_number = "ACME-1210"
+    chow = Customer(code="CHOWENGINE", name="Chow Engineering")
+    db_session.add(chow)
+    await give_recipe(db_session, catalog)
+    order = await field_check_order(fake_ai, db_session, extraction(
+        po="CHOW-PO-002", customer=chow.name, part="ACME-1210", quantity="200", price="54.37"
+    ))
+    url = f"/api/orders/{order.id}/fields/confirm"
+    sales, admin = auth_headers("sales"), auth_headers("admin")
+    blocked = await client.post(url, headers=sales)
+    assert blocked.status_code == 422
+    assert "ACME-1210 rev A" in blocked.text and "CHOWENGINE" in blocked.text
+    proposal = proposal_of(await ask(client, fake_ai, admin, "add_part", {}, order_id=str(order.id)))
+    assert proposal["change"]["customer"] == chow.code
+    assert proposal["change"]["copy_from"] is None
+    applied = await decide(client, admin, proposal["id"])
+    assert applied.json()["status"] == "applied", applied.text
+    confirmed = await client.post(url, headers=sales)
+    assert confirmed.status_code == 200, confirmed.text
+    line = await db_session.scalar(select(OrderLine).where(OrderLine.order_id == order.id))
+    part = await db_session.get(Part, line.part_id)
+    assert part.customer_id == chow.id and part.revision == "A"
+    await db_session.refresh(catalog.part)
+    assert catalog.part.customer_id == catalog.customer.id and part.id != catalog.part.id
+
+
+async def test_saved_customer_correction_invalidates_pending_part(catalog, fake_ai, db_session, client, auth_headers):
+    chow = Customer(code="CHOWENGINE", name="Chow Engineering")
+    db_session.add(chow)
+    await db_session.commit()
+    order = await field_check_order(fake_ai, db_session, extraction(part="NEW-1210"))
+    admin = auth_headers("admin")
+    proposal = proposal_of(await ask(client, fake_ai, admin, "add_part", {}, order_id=str(order.id)))
+    field = await db_session.scalar(select(ExtractedField).where(
+        ExtractedField.order_id == order.id, ExtractedField.field_name == "customer_name"))
+    field.corrected_value = chow.code
+    await db_session.commit()
+    stale = await decide(client, admin, proposal["id"])
+    assert stale.json()["status"] == "stale"
+    assert not await db_session.scalar(select(Part.id).where(Part.part_number == "NEW-1210"))
+    fresh = proposal_of(await ask(client, fake_ai, admin, "add_part", {}, order_id=str(order.id)))
+    assert fresh["change"]["customer"] == chow.code
 
 async def test_add_part_card_copies_a_named_part(catalog, fake_ai, db_session, users):
     await give_recipe(db_session, catalog)

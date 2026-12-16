@@ -12,7 +12,10 @@ from app.models.base import Money, Quantity, TableBase
 
 class Part(TableBase):
     __tablename__ = "parts"
-    __table_args__ = (UniqueConstraint("part_number", "revision", name="part_number_revision"),)
+    __table_args__ = (
+        UniqueConstraint("customer_id", "part_number", "revision", name="customer_part_revision",
+                         postgresql_nulls_not_distinct=True),
+    )
 
     part_number: Mapped[str] = mapped_column(String(60), index=True)
     revision: Mapped[str] = mapped_column(String(10))

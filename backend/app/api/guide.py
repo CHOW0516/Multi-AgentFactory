@@ -151,11 +151,13 @@ async def field_check_guide(session: AsyncSession, order: Order) -> Guide:
         name, _, reason = entry.partition(": ")
         glow.append(f"field:{name}")
         match = LINE_FIELD.fullmatch(name)
-        if match and match[2] == "part_number" and reason == "Part could not be uniquely matched":
+        if match and match[2] == "part_number" and (
+            reason == "Part could not be uniquely matched" or "exists under another customer" in reason
+        ):
             part = values.get(name) or "on this line"
             steps.append(Step(
-                path, f"Part {part} is not in the system yet. Press “Ask Ping to do it”: Ping prepares a card that "
-                      "adds the part, copying the machine steps from a similar part. Check it and tap Apply.",
+                path, f"Check the customer and revision for {part}. If this customer needs a new part, "
+                      "press “Ask Ping to do it”. Check the customer code and any copied steps before pressing Apply.",
                 f"field:{name}", f"Add the missing part for {order.order_number}",
             ))
         elif name == "customer_name" and reason == "Customer could not be matched":

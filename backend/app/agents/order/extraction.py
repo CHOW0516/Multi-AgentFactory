@@ -363,14 +363,19 @@ async def match_part(
     else:
         return None, False
     rows = list(await session.scalars(query))
-    exact = [row for row in rows if row.part_number == number]
-    matches = exact or rows
-    if revision:
-        by_revision = [row for row in matches if row.revision == revision]
-        by_revision = by_revision or [row for row in matches if same_value(row.revision, revision)]
-        if by_revision:
-            return (by_revision[0], True) if len(by_revision) == 1 else (None, False)
-    return (matches[0], not revision) if len(matches) == 1 else (None, False)
+    # Match revision before spelling. A shared part or a different revision with
+    # exact capitalization must not hide the customer's approved revision.
+    matching = [row for row in rows if revision and same_value(row.revision, revision)]
+    candidates = matching or rows
+    if not matching and len({row.revision.strip().casefold() for row in candidates}) > 1:
+        return None, False
+    specific = [row for row in candidates if row.customer_id == customer_id]
+    candidates = specific or candidates
+    exact = [row for row in candidates if row.part_number == number and (not revision or row.revision == revision)]
+    candidates = exact or candidates
+    if len(candidates) != 1:
+        return None, False
+    return candidates[0], bool(matching) or not revision
 
 
 def parse_date(value: str | None) -> date | None:
@@ -405,7 +410,7 @@ class Reconciliation:
 
 BLOCKING_HINTS = {
     "Customer could not be matched": "add the customer under Master data, or type its exact name or code",
-    "Part could not be uniquely matched": "add the part under Master data or ask Ping to add it, or type a known part number",
+    "Part could not be uniquely matched": "check the customer code and revision, then ask Ping to add the part for this customer if missing",
     "An ISO delivery date is required": "type the date as YYYY-MM-DD",
 }
 
@@ -485,7 +490,17 @@ async def reconcile(
         part_number, revision = value(prefix + "part_number"), value(prefix + "revision")
         part, revision_matches = await match_part(session, order.customer_id, part_number, revision)
         if part is None:
-            flag(prefix + "part_number", "Part could not be uniquely matched", block=True)
+            reason = "Part could not be uniquely matched"
+            if customer and part_number and revision and await session.scalar(
+                select(Part.id).where(
+                    func.lower(func.trim(Part.part_number)) == part_number.lower(),
+                    func.lower(func.trim(Part.revision)) == revision.lower(),
+                    Part.customer_id != customer.id,
+                ).limit(1)
+            ):
+                reason = (f"{part_number} rev {revision} exists under another customer. "
+                          f"Verify customer {customer.code}, then ask Ping to add this part for {customer.code}.")
+            flag(prefix + "part_number", reason, block=True)
             if part_number:
                 flag(prefix + "revision", "Verify the revision to identify a part")
         elif not revision_matches:

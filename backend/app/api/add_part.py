@@ -4,8 +4,10 @@ A part needs routing (machine steps) and a bill of materials before it can be pl
 not say how a part is made, so the card copies both from a similar existing part that the user checks."""
 
 from difflib import SequenceMatcher
+from uuid import UUID
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.order.extraction import LINE_FIELD, match_customer, match_part, same_value
@@ -23,9 +25,9 @@ def field_value(row) -> str | None:
     return raw.strip() if raw and raw.strip() else None
 
 
-async def order_customer(session: AsyncSession, order: Order, values: dict) -> Customer | None:
-    if order.customer_id:
-        return await session.get(Customer, order.customer_id)
+async def order_customer(session: AsyncSession, values: dict) -> Customer | None:
+    # A saved correction can supersede the customer from initial extraction.
+    # Resolve the same field Confirm fields will use, even before it updates the order.
     return await match_customer(session, values.get("customer_name"))
 
 
@@ -79,7 +81,9 @@ async def part_recipe(session: AsyncSession, part: Part) -> dict:
 async def similar_parts(session: AsyncSession, customer: Customer, part_number: str) -> list[tuple[float, Part]]:
     """Existing parts that have routing, most alike first. Parts of the same customer get a small lead."""
     with_routing = select(Routing.part_id).distinct()
-    parts = list(await session.scalars(select(Part).where(Part.id.in_(with_routing))))
+    parts = list(await session.scalars(select(Part).where(
+        Part.id.in_(with_routing), (Part.customer_id == customer.id) | Part.customer_id.is_(None)
+    )))
     scored = []
     for part in parts:
         likeness = SequenceMatcher(None, part.part_number.upper(), part_number.upper()).ratio()
@@ -92,8 +96,9 @@ async def similar_parts(session: AsyncSession, customer: Customer, part_number: 
     return scored
 
 
-async def find_copy_source(session: AsyncSession, number: str, revision: str | None) -> Part:
-    query = select(Part).where(func.lower(func.trim(Part.part_number)) == number.strip().lower())
+async def find_copy_source(session: AsyncSession, customer: Customer, number: str, revision: str | None) -> Part:
+    query = select(Part).where(func.lower(func.trim(Part.part_number)) == number.strip().lower(),
+                               (Part.customer_id == customer.id) | Part.customer_id.is_(None))
     if revision:
         query = query.where(func.lower(Part.revision) == revision.strip().lower())
     parts = list(await session.scalars(query.order_by(Part.revision.desc())))
@@ -111,7 +116,7 @@ async def preview_add_part(session: AsyncSession, order: Order, request) -> tupl
     if order.status != "NEEDS_FIELD_CHECK":
         raise ValueError(f"{order.order_number} is not waiting for a field check (it is {order.status}).")
     values = {row.field_name: field_value(row) for row in await field_rows(session, order.id)}
-    customer = await order_customer(session, order, values)
+    customer = await order_customer(session, values)
     if customer is None:
         raise ValueError(
             "The customer of this order is not in master data yet. Fix the customer first "
@@ -129,7 +134,7 @@ async def preview_add_part(session: AsyncSession, order: Order, request) -> tupl
 
     alternatives = []
     if request.copy_from:
-        source = await find_copy_source(session, request.copy_from, request.copy_from_revision)
+        source = await find_copy_source(session, customer, request.copy_from, request.copy_from_revision)
     else:
         scored = await similar_parts(session, customer, target["part_number"])
         good = [part for likeness, part in scored if likeness >= MIN_LIKENESS]
@@ -153,31 +158,45 @@ async def preview_add_part(session: AsyncSession, order: Order, request) -> tupl
 
 async def apply_add_part(session: AsyncSession, proposal, user) -> dict:
     change = proposal.change
-    order = await session.get(Order, proposal.target_id)
+    order = await session.get(Order, proposal.target_id, with_for_update=True, populate_existing=True)
     if order is None or order.status != proposal.baseline["status"]:
         raise ValueError("The order changed after the preview.")
-    duplicate = await session.scalar(
-        select(Part.id).where(Part.part_number == change["part_number"], Part.revision == change["revision"])
-    )
-    if duplicate:
+    values = {row.field_name: field_value(row) for row in await field_rows(session, order.id)}
+    customer = await order_customer(session, values)
+    prefix = f"lines[{change['line'] - 1}]."
+    if (customer is None or customer.id != UUID(change["customer_id"])
+            or values.get(prefix + "part_number") != change["part_number"]
+            or (values.get(prefix + "revision") or "A") != change["revision"]):
+        raise ValueError("The customer, part or revision changed. Ask Ping for a new preview.")
+    duplicate, matched = await match_part(session, customer.id, change["part_number"], change["revision"])
+    if duplicate and matched:
         raise ValueError(f"Part {change['part_number']} rev {change['revision']} is already in master data.")
     source = None
     recipe = change["copy_from"]
     if recipe:
         source = await session.get(Part, recipe["part_id"])
-        if source is None or await part_recipe(session, source) != proposal.baseline["copy_from"]:
+        if (source is None or source.customer_id not in (None, customer.id)
+                or await part_recipe(session, source) != proposal.baseline["copy_from"]):
             raise ValueError("The part to copy from changed after the preview. Ask Ping again.")
     part = Part(
         part_number=change["part_number"],
         revision=change["revision"],
         description=f"Added from order {order.order_number}"
         + (f", copied from {source.part_number} rev {source.revision}" if source else ""),
-        customer_id=change["customer_id"],
+        customer_id=customer.id,
         qc_sample_every=source.qc_sample_every if source else 50,
         qc_notes=source.qc_notes if source else None,
     )
     session.add(part)
-    await session.flush()
+    try:
+        await session.flush()
+    except IntegrityError as exc:
+        if getattr(exc.orig, "sqlstate", None) != "23505":
+            raise
+        raise ValueError("This part was already added. Check the current PO fields.") from exc
+    resolved, _ = await match_part(session, customer.id, part.part_number, values.get(prefix + "revision"))
+    if resolved is None or resolved.id != part.id:
+        raise ValueError("The part is still ambiguous. Enter the exact revision on the PO and ask Ping again.")
     for step in recipe["routing"] if recipe else []:
         session.add(Routing(
             part_id=part.id, step_number=step["step_number"], machine_type=step["machine_type"],

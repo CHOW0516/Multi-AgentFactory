@@ -29,7 +29,9 @@ def test_router_discovery_picks_up_new_module():
         probe.unlink()
 
 
-async def test_health(client):
+async def test_health(client, monkeypatch):
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "1234567890abcdef" * 2 + "12345678")
     response = await client.get("/api/health")
+    assert response.headers["X-App-Revision"] == "1234567890ab"
     assert response.status_code == 200
     assert response.json() == {"status": "ok", "database": True, "app_mode": "demo"}

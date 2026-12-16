@@ -1,7 +1,8 @@
+import os
 import time
 from collections import defaultdict, deque
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -59,7 +60,10 @@ async def me(user: User = Depends(current_user)) -> MeOut:
 
 
 @router.get("/health", response_model=HealthOut)
-async def health(session: AsyncSession = Depends(get_session)) -> HealthOut:
+async def health(response: Response, session: AsyncSession = Depends(get_session)) -> HealthOut:
+    revision = os.getenv("RENDER_GIT_COMMIT")
+    if revision:
+        response.headers["X-App-Revision"] = revision[:12]
     try:
         await session.execute(text("SELECT 1"))
         database_ok = True
