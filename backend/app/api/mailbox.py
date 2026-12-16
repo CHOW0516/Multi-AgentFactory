@@ -52,6 +52,15 @@ async def names(session, model, identifiers) -> dict:
     return {row.id: row.name for row in await session.scalars(select(model).where(model.id.in_(identifiers)))}
 
 
+@router.post('/mailbox/sync')
+async def mailbox_sync(user=Depends(require('email.view'))):
+    """Pull new Gmail mail now (e.g. right after switching accounts) instead of waiting for the poller."""
+    from app.mail.sync import poll_once  # no-op unless the mail source is Gmail; skips if a poll is running
+
+    await poll_once()
+    return {'ok': True}
+
+
 @router.get('/mailbox/threads')
 async def mailbox_threads(session=Depends(get_session), user=Depends(require('email.view'))):
     """Recent conversations, newest first. The page filters them into folders by itself."""

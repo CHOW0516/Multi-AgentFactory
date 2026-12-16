@@ -97,3 +97,17 @@ async def test_prices_are_hidden_without_price_access(client, auth_headers, db_s
     monkeypatch.setattr(mailbox, 'has', lambda user, capability: False)
     data = (await client.get(f'/api/mailbox/threads/{po.id}', headers=auth_headers('sales'))).json()
     assert data['orders'][0]['lines'][0]['unit_price'] is None
+
+
+async def test_sync_pulls_mail_now_and_needs_email_access(client, auth_headers, monkeypatch):
+    import app.mail.sync as sync
+
+    calls = []
+
+    async def fake_poll():
+        calls.append(1)
+
+    monkeypatch.setattr(sync, "poll_once", fake_poll)
+    response = await client.post("/api/mailbox/sync", headers=auth_headers("sales"))
+    assert response.status_code == 200 and calls == [1]
+    assert (await client.post("/api/mailbox/sync", headers=auth_headers("planner"))).status_code == 403

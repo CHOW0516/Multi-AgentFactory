@@ -17,7 +17,10 @@ export function MailboxTab() {
   const [confirmCleanup, setConfirmCleanup] = useState(false);
   const query = useQuery({ queryKey: ["google-mail"], enabled: role === "admin",
     queryFn: () => apiFetch<GoogleMailStatus>("/integrations/google/status"), refetchInterval: 15000 });
-  const refresh = () => { void cache.invalidateQueries({ queryKey: ["google-mail"] }); };
+  const refresh = () => {
+    void cache.invalidateQueries({ queryKey: ["google-mail"] });
+    void cache.invalidateQueries({ queryKey: ["mailbox"] });
+  };
   const connect = useMutation({ mutationFn: async () => {
     if (!window.factoryGoogleMail || !token) throw new Error("Connect from the Factory Commit desktop app.");
     await window.factoryGoogleMail.connect(API_BASE_URL, token);

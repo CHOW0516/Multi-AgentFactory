@@ -138,7 +138,10 @@ export function MailboxPage() {
 
   const list = useQuery({
     queryKey: ["mailbox", "threads"], refetchInterval: 60_000,
-    queryFn: () => apiFetch<ThreadList>("/mailbox/threads"),
+    queryFn: async () => {
+      await apiFetch("/mailbox/sync", { method: "POST" }).catch(() => undefined);
+      return apiFetch<ThreadList>("/mailbox/threads");
+    },
   });
   const threads = useMemo(() => list.data?.threads ?? [], [list.data]);
 

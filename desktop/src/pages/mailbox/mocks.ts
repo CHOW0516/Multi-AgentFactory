@@ -28,6 +28,7 @@ const threads: ThreadSummary[] = [
   summary(5, {}),
 ];
 
+registerMock("POST", "/mailbox/sync", () => ({ ok: true }));
 registerMock("GET", "/mailbox/threads", () => ({ source: "gmail", threads }));
 
 registerMock("GET", "/mailbox/threads/:id", ({ params }) => {
