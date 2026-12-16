@@ -23,6 +23,7 @@ import { CustomerReplies, useCustomerReplies } from "./CustomerReplies";
 import { HuddleCard, useOrderHuddle } from "../../components/AgentHuddle";
 import { Timeline } from "./Timeline";
 import { useText } from "../../i18n/locale";
+import { useGuide } from "../../global/guide/guide-store";
 
 export function OrderDetailPage() {
   const t = useText();
@@ -40,6 +41,12 @@ export function OrderDetailPage() {
   const [planReviewApprovalId, setPlanReviewApprovalId] = useState<string | null>(null);
   const [detailFocus, setDetailFocus] = useState<"all" | "po" | "lines" | "comms">("all");
   const autoOpenedRef = useRef<string | null>(null);
+  const guideTarget = useGuide(({ guide, index }) => guide?.order_id === orderId ? guide.steps[index]?.target : null);
+  useEffect(() => {
+    if (guideTarget?.startsWith("field:") || guideTarget === "field-check-confirm") {
+      setDetailFocus((section) => section === "all" ? section : "po");
+    }
+  }, [guideTarget]);
 
   const orderQuery = useQuery({ queryKey: ["orders", orderId], queryFn: () => apiFetch<OrderDetail>(`/orders/${orderId}`) });
   const fieldsQuery = useQuery({ queryKey: ["orders", orderId, "fields"], enabled: canSeePrices, queryFn: () => apiFetch<ExtractedFieldOut[]>(`/orders/${orderId}/fields`) });

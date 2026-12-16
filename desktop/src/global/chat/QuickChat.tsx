@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { Link, useLocation, useNavigationType } from "react-router-dom";
 import { useGuide } from "../guide/guide-store";
 import { useCan } from "../../components/roles";
 import { useText } from "../../i18n/locale";
 import { ChatPanel } from "./ChatPanel";
-import { ConversationPreview } from "./ConversationPreview";
+import { ConversationPreview, type ChatPreview } from "./ConversationPreview";
 import { DurianPrincess, sendNodDuration } from "./DurianPrincess";
 import { STAGE_NAMES, useOpenPage } from "./open-page";
 import { pingPosition, pingWidth, placeComposer, readPingPosition, savePingPosition, viewportSize, type Point } from "./ping-placement";
@@ -26,22 +26,29 @@ export function QuickChat(props: Launcher) {
   const uploadedAt = navigation === "PUSH" && typeof state?.poUploadStartedAt === "number"
     ? state.poUploadStartedAt : undefined;
   const [open, setOpen] = useState(false);
+  const [sessionStarted] = useState(Date.now);
+  const [pending, setPending] = useState<ChatPreview[]>([]);
+  const seen = useRef(new Set<string>()).current;
   return <PingScreen key={screen} {...props} open={open} setOpen={setOpen}
-    requestedThread={requestedThread} uploadedAt={uploadedAt} />;
+    requestedThread={requestedThread} since={Math.min(sessionStarted, uploadedAt ?? sessionStarted)}
+    seen={seen} pending={pending} setPending={setPending} />;
 }
 
-function PingScreen({ launcher, onOpen, open, setOpen, requestedThread, uploadedAt }: Launcher & {
+function PingScreen({ launcher, onOpen, open, setOpen, requestedThread, since, seen, pending, setPending }: Launcher & {
   open: boolean;
   setOpen: (open: boolean) => void;
   requestedThread: string | null;
-  uploadedAt?: number;
+  since: number;
+  seen: Set<string>;
+  pending: ChatPreview[];
+  setPending: Dispatch<SetStateAction<ChatPreview[]>>;
 }) {
   const t = useText();
   const openPage = useOpenPage();
   const canSeeOrders = useCan("orders.view");
   const orderId = canSeeOrders ? openPage?.order_id : undefined;
   const inbox = useThreads(Boolean(orderId || requestedThread));
-  const [previewSince, setPreviewSince] = useState(() => orderId && uploadedAt !== undefined ? uploadedAt : Date.now());
+  const orderInbox = useThreads(true);
   const { mutateAsync: create } = useCreateThread();
   const [selected, setSelected] = useState<ChatThread | null>();
   const [error, setError] = useState<"open" | "new" | null>(null);
@@ -71,7 +78,7 @@ function PingScreen({ launcher, onOpen, open, setOpen, requestedThread, uploaded
   const placement = placeComposer(ping, viewport, composerHeight);
   const openOrder = orderId ? inbox.data?.find((thread) => thread.order_id === orderId) : undefined;
   const openStage = openPage?.stage && STAGE_NAMES[openPage.stage];
-  usePOChatNoticeUpdates(!openOrder ? orderId : undefined);
+  usePOChatNoticeUpdates(true);
 
   useEffect(() => {
     if (error || defaultStarted.current || startingNew.current || selected !== undefined || inbox.isPending) return;
@@ -167,7 +174,6 @@ function PingScreen({ launcher, onOpen, open, setOpen, requestedThread, uploaded
     if (guideAt) stopGuide();
     startingNew.current = true;
     const version = ++generation.current;
-    const startedAt = Date.now();
     setNewPending(true);
     setListening(false);
     setError(null);
@@ -177,7 +183,6 @@ function PingScreen({ launcher, onOpen, open, setOpen, requestedThread, uploaded
     try {
       const thread = await create(undefined);
       if (version === generation.current) {
-        setPreviewSince(startedAt);
         setSelected(thread);
       }
     } catch {
@@ -230,8 +235,15 @@ function PingScreen({ launcher, onOpen, open, setOpen, requestedThread, uploaded
     <DurianPrincess launcher={launcher} expanded={open}
       listenDirection={guideGaze ?? (open && listening ? composerGaze[placement.side] : undefined)}
       sending={sending} onActivate={activate} onMove={movePing} />
-    {selected && !newPending && <ConversationPreview key={selected.id} thread={selected} ping={ping} viewport={viewport}
-      since={previewSince} open={open} onOpen={showConversation} />}
+    <ConversationPreview selected={selected} threads={orderInbox.data ?? inbox.data ?? []} ping={ping} viewport={viewport}
+      since={since} seen={seen} pending={pending} setPending={setPending} open={open}
+      onOpen={(thread) => {
+        generation.current += 1;
+        setError(null);
+        setSelected(thread);
+        if (guideAt) stopGuide();
+        showConversation();
+      }} />
     {open && <section id="ping-quick-chat" ref={panel} className="ping-quick-chat" aria-label={t("Chat with Ping")}
       style={{ left: placement.x - ping.x, top: placement.y - ping.y, width: placement.width }} data-side={placement.side}
       onKeyDown={(event) => {
