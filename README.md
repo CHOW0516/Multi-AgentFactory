@@ -1,186 +1,165 @@
+<div align="center">
+
 # Factory Commit
 
-Factory Commit is a desktop application for small and medium contract manufacturers. It brings customer purchase orders, material availability, production scheduling, and shop-floor activity into one workspace so the team can see what is needed before committing to an order.
+**Multi-Agent Operations & Scheduling Platform for Contract Manufacturing**
 
-The AI assistant, **Ping**, helps users read POs, investigate order status, check factory data, and prepare proposed changes. Business services handle reservations, scheduling, and workflow transitions; consequential assistant actions require an authorized person's review.
+Unify customer purchase orders, shared Gmail intake, material reservations, OR-Tools production scheduling, live OpenPLC shop-floor telemetry, and an AI operations copilot (**Ping**) in one desktop workspace.
 
-## What the application does
+[![Latest Release](https://img.shields.io/github/v/release/CHOW0516/Multi-AgentFactory?label=Download%20Windows%20Installer&style=for-the-badge&color=2563eb)](https://github.com/CHOW0516/Multi-AgentFactory/releases/latest)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=for-the-badge&logo=windows)](https://github.com/CHOW0516/Multi-AgentFactory/releases/latest)
 
-- **Purchase orders:** receive POs by upload or email, extract their fields, and flag missing or conflicting information for review.
-- **Order progress:** follow each order through PO review, Materials, Schedule, Simulation, and Production, with stage details, blockers, and available actions. Simulation is optional.
-- **Materials and planning:** track stock movements, reservations, physical cycle counts, shortages, machine capacity, and production schedules.
-- **Factory visualization:** monitor machines on an isometric floor, edit the layout visually as Admin, and inspect agent responsibilities and activity on the Agent Map.
-- **Assistant and simulation:** ask Ping about live records, review its proposals, and open scenarios in the Line Simulator without changing the live production schedule.
-- **Department access:** configure department capabilities in Settings. Admin has access to every department's application actions.
+![Electron](https://img.shields.io/badge/Electron-React%20%2B%20TypeScript-47848F?logo=electron&logoColor=white)
+![FastAPI](https://img.shields.io/badge/Backend-Python%203.12%20%2B%20FastAPI-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL%2016-336791?logo=postgresql&logoColor=white)
+![RabbitMQ](https://img.shields.io/badge/Broker-RabbitMQ-FF6600?logo=rabbitmq&logoColor=white)
+![OR-Tools](https://img.shields.io/badge/Scheduling-Google%20OR--Tools-4285F4?logo=google&logoColor=white)
+![OpenPLC](https://img.shields.io/badge/Shop%20Floor-OpenPLC%20Modbus%20TCP-1e293b)
 
-The desktop uses **Electron, React, TypeScript, and Vite**. The backend uses **Python 3.12, FastAPI, PostgreSQL 16, RabbitMQ, SQLAlchemy, Alembic, and OR-Tools**. AI requests use a configurable OpenAI-compatible endpoint; the example configuration uses Grafilab.
+</div>
 
-For the shared Gmail workflow, see [PO review and production release](docs/po-release.md).
+---
 
-## Run locally
+## Overview
 
-These steps set up a **new local demo installation**. Commands run from the repository root unless stated otherwise. The examples use PowerShell; on macOS/Linux, use `cp .env.example .env` instead of `Copy-Item`.
+**Factory Commit** helps small and medium contract manufacturers verify material availability, machine capacity, and delivery dates *before* committing to a customer order.
 
-For an existing installation with data, follow the [operations guide](docs/RUNBOOK.md) before applying migrations. Seeding is for an empty database, not an upgrade procedure.
+Behind the scenes, an event-driven **Orchestrator** coordinates six specialized domain agents (**Order**, **Material**, **Planning**, **Quality**, **Monitoring**, and **Maintenance**). Users interact with live operations through the desktop app and **Ping**, the built-in AI assistant that investigates order blockers, answers floor questions, and drafts proposals—while keeping every consequential change behind explicit human approval.
 
-### Prerequisites
+---
 
-- [Git](https://git-scm.com/) to clone the repository.
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) with Linux containers and Docker Compose v2, or Docker Engine with Compose on Linux.
-- [Node.js](https://nodejs.org/) **22.12 or later**, with npm, for the desktop application.
-- An AI provider API key for real PO extraction and Ping. Demo PO fixtures can use the included no-AI extraction path.
+## Key Capabilities
 
-Python is included in the backend container. Install Python 3.12 separately only if you want to run backend tools or the OpenPLC build tools directly on your computer.
+| Area | What It Does |
+| :--- | :--- |
+| **Ping AI Assistant** | Investigates order status, checks live machine/PLC data, drafts customer replies, and proposes schedule or material actions with human-in-the-loop review. |
+| **Factory Mail & PO Intake** | Connects to a shared **Gmail** mailbox via OAuth, filters out non-PO emails, extracts PO line items & attachments with AI, and manages reviewed outbound replies. |
+| **Materials & Reservations** | Tracks stock movements, lot reservations, cycle counts, and shortages before production release. |
+| **OR-Tools CP-SAT Scheduling** | Builds conflict-free machine schedules with delivery-confidence replays, adaptive PLC speed profiles, peak-energy awareness, and multi-agent huddles for disruptions. |
+| **Isometric Floor & OpenPLC** | Visualizes live machine status, part counts, power draw (`kW`), and structured fault codes via read-only **Modbus TCP (`FC03`)**, plus a visual floor layout editor for Admins. |
+| **Line Simulator** | Tests what-if production and breakdown scenarios without touching the live factory schedule. |
+| **Role-Based Access** | Configurable department permissions for **Admin**, **Manager**, **Sales**, **Planner**, and **Store** teams. |
 
-### 1. Clone and configure
+---
 
-```powershell
-git clone https://github.com/CHOW0516/Multi-AgentFactory.git
-cd Multi-AgentFactory
-Copy-Item .env.example .env
+## Download & Install (Windows)
+
+Ready-to-run Windows installers are published directly in **GitHub Releases** and come pre-configured to connect to the hosted cloud backend—no Docker or local setup required.
+
+1. Go to the **[Latest Release](https://github.com/CHOW0516/Multi-AgentFactory/releases/latest)** page.
+2. Download the Windows installer (`Factory Commit-*-win-x64.exe`).
+3. Run the installer and launch **Factory Commit**.
+
+> **Windows SmartScreen notice:** Because the release installer is currently unsigned, Windows may display *"Windows protected your PC"* on first launch. Click **More info → Run anyway** to continue installation.
+
+### Demo Accounts
+
+On a freshly seeded deployment, sign in with one of the built-in department accounts (using the password configured in `ADMIN_INITIAL_PASSWORD`):
+
+| Role | Email | Focus Area |
+| :--- | :--- | :--- |
+| **Admin** | `admin@factory.local` | Full system access, Settings, Gmail/PLC setup, Floor Editor |
+| **Manager** | `manager@factory.local` | Approvals, order commitment, disruption huddles |
+| **Sales** | `sales@factory.local` | Purchase orders, customer replies, Factory Mail |
+| **Planner** | `planner@factory.local` | Production schedules, Line Simulator, capacity |
+| **Store** | `store@factory.local` | Inventory, stock movements, material reservations |
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    subgraph Client["Desktop Client (Windows)"]
+        UI["Factory Commit App<br/>Electron · React · TypeScript"]
+    end
+
+    subgraph Cloud["Cloud Backend (Render)"]
+        API["FastAPI + WebSockets (/ws)"]
+        ORCH["Orchestrator + Ping AI"]
+        AGENTS["6 Embedded Agents<br/>Order · Material · Planning<br/>Quality · Monitoring · Maintenance"]
+        API <--> ORCH
+        ORCH <--> AGENTS
+    end
+
+    subgraph Infra["Managed Services & Integrations"]
+        DB[("PostgreSQL 16<br/>Supabase")]
+        MQ[("RabbitMQ<br/>CloudAMQP")]
+        LLM["OpenAI-Compatible LLM"]
+        GMAIL["Shared Gmail<br/>OAuth 2.0"]
+        PLC["OpenPLC Runtime<br/>Modbus TCP (Read-Only)"]
+    end
+
+    UI <-->|"HTTPS + WSS"| API
+    Cloud <--> DB
+    Cloud <--> MQ
+    ORCH --> LLM
+    AGENTS <--> GMAIL
+    PLC -->|"FC03 Telemetry"| Cloud
 ```
 
-If `.env` already exists, edit it rather than replacing it. Open it in your editor and replace every `change-me` placeholder.
+---
 
-| Setting | What to configure |
-| --- | --- |
-| `APP_MODE` | Keep `demo` for this local setup. |
-| `JWT_SECRET` | Use a strong random value of at least 32 characters. |
-| `ADMIN_EMAIL`, `ADMIN_INITIAL_PASSWORD` | Set the initial Admin login. The demo accounts also use this password. |
-| `POSTGRES_PASSWORD`, `DATABASE_URL` | Use the same database password in both. Keep the Docker database hostname as `postgres`. |
-| `RABBITMQ_DEFAULT_USER`, `RABBITMQ_DEFAULT_PASS`, `RABBITMQ_URL` | Keep the broker credentials and connection URL consistent. The Docker broker hostname is `rabbitmq`. |
-| `IMAP_PASSWORD` | Set the local test mailbox password; Docker configures GreenMail to match it. |
-| `AI_API_KEY` | Add your provider's key for real AI calls. |
-| `AI_BASE_URL`, `AI_MODEL`, `AI_MODEL_*` | Keep the example provider/models or configure your own. Models must have matching entries in `AI_PRICES` and `AI_MODEL_LIMITS`. |
+## Cloud Deployment
 
-URL-encode special characters in passwords embedded in connection URLs. Keep `.env` and API keys out of Git. Other settings and their defaults are documented in [.env.example](.env.example).
+Factory Commit is deployment-ready out of the box using [render.yaml](render.yaml) and [deploy/render/Dockerfile](deploy/render/Dockerfile).
 
-### 2. Start the backend and workflow workers
+| Component | Recommended Provider | Role |
+| :--- | :--- | :--- |
+| **Backend & Agents** | [Render](https://render.com) | Hosts FastAPI, WebSockets, and all embedded agents (`EMBED_WORKERS=true`) |
+| **PostgreSQL 16** | [Supabase](https://supabase.com) *(or [Neon](https://neon.tech))* | Shared relational database (use Session Pooler + `?ssl=require`) |
+| **RabbitMQ** | [CloudAMQP](https://www.cloudamqp.com) | Managed AMQPS broker for agent orchestration |
+| **Desktop Distribution** | GitHub Actions & Releases | Builds and publishes signed/unsigned Windows `.exe` installers |
 
-```powershell
-docker compose build api
-docker compose up -d postgres rabbitmq greenmail
-docker compose --profile tools run --rm migrate
-docker compose --profile tools run --rm seed
-docker compose up -d api orchestrator agent-order agent-material agent-planning agent-monitoring agent-maintenance
-```
+### Deploy Your Own Instance
 
-All backend services share the image built by `docker compose build api`. The explicit migration step prepares the database before the seed runs; the API also checks migrations when it starts.
+1. **Provision Database & Broker:** Create a PostgreSQL database on **Supabase** (Session Pooler URI with `postgresql+asyncpg://...?ssl=require`) and a RabbitMQ instance on **CloudAMQP** (`amqps://...`).
+2. **Deploy Backend on Render:** Click **New + → Blueprint** in Render, connect this repository, and provide `DATABASE_URL`, `RABBITMQ_URL`, `ADMIN_INITIAL_PASSWORD`, and `AI_API_KEY`.
+   > **Tip:** Deploy Render, Supabase, and CloudAMQP in the **same region** (e.g. Singapore) for low-latency Ping responses.
+3. **Publish Your Desktop Installer:**
+   - Set repository variable `CLOUD_API_URL` (e.g. `https://<your-service>.onrender.com`) in **Settings → Secrets and variables → Actions → Variables**.
+   - Run the **[Build and Publish Windows Installer](.github/workflows/desktop-release.yml)** workflow from the **Actions** tab (or push a `v*` tag).
 
-Keep the orchestrator and agent services running. Starting only the API lets you open the app, but does not run the complete order-processing workflow.
+For the full step-by-step cloud setup, see **[Cloud Deployment & Windows Releases](docs/cloud-deployment.md)**.
 
-Check the services:
+---
 
-```powershell
-docker compose ps
-```
+## Optional Integrations
 
-- API health: [http://localhost:8000/api/health](http://localhost:8000/api/health)
-- API documentation: [http://localhost:8000/docs](http://localhost:8000/docs)
-- RabbitMQ management: [http://localhost:15672](http://localhost:15672), using your configured broker credentials.
+- **Shared Gmail Mailbox (Factory Mail):** Connect an organization Gmail account in **Settings → Mailbox** for automated PO intake and approved replies. See [Shared Gmail Setup](docs/google-mail.md).
+- **OpenPLC Shop-Floor Telemetry:** Connect real or simulated PLCs over read-only Modbus TCP (`FC03`) for live stroke counts, power telemetry (`kW`), and structured fault alerts surfaced on the isometric floor and in Ping. See [OpenPLC Setup Guide](plc/demo-floor/README.md).
 
-### 3. Start the desktop application
+---
 
-Create `desktop/.env` with:
+## Tech Stack
 
-```dotenv
-VITE_API_BASE_URL=http://localhost:8000
-VITE_WS_URL=ws://localhost:8000/ws
-VITE_USE_MOCKS=false
-```
+- **Desktop:** Electron, React 18, TypeScript, Vite, TanStack Query, Zustand, Recharts
+- **Backend:** Python 3.12, FastAPI, SQLAlchemy (asyncpg), Alembic, RabbitMQ (`aio-pika`), Google OR-Tools (CP-SAT)
+- **AI Layer:** Configurable OpenAI-compatible LLM provider with token-budgeted memory, automatic summarization, and daily cost caps
+- **Industrial:** OpenPLC Runtime v4, Modbus TCP (`pymodbus`)
 
-Then run:
+---
 
-```powershell
-cd desktop
-npm ci
-npm run dev
-```
+## Repository Structure
 
-This opens the Electron application. For browser development, run `npm run dev:web` instead and open [http://localhost:5173](http://localhost:5173).
+| Directory | Description |
+| :--- | :--- |
+| `backend/` | FastAPI server, Orchestrator, 6 domain agents, Alembic migrations, and pytest suite |
+| `desktop/` | Electron & React desktop application, isometric floor UI, and Vitest suite |
+| `deploy/` | Production container entrypoint and cloud deployment configs |
+| `plc/` | OpenPLC Ladder/ST programs, Modbus register maps, and telemetry tools |
+| `e2e/` | End-to-end Electron + Playwright test suite |
+| `docs/` | Architecture, deployment, Gmail, AI harness, and operations documentation |
 
-If PowerShell blocks `npm.ps1`, use `npm.cmd` for the npm commands. Keep `VITE_USE_MOCKS=false` when using the real backend; `true` selects frontend mock data instead.
+---
 
-### 4. Sign in
+## Documentation
 
-The seed creates the following local demo accounts. All use the password you set in `ADMIN_INITIAL_PASSWORD`.
-
-| Account | Email |
-| --- | --- |
-| Admin | Your `ADMIN_EMAIL` value; default `admin@factory.local` |
-| Manager | `manager@factory.local` |
-| Backup manager | `manager2@factory.local` |
-| Sales | `sales@factory.local` |
-| Planner | `planner@factory.local` |
-| Store | `store@factory.local` |
-
-Start with Admin to explore Settings, department permissions, and the floor editor. These are demo accounts; do not use a shared demo password for a real deployment.
-
-## Try an order
-
-From the repository root, send a sample PO to the local test mailbox:
-
-```powershell
-docker compose run --rm simulator python -m app.simulator send-po
-```
-
-The Order agent reads the message from GreenMail. Open **Orders**, inspect the PO and extracted fields, and use the progress section to see any review or planning action required. Some demo POs deliberately contain mistakes or ambiguous fields.
-
-To generate POs and simulated machine activity continuously:
-
-```powershell
-docker compose up -d simulator
-```
-
-This is a demo-data source, separate from the **Line Simulator**, which lets users model production scenarios without operating real machines.
-
-## Optional integrations
-
-- **Shared Gmail mailbox:** Admin can connect one organisation mailbox for client email intake and reviewed outgoing messages. Local IMAP is the default; follow the [Google mailbox setup guide](docs/google-mail.md) for OAuth and encryption settings.
-- **OpenPLC machine simulation:** connect an OpenPLC runtime through the read-only Modbus TCP adapter. OpenPLC is installed separately and is not required for the basic demo. Follow the [eight-machine OpenPLC setup guide](plc/demo-floor/README.md).
-- **AI conversation memory:** Ping uses token-budgeted history, automatic summaries, bounded tool execution, and usage accounting. See the [AI harness guide](docs/ai-harness.md) for configuration and limitations.
-
-## Useful commands
-
-Run Docker commands from the repository root:
-
-```powershell
-docker compose ps
-docker compose logs -f --tail 100 orchestrator agent-order
-docker compose stop
-```
-
-`docker compose stop` keeps the database and document volumes. Do not use `docker compose down -v` unless you intend to delete those volumes.
-
-From `desktop/`:
-
-```powershell
-npm test
-npm run build
-npm run dist
-```
-
-`npm run dist` creates an installer under `desktop/release/`. Set the desktop API/WebSocket addresses before building for another server; build Windows installers on Windows and macOS installers on macOS. Real-stack test setup is in [e2e/README.md](e2e/README.md).
-
-## Project structure
-
-| Directory | Contents |
-| --- | --- |
-| `backend/` | API, agents, workflow orchestration, database migrations, and backend tests |
-| `desktop/` | Electron/React application, shared UI, isometric scenes, and frontend tests |
-| `plc/` | OpenPLC programs, Modbus mappings, and integration tools |
-| `e2e/` | Real-stack Electron/Playwright tests |
-| `docs/` | Architecture, integration, setup, and operations guides |
-| `scripts/` | Backup, restore, and repository ownership tools |
-| `graphify-out/` | Generated codebase graph and reports for repository navigation |
-
-## Further reading
-
-- [Free cloud deployment and Windows releases](docs/cloud-deployment.md)
-- [Operations, backups, and recovery](docs/RUNBOOK.md)
-- [Runtime agent hierarchy](docs/agent-hierarchy.md)
-- [Visual floor editor](docs/floor-editor.md)
-- [Shared Gmail setup](docs/google-mail.md)
-- [OpenPLC setup](plc/demo-floor/README.md)
-- [AI harness and context management](docs/ai-harness.md)
-- [Repository interfaces and ownership contract](docs/CONTRACT.md)
+- [Cloud Deployment & Windows Releases](docs/cloud-deployment.md)
+- [Shared Gmail Setup](docs/google-mail.md)
+- [PO Review & Production Release](docs/po-release.md)
+- [OpenPLC Integration Guide](plc/demo-floor/README.md)
+- [Runtime Agent Hierarchy](docs/agent-hierarchy.md)
+- [AI Harness & Context Management](docs/ai-harness.md)
+- [Visual Floor Editor](docs/floor-editor.md)
+- [Operations, Backups & Recovery](docs/RUNBOOK.md)
