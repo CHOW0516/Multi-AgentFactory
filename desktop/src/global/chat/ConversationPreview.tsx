@@ -5,9 +5,9 @@ import { orderNoticeText, workflowText } from "./POChatActivity";
 import { pingWidth, placePreview, type Point, type Size } from "./ping-placement";
 import { useChatAccount, useChatMessages, type ChatThread } from "./threads";
 
-const previewDuration = 6_000;
+const previewDuration = 8_000;
 type PreviewMessage = { key: string; text: string; timestamp: string };
-export type ChatPreview = PreviewMessage & { thread: ChatThread; shownAt?: number };
+export type ChatPreview = PreviewMessage & { thread?: ChatThread; link?: string | null; shownAt?: number };
 type MessagePage = NonNullable<ReturnType<typeof useChatMessages>["data"]>["pages"][number];
 
 function pingMessages(page: MessagePage, t: ReturnType<typeof useText>) {
@@ -53,7 +53,7 @@ function PreviewSource({ thread, poll, open, onMessages }: {
   return null;
 }
 
-export function ConversationPreview({ selected, threads, ping, viewport, open, since, seen, pending, setPending, onOpen }: {
+export function ConversationPreview({ selected, threads, ping, viewport, open, since, seen, watched, onWatch, pending, setPending, onOpen, onNavigate }: {
   selected?: ChatThread | null;
   threads: ChatThread[];
   ping: Point;
@@ -61,29 +61,42 @@ export function ConversationPreview({ selected, threads, ping, viewport, open, s
   open: boolean;
   since: number;
   seen: Set<string>;
+  watched: Set<string>;
+  onWatch: (id: string) => void;
   pending: ChatPreview[];
   setPending: Dispatch<SetStateAction<ChatPreview[]>>;
   onOpen: (thread: ChatThread) => void;
+  onNavigate: (link: string) => void;
 }) {
+  const t = useText();
   const account = useChatAccount();
-  const [watched, setWatched] = useState<Set<string>>(() => new Set());
   const preview = open ? undefined : pending[0];
   const [height, setHeight] = useState(64);
   const bubble = useRef<HTMLButtonElement>(null);
   const width = Math.min(260, Math.max(0, viewport.width - 16));
   const placement = placePreview(ping, viewport, { width, height });
 
-  function watch(id: string) {
-    setWatched((current) => current.has(id) ? current : new Set([...current, id]));
-  }
-  useLiveEvents(["chat_thread_changed"], ({ data }) => watch(data.thread_id));
-  useLiveEvents(["chat_progress"], ({ data }) => { if (data.phase === "done") watch(data.thread_id); });
-  useLiveEvents(["order_state_changed", "approval_created"], ({ data }) => watch(data.order_id));
-  useLiveEvents(["notification"], ({ data }) => {
+  useLiveEvents(["chat_thread_changed"], ({ data }) => onWatch(data.thread_id));
+  useLiveEvents(["chat_progress"], ({ data }) => { if (data.phase === "done") onWatch(data.thread_id); });
+  useLiveEvents(["order_state_changed", "approval_created"], ({ data }) => onWatch(data.order_id));
+  useLiveEvents(["notification"], (event) => {
+    const { data } = event;
     const userId = account?.split(":")[0];
     if (data.user_ids.length && !data.user_ids.includes(userId ?? "")) return;
     const orderId = data.link?.match(/^\/orders\/([^/?#]+)/)?.[1];
-    if (orderId) watch(orderId);
+    if (orderId) onWatch(orderId);
+    if (open || data.actionable === false || !data.title) return;
+    const key = `live-notice:${data.kind}:${data.link ?? ""}:${event.at}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const matchingThread = orderId ? threads.find((thread) => thread.order_id === orderId && !thread.archived) : undefined;
+    setPending((current) => [...current, {
+      key,
+      text: t(data.title),
+      timestamp: event.at,
+      thread: matchingThread,
+      link: data.link,
+    }]);
   });
 
   useEffect(() => {
@@ -133,7 +146,14 @@ export function ConversationPreview({ selected, threads, ping, viewport, open, s
       poll={thread.id === selected?.id} open={open} onMessages={onMessages} />)}
     {preview && <button ref={bubble} type="button" className="ping-conversation-preview" data-side={placement.side}
     style={style}
-    onClick={() => onOpen(preview.thread)}>
+    onClick={() => {
+      if (preview.thread) {
+        onOpen(preview.thread);
+      } else if (preview.link) {
+        setPending((current) => current.filter((item) => item !== preview));
+        onNavigate(preview.link);
+      }
+    }}>
     <span>{preview.text}</span>
   </button>}
   </>;
