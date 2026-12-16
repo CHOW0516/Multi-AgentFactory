@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
-import { Link, useLocation, useNavigationType } from "react-router-dom";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useGuide } from "../guide/guide-store";
 import { useCan } from "../../components/roles";
 import { useText } from "../../i18n/locale";
@@ -28,22 +28,29 @@ export function QuickChat(props: Launcher) {
   const [open, setOpen] = useState(false);
   const [sessionStarted] = useState(Date.now);
   const [pending, setPending] = useState<ChatPreview[]>([]);
+  const [watched, setWatched] = useState<Set<string>>(() => new Set());
   const seen = useRef(new Set<string>()).current;
+  const onWatch = useCallback((id: string) => {
+    setWatched((current) => current.has(id) ? current : new Set([...current, id]));
+  }, []);
   return <PingScreen key={screen} {...props} open={open} setOpen={setOpen}
     requestedThread={requestedThread} since={Math.min(sessionStarted, uploadedAt ?? sessionStarted)}
-    seen={seen} pending={pending} setPending={setPending} />;
+    seen={seen} watched={watched} onWatch={onWatch} pending={pending} setPending={setPending} />;
 }
 
-function PingScreen({ launcher, onOpen, open, setOpen, requestedThread, since, seen, pending, setPending }: Launcher & {
+function PingScreen({ launcher, onOpen, open, setOpen, requestedThread, since, seen, watched, onWatch, pending, setPending }: Launcher & {
   open: boolean;
   setOpen: (open: boolean) => void;
   requestedThread: string | null;
   since: number;
   seen: Set<string>;
+  watched: Set<string>;
+  onWatch: (id: string) => void;
   pending: ChatPreview[];
   setPending: Dispatch<SetStateAction<ChatPreview[]>>;
 }) {
   const t = useText();
+  const navigate = useNavigate();
   const openPage = useOpenPage();
   const canSeeOrders = useCan("orders.view");
   const orderId = canSeeOrders ? openPage?.order_id : undefined;
@@ -236,13 +243,17 @@ function PingScreen({ launcher, onOpen, open, setOpen, requestedThread, since, s
       listenDirection={guideGaze ?? (open && listening ? composerGaze[placement.side] : undefined)}
       sending={sending} onActivate={activate} onMove={movePing} />
     <ConversationPreview selected={selected} threads={orderInbox.data ?? inbox.data ?? []} ping={ping} viewport={viewport}
-      since={since} seen={seen} pending={pending} setPending={setPending} open={open}
+      since={since} seen={seen} watched={watched} onWatch={onWatch} pending={pending} setPending={setPending} open={open}
       onOpen={(thread) => {
         generation.current += 1;
         setError(null);
         setSelected(thread);
         if (guideAt) stopGuide();
         showConversation();
+      }}
+      onNavigate={(link) => {
+        if (guideAt) stopGuide();
+        navigate(link);
       }} />
     {open && <section id="ping-quick-chat" ref={panel} className="ping-quick-chat" aria-label={t("Chat with Ping")}
       style={{ left: placement.x - ping.x, top: placement.y - ping.y, width: placement.width }} data-side={placement.side}
