@@ -458,7 +458,7 @@ describe("Orders list compact stage label and Needs decision filter", () => {
 
     const initialRows = screen.getAllByRole("row").length;
 
-    await userEvent.click(screen.getByTestId("filter-needs-decision"));
+    await userEvent.click(screen.getByRole("button", { name: /^Needs decision/ }));
     const waitingRows = screen.getAllByRole("row").length;
     expect(waitingRows).toBeLessThan(initialRows);
     expect(waitingRows).toBeGreaterThan(1);

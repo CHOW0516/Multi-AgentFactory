@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { orders } from "../../src/components/mock-data";
 import { logInAs, renderPage } from "./helpers";
@@ -23,7 +23,9 @@ it("keeps late and production counts independent and shows both filters together
     expect(production.textContent).toBe(productionCount);
     await userEvent.click(production);
     expect(risk.textContent).toBe(riskCount);
-    await userEvent.click(screen.getByLabelText("Late risk only"));
+    await userEvent.click(risk);
+    await userEvent.click(screen.getByRole("button", { name: "Filters" }));
+    fireEvent.change(document.getElementById("order-status")!, { target: { value: "IN_PRODUCTION" } });
     expect(risk).toHaveAttribute("aria-pressed", "true");
     expect(production).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText(job.order_number)).toBeInTheDocument();

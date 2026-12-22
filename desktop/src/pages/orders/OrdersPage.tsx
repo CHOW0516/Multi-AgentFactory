@@ -1,13 +1,15 @@
 import { Select } from "../../components/Select";
 import { DatePicker } from "../../components/DatePicker";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type { CustomerOut, OrderState, OrderSummary, Page } from "../../api/types";
 import { DataTable, type Column } from "../../components/DataTable";
 import { formatDate } from "../../components/format";
+import { useListPlace, useUrlSearch } from "../../components/list-place";
 import { PageHeader } from "../../components/PageHeader";
+import { useChangedRows } from "../../components/use-changed-rows";
 import { MasterSheet } from "./MasterSheet";
 import { useCan } from "../../components/roles";
 import { OrderStatusBadge, orderGroup, orderLabel, orderTone } from "../../components/StatusBadge";
@@ -86,7 +88,8 @@ export function OrdersPage() {
   const canUpload = useCan("orders.review");
   const canSeeProposals = useCan("assistant.actions", "email.send");
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [search, setSearch] = useState("");
+  const { search, setSearch, term } = useUrlSearch(searchParams, setSearchParams);
+  const place = useListPlace("orders");
   const filters: OrderFilters = {
     status: orderGroup(searchParams.get("status") ?? ""),
     customerId: searchParams.get("customer_id") ?? "",
@@ -98,11 +101,6 @@ export function OrdersPage() {
   const [groupByCustomer, setGroupByCustomer] = useState(() => localStorage.getItem(GROUP_KEY) === "on");
   const toggleGroup = (on: boolean) => { setGroupByCustomer(on); localStorage.setItem(GROUP_KEY, on ? "on" : "off"); };
   // All quick views share one population so a late production order counts in both.
-  const [term, setTerm] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setTerm(search.trim()), 250);
-    return () => clearTimeout(timer);
-  }, [search]);
   const ordersPath = buildOrdersQuery({ ...filters, status: "", lateRiskOnly: false })
     + (term ? "&search=" + encodeURIComponent(term) : "");
   const enabled = searchParams.get("view") !== "master-sheet";
@@ -139,6 +137,12 @@ export function OrdersPage() {
     return [...unique.values()].filter(order => !search || [order.order_number, order.po_number, order.customer_name]
       .some(value => value?.toLowerCase().includes(search)));
   }, [first, more, remaining.data, filters.search]);
+  const changedRows = useChangedRows(allItems, {
+    scope: ordersPath, ready: !partial,
+    rowKey: (order) => order.id,
+    signature: (order) => [order.status, order.stage?.current_stage, order.stage?.state, order.stage?.blocker,
+      order.due_date, order.promised_date, order.late_risk].join("|"),
+  });
   const counts = useMemo(() => {
     let waiting = 0;
     let late = 0;
@@ -194,6 +198,15 @@ export function OrdersPage() {
     setSearchParams(next, { replace: true });
   }
 
+  const hiddenFilters = [filters.status && filters.status !== "IN_PRODUCTION" && filters.status !== "COMPLETED",
+    filters.customerId, filters.dueBefore].filter(Boolean).length;
+  const [filtersOpen, setFiltersOpen] = useState(hiddenFilters > 0);
+  const filtered = Boolean(search.trim() || filters.status || filters.customerId || filters.dueBefore || filters.lateRiskOnly || needsDecisionOnly);
+  function clearFilters() {
+    setSearch("");
+    update({ status: "", customerId: "", dueBefore: "", lateRiskOnly: false }, false);
+  }
+
   const showAll = !needsDecisionOnly && !filters.lateRiskOnly && !filters.status;
 
   function applySegment(segment: "all" | "decision" | "risk" | "production" | "completed") {
@@ -231,11 +244,17 @@ export function OrdersPage() {
           {t("Completed")} <span className="segment-pill-count">{partial ? "…" : counts.done}</span>
         </button>
       </div>
-      <div className="filter-bar" role="search">
-        <div className="field">
-          <label htmlFor="order-search">{t("Search")}</label>
-          <input id="order-search" maxLength={300} placeholder={t("Order, PO or customer")} value={filters.search} onChange={(event) => setSearch(event.target.value)} />
-        </div>
+      <div className="orders-search-row" role="search">
+        <input id="order-search" type="search" maxLength={300} aria-label={t("Search")} placeholder={t("Order, PO or customer")}
+          value={search} onChange={(event) => setSearch(event.target.value)} />
+        <button type="button" className="button" aria-expanded={filtersOpen} aria-controls="order-filters"
+          onClick={() => setFiltersOpen(!filtersOpen)}>
+          <Icon name="filter" size={15} />{t("Filters")}
+          {hiddenFilters > 0 ? <span className="segment-pill-count">{hiddenFilters}</span> : null}
+        </button>
+        {filtered && rows.length > 0 ? <button type="button" className="link-button small" onClick={clearFilters}>{t("Clear filters")}</button> : null}
+      </div>
+      <div className="filter-bar" id="order-filters" hidden={!filtersOpen}>
         <div className="field">
           <label htmlFor="order-status">{t("Status")}</label>
           <Select id="order-status" value={filters.status} onChange={(event) => update({ status: event.target.value })}>
@@ -255,20 +274,11 @@ export function OrdersPage() {
           <DatePicker id="order-due" value={filters.dueBefore} onChange={(dueBefore) => update({ dueBefore })} />
         </div>
         <div className="filter-checks">
-        <label className="row small">
-          <input type="checkbox" checked={needsDecisionOnly} data-testid="filter-needs-decision"
-            onChange={(event) => update({}, event.target.checked)} />
-          {t("Needs decision")}
-        </label>
-        <label className="row small">
-          <input type="checkbox" checked={groupByCustomer} data-testid="group-by-customer"
-            onChange={(event) => toggleGroup(event.target.checked)} />
-          {t("Group by customer")}
-        </label>
-        <label className="row small">
-          <input type="checkbox" checked={filters.lateRiskOnly} onChange={(event) => update({ lateRiskOnly: event.target.checked })} />
-          {t("Late risk only")}
-        </label>
+          <label className="row small">
+            <input type="checkbox" checked={groupByCustomer} data-testid="group-by-customer"
+              onChange={(event) => toggleGroup(event.target.checked)} />
+            {t("Group by customer")}
+          </label>
         </div>
       </div>
       {more && remaining.isError && <p role="alert">{remaining.error.message}{" "}
@@ -278,8 +288,11 @@ export function OrdersPage() {
         rowClassName={(order) => [
           (order.stage?.state === "waiting" || orderTone(order.status) === "action") ? "row-action" : order.late_risk ? "row-warning" : "",
           groupStarts.has(order.id) ? "row-group-start" : "",
+          changedRows.has(order.id) ? "row-changed" : "",
         ].join(" ").trim()}
         isLoading={ordersQuery.isPending} error={ordersQuery.error} onRetry={() => void ordersQuery.refetch()}
+        place={place}
+        emptyAction={filtered ? <button type="button" className="button" onClick={clearFilters}>{t("Clear filters")}</button> : undefined}
         emptyText={t("No orders match these filters.")} caption={t("Orders")} />
       <UploadPoDrawer open={uploadOpen} onClose={() => setUploadOpen(false)} />
     </div>

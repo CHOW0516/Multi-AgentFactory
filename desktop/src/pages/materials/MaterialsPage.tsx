@@ -9,6 +9,7 @@ import { DataTable, type Column } from "../../components/DataTable";
 import { Drawer } from "../../components/Dialog";
 import { formatDateTime, formatNumber, timeSince } from "../../components/format";
 import { Money } from "../../components/Money";
+import { useListPlace, useUrlSearch } from "../../components/list-place";
 import { PageHeader } from "../../components/PageHeader";
 import { useCan, useCanSeePrices } from "../../components/roles";
 import { Icon } from "../../shell/icons";
@@ -32,7 +33,8 @@ export function MaterialsPage() {
     setParams(next, { replace: true });
   }
   const [movementOpen, setMovementOpen] = useState(false);
-  const [search, setSearch] = useState("");
+  const { search, setSearch } = useUrlSearch(params, setParams);
+  const place = useListPlace("materials");
   const canEdit = useCan("materials.manage");
   const canSeePrices = useCanSeePrices();
   const materialsQuery = useQuery({ queryKey: ["materials"], queryFn: () => apiFetch<MaterialOut[] | Page<MaterialOut>>("/materials") });
@@ -118,7 +120,7 @@ export function MaterialsPage() {
             onRowClick={(material) => navigate(`/materials/${material.id}`)}
             rowClassName={(material) => (material.warnings.length > 0 ? "row-warning" : "")}
             isLoading={materialsQuery.isPending} error={materialsQuery.error} onRetry={() => void materialsQuery.refetch()}
-            emptyText={t("No materials found.")} caption={t("Material stock")} />
+            place={place} emptyText={t("No materials found.")} caption={t("Material stock")} />
         </>
       ) : null}
       {tab === "holds" ? <HoldsTab codeOf={codeOf} /> : null}

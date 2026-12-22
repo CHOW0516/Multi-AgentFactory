@@ -353,6 +353,8 @@ export function OrderProgress({
   )];
   const showTask = Boolean(progress.task && inspected.key !== "designing"
     && (inspected.key === progress.current_stage || progress.task.agent === inspected.agent));
+  // A running step has a task; it is overdue when the agent stopped answering, so it must not look busy.
+  const agentWorking = Boolean(progress.task && !progress.task.overdue);
   const stageTimelineCount = timeline.filter((entry) => entry.stage === inspected.key).length;
   const showPersonHint = inspected.state !== "waiting" && stageBlockers.some((blocker) => blocker.owner === "person");
 
@@ -410,13 +412,14 @@ export function OrderProgress({
               data-stage-key={stage.key}
               data-stage-state={stage.state}
               data-state-changed={stateChanged ? "true" : undefined}
+              data-agent-working={isCurrent && agentWorking ? "true" : undefined}
               data-testid={`stage-tab-${stage.key}`}
               onClick={() => selectStage(stage.key)}
               onKeyDown={(event) => onTabKeyDown(event, index)}
             >
               <span className="stage-tab-top">
                 <span className="stage-tab-name">{t(STAGE_LABELS[stage.key])}</span>
-                {isCurrent ? <span className="stage-current-tag">{t("Current")}</span> : null}
+                {isCurrent ? <span className="stage-current-tag">{t(agentWorking ? "AI working" : "Current")}</span> : null}
               </span>
               <span className="stage-tab-agent">{t(STAGE_AGENT_NAMES[stage.agent])}</span>
               <span className="stage-state-pill">
