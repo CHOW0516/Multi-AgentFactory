@@ -149,7 +149,6 @@ try {
   await page.screenshot({ path: resolve(output, "context-menu-dark.png"), fullPage: true });
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Collapse sidebar" }).click();
   await page.getByRole("button", { name: "Fit line", exact: true }).click();
   await machine.focus();
   await page.keyboard.press("Shift+F10");

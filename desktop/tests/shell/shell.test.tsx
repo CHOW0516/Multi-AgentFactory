@@ -114,7 +114,6 @@ describe("App", () => {
   it("keeps route icons accessible and navigable while collapsed", async () => {
     useAuthStore.setState({ token: "t", user: manager, ready: true });
     renderApp();
-    await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
     expect(screen.getByRole("button", { name: "Expand sidebar" })).toHaveAttribute("aria-expanded", "false");
     const approvals = screen.getByRole("link", { name: "Approvals" });
     expect(approvals).toHaveAttribute("data-tooltip", "Approvals");

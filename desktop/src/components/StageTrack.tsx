@@ -7,9 +7,20 @@ const STEPS: (StageKey | OrderState)[] = [
   "po_review", "designing", "materials", "schedule", "production", "FINAL_CHECK", "READY_TO_DELIVER",
 ];
 
-export function StageTrack({ stage, status }: { stage: StageSummary; status: OrderState }) {
+export const STAGE_STEP_COUNT = STEPS.length;
+
+function stepIndex(stage: StageSummary, status: OrderState): number {
   const key = STEPS.includes(status) ? status : stage.current_stage === "simulation" ? "production" : stage.current_stage;
-  const current = key ? STEPS.indexOf(key) : STEPS.length;
+  return key ? STEPS.indexOf(key) : STEPS.length;
+}
+
+/** The step an order is at now, counted from 1. */
+export function stageStep(stage: StageSummary, status: OrderState): number {
+  return Math.min(stepIndex(stage, status) + 1, STEPS.length);
+}
+
+export function StageTrack({ stage, status }: { stage: StageSummary; status: OrderState }) {
+  const current = stepIndex(stage, status);
   return (
     <span className="stage-track" aria-hidden="true">
       {STEPS.map((step, index) => (

@@ -166,7 +166,7 @@ export function FloorScene({ machines, approvals, active, onInspect, onHover, ar
     const x = layout!.origin_x + item.x * 10, y = layout!.origin_y + item.y * 10;
     return art.floor.shape([[x, y, .6], [x + w * 10, y, .6], [x + w * 10, y + h * 10, .6], [x, y + h * 10, .6]]);
   };
-  const renderDecor = (item: LayoutDecor, ghost = false) => <g key={item.id} data-floor-item={item.id}
+  const renderDecor = (item: LayoutDecor, ghost = false) => <g key={item.id} data-floor-item={item.id} data-decor={item.kind}
     transform={itemPosition(item)} data-ghost={ghost || undefined}
     role={editor && !ghost ? "button" : undefined} tabIndex={editor && !ghost ? 0 : undefined}
     aria-label={editor && !ghost ? item.name : undefined} aria-hidden={!editor || ghost || undefined}

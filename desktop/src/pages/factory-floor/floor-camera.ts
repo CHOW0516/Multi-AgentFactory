@@ -2,7 +2,7 @@ import { iso, type Point3, type Projection } from "../../iso/iso-kit";
 
 export const floorViewport = { width: 1240, height: 720, x: 620, y: 367 };
 export const floorCentre: Point3 = [501, 320, 20];
-export const initialView = { azimuth: 53, elevation: 38, zoom: 1, x: 0, y: 0 };
+export const initialView = { azimuth: 53, elevation: 38, zoom: .86, x: 0, y: 0 };
 export type FloorView = typeof initialView;
 type Pair = [number, number];
 

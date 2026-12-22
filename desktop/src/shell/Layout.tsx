@@ -76,7 +76,7 @@ export function Layout({ routes, children }: { routes: PageRoute[]; children: Re
     if (navigationType !== "POP" && content.current) content.current.scrollTop = 0;
   }, [location.pathname, navigationType]);
   const dock = useAssistantDock();
-  const [normalSidebar, setNormalSidebar] = useState(() => !(window.matchMedia?.("(max-width: 760px)")?.matches));
+  const [normalSidebar, setNormalSidebar] = useState(false);
   const [splitSidebar, setSplitSidebar] = useState(false);
   const split = dock.side !== null && dock.side !== "bottom" && location.pathname.startsWith("/orders/");
   const sidebarOpen = split ? splitSidebar : normalSidebar;
@@ -171,10 +171,6 @@ export function Layout({ routes, children }: { routes: PageRoute[]; children: Re
             aria-label={sidebarLabel} data-tooltip={sidebarLabel}>
             <Icon name="sidebar" size={18} />
           </button>
-          <div className="shell-brand">
-            <span className="shell-brand-icon"><Icon name="factory" size={17} /></span>
-            Factory Commit
-          </div>
           <ConnectionStatus />
         </div>
 
@@ -220,6 +216,10 @@ export function Layout({ routes, children }: { routes: PageRoute[]; children: Re
           event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(".shell-sidebar-toggle")?.focus();
         }
       }}>
+        <div className="shell-brand">
+          <span className="shell-brand-icon"><Icon name="factory" size={19} /></span>
+          <span className="shell-brand-name">Factory Commit</span>
+        </div>
         <nav className="shell-nav" aria-label={t("Main")}>
           {groupedRoutes.map((group) => (
             <div key={group.key} className="shell-nav-group">
@@ -234,7 +234,7 @@ export function Layout({ routes, children }: { routes: PageRoute[]; children: Re
                     onClick={() => {
                       if (window.matchMedia?.("(max-width: 760px)")?.matches) setSidebarOpen(false);
                     }}>
-                    <Icon name={route.icon} size={17} />
+                    <Icon name={route.icon} size={19} />
                     <span className="shell-nav-label">{t(route.label)}</span>
                     {badge ? <span className="shell-nav-badge" data-tone={badge.tone} aria-hidden="true">{badge.label}</span> : null}
                   </NavLink>

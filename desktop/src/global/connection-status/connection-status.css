@@ -1,34 +1,11 @@
 .live-connection { display: flex; align-items: center; gap: var(--space-2); flex: none; font-size: var(--text-footnote); }
-.live-connection [role="status"] {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-full);
-  color: var(--color-text);
-}
-.live-connection i { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--color-warning); }
+.live-connection [role="status"] { display: inline-flex; align-items: center; gap: 7px; padding: 0 6px; border-radius: var(--radius-full); color: var(--color-text-muted); white-space: nowrap; }
+.live-connection i { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--status-setup); }
 .live-connection [role="status"]:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
-.live-connection[data-state="live"] [role="status"] {
-  background: var(--color-success-soft);
-  border-color: var(--color-success-border);
-  color: var(--color-success);
-}
-.live-connection[data-state="live"] i { background: var(--color-success); }
-.live-connection[data-state="demo"] [role="status"] {
-  background: var(--color-surface-muted);
-  color: var(--color-text-muted);
-}
-.live-connection[data-state="demo"] i { background: var(--color-text-muted); }
-.live-connection[data-state="disconnected"] [role="status"],
-.live-connection[data-state="stale"] [role="status"] {
-  background: var(--color-danger-soft);
-  border-color: var(--color-danger-border);
-  color: var(--color-danger);
-}
+.live-connection[data-state="live"] i { background: var(--status-running); }
+.live-connection[data-state="demo"] i { background: var(--status-idle); }
 .live-connection[data-state="disconnected"] i,
-.live-connection[data-state="stale"] i { background: var(--color-danger); }
+.live-connection[data-state="stale"] i { background: var(--status-down); }
 .app-refresh[data-result="success"] { color: var(--color-success); }
 .app-refresh[data-result="failed"] { color: var(--color-danger); }
 .app-refresh[aria-busy="true"] { cursor: progress; color: var(--color-accent); }
@@ -36,6 +13,6 @@
   .app-refresh[aria-busy="true"] svg { animation: app-refresh-spin 900ms linear infinite; }
 }
 @keyframes app-refresh-spin { to { transform: rotate(360deg); } }
-@media (max-width: 760px) {
-  .shell-topbar:has(.live-connection) .shell-brand { display: none; }
+@media (max-width: 960px) {
+  .live-connection-label { display: none; }
 }

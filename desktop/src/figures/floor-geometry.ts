@@ -155,13 +155,37 @@ export function floorArt(camera: Projection, detail: GeometryDetail = "full") {
       [-62 + 92 * index, 794, -10.8], [-112 + 92 * index, 794, -10.8],
     ])}"/>`).join("");
   const hallDetails = joints + aisle;
+  /** Line-drawn columns, beams and windows on the two far sides, so the floor reads as a hall. */
+  function hallWalls(x: number, y: number, w: number, d: number) {
+    const height = 165;
+    const drawWall = (length: number, at: (along: number, z: number) => Point3) => {
+      const line = (from: [number, number], to: [number, number]) =>
+        `M${floor.at(at(...from)).join(" ")}L${floor.at(at(...to)).join(" ")}`;
+      const bays = Math.max(1, Math.round(length / 170));
+      const bay = length / bays;
+      let frame = line([0, height], [length, height]) + line([0, height - 9], [length, height - 9]);
+      let windows = "";
+      for (let index = 0; index <= bays; index++) {
+        const post = Math.min(index * bay, length - 9);
+        frame += line([post, 0], [post, height]) + line([post + 9, 0], [post + 9, height]);
+        if (index === bays) break;
+        const left = post + 26, right = (index + 1) * bay - 17;
+        for (const z of [45, 85, 125]) windows += line([left, z], [right, z]);
+        for (const share of [0, 1 / 3, 2 / 3, 1]) windows += line([left + (right - left) * share, 45], [left + (right - left) * share, 125]);
+      }
+      return `<path class="floor-hall-frame" d="${frame}"/><path class="floor-hall-window" d="${windows}"/>`;
+    };
+    return drawWall(w, (along, z) => [x + along, viewY > 0 ? y : y + d, z]) +
+      drawWall(d, (along, z) => [viewX > 0 ? x : x + w, y + along, z]);
+  }
+
   function floorDeck(machines: FloorMachine[], layout?: FloorDocument) {
     if (layout) {
       const { origin_x: x, origin_y: y, columns, rows } = layout;
       const w = columns * 10, d = rows * 10;
       const seams = Array.from({ length: Math.floor(w / 190) }, (_, i) => walk(x + (i + 1) * 190, y, 1, d, "p5-joint")).join("") +
         Array.from({ length: Math.floor(d / 170) }, (_, i) => walk(x, y + (i + 1) * 170, w, 1, "p5-joint")).join("");
-      return floor.block(x, y, -12, w, d, 12, "deck", "lo", 4) + seams;
+      return floor.block(x, y, -12, w, d, 12, "deck", "lo", 4) + seams + hallWalls(x, y, w, d);
     }
     const bounds = { x: 0, y: 0, right: 992, bottom: 690 };
     for (const machine of machines) {

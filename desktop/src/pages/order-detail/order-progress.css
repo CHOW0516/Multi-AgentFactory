@@ -118,17 +118,18 @@
   margin-top: 2px;
   font-size: var(--text-footnote);
   font-weight: var(--weight-semibold);
-  color: var(--stage-tone, var(--color-text-muted));
+  color: var(--color-text);
 }
 
 .stage-state-pill svg {
   flex: none;
+  color: var(--stage-tone, var(--color-text-muted));
 }
 
 /* State tones (light & dark via design tokens) */
 [data-stage-state="pending"] { --stage-tone: var(--color-text-muted); }
-[data-stage-state="active"] { --stage-tone: var(--color-accent); }
-[data-stage-state="done"] { --stage-tone: var(--status-running); }
+[data-stage-state="active"] { --stage-tone: var(--accent-dot); }
+[data-stage-state="done"] { --stage-tone: color-mix(in srgb, var(--color-text) 78%, var(--color-surface)); }
 [data-stage-state="waiting"] { --stage-tone: var(--status-setup); }
 [data-stage-state="blocked"] { --stage-tone: var(--color-danger); }
 [data-stage-state="failed"] { --stage-tone: var(--color-danger); }

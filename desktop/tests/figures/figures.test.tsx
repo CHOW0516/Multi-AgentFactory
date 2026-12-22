@@ -109,9 +109,9 @@ describe("factory floor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Rotate left" }));
     await waitFor(() => expect(scene).not.toHaveAttribute("data-azimuth", startingAngle));
     fireEvent.keyDown(scene, { key: "+" });
-    await waitFor(() => expect(scene).toHaveAttribute("data-zoom", "1.20"));
+    await waitFor(() => expect(scene).toHaveAttribute("data-zoom", (initialView.zoom * 1.2).toFixed(2)));
     fireEvent.click(screen.getByRole("button", { name: "Reset camera" }));
-    await waitFor(() => expect(scene).toHaveAttribute("data-zoom", "1.00"));
+    await waitFor(() => expect(scene).toHaveAttribute("data-zoom", initialView.zoom.toFixed(2)));
     expect(scene).toHaveAttribute("data-azimuth", startingAngle);
   });
 
