@@ -78,7 +78,13 @@ Logging in…	正在登录…	Sedang log masuk…
 Log out	退出登录	Log keluar
 Wrong email or password.	邮箱或密码错误。	E-mel atau kata laluan salah.
 Cannot reach the server. Check that it is running.	无法连接服务器，请确认服务已启动。	Pelayan tidak dapat dihubungi. Semak sama ada pelayan sedang berjalan.
-From customer PO to a confirmed plan	从客户采购订单到确认排程	Daripada PO pelanggan kepada pelan yang disahkan
+Operator panel	操作面板	Panel operator
+Operator log in	操作员登录	Log masuk operator
+Enter your details, then press the green button.	输入您的信息，然后按绿色按钮。	Masukkan butiran anda, kemudian tekan butang hijau.
+Server online	服务器在线	Pelayan dalam talian
+Server offline	服务器离线	Pelayan luar talian
+Connecting to server	正在连接服务器	Menyambung ke pelayan
+Log in failed	登录失败	Log masuk gagal
 Expand sidebar	展开侧边栏	Kembangkan bar sisi
 Collapse sidebar	收起侧边栏	Kuncupkan bar sisi
 Switch to dark theme	切换到深色主题	Tukar kepada tema gelap
