@@ -7,6 +7,7 @@ from app.messaging import publish_result, run_consumer
 from app.schemas.contracts import (
     Empty,
     LockOrReleasePlanPayload,
+    LockPlanResult,
     PlanOptionRef,
     PlanOrderPayload,
     ReplanForMachinePayload,
@@ -26,8 +27,12 @@ async def handle(task: Envelope) -> None:
             result = await service.recheck_plan(session, payload.order_id, payload.plan_option_id)
         elif task.action == "lock_plan":
             payload = LockOrReleasePlanPayload.model_validate(task.payload)
-            await service.lock_plan(session, payload.order_id, payload.plan_option_id)
-            result = Empty()
+            try:
+                await service.lock_plan(session, payload.order_id, payload.plan_option_id)
+                result = LockPlanResult()
+            except service.StalePlan as stale:
+                # Another approval took the machine time after recheck_plan passed. Nothing was locked.
+                result = LockPlanResult(changes=stale.changes)
         elif task.action == "release_plan":
             payload = LockOrReleasePlanPayload.model_validate(task.payload)
             await service.release_plan(session, payload.order_id, payload.plan_option_id)

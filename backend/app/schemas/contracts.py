@@ -72,6 +72,10 @@ class RecheckResult(Contract):
     changes: list[str]
 
 
+class LockPlanResult(Contract):
+    changes: list[str] = []  # why the plan could not be locked; empty when it was locked
+
+
 class CreatePurchaseRequestsResult(Contract):
     purchase_request_ids: list[uuid.UUID]
 
@@ -144,7 +148,7 @@ ACTIONS: dict[tuple[str, str], tuple[type[Contract], type[Contract]]] = {
     ("material", "create_purchase_requests"): (OrderRef, CreatePurchaseRequestsResult),
     ("planning", "plan_order"): (PlanOrderPayload, PlanOrderResult),
     ("planning", "recheck_plan"): (PlanOptionRef, RecheckResult),
-    ("planning", "lock_plan"): (LockOrReleasePlanPayload, Empty),
+    ("planning", "lock_plan"): (LockOrReleasePlanPayload, LockPlanResult),
     ("planning", "release_plan"): (LockOrReleasePlanPayload, Empty),
     ("planning", "replan_for_machine"): (ReplanForMachinePayload, ReplanForMachineResult),
     ("quality", "create_qc_plan"): (OrderRef, CreateQcPlanResult),

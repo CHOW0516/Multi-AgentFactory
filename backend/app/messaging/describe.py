@@ -193,6 +193,8 @@ def result_sentence(action, payload, order, machine) -> str:
                 ": due date can be met" if payload["can_meet_due_date"] else ": due date cannot be met"
             )
         return sentence
+    if action == "lock_plan" and payload.get("changes"):
+        return f"Plan for {order} is out of date"
     if action == "replan_for_machine":
         count = len(payload.get("affected_order_ids") or [])
         return (
