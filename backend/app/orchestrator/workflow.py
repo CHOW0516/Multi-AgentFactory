@@ -399,6 +399,8 @@ async def apply_result(session, order, run, action, data):
             await plan_schedule(session, order, run, meta["material_ready_date"])
         else:
             order_task(run, "planning", "lock_plan", plan_option_id=selected)
+    elif action == "lock_plan" and data.get("changes"):
+        await replan_or_block(session, order, run, data["changes"])
     elif action == "lock_plan":
         update(run, auto_replans=0)
         if meta.get("approved_design") or meta.get("dfm_needed") is False:

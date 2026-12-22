@@ -445,6 +445,14 @@ async def option_slots(session: AsyncSession, option_id: UUID) -> list[ScheduleS
     )
 
 
+class StalePlan(ValueError):
+    """The plan was valid when it was made, but the schedule has changed since. A new plan is needed."""
+
+    def __init__(self, changes: list[str]):
+        super().__init__("; ".join(changes))
+        self.changes = changes
+
+
 async def validate_plan(
     session: AsyncSession,
     order_id: UUID,
@@ -462,6 +470,7 @@ async def validate_plan(
     machines = list(
         await session.scalars(select(Machine).where(Machine.id.in_(machine_ids)).order_by(Machine.id))
     )
+    codes = {machine.id: machine.code for machine in machines}
     maintenance = await maintenance_windows(session, machines, min(start, now), end)
     locked = list(
         await session.scalars(
@@ -523,11 +532,11 @@ async def validate_plan(
             left <= slot.start_at and slot.end_at <= right
             for left, right in (extra if slot.is_overtime else regular)
         ):
-            changes.append(f"Calendar changed for machine {slot.machine_id}.")
+            changes.append(f"Calendar changed for machine {codes[slot.machine_id]}.")
         if any(overlaps(slot_window, window) for window in maintenance.get(slot.machine_id, [])):
-            changes.append(f"Machine {slot.machine_id} is unavailable during a proposed slot.")
+            changes.append(f"Machine {codes[slot.machine_id]} is unavailable during a proposed slot.")
         if any(overlaps(slot_window, window) for window in retained[slot.machine_id]):
-            changes.append(f"Another order took a proposed slot on machine {slot.machine_id}.")
+            changes.append(f"Another order took a proposed slot on machine {codes[slot.machine_id]}.")
     return list(dict.fromkeys(changes)), replace
 
 
@@ -576,7 +585,7 @@ async def lock_plan(
     slots = await option_slots(session, option.id)
     changes, replace = await validate_plan(session, order_id, option, slots)
     if changes:
-        raise ValueError("; ".join(changes))
+        raise StalePlan(changes)
     for slot in replace:
         await session.delete(slot)
     for slot in slots:
