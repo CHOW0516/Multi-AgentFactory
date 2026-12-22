@@ -1,0 +1,17 @@
+.what-if { display: grid; gap: var(--space-3); }
+.what-if > .section-title, .what-if > p { margin: 0; }
+.what-if-check { padding-top: var(--space-3); border-top: 1px solid var(--color-border); }
+.what-if-question { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); font-weight: var(--weight-semibold); }
+.what-if-question .themed-select { width: auto; }
+.what-if-question input { width: 120px; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-small); background: var(--color-surface); color: var(--color-text); font: inherit; font-weight: var(--weight-regular); }
+.what-if-question .button { margin-left: auto; }
+.what-if-check [role="status"] > * { margin-top: var(--space-3); }
+.what-if-check dl { display: grid; grid-template-columns: minmax(130px, max-content) 1fr; gap: 6px var(--space-3); align-items: center; margin-bottom: 0; font-size: var(--text-footnote); }
+.what-if-check dt { color: var(--color-text-muted); }
+.what-if-check dd { display: flex; align-items: center; gap: var(--space-3); margin: 0; }
+.what-if-check dd b { width: 84px; font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
+.what-if-check p { margin-bottom: 0; }
+.what-if-track { position: relative; flex: 1; }
+.what-if-track .plan-bar { display: block; }
+.what-if-track .plan-bar[data-tone="late"] { background: var(--status-down); }
+.what-if-due { position: absolute; top: -3px; bottom: -3px; border-left: 2px dashed var(--color-text); }

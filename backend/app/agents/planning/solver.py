@@ -349,12 +349,12 @@ class ScheduleModel:
             per_order[slot.order_id].append((slot, operation))
         return [op.end for rows in per_order.values() for _, op in rows]
 
-    def solve(self, time_limit: float) -> tuple[cp_model.CpSolver, cp_model.CpSolverStatus]:
+    def solve(self, time_limit: float, workers: int) -> tuple[cp_model.CpSolver, cp_model.CpSolverStatus]:
         from ortools.sat.python import cp_model
 
         solver = cp_model.CpSolver()
         solver.parameters.max_time_in_seconds = time_limit
-        solver.parameters.num_search_workers = 1
+        solver.parameters.num_search_workers = workers
         solver.parameters.optimize_with_lb_tree_search = True
         status = solver.solve(self.model)
         if status == cp_model.MODEL_INVALID:
@@ -452,6 +452,7 @@ def _solve_window(
     remaining: list[ScheduleSlot] | None = None,
     performance_profiles: dict[tuple[UUID, UUID | None], object] | None = None,
     human_buffer_enabled: bool = False,
+    workers: int = 1,
 ) -> tuple[Solution | None, bool]:
     from ortools.sat.python import cp_model
 
@@ -529,7 +530,7 @@ def _solve_window(
     available = stop - monotonic()
     if available <= 0:
         return None, False
-    solver, status = schedule.solve(available * 0.8 if refine_split else available)
+    solver, status = schedule.solve(available * 0.8 if refine_split else available, workers)
     if status not in (cp_model.FEASIBLE, cp_model.OPTIMAL):
         return None, status == cp_model.INFEASIBLE
     optimal = status == cp_model.OPTIMAL
@@ -537,7 +538,7 @@ def _solve_window(
     if refine_split and available > 0:
         model.add(first_quantity == solver.value(first_quantity))
         model.minimize(finish)
-        refined, refinement_status = schedule.solve(available)
+        refined, refinement_status = schedule.solve(available, workers)
         if refinement_status in (cp_model.FEASIBLE, cp_model.OPTIMAL):
             solver = refined
         optimal = optimal and refinement_status == cp_model.OPTIMAL

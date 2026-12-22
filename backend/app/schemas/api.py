@@ -519,6 +519,37 @@ class WhatIfResult(ApiModel):
     confidence: DeliveryConfidence | None = None
 
 
+class MachineStopCheck(BaseModel):
+    kind: Literal["machine_stop"]
+    machine_id: uuid.UUID
+    days: int = Field(ge=1, le=14)
+
+
+class RushOrderCheck(BaseModel):
+    kind: Literal["rush_order"]
+    part_id: uuid.UUID
+    quantity: Decimal = Field(gt=0, lt=Decimal("100000000000"), decimal_places=3)
+
+
+class OvertimeCheck(BaseModel):
+    kind: Literal["overtime"]
+    days_sooner: int = Field(ge=1, le=14)
+
+
+OrderWhatIfRequest = Annotated[
+    MachineStopCheck | RushOrderCheck | OvertimeCheck, Field(discriminator="kind")
+]
+
+
+class OrderWhatIfResult(ApiModel):
+    plan_finish_date: date
+    due_date: date | None
+    new_finish_date: date | None  # null: no plan was found under this change
+    overtime_hours: Decimal | None
+    overtime_cost: Decimal | None  # null: no overtime rate is set in Settings
+    out_of_time: bool = False  # the planner stopped at its time limit, so a plan may still exist
+
+
 class ScheduleSlotOut(ApiModel):
     id: uuid.UUID
     order_id: uuid.UUID
