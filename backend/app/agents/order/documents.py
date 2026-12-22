@@ -4,7 +4,7 @@ import asyncio
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import async_object_session
 
 from app.agents.order.intake import DOCUMENT_TYPES, document_path
@@ -13,10 +13,7 @@ from app.models import SourceDocument
 from app.models.mail import InboundMessage, MailConnection
 
 
-async def original_bytes(session, document):
-    content = await session.scalar(select(SourceDocument.file_content).where(SourceDocument.id == document.id))
-    if content:
-        return content
+async def legacy_original(session, document):
     if not document.email_message_id:
         return None
     if document.file_name == "email-body.txt" and document.email_body:
@@ -48,6 +45,36 @@ async def original_bytes(session, document):
     return matches[0] if len(matches) == 1 else None
 
 
+def missing_content():
+    return func.coalesce(func.octet_length(SourceDocument.file_content), 0) == 0
+
+
+async def persist_original(session, document, content):
+    # A concurrent recovery must never overwrite an original already stored by another worker.
+    return await session.scalar(
+        update(SourceDocument)
+        .where(SourceDocument.id == document.id, SourceDocument.file_path == document.file_path, missing_content())
+        .values(file_content=content)
+        .returning(SourceDocument.id)
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def original_bytes(session, document):
+    query = select(SourceDocument.file_content).where(SourceDocument.id == document.id)
+    content = await session.scalar(query)
+    if content:
+        return content
+    recovered = await legacy_original(session, document)
+    if recovered:
+        # Downloads use a read-only request session. Commit just the recovered bytes independently.
+        async with session_scope() as recovery:
+            if await persist_original(recovery, document, recovered):
+                return recovered
+            return await recovery.scalar(query)
+    return None
+
+
 def restore(path, content):
     path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=path.parent, delete=False) as output:
@@ -62,7 +89,7 @@ def restore(path, content):
 
 async def ensure_document(document):
     path = document_path(document.file_path)
-    if not path.is_file():
+    if not path.is_file() or path.stat().st_size == 0:
         session = async_object_session(document)
         if session is None:
             async with session_scope() as session:

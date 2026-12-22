@@ -91,6 +91,47 @@ async def test_people_without_email_access_cannot_read_the_mailbox(client, auth_
     assert (await client.get('/api/mailbox/threads', headers=auth_headers('planner'))).status_code == 403
 
 
+async def test_search_and_order_links_beyond_first_500(client, auth_headers, db_session, mail_order, users):
+    po = await conversation(db_session, mail_order, users)
+    for i in range(501):
+        db_session.add(InboundMessage(
+            gmail_message_id=f'other-{i}', rfc822_message_id=f'<{i}@example.invalid>', thread_id=f'other-{i}',
+            received_at=NOW + timedelta(days=1, minutes=i), sender='other@example.invalid',
+            subject='Newer mail', body='unrelated', status='processed',
+        ))
+    await db_session.commit()
+    url = '/api/mailbox/threads'
+    headers = auth_headers('sales')
+    first = (await client.get(url, headers=headers)).json()
+    assert first['has_more'] and len(first['threads']) == 500
+    for params in ({'page': 2}, {'search': 'please see attached'}, {'order_id': str(mail_order.id)},
+                   {'search': 'SO-GMAIL'}, {'search': 'PO-4521'}):
+        response = await client.get(url, headers=headers, params=params)
+        assert response.status_code == 200, response.text
+        matches = [thread for thread in response.json()['threads'] if thread['id'] == str(po.id)]
+        assert len(matches) == 1, params
+        thread = matches[0]
+        assert thread['message_count'] == 3
+        assert thread['sent_count'] == 1 and thread['snippet'] == 'OK for us'
+
+
+async def test_only_confirmed_mail_counts_as_sent(client, auth_headers, db_session, mail_order, users):
+    po = await conversation(db_session, mail_order, users)
+    outbound = OutboundEmail(request_id=mail_order.id, rfc822_message_id='<draft@factory.local>',
+                             order_id=mail_order.id, inbound_id=po.id, recipient='buyer@coral.example',
+                             subject='Re: PO 4521', body='Draft', created_by=users['sales'].id,
+                             created_at=NOW + timedelta(days=1))
+    db_session.add(outbound)
+    for status in ('draft', 'approved', 'sending', 'unknown', 'failed', 'sent'):
+        outbound.status = status
+        await db_session.commit()
+        response = await client.get('/api/mailbox/threads', headers=auth_headers('sales'))
+        thread = response.json()['threads'][0]
+        assert thread['sent_count'] == (2 if status == 'sent' else 1)
+        assert thread['send_failed'] == (status == 'failed')
+        assert thread['delivery_unknown'] == (status == 'unknown')
+
+
 async def test_prices_are_hidden_without_price_access(client, auth_headers, db_session, mail_order, users, monkeypatch):
     from app.api import mailbox
     po = await conversation(db_session, mail_order, users)

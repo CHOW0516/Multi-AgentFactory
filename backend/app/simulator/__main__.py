@@ -49,7 +49,7 @@ def main() -> int:
     arguments = parser.parse_args()
     setup_logging()
 
-    if arguments.command in ("reset", "run", "send-po") and not settings.is_demo:
+    if arguments.command in ("seed", "scenarios", "reset", "run", "send-po") and not settings.is_demo:
         logger.error("'%s' only works when APP_MODE=demo", arguments.command)
         return 1
     if arguments.command in ("seed", "scenarios"):

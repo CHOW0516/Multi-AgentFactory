@@ -108,7 +108,7 @@ services:
 
   backup:
     image: postgres:16-alpine          # same pg_dump version as the database; busybox crond for BACKUP_CRON
-    environment:
+    environment: &backup-environment
       PGHOST: postgres
       PGDATABASE: ${POSTGRES_DB:-factory}
       PGUSER: ${POSTGRES_USER:-factory}
@@ -118,14 +118,25 @@ services:
       BACKUP_KEEP: ${BACKUP_KEEP:-72}
       DOCUMENTS_PATH: /data/documents
     volumes:
-      - ./backups:/backups               # dumps land in ./backups on the host
+      - ${BACKUP_HOST_PATH:-./backups}:/backups
       - documents:/data/documents:ro     # PO files are backed up with the database
       - ./scripts/backup.sh:/scripts/backup.sh:ro
-    entrypoint: ["/scripts/backup.sh"]
+    entrypoint: ["/bin/sh", "/scripts/backup.sh"]
     command: ["schedule"]
     depends_on:
       postgres: { condition: service_healthy }
     restart: unless-stopped
+
+  recovery:
+    image: postgres:16-alpine
+    profiles: ["tools"]
+    environment: *backup-environment
+    volumes:
+      - ${BACKUP_HOST_PATH:-./backups}:/backups:ro
+      - documents:/data/documents
+      - ./scripts/recover.sh:/scripts/recover.sh:ro
+    entrypoint: ["/bin/sh", "/scripts/recover.sh"]
+    command: ["verify"]
 
 volumes:
   postgres-data:

@@ -197,10 +197,12 @@ async def _receive(
     created_at = ctx.now - timedelta(hours=created_hours_ago)
     document_id, order_id = uuid.uuid4(), uuid.uuid4()
     stored_path = f"{document_id.hex}.pdf"
-    write_attachment(document_path(stored_path), render_pdf(po))
+    content = render_pdf(po)
+    write_attachment(document_path(stored_path), content)
     document = SourceDocument(
         id=document_id,
         file_path=stored_path,
+        file_content=content,
         file_name=f"{po.po_number}.pdf",
         mime_type="application/pdf",
         email_from=customer.email,

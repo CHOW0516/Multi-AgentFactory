@@ -116,7 +116,10 @@ async def master_sheet(
             materials=fact.material.needs, purchase_requests=requests[order.id], plan_count=len(fact.options),
             approval_status=decisions.get(order.id), reply_status=fact.message.status if fact.message else None,
             production_slots=len(fact.slots), production_slots_done=sum(
-                slot.status == "done" or count is not None and count >= slot.quantity for slot, count in fact.slots
+                # Cancellation closes machine time even when the batch is unfinished.
+                (slot.status == "done" and order.status != "CANCELLED")
+                or (count is not None and count >= slot.quantity)
+                for slot, count in fact.slots
             ),
             issues=issues,
         ))

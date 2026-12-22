@@ -58,14 +58,14 @@ async def test_failure_unknown_and_sent_reconciliation(client, auth_headers, db_
         assert gmail.calls.count(('POST', '/gmail/v1/users/me/messages/send')) == 1
 
 
-async def test_unknown_without_match_fails_after_window_no_resend(client, auth_headers, db_session, users, mail_order, connection, gmail):
+async def test_unknown_without_match_stays_uncertain_no_resend(client, auth_headers, db_session, users, mail_order, connection, gmail):
     row, action = await proposal(db_session, users, mail_order)
     row.status, row.sending_at, row.attempts = 'unknown', datetime.now(UTC)-timedelta(minutes=11), 1
     await db_session.commit()
     async with gmail.client() as transport:
         await reconcile_unknown(transport)
     await db_session.refresh(row)
-    assert row.status == 'failed'
+    assert row.status == 'unknown'
     assert not any(path.endswith('/send') for _, path in gmail.calls)
 
 

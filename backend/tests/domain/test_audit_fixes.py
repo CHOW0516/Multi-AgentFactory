@@ -21,6 +21,7 @@ from app.models import (
     BomLine,
     ExtractedField,
     Machine,
+    MachineEvent,
     MaintenanceEvent,
     Notification,
     Order,
@@ -132,6 +133,8 @@ async def test_cancel_frees_holds_slots_and_purchase_requests(
         [
             ScheduleSlot(**slot, start_at=now - timedelta(hours=1), end_at=now + timedelta(hours=1)),
             ScheduleSlot(**slot, start_at=now + timedelta(days=1), end_at=now + timedelta(days=1, hours=2)),
+            MachineEvent(machine_id=machine.id, order_id=order.id, event_type="count",
+                         value="5", happened_at=now - timedelta(minutes=1)),
         ]
     )
     await db_session.commit()
@@ -150,6 +153,9 @@ async def test_cancel_frees_holds_slots_and_purchase_requests(
     assert await db_session.scalar(select(func.count()).select_from(StockHold)) == 0
     slots = list(await db_session.scalars(select(ScheduleSlot).execution_options(populate_existing=True)))
     assert [slot.status for slot in slots] == ["done"]  # in-progress slot ended now, future slot freed
+    sheet = await client.get("/api/master-sheet", headers=auth_headers("manager"))
+    (record,) = sheet.json()["items"]
+    assert record["production_slots"] == 1 and record["production_slots_done"] == 0
     statuses = set(
         await db_session.scalars(select(PurchaseRequest.status).execution_options(populate_existing=True))
     )
@@ -230,6 +236,21 @@ async def test_resent_po_is_flagged_as_duplicate(first_status, db_session, make_
         )
     )
     assert first.order_number in reason
+
+
+async def test_old_revision_resent_after_replacement_never_displaces_current_order(
+    db_session, make_order, fake_ai, fake_broker
+):
+    old = await make_order(status="REJECTED", po_number="PO-100")
+    old.po_revision = "A"
+    current = await make_order(status="CONFIRMED", po_number="PO-100")
+    current.po_revision = "B"
+    current.previous_order_id = old.id
+    await db_session.commit()
+    order, result = await extract_po(fake_ai, po_revision="A")
+    assert "po_number" in result.fields_needing_check
+    assert not fake_broker.published_to("event.order.revised")
+    assert (await db_session.get(Order, order.id, populate_existing=True)).previous_order_id is None
 
 
 async def test_revision_of_order_in_production_is_not_released(db_session, make_order, fake_ai, fake_broker):

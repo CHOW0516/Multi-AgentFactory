@@ -56,45 +56,62 @@ About one demo PO in three has a deliberate mistake (wrong revision, different q
 or a date like `12/05/26` that can be read two ways) so the field check has something to catch.
 The demo PDFs come in five layouts, including a "faxed" one that is tilted and noisy.
 
-## 4. Backups
+## 4. Backups ｜ 数据持久化与备份
 
-The `backup` service takes a `pg_dump` on the `BACKUP_CRON` schedule (default hourly) and keeps the
-newest `BACKUP_KEEP` dumps (default 72) in `./backups` on the host. It also takes one dump each
-time it starts.
+**The database is the primary record.** New POs, drawings and demo PDFs store their bytes in PostgreSQL. A downloaded legacy Gmail original is also saved after sender and message checks. Local files are a cache except for older documents without database copies and simulator sidecars.
 
-| What | Command |
-|---|---|
-| Take a backup now | `docker compose run --rm backup once` |
-| List backups | `scripts/restore.sh` |
-| See backup log | `docker compose logs backup` |
+**数据库是主要存储位置。** 新订单、图纸和演示 PDF 都会保存到数据库。旧文件有些只在本地，替换容器或迁移前应先检查，确认原件完整。旧版 Gmail 邮件附件经核对后也会保存到数据库。
 
-Copy `./backups` to another machine or cloud storage every day. A backup that only lives on the
-same disk as the database does not survive a disk failure. Uploaded PO files live in the
-`documents` volume; back it up too, for example:
+Run the first command against the current installation before replacing its document volume. It reports missing database copies and exits nonzero if any exist. Take a backup and verify the volume is trusted before using the second command. It imports local files with matching IDs and types, checks known drawing hashes, skips unavailable files and never overwrites stored originals. Repeat the audit until there are no gaps. If originals are missing, recover them from the source or an older trusted copy.
 
 ```bash
-docker run --rm -v factory-commit_documents:/data -v "$PWD/backups":/out alpine \
-  tar czf /out/documents-$(date +%Y%m%d).tar.gz -C /data .
+docker compose run --rm --no-deps api python -m app.document_storage
+docker compose run --rm --no-deps api python -m app.document_storage --apply
 ```
 
-For production, prefer a managed PostgreSQL with point-in-time restore over hourly dumps.
-
-## 5. Restore
+For Compose, the backup service runs on startup and on `BACKUP_CRON` (hourly by default). Set `BACKUP_HOST_PATH` to a durable host directory, preferably a separate disk. The default is `./backups`. Keep the application document mount at `/data/documents`. Recreate the backup service after upgrading its Compose configuration.
 
 ```bash
-scripts/restore.sh                                     # list backups, newest first
-scripts/restore.sh factory-20261124-090000.dump --yes  # restore one
+docker compose up -d --force-recreate backup
+docker compose run --rm --no-deps backup once
+docker compose logs backup
+sh scripts/restore.sh
 ```
 
-The script stops the API, orchestrator, agents and simulator, replaces **all** data with the dump
-in one transaction, then starts the stopped services again. If the restore fails, nothing is
-changed. Anything entered after the backup time is lost, so after a restore:
+Each completed UTC snapshot directory contains `factory.dump`, `documents.tar.gz` and `SHA256SUMS`. Keep the three files together. Only completed regular snapshots rotate under `BACKUP_KEEP` (default 72). Manage old flat file pairs and safety snapshots separately. Check the last successful timestamp and disk space daily. An incomplete `.building.*` directory after a crash is not a restore point.
 
-1. Tell the team the time of the backup.
-2. Re-enter what happened since then from emails, paper slips and the shop floor (section 6).
-3. Check open orders on the Orders page; resend any PO email that arrived after the backup time.
+**Keep a second protected copy off the machine.** The archive contains sensitive customer and account data. Use restricted storage and encrypted off-site copies. Store the mailbox encryption key separately so restored credentials can be read. Checksums detect accidental damage. Only restore trusted dumps. The Compose scheduler does not run on OCI or Render. For a hosted database arrange independent backups and point-in-time recovery, rehearse a restore into an isolated database and run the document audit there before cutover.
 
-Test a restore once a month on a spare machine, so you know it works before you need it.
+**本机备份无法防止整台机器损坏。** 请将整套快照加密复制到独立存储，邮箱密钥另行保管。云端部署不会自动运行 Compose 备份服务，需要单独配置数据库备份，定期在隔离环境验证恢复。
+
+## 5. Restore ｜ 恢复演练与正式恢复
+
+Replace `NAME` with the directory name from the listing. Legacy `factory-YYYYMMDD-HHMMSS.dump` names require their matching document archive. They have no original checksums. Use a POSIX shell for the wrapper. Verification also works directly from PowerShell with the Compose command below. It needs permission to create a temporary database and room for a second database, staged dump and extracted documents.
+
+```bash
+docker compose run --rm --no-deps recovery verify NAME
+```
+
+Verify restores the dump into a scratch database, checks schema and documents, compares available copies byte-for-byte by digest and removes the scratch database. It leaves the target database and document volume alone. Run at least monthly and after changing the schema. The synthetic drill uses an offline PostgreSQL instance, no live credentials and no existing volumes.
+
+```bash
+tar -cf - scripts/backup.sh scripts/recover.sh scripts/test-recovery.sh scripts/restore.sh | docker run -i --rm --network none --user postgres -w /tmp postgres:16-alpine sh -c 'tar -xf - && sh scripts/test-recovery.sh'
+```
+
+**Preferred recovery into a separate stack.** Use a separate Compose project, isolated database, unused ports, fresh volumes, and no external integrations. Start only PostgreSQL. Leave the API and workers stopped. The following command refuses a populated database or volume. Inspect orders, reservations, audit records, PDFs and drawings before connecting clients.
+
+```bash
+docker compose run --rm --no-deps recovery into-empty NAME --yes
+```
+
+**In-place replacement loses changes after the snapshot and purges application queues.** Use a maintenance window, verify the selected Compose project and stop external writers. Keep RabbitMQ and PostgreSQL running. The wrapper checks the snapshot before downtime, stops running workers and the backup schedule, takes an unrotated safety copy and checks the snapshot again. It requires matching schema versions. It copies missing files without overwriting conflicting originals, then restores the database in one transaction. A failure can leave extra files, or a committed database if queue cleanup failed. Inspect logs and reconcile state before restarting stopped services. Avoid restoring an old snapshot against a live mailbox until you have reconciled possible sends.
+
+```bash
+sh scripts/restore.sh NAME --verify
+sh scripts/restore.sh NAME --yes
+```
+
+**优先在空环境演练。** `verify` 只在临时数据库验证，`into-empty` 只允许恢复到空数据库和空文件卷。原地恢复会覆盖备份时间之后的业务变更，并清空相关消息队列。操作前暂停外部写入，确认项目和快照。失败后先检查日志，核对库存、排程和已发邮件，避免重复发货或发信。
 
 ## 6. When the system is down: paper fallback
 
@@ -139,6 +156,12 @@ When the system is back, enter the paper slips **oldest first**, before starting
 
 ## 8. Common problems
 
+### After a restart or restore ｜ 恢复后的检查
+
+- `GET /api/live` checks that the API can answer. `GET /api/health` checks PostgreSQL and returns HTTP 503 on failure.
+- `GET /api/ready` checks for consumers on the order, material, planning, monitoring and orchestrator queues, plus pending order or orchestration events older than five minutes. HTTP 503 means investigate before resuming writes. Call this probe from operations monitoring, not on every user request. It opens an independent RabbitMQ connection. A connected worker can still be stuck, so also confirm that a test order progresses.
+- 服务能打开不代表可以正常接单。先确认数据库、消息队列和待发布事件正常，再用测试订单验证实际流程。若返回 503，先查数据库和各智能体日志，避免重复提交。
+
 | Symptom | What to check |
 |---|---|
 | App says "cannot reach server" | `curl http://localhost:8000/api/health`; `docker compose ps`; firewall on port 8000 |
@@ -155,3 +178,13 @@ The AI runs on Grafilab through its OpenAI-compatible API (`AI_BASE_URL`, `AI_AP
 `MATERIAL`, `QUALITY`, `MAINTENANCE`, `MONITORING`) to give one agent its own model; empty means `AI_MODEL`.
 To change a model, edit `.env` and run `docker compose up -d` (no rebuild). Put each model's price in
 `AI_PRICES` so the cost log and the daily limit are right; a model without a price counts as 0.
+
+## Desktop release
+
+The OCI workflow runs for matching backend changes on main. It does not replace installed desktops. Use a new, increasing tag such as `v0.2.0` to trigger Windows packaging. The release tag sets the app version. Set `CLOUD_API_URL` to the intended HTTPS API. Use a public GitHub release reachable from pilot PCs. Do not publish a test-server build to the pilot feed.
+
+推送到 main 且符合后端路径条件时，OCI 流程运行测试再部署。已安装的桌面端不会因此更新。发布 Windows 版本时使用递增的版本标签，例如 `v0.2.0`。确认 API 地址为目标环境，试用电脑可访问 GitHub 发布页。测试环境的安装包不要放到正式更新渠道。
+
+For signed updates configure repository secrets `WIN_CSC_LINK` (signing certificate) and `WIN_CSC_KEY_PASSWORD`, plus the matching repository variable `WINDOWS_PUBLISHER_NAME`. With no signing configuration only the manual installer is published. Keep the publisher identity stable. Install the first signed version manually on a test PC. Publish a higher signed version with its installer, blockmap and latest.yml. Verify the newer version is downloaded at startup or on the six-hour check and installed after normal exit. Reopen and verify version, login and connectivity. Keep the last working installer for recovery. Test the previous API/client pair against an isolated restore before rollback.
+
+签名自动更新需要配置证书、密码及一致的发布者名称。未配置时仅提供手动安装包。旧版需手动安装首个带签名更新功能的版本。发布更高的签名版本后，在测试机确认启动或每六小时检查一次，正常退出后安装，重新打开核对版本、登录及连接。保留上版安装包，回退前在隔离恢复环境验证旧客户端和后端兼容性。

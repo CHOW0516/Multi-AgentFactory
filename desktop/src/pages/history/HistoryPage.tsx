@@ -2,7 +2,7 @@ import { Select } from "../../components/Select";
 import { DatePicker } from "../../components/DatePicker";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
-import { USE_MOCKS, apiFetch, fileUrl } from "../../api/client";
+import { USE_MOCKS, apiFetch, downloadFile } from "../../api/client";
 import type { AuditEntryOut, Page, UserOut } from "../../api/types";
 import { itemsOf } from "../../components/api-helpers";
 import { formatDateTime } from "../../components/format";
@@ -64,11 +64,16 @@ export function HistoryPage() {
   const update = (change: Partial<HistoryFilters>) => { setFilters((current) => ({ ...current, ...change })); setPage(1); };
 
   function exportCsv() {
-    if (!USE_MOCKS) { window.open(fileUrl(`/history/export.csv?${historyQueryString(filters, 1)}`), "_blank"); return; }
+    if (!USE_MOCKS) {
+      void downloadFile(`/history/export.csv?${historyQueryString(filters, 1)}`, "history.csv")
+        .catch(() => window.alert(t("Could not load this.")));
+      return;
+    }
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([toCsv(entries)], { type: "text/csv" }));
     link.download = "history.csv";
     link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
   }
 
   return (

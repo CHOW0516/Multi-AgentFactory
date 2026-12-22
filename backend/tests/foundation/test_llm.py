@@ -147,6 +147,32 @@ async def test_content_filter_raises_refused(fake_ai):
         await call_ai("orchestrator", "orchestrator", [{"role": "user", "content": "x"}])
 
 
+@pytest.mark.parametrize("fault", ["timeout", "html", "empty", "wrong_type", "broken_json"])
+async def test_bad_provider_reply_is_retryable(fault, monkeypatch, ai_settings, db_session):
+    import httpx
+
+    from app.messaging.core import is_transient
+
+    def respond(request):
+        if fault == "timeout":
+            raise httpx.ReadTimeout("simulated timeout", request=request)
+        if fault == "html":
+            return httpx.Response(200, text="<html>upstream unavailable</html>")
+        if fault == "empty":
+            return httpx.Response(200, json={"choices": []})
+        content = ["invalid"] if fault == "wrong_type" else '{"quantity":'
+        return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(llm_client.httpx, "AsyncClient", lambda **kwargs: real_client(
+        transport=httpx.MockTransport(respond), **kwargs
+    ))
+    with pytest.raises(LlmUnavailable) as caught:
+        await call_ai("order", "extraction", [{"role": "user", "content": "Read the PO"}],
+                      response_schema={"type": "object"})
+    assert is_transient(caught.value)
+
+
 async def test_provider_error_raises_unavailable(monkeypatch):
     import httpx
 

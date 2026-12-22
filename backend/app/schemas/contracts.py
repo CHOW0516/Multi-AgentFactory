@@ -233,6 +233,7 @@ class ChatThreadChanged(Contract):
     thread_id: uuid.UUID
     owner_id: uuid.UUID | None = None
     owner_role: str | None = None
+    deleted: bool = False
 
 
 class ChatProposalChanged(Contract):

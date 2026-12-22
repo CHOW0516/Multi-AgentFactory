@@ -2,14 +2,16 @@
 import base64
 import email
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from email import policy
 
 import httpx
+import pytest
 from sqlalchemy import func, select
 
 from app.core.config import settings
-from app.models import CustomerMessage, WorkflowRun
+from app.mail.outbound import reconcile_unknown
+from app.models import AuditLog, CustomerMessage, WorkflowRun
 from app.models.mail import InboundMessage, OutboundEmail
 
 SEND = ('POST', '/gmail/v1/users/me/messages/send')
@@ -27,6 +29,14 @@ async def drafted(db_session, order, *, inbound=False):
                                       subject='PO CORAL-PO-20277', body='See attached', order_id=order.id))
     await db_session.commit()
     return message
+
+
+async def reviewed_post(client, url, headers):
+    preview = (await client.get(url.rsplit('/', 1)[0], headers=headers)).json()
+    return await client.post(url, headers=headers, json={
+        'message_id': preview['id'], 'recipient': preview['send_to'],
+        'subject': preview['subject'], 'draft_text': preview['draft_text'],
+    })
 
 
 def sent_mail(gmail_request):
@@ -52,10 +62,14 @@ async def test_send_by_gmail_replies_on_the_po_thread_and_moves_the_order(
     await db_session.refresh(mail_order)
     assert mail_order.status == 'REPLY_DRAFTED'
 
-    approval = {'message_id': str(message.id), 'recipient': 'old@example.test'}
+    assert (await client.post(base + '/send', headers=auth_headers('sales'))).status_code == 409
+    approval = {'message_id': str(message.id), 'recipient': 'old@example.test',
+                'subject': preview['subject'], 'draft_text': preview['draft_text']}
     stale = await client.post(base + '/send', headers=auth_headers('sales'), json=approval)
     assert stale.status_code == 409 and not seen
     approval['recipient'] = preview['send_to']
+    changed = await client.post(base + '/send', headers=auth_headers('sales'), json={**approval, 'draft_text': 'older'})
+    assert changed.status_code == 409 and not seen
     response = await client.post(base + '/send', headers=auth_headers('sales'), json=approval)
     assert response.status_code == 200, response.text
     assert response.json()['status'] == 'sent_by_gmail'
@@ -78,33 +92,53 @@ async def test_without_po_email_it_goes_to_the_customer_on_record(client, auth_h
     await drafted(db_session, mail_order)
     seen = []
     gmail.routes[SEND] = lambda request: seen.append(request) or httpx.Response(200, json={'id': 's', 'threadId': 't'})
-    response = await client.post(f'/api/orders/{mail_order.id}/customer-message/send', headers=auth_headers('sales'))
+    response = await reviewed_post(client, f'/api/orders/{mail_order.id}/customer-message/send', headers=auth_headers('sales'))
     assert response.status_code == 200, response.text
     data, wire = sent_mail(seen[0])
     assert wire['To'] == 'buyer@example.invalid' and wire['Subject'] == 'Purchase order CORAL-PO-20277'
     assert 'threadId' not in data and wire['In-Reply-To'] is None
 
 
-async def test_uncertain_send_is_never_repeated(client, auth_headers, db_session, mail_order, connection, gmail):
+@pytest.mark.parametrize('superseded', [True, False])
+async def test_uncertain_send_is_never_repeated(client, auth_headers, db_session, mail_order, connection, gmail, superseded):
     message = await drafted(db_session, mail_order)
     def timeout(request):
         raise httpx.ReadTimeout('synthetic', request=request)
     gmail.routes[SEND] = timeout
     url = f'/api/orders/{mail_order.id}/customer-message/send'
-    first = await client.post(url, headers=auth_headers('sales'))
+    first = await reviewed_post(client, url, headers=auth_headers('sales'))
     assert first.status_code == 409 and 'Sent folder' in first.json()['detail']
-    second = await client.post(url, headers=auth_headers('sales'))
+    second = await reviewed_post(client, url, headers=auth_headers('sales'))
     assert second.status_code == 409
     assert gmail.calls.count(SEND) == 1
     await db_session.refresh(message)
     assert message.status == 'draft'
 
-    # The mailbox check later finds it in Sent: the next press only updates the order.
     row = await db_session.scalar(select(OutboundEmail))
-    row.status = 'sent'
+    row.sending_at = datetime.now(UTC) - timedelta(minutes=15)
+    if superseded:
+        row.status = 'failed'
+        row.last_error = 'No Sent match within reconciliation window; no resend attempted'
     await db_session.commit()
-    third = await client.post(url, headers=auth_headers('sales'))
-    assert third.status_code == 200 and third.json()['status'] == 'sent_by_gmail'
+    assert (await reviewed_post(client, url, headers=auth_headers('sales'))).status_code == 409
+    async with gmail.client() as transport:
+        await reconcile_unknown(transport)
+        assert (await reviewed_post(client, url, headers=auth_headers('sales'))).status_code == 409
+        if superseded:
+            newer = CustomerMessage(order_id=mail_order.id, subject='Revised', draft_text=TEXT, status='draft')
+            db_session.add(newer)
+            await db_session.commit()
+        gmail.routes[('GET', '/gmail/v1/users/me/messages')] = {'messages': [{'id': 'found-in-sent'}]}
+        await reconcile_unknown(transport)
+        await reconcile_unknown(transport)
+    await db_session.refresh(message)
+    await db_session.refresh(mail_order)
+    assert message.status == 'sent_by_gmail'
+    assert mail_order.status == ('REPLY_DRAFTED' if superseded else 'CUSTOMER_REPLIED')
+    if superseded:
+        await db_session.refresh(newer)
+        assert newer.status == 'draft'
+    assert await db_session.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.action == 'mark_sent')) == 1
     assert gmail.calls.count(SEND) == 1
 
 
@@ -112,10 +146,10 @@ async def test_refused_send_can_be_tried_again(client, auth_headers, db_session,
     await drafted(db_session, mail_order)
     gmail.routes[SEND] = lambda request: httpx.Response(403)
     url = f'/api/orders/{mail_order.id}/customer-message/send'
-    first = await client.post(url, headers=auth_headers('sales'))
+    first = await reviewed_post(client, url, headers=auth_headers('sales'))
     assert first.status_code == 502 and 'nothing reached the customer' in first.json()['detail']
     gmail.routes[SEND] = {'id': 'ok', 'threadId': 't'}
-    second = await client.post(url, headers=auth_headers('sales'))
+    second = await reviewed_post(client, url, headers=auth_headers('sales'))
     assert second.status_code == 200, second.text
     assert gmail.calls.count(SEND) == 2
     assert await db_session.scalar(select(func.count()).select_from(OutboundEmail)) == 2
@@ -126,7 +160,7 @@ async def test_refusals_send_nothing(client, auth_headers, db_session, mail_orde
     url = f'/api/orders/{mail_order.id}/customer-message/send'
     assert (await client.post(url, headers=auth_headers('store'))).status_code == 403
     monkeypatch.setattr(settings, 'mail_source', 'imap')
-    response = await client.post(url, headers=auth_headers('sales'))
+    response = await reviewed_post(client, url, headers=auth_headers('sales'))
     assert response.status_code == 409 and 'MAIL_SOURCE' in response.json()['detail']
     preview = (await client.get(f'/api/orders/{mail_order.id}/customer-message', headers=auth_headers('sales'))).json()
     assert preview['can_send_by_gmail'] is False
@@ -135,15 +169,22 @@ async def test_refusals_send_nothing(client, auth_headers, db_session, mail_orde
     monkeypatch.setattr(settings, 'mail_source', 'gmail')
     connection.status = 'expired'
     await db_session.commit()
-    response = await client.post(url, headers=auth_headers('sales'))
+    response = await reviewed_post(client, url, headers=auth_headers('sales'))
     assert response.status_code == 409 and 'Reconnect' in response.json()['detail']
     assert gmail.calls.count(SEND) == 0
 
 
 async def test_manual_confirmation_without_gmail(client, auth_headers, db_session, mail_order, gmail, monkeypatch):
     monkeypatch.setattr(settings, 'mail_source', 'imap')
-    await drafted(db_session, mail_order)
-    response = await client.post(f'/api/orders/{mail_order.id}/customer-message/sent', headers=auth_headers('sales'))
+    message = await drafted(db_session, mail_order)
+    url = f'/api/orders/{mail_order.id}/customer-message/sent'
+    assert (await client.post(url, headers=auth_headers('sales'))).status_code == 409
+    stale = await client.post(url, headers=auth_headers('sales'), json={
+        'message_id': str(message.id), 'recipient': 'buyer@example.invalid',
+        'subject': message.subject, 'draft_text': 'Outdated',
+    })
+    assert stale.status_code == 409
+    response = await reviewed_post(client, f'/api/orders/{mail_order.id}/customer-message/sent', headers=auth_headers('sales'))
     assert response.status_code == 200 and response.json()['status'] == 'sent_by_sales'
     await db_session.refresh(mail_order)
     assert mail_order.status == 'CUSTOMER_REPLIED'

@@ -56,19 +56,46 @@ jobs:
           "VITE_WS_URL=$wsUrl" >> $env:GITHUB_ENV
           "VITE_USE_MOCKS=false" >> $env:GITHUB_ENV
 
-      - name: Build Windows installer (.exe)
-        run: |
-          npm run build
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npx --no-install electron-builder --config electron-builder.yml --win nsis --x64 --publish never
-
-      - name: Determine release tag
-        shell: pwsh
+      - name: Check release version and run desktop tests
         env:
           INPUT_TAG: ${{ inputs.tag }}
         run: |
           $releaseTag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { $env:INPUT_TAG }
+          if ($releaseTag -cnotmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw "Use vMAJOR.MINOR.PATCH" }
           "RELEASE_TAG=$releaseTag" >> $env:GITHUB_ENV
+          npm version $releaseTag.Substring(1) --no-git-tag-version --allow-same-version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm test -- --maxWorkers=2
+
+      - name: Compile desktop
+        run: npm run build
+
+      - name: Package Windows installer
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          PUBLISHER: ${{ vars.WINDOWS_PUBLISHER_NAME }}
+        run: |
+          $options = @()
+          if ($env:WIN_CSC_LINK -or $env:PUBLISHER -or $env:WIN_CSC_KEY_PASSWORD) {
+            if (!$env:WIN_CSC_LINK -or !$env:PUBLISHER) { throw "Missing signing certificate or publisher" }
+            npm pkg set factorySignedUpdates=true --json
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $options = @("-c.forceCodeSigning=true", "-c.win.publisherName=$env:PUBLISHER")
+          }
+          npx --no-install electron-builder --config electron-builder.yml --win nsis --x64 --publish never @options
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Path publish
+          $setup = @(Get-ChildItem release/*.exe)
+          if ($setup.Count -ne 1) { throw "Expected one installer" }
+          if ($env:PUBLISHER) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $setup[0].FullName
+            if ($signature.Status -ne "Valid") { throw "Invalid installer signature" }
+            node -e "const c=require('js-yaml').load(require('fs').readFileSync('release/win-unpacked/resources/app-update.yml','utf8')); if(![c.publisherName].flat().includes(process.env.PUBLISHER) || c.provider!=='github') process.exit(1)"
+            if ($LASTEXITCODE -ne 0) { throw "Missing update publisher" }
+            Copy-Item release/latest.yml,release/*.blockmap publish/
+          }
+          Copy-Item -LiteralPath $setup[0].FullName -Destination publish/
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -77,4 +104,4 @@ jobs:
           name: Factory Commit ${{ env.RELEASE_TAG }}
           generate_release_notes: true
           files: |
-            desktop/release/*.exe
+            desktop/publish/*

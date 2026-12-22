@@ -6,7 +6,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.material.service import (
@@ -202,10 +202,27 @@ async def add_movement(
     if (values["reason"] and len(values["reason"]) > 300) or (body.reference and len(body.reference) > 200):
         raise HTTPException(422, "Movement reason or reference is too long")
     if body.order_id is not None:
-        order = await session.get(Order, body.order_id, with_for_update={"read": True, "key_share": True})
+        # Serialize an issue with cancellation before locking the material.
+        lock = True if kind == "issue" else {"read": True, "key_share": True}
+        order = await session.get(Order, body.order_id, with_for_update=lock)
         if order is None:
             raise HTTPException(404, "Order not found")
+        if kind == "issue" and order.status in CLOSED_ORDER_STATES:
+            raise HTTPException(409, "Cannot issue material to a closed order")
     await lock_material(session, body.material_id)
+    if kind in {"issue", "scrap"}:
+        # Read after the material lock so competing clerks see committed withdrawals.
+        now = datetime.now(UTC)
+        stock, held = await balances(session, [body.material_id], now)
+        available = stock.get(body.material_id, ZERO) - held.get(body.material_id, ZERO)
+        if kind == "issue" and body.order_id is not None:
+            available += await session.scalar(
+                select(func.coalesce(func.sum(StockHold.quantity), 0)).where(
+                    StockHold.order_id == body.order_id, StockHold.material_id == body.material_id, active_holds(now)
+                )
+            )
+        if abs(body.quantity) > available:
+            raise HTTPException(409, "Insufficient unreserved stock. Refresh inventory and check other orders' holds.")
     row = StockMovement(**values, user_id=user.id)
     await save_movement(session, row, user)
     if kind == "issue" and body.order_id is not None:
@@ -399,7 +416,11 @@ async def create_purchase_request(
     if body.supplier_id is not None:
         await get_or_404(session, Supplier, body.supplier_id)
     if body.order_id is not None:
-        await get_or_404(session, Order, body.order_id)
+        order = await session.get(Order, body.order_id, with_for_update=True)
+        if order is None:
+            raise HTTPException(404, "Order not found")
+        if order.status in CLOSED_ORDER_STATES:
+            raise HTTPException(409, "Cannot create a purchase for a closed order")
     if body.send and body.supplier_id is None:
         raise HTTPException(422, "Choose a supplier before marking the order as sent")
     row = PurchaseRequest(material_id=body.material_id, supplier_id=body.supplier_id, order_id=body.order_id,
@@ -458,10 +479,14 @@ async def receive_purchase_request(
         raise HTTPException(409, f"This purchase is already {row.status}")
     if row.status == "draft":
         raise HTTPException(409, "Approve the purchase and mark it sent before recording a delivery")
+    if body.material_id is not None and body.material_id != row.material_id:
+        raise HTTPException(409, "Delivered material does not match the purchase request")
     quantity = body.quantity if body.quantity is not None else row.quantity
     validate_quantity(quantity)
     if quantity <= 0:
         raise HTTPException(422, "Received quantity must be more than zero")
+    if quantity > row.quantity:
+        raise HTTPException(422, "Quantity exceeds the purchase request. Review the excess before receiving it.")
     reference = (body.reference or "").strip()
     if len(reference) > 200:
         raise HTTPException(422, "Reference is too long")

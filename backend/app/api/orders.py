@@ -1,6 +1,7 @@
 """Order intake, field review, and approval-pack reads."""
 
 import asyncio
+import json
 from datetime import UTC, date, datetime
 from hashlib import sha256
 from pathlib import Path
@@ -31,6 +32,7 @@ from app.core.config import settings
 from app.core.db import get_session
 from app.core.permissions import has, require, require_all
 from app.mail.content import signature_ok
+from app.mail.reply_status import record_reply_sent
 from app.models import (
     CLOSED_ORDER_STATES,
     AuditLog,
@@ -114,6 +116,8 @@ async def list_orders(
     due_from: date | None = None,
     due_to: date | None = None,
     late_risk: bool | None = None,
+    search: str = Query("", max_length=300),
+    through_id: UUID | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(50, ge=1, le=200),
     session: AsyncSession = Depends(get_session),
@@ -133,6 +137,18 @@ async def list_orders(
         filters.append(Order.due_date <= due_to)
     if late_risk is not None:
         filters.append(risk == late_risk)
+    if search.strip():
+        term = search.strip()
+        filters.append(or_(Order.order_number.icontains(term, autoescape=True),
+                           Order.po_number.icontains(term, autoescape=True),
+                           Order.customer_id.in_(select(Customer.id).where(Customer.name.icontains(term, autoescape=True)))))
+    if through_id is not None:
+        # Later pages must not shift if intake has since inserted newer orders.
+        anchor = await session.get(Order, through_id)
+        if anchor is None:
+            raise HTTPException(409, "The order list changed. Refresh it before continuing.")
+        filters.append(or_(Order.created_at < anchor.created_at,
+                           and_(Order.created_at == anchor.created_at, Order.id >= anchor.id)))
     total = await session.scalar(select(func.count()).select_from(Order).where(*filters))
     rows = await session.execute(
         select(Order, Customer.name, risk)
@@ -143,7 +159,8 @@ async def list_orders(
         .limit(page_size)
     )
     rows = rows.all()
-    progress = await order_progress(session, [order for order, _, _ in rows], user)
+    # Summary cards never consume the per-user action list. Resolve actions on detail reads only.
+    progress = await order_progress(session, [order for order, _, _ in rows])
     return Page[OrderSummary](
         items=[summary(order, name, late, summarize(progress[order.id])) for order, name, late in rows],
         total=total,
@@ -382,6 +399,27 @@ async def patch_fields(
     if await review_audit(session, order_id):
         raise HTTPException(409, "The field review has already been confirmed")
     rows = await field_rows(session, order_id)
+    await apply_corrections(session, rows, corrections, user)
+    await session.commit()
+    return rows
+
+
+class FieldReview(BaseModel):
+    reviewed: dict[str, tuple[str | None, str | None, bool]]
+    corrections: list[FieldCorrection]
+
+
+def field_snapshot(rows):
+    return {str(row.id): [row.value, row.corrected_value, row.needs_check] for row in rows}
+
+
+async def field_revision(session, order_id):
+    # Proposal previews need a change detector, not a second copy of sensitive PO values.
+    snapshot = field_snapshot(await field_rows(session, order_id))
+    return sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
+
+
+async def apply_corrections(session, rows, corrections, user):
     by_id = {row.id: row for row in rows}
     if len({patch.field_id for patch in corrections}) != len(corrections):
         raise HTTPException(422, "Each field may be corrected only once per request")
@@ -400,20 +438,28 @@ async def patch_fields(
             before,
             {"corrected_value": row.corrected_value, "field_name": row.field_name},
         )
-    await session.commit()
-    return rows
 
 
-async def confirm_field_review(session: AsyncSession, order_id: UUID, user: User) -> Order:
+async def confirm_field_review(
+    session: AsyncSession, order_id: UUID, user: User, *, review: FieldReview | None = None, legacy: bool = False
+) -> Order:
     """Confirm the field check without committing (used by the button and by Ping's confirm card)."""
     order = await session.get(Order, order_id, with_for_update={"key_share": True})
     if order is None:
         raise HTTPException(404, "Order not found")
     prior = await review_audit(session, order_id)
+    if prior and review is not None:
+        raise HTTPException(409, "Another reviewer already confirmed these fields. Refresh the order.")
     if not prior:
         await review_order(session, order_id)
         await add_customer_for_review(order_id)
         rows = await field_rows(session, order_id)
+        if review is not None:
+            if field_snapshot(rows) != review.model_dump(mode="json")["reviewed"]:
+                raise HTTPException(409, "Fields changed since you reviewed them. Check the refreshed values.")
+            await apply_corrections(session, rows, review.corrections, user)
+        elif legacy and any(row.corrected_by is not None for row in rows):
+            raise HTTPException(409, "Update the desktop app to confirm corrected fields in one review.")
         reconciled = await reconcile(session, order, rows, review=True)
         if reconciled.blocking:
             raise HTTPException(422, "Cannot confirm yet. " + "; ".join(explain_blocking(reconciled.blocking)))
@@ -444,13 +490,29 @@ async def confirm_field_review(session: AsyncSession, order_id: UUID, user: User
     return order
 
 
+@router.post("/orders/{order_id}/fields/review", response_model=OrderSummary)
+async def review_fields(
+    order_id: UUID,
+    review: FieldReview,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("orders.review")),
+):
+    order = await confirm_field_review(session, order_id, user, review=review)
+    return await finish_field_review(session, order)
+
+
 @router.post("/orders/{order_id}/fields/confirm", response_model=OrderSummary)
 async def confirm_fields(
     order_id: UUID,
     session: AsyncSession = Depends(get_session),
     user: User = Depends(require("orders.review")),
 ):
-    order = await confirm_field_review(session, order_id, user)
+    order = await confirm_field_review(session, order_id, user, legacy=True)
+    return await finish_field_review(session, order)
+
+
+async def finish_field_review(session, order):
+    order_id = order.id
     customer = await session.get(Customer, order.customer_id) if order.customer_id else None
     await session.commit()
     await flush_events(order_id, retry=True)
@@ -710,28 +772,91 @@ async def get_customer_message(
     if message.status == "draft":
         order = await session.get(Order, order_id)
         result.requires_gmail = settings.mail_source == "gmail"
-        result.send_to = (await reply_recipient(session, order))[1]
+        inbound, result.send_to = await reply_recipient(session, order)
+        if result.requires_gmail and inbound:
+            result.subject = ("Re: " + inbound.subject).replace("\r", " ").replace("\n", " ")[:300]
         result.can_send_by_gmail = bool(result.send_to) and await gmail_ready(session) and has(user, "email.send")
     return result
 
 
-async def record_reply_sent(session: AsyncSession, order: Order, message: CustomerMessage, user: User, status: str):
-    before = {"status": message.status, "order_status": order.status}
-    message.status, message.sent_by, message.sent_at = status, user.id, datetime.now(UTC)
-    # Only the workflow changes order status. A confirmation reply moves the order on; a decline or
-    # counter-offer reply does not (the order stays DECLINED or WAITING_CUSTOMER).
-    run = await workflow.find_run(session, order.id)
-    if run is not None and run.state == "REPLY_DRAFTED":
-        await workflow.transition(session, order, run, "CUSTOMER_REPLIED")
-    await write_audit(
-        session, user, "mark_sent", "customer_messages", message.id, before,
-        {"status": message.status, "order_status": order.status, "order_id": str(order.id)},
-    )
+class ReplyEdit(BaseModel):
+    message_id: UUID
+    opening: str
+    closing: str
+
+
+def reply_sections(text: str):
+    # Generated replies use a separate paragraph for the reviewed commercial facts.
+    sections = text.rsplit("\n\n", 2)
+    if len(sections) != 3 or not all(section.strip() for section in sections):
+        raise HTTPException(409, "This legacy reply has no separate order facts. Regenerate the draft first.")
+    return sections
+
+
+@router.patch("/orders/{order_id}/customer-message", response_model=CustomerMessageOut)
+async def edit_customer_message(
+    order_id: UUID, body: ReplyEdit, session: AsyncSession = Depends(get_session),
+    user: User = Depends(require_all("orders.view", "prices.view", "email.draft")),
+):
+    from app.mail.outbound import prior_delivery
+
+    order = await workflow.lock_order(session, order_id)
+    if order is None:
+        raise HTTPException(404, "Order not found")
+    current = await latest_message(session, order_id)
+    if current.id != body.message_id or current.status != "draft" or order.status not in (
+        "REPLY_DRAFTED", "WAITING_CUSTOMER", "DECLINED"
+    ):
+        raise HTTPException(409, "The order or draft changed. Refresh before editing.")
+    if await prior_delivery(session, current):
+        raise HTTPException(409, "Delivery is pending or confirmed. This reply cannot be edited.")
+    opening, closing = (s.replace("\r\n", "\n").strip() for s in (body.opening, body.closing))
+    if not opening or not closing or "\n\n" in closing or any(
+        len(part) > 4000 or "\x00" in part or "\r" in part for part in (opening, closing)
+    ):
+        raise HTTPException(422, "Use a nonempty opening and one closing paragraph, up to 4000 characters each.")
+    _, facts, _ = reply_sections(current.draft_text)
+    revised = f"{opening}\n\n{facts}\n\n{closing}"
+    if revised != current.draft_text:
+        current.status = "superseded"
+        revision = CustomerMessage(order_id=order_id, plan_option_id=current.plan_option_id,
+                                   subject=current.subject, draft_text=revised, status="draft",
+                                   created_at=datetime.now(UTC))
+        session.add(revision)
+        await session.flush()
+        await write_audit(session, user, "revise_reply", "customer_messages", revision.id,
+                          before={"message_id": str(current.id)}, after={"order_id": str(order_id)})
+        await session.commit()
+    return await get_customer_message(order_id, session, user)
+
+
+class ReplyApproval(BaseModel):
+    message_id: UUID
+    recipient: str | None
+    subject: str
+    draft_text: str
+
+
+async def reviewed_reply(session, order, message, approval):
+    from app.mail.outbound import reply_recipient
+
+    inbound, recipient = await reply_recipient(session, order)
+    subject = message.subject
+    if settings.mail_source == "gmail" and inbound:
+        subject = ("Re: " + inbound.subject).replace("\r", " ").replace("\n", " ")[:300]
+    if approval is None:
+        raise HTTPException(409, "Update the desktop app and review the reply before sending.")
+    if (approval.message_id, approval.recipient, approval.subject, approval.draft_text) != (
+        message.id, recipient, subject, message.draft_text
+    ):
+        raise HTTPException(409, "The draft or recipient changed. Review the updated reply before sending.")
+    return inbound, recipient, subject
 
 
 @router.post("/orders/{order_id}/customer-message/sent", response_model=CustomerMessageOut)
 async def mark_message_sent(
     order_id: UUID,
+    approval: ReplyApproval | None = None,
     session: AsyncSession = Depends(get_session),
     user: User = Depends(require("orders.review")),
 ):
@@ -742,14 +867,14 @@ async def mark_message_sent(
     if message.status == "draft":
         if settings.mail_source == "gmail":
             raise HTTPException(409, "Send the approved reply through the shared Gmail mailbox first.")
+        from app.mail.outbound import prior_delivery
+
+        if order.status not in ("REPLY_DRAFTED", "WAITING_CUSTOMER", "DECLINED") or await prior_delivery(session, message):
+            raise HTTPException(409, "The order changed or Gmail delivery is pending. Refresh before confirming.")
+        await reviewed_reply(session, order, message, approval)
         await record_reply_sent(session, order, message, user, "sent_by_sales")
         await session.commit()
     return message
-
-
-class ReplyApproval(BaseModel):
-    message_id: UUID
-    recipient: str
 
 
 @router.post("/orders/{order_id}/customer-message/send", response_model=CustomerMessageOut)
@@ -757,10 +882,10 @@ async def send_message_by_gmail(
     order_id: UUID,
     approval: ReplyApproval | None = None,
     session: AsyncSession = Depends(get_session),
-    user: User = Depends(require("orders.review")),
+    user: User = Depends(require_all("orders.review", "orders.view", "prices.view", "email.view", "email.send")),
 ):
     """Send the reply to the customer from the shared Gmail, then mark it sent. Never sends twice."""
-    from app.mail.outbound import reply_recipient, send_customer_reply
+    from app.mail.outbound import send_customer_reply
 
     order = await workflow.lock_order(session, order_id)
     if order is None:
@@ -770,10 +895,9 @@ async def send_message_by_gmail(
         return message
     if order.status not in ("REPLY_DRAFTED", "WAITING_CUSTOMER", "DECLINED"):
         raise HTTPException(409, "This order has changed. Review the current order before replying.")
-    if approval and (approval.message_id != message.id or approval.recipient != (await reply_recipient(session, order))[1]):
-        raise HTTPException(409, "The draft or recipient changed. Review the updated reply before sending.")
+    reviewed = await reviewed_reply(session, order, message, approval)
     try:
-        email = await send_customer_reply(session, user, order, message)
+        email = await send_customer_reply(session, user, order, message, reviewed)
     except ValueError as problem:
         raise HTTPException(409, str(problem)) from problem
     if email.status == "failed":
@@ -783,8 +907,8 @@ async def send_message_by_gmail(
     if email.status != "sent":
         await session.commit()
         raise HTTPException(409, "Gmail did not confirm the send. Look in the Gmail Sent folder; the app will not "
-                                 "send it twice. Press Send by Gmail again in a few minutes to update this order.")
-    order = await workflow.lock_order(session, order_id)
+                                 "send it twice. The mailbox sync will check for confirmation automatically.")
+    order = await session.get(Order, order_id, with_for_update=True, populate_existing=True)
     message = await session.get(CustomerMessage, message.id, with_for_update=True, populate_existing=True)
     if message.status == "draft":
         await record_reply_sent(session, order, message, user, "sent_by_gmail")

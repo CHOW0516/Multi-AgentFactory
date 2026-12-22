@@ -205,11 +205,26 @@ export function useLiveChatProgress(threadId: string | null): Record<string, Liv
   return byEntry;
 }
 
+export function forgetThread(cache: QueryClient, account: string | null, id: string) {
+  const queryKey = messagesKey(account, id);
+  void cache.cancelQueries({ queryKey });
+  // Removing an observed query recreates it before the chat panel unmounts.
+  cache.setQueriesData<InfiniteData<MessagePage>>({ queryKey }, {
+    pages: [{ before: null, entries: [] }], pageParams: [null],
+  });
+  cache.removeQueries({ queryKey, type: "inactive" });
+}
+
 export function useChatLiveUpdates() {
   const cache = useQueryClient();
   const account = useChatAccount();
   useLiveEvents(["chat_thread_changed"], ({ data }) => {
     void cache.invalidateQueries({ queryKey: threadsKey(account) });
+    if (data.deleted) {
+      cache.setQueriesData<ChatThread[]>({ queryKey: threadsKey(account) }, rows => rows?.filter(row => row.id !== data.thread_id));
+      forgetThread(cache, account, data.thread_id);
+      return;
+    }
     void cache.invalidateQueries({ queryKey: messagesKey(account, data.thread_id) });
   });
   useLiveEvents(["chat_progress"], ({ data }) => {

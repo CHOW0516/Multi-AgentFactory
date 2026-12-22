@@ -63,22 +63,40 @@ export function OrderDetailPage() {
 
   const refreshOrder = () => queryClient.invalidateQueries({ queryKey: ["orders", orderId] });
 
+  const canEdit = useCan("email.draft");
+  const [edit, setEdit] = useState<{ order: string; message_id: string; opening: string; facts: string; closing: string }>();
+  const editing = edit?.order === orderId ? edit : undefined;
+  const saveDraft = useMutation({
+    mutationFn: ({ order, message_id, opening, closing }: NonNullable<typeof edit>) =>
+      apiFetch<CustomerMessageOut>(`/orders/${order}/customer-message`, { method: "PATCH", body: { message_id, opening, closing } }),
+    onSuccess: (saved, original) => {
+      queryClient.setQueryData(["orders", original.order, "customer-message"], saved);
+      setEdit(current => current?.message_id === original.message_id ? undefined : current);
+      void queryClient.invalidateQueries({ queryKey: ["orders", original.order] });
+    },
+    onError: (_, original) => { void queryClient.invalidateQueries({ queryKey: ["orders", original.order] }); },
+  });
+
   const confirmFields = useMutation({
     mutationFn: async (corrections: FieldCorrection[]) => {
-      if (corrections.length > 0) await apiFetch(`/orders/${orderId}/fields`, { method: "PATCH", body: corrections });
-      await apiFetch(`/orders/${orderId}/fields/confirm`, { method: "POST" });
+      const reviewed = Object.fromEntries((fieldsQuery.data ?? []).map(field =>
+        [field.id, [field.value, field.corrected_value, field.needs_check]]));
+      await apiFetch(`/orders/${orderId}/fields/review`, { method: "POST", body: { reviewed, corrections } });
       clearFieldDraft(orderId);
     },
     onError: () => { void queryClient.invalidateQueries({ queryKey: ["orders", orderId, "fields"] }); },
     onSuccess: () => { void refreshOrder(); void queryClient.invalidateQueries({ queryKey: ["orders"] }); },
   });
+  const approvalFor = (draft: CustomerMessageOut) => ({
+    message_id: draft.id, recipient: draft.send_to ?? null, subject: draft.subject, draft_text: draft.draft_text,
+  });
   const markSent = useMutation({
-    mutationFn: () => apiFetch(`/orders/${orderId}/customer-message/sent`, { method: "POST" }),
+    mutationFn: (draft: CustomerMessageOut) => apiFetch(`/orders/${orderId}/customer-message/sent`, { method: "POST", body: approvalFor(draft) }),
     onSuccess: () => { void refreshOrder(); void queryClient.invalidateQueries({ queryKey: ["orders"] }); },
   });
   const sendByGmail = useMutation({
     mutationFn: (draft: CustomerMessageOut) => apiFetch(`/orders/${orderId}/customer-message/send`, {
-      method: "POST", body: { message_id: draft.id, recipient: draft.send_to },
+      method: "POST", body: approvalFor(draft),
     }),
     onSettled: () => { void refreshOrder(); void queryClient.invalidateQueries({ queryKey: ["orders"] }); },
   });
@@ -223,7 +241,34 @@ export function OrderDetailPage() {
                         <p className="small muted" data-testid="customer-reply-status">{message.subject} · {message.status === "draft" ? t("draft")
                           : t(message.status === "sent_by_gmail" ? "sent by Gmail {time}" : "marked sent {time}", { time: formatDateTime(message.sent_at) })}</p>
                         {message.status === "draft" && message.send_to ? <p className="small">{t("Send to")}: {message.send_to}</p> : null}
+                        {editing ? <>
+                          <label>{t("Opening")}
+                            <textarea rows={5} style={{ width: "100%" }} maxLength={4000} disabled={saveDraft.isPending}
+                              value={editing.opening} onChange={event => setEdit({ ...editing, opening: event.target.value })} />
+                          </label>
+                          <pre className="message-preview">{editing.facts}</pre>
+                          <label>{t("Closing")}
+                            <textarea rows={3} style={{ width: "100%" }} maxLength={4000} disabled={saveDraft.isPending}
+                              value={editing.closing} onChange={event => setEdit({ ...editing, closing: event.target.value })} />
+                          </label>
+                          {editing.message_id !== message.id || message.status !== "draft"
+                            ? <p role="alert">{t("Draft changed. Copy your edits before cancelling.")}</p>
+                            : saveDraft.isError && <p role="alert">{saveDraft.error.message}</p>}
+                          <div className="dialog-footer">
+                            <button className="button" disabled={saveDraft.isPending} onClick={() => setEdit(undefined)}>{t("Cancel")}</button>
+                            <button className="button button-primary" disabled={saveDraft.isPending || message.id !== editing.message_id ||
+                              message.status !== "draft" || !editing.opening.trim() || !editing.closing.trim() || editing.closing.trim().includes("\n\n")}
+                              onClick={() => saveDraft.mutate(editing)}>{t("Save draft")}</button>
+                          </div>
+                        </> : <>
                         <pre className="message-preview" data-testid="customer-reply-draft">{message.draft_text}</pre>
+                        {canEdit && message.status === "draft" && message.draft_text.split("\n\n").length >= 3 &&
+                          <button type="button" className="button button-small" disabled={markSent.isPending || sendByGmail.isPending}
+                            onClick={() => {
+                              saveDraft.reset();
+                              const parts = message.draft_text.split("\n\n");
+                              setEdit({ order: orderId, message_id: message.id, closing: parts.pop()!, facts: parts.pop()!, opening: parts.join("\n\n") });
+                            }}>{t("Edit reply")}</button>}
                         {canMarkSent && message.status === "draft" ? (
                           <div className="dialog-footer">
                             {message.can_send_by_gmail ? (
@@ -234,7 +279,7 @@ export function OrderDetailPage() {
                             ) : message.requires_gmail ? (
                               <p className="small muted">{t("Check the recipient, Gmail connection and sending permission before approving this reply.")}</p>
                             ) : (
-                              <button type="button" className="button button-primary" disabled={markSent.isPending} onClick={() => markSent.mutate()}>
+                              <button type="button" className="button button-primary" disabled={markSent.isPending} onClick={() => markSent.mutate(message)}>
                                 {t("Mark as sent")}
                               </button>
                             )}
@@ -245,6 +290,7 @@ export function OrderDetailPage() {
                         ) : null}
                         {markSent.isError ? <p className="error-text" role="alert">{markSent.error.message}</p> : null}
                         {sendByGmail.isError ? <p className="error-text" role="alert">{sendByGmail.error.message}</p> : null}
+                        </>}
                       </>
                     ) : <p className="muted small">{t("No reply drafted yet.")}</p>}
                   </section>

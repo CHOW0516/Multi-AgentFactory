@@ -27,10 +27,11 @@ def next_position(thread):
     return thread.last_position
 
 
-def thread_changed(session, thread):
+def thread_changed(session, thread, *, deleted=False):
     emit(
         session, "event.chat.thread_changed",
-        {"thread_id": thread.id, "owner_id": thread.owner_id, "owner_role": thread.owner_role},
+        {"thread_id": thread.id, "owner_id": thread.owner_id, "owner_role": thread.owner_role,
+         **({"deleted": True} if deleted else {})},
     )
 
 

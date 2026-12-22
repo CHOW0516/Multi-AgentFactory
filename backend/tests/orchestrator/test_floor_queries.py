@@ -64,6 +64,34 @@ async def test_production_waits_for_reply_even_with_locked_slot(db_session):
     assert machine_id in await jobs_for(db_session, [machine_id], now)
 
 
+async def test_interrupted_operation_needs_only_the_actual_output_counts(db_session):
+    from app.orchestrator import workflow
+
+    now = datetime.now(UTC)
+    order = await make_order(db_session, status="IN_PRODUCTION")
+    run = workflow.WorkflowRun(order_id=order.id, state=order.status, attempts={})
+    machine = Machine(code="M-SETUP", name="Mill", machine_type="cnc_mill")
+    db_session.add_all([machine, run])
+    await db_session.flush()
+    common = dict(order_id=order.id, machine_id=machine.id)
+    for i, quantity in enumerate((0, 13, 7)):
+        begin = now - timedelta(hours=6 - 2 * i)
+        db_session.add(ScheduleSlot(**common, status="locked", routing_step=1, quantity=quantity,
+                                    start_at=begin, end_at=begin + timedelta(hours=1)))
+    await db_session.flush()
+    after_setup = now - timedelta(hours=4, minutes=30)
+    assert await slot_for(db_session, machine.id, after_setup) is None
+    assert not await jobs_for(db_session, [machine.id], after_setup)
+    for minutes, count in ((181, 13), (65, 6), (61, 7)):
+        db_session.add(MachineEvent(**common, event_type="count", value=str(count),
+                                    happened_at=now - timedelta(minutes=minutes)))
+        await db_session.flush()
+        await workflow.production_progress(db_session, order, run, now)
+        if count != 7:
+            assert not run.attempts.get("task")
+    assert run.attempts["task"]["action"] == "close_order"
+
+
 async def statements(client, headers):
     seen = []
     engine = get_engine().sync_engine

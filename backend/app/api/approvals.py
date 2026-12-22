@@ -155,7 +155,14 @@ async def pack(approval_id: uuid.UUID, session=Depends(get_session), user=Depend
         .order_by(CustomerMessage.created_at.desc())
         .limit(1)
     )
+    from app.orchestrator.progress import order_progress
+
+    actions = []
+    if not has(user, "orders.view") and row.status == "waiting":
+        progress = (await order_progress(session, [order], user))[order.id]
+        actions = [action for action in progress.actions if action.approval_id == row.id]
     return ApprovalPack(
+        actions=actions,
         **summary(row, order, name).model_dump(),
         document_url=f"/orders/{order.id}/document" if order.source_document_id else None,
         fields=fields,
@@ -182,7 +189,8 @@ async def decide_approval(session, approval_id: uuid.UUID, body: ApprovalDecisio
     if not await allowed(session, user, initial):
         raise HTTPException(403, "Your department cannot decide approvals")
     run = await find_run(session, order.id)
-    if initial.status != "waiting" or not run or run.attempts.get("approval_id") != str(initial.id):
+    if (initial.status != "waiting" or not run or (run.attempts or {}).get("approval_id") != str(initial.id)
+            or order.status != "WAITING_APPROVAL" or run.state != "WAITING_APPROVAL"):
         raise HTTPException(409, "Approval has already been resolved or superseded")
     if body.decision == "question":
         await write_audit(

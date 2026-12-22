@@ -15,6 +15,7 @@ Fixtures:
 import asyncio
 import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import AsyncIterator
@@ -50,9 +51,16 @@ def _plain_dsn(url: str) -> str:
     return url.replace("postgresql+asyncpg://", "postgresql://")
 
 
+def disposable_database(url: str) -> tuple[str, str]:
+    base_dsn, database_name = _plain_dsn(url).rsplit("/", 1)
+    if (not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", database_name)
+            or "test" not in database_name.split("_")):
+        raise RuntimeError("TEST_DATABASE_URL must name a disposable database such as factory_test.")
+    return base_dsn, database_name
+
+
 async def _recreate_database() -> None:
-    dsn = _plain_dsn(TEST_DATABASE_URL)
-    base_dsn, database_name = dsn.rsplit("/", 1)
+    base_dsn, database_name = disposable_database(TEST_DATABASE_URL)
     connection = await asyncpg.connect(f"{base_dsn}/postgres")
     try:
         await connection.execute(f'DROP DATABASE IF EXISTS "{database_name}" WITH (FORCE)')

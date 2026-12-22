@@ -16,6 +16,7 @@ class Settings(BaseSettings):
 
     # App
     app_mode: str = "production"  # set APP_MODE=demo for the simulator and demo reset
+    seed_demo_on_start: bool = False
     chat_actions_enabled: bool | None = None
     app_name: str = "Factory Commit"
     app_timezone: str = "Asia/Kuala_Lumpur"
@@ -87,6 +88,7 @@ class Settings(BaseSettings):
     extraction_confidence_threshold: float = 0.85
     hold_expiry_hours: int = 48
     approval_reminder_hours: int = 4
+    plan_approval_lead_minutes: int = Field(default=15, ge=0, le=1440)
     approval_escalation_hours: int = 8
     qc_buffer_hours: int = 4
     shipping_buffer_days: int = 1

@@ -14,7 +14,7 @@ class FakeWebSocket {
   onopen: ((event: Event) => void) | null = null;
   onclose: ((event: CloseEvent) => void) | null = null;
   onmessage: ((event: MessageEvent) => void) | null = null;
-  constructor(public url: string) { FakeWebSocket.instances.push(this); }
+  constructor(public url: string, public protocols?: string[]) { FakeWebSocket.instances.push(this); }
   open() { this.readyState = 1; this.onopen?.(new Event("open")); }
   close() { this.readyState = 2; }
   finishClose(code = 1006) { this.readyState = 3; this.onclose?.({ code } as CloseEvent); }
@@ -153,7 +153,8 @@ it("switches tokens without allowing old callbacks to deliver or log out the new
   const delayedMessage = old.onmessage!;
   act(() => useAuthStore.setState({ token: "second-token" }));
   expect(old.readyState).toBe(2);
-  expect(FakeWebSocket.instances[1].url).toContain("second-token");
+  expect(FakeWebSocket.instances[1].url).not.toContain("second-token");
+  expect(FakeWebSocket.instances[1].protocols).toEqual(["factory-v1", "bearer.second-token"]);
   await act(async () => {
     delayedOpen(new Event("open"));
     delayedClose({ code: 1008 } as CloseEvent);

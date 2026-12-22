@@ -59,23 +59,31 @@ class MachineTime:
     length: int
     overtime: int
 
-    def place(self, origin, work_start, work_end, step, quantity, source_id) -> list[Placement]:
+    def place(self, origin, work_start, work_end, step, quantity, source_id, setup=0) -> list[Placement]:
         result = []
+        # A pause splits machine time, not the batch. Round cumulative output down
+        # so partial cycles carry over and the last segment receives the remainder.
+        scale = 1 if quantity == int(quantity) else 1000
+        units = int(quantity * scale)
+        cycle_start = min(work_start + setup, work_end - 1)
+        assigned = 0
         for segment in self.segments:
             left, right = max(segment.work_start, work_start), min(segment.work_end, work_end)
             if left < right:
                 offset = segment.wall_start - segment.work_start
+                completed = units * max(0, right - cycle_start) // (work_end - cycle_start)
                 result.append(
                     Placement(
                         self.machine.id,
                         step,
-                        quantity,
+                        Decimal(completed - assigned) / scale,
                         origin + timedelta(seconds=offset + left),
                         origin + timedelta(seconds=offset + right),
                         segment.overtime,
                         source_id,
                     )
                 )
+                assigned = completed
         return result
 
 
@@ -103,6 +111,7 @@ class Assignment:
     selected: cp_model.IntVar
     start: cp_model.IntVar
     end: cp_model.IntVar
+    setup: int
 
 
 @dataclass
@@ -184,7 +193,8 @@ class ScheduleModel:
         deadline: int | None = None,
         source: ScheduleSlot | None = None,
         keep_source_id: bool = True,
-        machine_durations: dict[UUID, tuple[cp_model.IntVar, int]] | None = None,
+        machine_durations: dict[UUID, tuple[cp_model.IntVar, int, int]] | None = None,
+        setup: int = 0,
     ) -> Operation:
         model = self.model
         start = model.new_int_var(0, self.horizon, "start")
@@ -203,10 +213,10 @@ class ScheduleModel:
             source.quantity if source else None,
         )
         for clock in machines:
-            dur_var, min_dur = (
+            dur_var, min_dur, setup_seconds = (
                 machine_durations[clock.machine.id]
                 if machine_durations and clock.machine.id in machine_durations
-                else (duration, minimum_duration)
+                else (duration, minimum_duration, setup)
             )
             if clock.length < min_dur:
                 continue
@@ -223,7 +233,7 @@ class ScheduleModel:
                 overtime = model.new_int_var(0, clock.overtime, "operation_overtime")
                 model.add(overtime == end_ot - start_ot)
                 self.overtime.append(overtime)
-            operation.assignments.append(Assignment(clock, selected, work_start, work_end))
+            operation.assignments.append(Assignment(clock, selected, work_start, work_end, setup_seconds))
         model.add(sum(item.selected for item in operation.assignments) == active)
         self.operations.append(operation)
         return operation
@@ -244,7 +254,7 @@ class ScheduleModel:
             duration = model.new_int_var(1, self.horizon, "operation_seconds")
             model.add_max_equality(duration, [cycles + setup, 1])
             compatible = [clock for clock in self.clocks if clock.machine.machine_type == step.machine_type]
-            machine_durations: dict[UUID, tuple[cp_model.IntVar, int]] = {}
+            machine_durations: dict[UUID, tuple[cp_model.IntVar, int, int]] = {}
             if self.performance_profiles:
                 for clock in compatible:
                     prof = self._profile_for(clock.machine.id, job.part_id)
@@ -268,6 +278,7 @@ class ScheduleModel:
                     machine_durations[clock.machine.id] = (
                         m_dur,
                         max(1, eff_setup + math.ceil(eff_rate / denominator)),
+                        eff_setup,
                     )
             operation = self.add_operation(
                 machines=compatible,
@@ -280,6 +291,7 @@ class ScheduleModel:
                 earliest=earliest,
                 deadline=deadline,
                 machine_durations=machine_durations or None,
+                setup=setup,
             )
             if previous is not None:
                 model.add(operation.start >= previous.end).only_enforce_if(active)
@@ -354,6 +366,7 @@ class ScheduleModel:
                             operation.step,
                             quantity,
                             operation.source_id,
+                            assignment.setup,
                         )
                     )
         return sorted(placements, key=lambda slot: (slot.start, slot.end, slot.machine_id, slot.step))

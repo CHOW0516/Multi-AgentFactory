@@ -129,12 +129,15 @@ it("applies a Ping approve-plan card with one tap in the chat", async () => {
     order_id: "repeat", content: "reuse drawing", answer: "Review the previous drawing.", details: null, proposal: card,
   }], before: null }));
   const apply = vi.fn(() => (card = { ...card, status: "applied" }));
+  const drawing = vi.fn(() => new Blob(["%PDF-1.4"], { type: "application/pdf" }));
+  registerMock("GET", "/orders/repeat/design/reuse/drawing", drawing);
   registerMock("POST", "/action-proposals/dfm-1/decision", apply);
   it("previews a repeat drawing and approves DFM without leaving the PO chat", async () => {
     logInAs("manager");
     renderPage(<ChatPanel threadId="dfm-thread" />);
     await userEvent.click(await screen.findByRole("button", {name: "Preview drawing"}));
-    expect(screen.getByTitle("DFM-ACME-1000-A-DEMO.pdf").getAttribute("src")).toContain("/orders/repeat/design/reuse/drawing?");
+    expect((await screen.findByTitle("DFM-ACME-1000-A-DEMO.pdf")).getAttribute("src")).toMatch(/^blob:/);
+    expect(drawing).toHaveBeenCalledOnce();
     expect(screen.getByText(/AL-01/)).toBeVisible();
     expect(apply).not.toHaveBeenCalled();
     await userEvent.click(screen.getByTestId("chat-proposal-apply"));

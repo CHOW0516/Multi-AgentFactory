@@ -5,7 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { cancelGoogleMail, connectGoogleMail } from "./google-mail.cjs";
 
-const DEV_SERVER_URL = process.env.VITE_DEV_SERVER_URL;
+const DEV_SERVER_URL = app.isPackaged ? undefined : process.env.VITE_DEV_SERVER_URL;
 const RENDERER_DIR = path.join(__dirname, "..", "dist");
 const SECURE_STORE_FILE = () => path.join(app.getPath("userData"), "secure-store.json");
 
@@ -31,8 +31,14 @@ function createWindow(): void {
   });
   // Open external links in the system browser, never inside the app.
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith("http")) void shell.openExternal(url);
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
     return { action: "deny" };
+  });
+  window.webContents.on("will-navigate", (event, url) => {
+    const destination = new URL(url);
+    const allowed = DEV_SERVER_URL ? destination.origin === new URL(DEV_SERVER_URL).origin
+      : destination.protocol === "app:" && destination.host === ".";
+    if (!allowed) event.preventDefault();
   });
   window.webContents.on("will-prevent-unload", (event) => {
     const choice = dialog.showMessageBoxSync(window, {
@@ -80,37 +86,61 @@ function registerIpc(): void {
     return { name: path.basename(filePath), data: data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) };
   });
 
+  const session = new Map<string, string>();
+  const canPersist = () => safeStorage.isEncryptionAvailable()
+    && (process.platform !== "linux" || safeStorage.getSelectedStorageBackend() !== "basic_text");
+  let writes = Promise.resolve();
   ipcMain.handle("desktop:secureGet", async (_event, key: string) => {
+    await writes;
+    if (session.has(key) || !canPersist()) return session.get(key) ?? null;
     const stored = (await readSecureStore())[key];
     if (!stored) return null;
-    return safeStorage.isEncryptionAvailable()
-      ? safeStorage.decryptString(Buffer.from(stored, "base64"))
-      : Buffer.from(stored, "base64").toString("utf8");
+    try {
+      return safeStorage.decryptString(Buffer.from(stored, "base64"));
+    } catch {
+      return null; // Legacy unencrypted values require a fresh sign-in.
+    }
   });
 
-  ipcMain.handle("desktop:secureSet", async (_event, key: string, value: string | null) => {
-    const store = await readSecureStore();
-    if (value === null) {
+  ipcMain.handle("desktop:secureSet", (_event, key: string, value: string | null) => {
+    const write = writes.then(async () => {
+      const store = await readSecureStore();
       delete store[key];
-    } else {
-      const encrypted = safeStorage.isEncryptionAvailable()
-        ? safeStorage.encryptString(value)
-        : Buffer.from(value, "utf8");
-      store[key] = encrypted.toString("base64");
-    }
-    await fs.writeFile(SECURE_STORE_FILE(), JSON.stringify(store), { mode: 0o600 });
+      session.delete(key);
+      if (value !== null) {
+        if (canPersist()) store[key] = safeStorage.encryptString(value).toString("base64");
+        else session.set(key, value);
+      }
+      const file = SECURE_STORE_FILE();
+      await fs.writeFile(file + ".tmp", JSON.stringify(store), { mode: 0o600 });
+      await fs.rename(file + ".tmp", file);
+    });
+    writes = write.catch(() => {});
+    return write;
   });
+}
+
+function checkSignedReleases() {
+  if (!app.isPackaged || process.platform !== "win32" || require("../package.json").factorySignedUpdates !== true) return;
+  const { autoUpdater } = require("electron-updater") as typeof import("electron-updater");
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on("error", () => console.warn("Desktop update unavailable"));
+  const check = () => { void autoUpdater.checkForUpdates().catch(() => {}); };
+  check();
+  setInterval(check, 6 * 60 * 60 * 1000).unref();
 }
 
 app.whenReady().then(() => {
   protocol.handle("app", (request) => {
     const requestPath = decodeURIComponent(new URL(request.url).pathname);
     const filePath = path.normalize(path.join(RENDERER_DIR, requestPath));
-    if (!filePath.startsWith(RENDERER_DIR)) return new Response("Not found", { status: 404 });
+    const relative = path.relative(RENDERER_DIR, filePath);
+    if (relative.startsWith("..") || path.isAbsolute(relative)) return new Response("Not found", { status: 404 });
     return net.fetch(pathToFileURL(filePath).toString());
   });
   registerIpc();
   createWindow();
+  checkSignedReleases();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

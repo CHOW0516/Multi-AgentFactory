@@ -43,7 +43,12 @@ async def test_order_permissions_and_upload(
     message = f"/api/orders/{order.id}/customer-message"
     assert (await client.get(message, headers=store)).status_code == 403
     assert (await client.post(message + "/sent", headers=manager)).status_code == 403
-    sent = await client.post(message + "/sent", headers=sales)
+    assert (await client.post(message + "/sent", headers=sales)).status_code == 409
+    preview = (await client.get(message, headers=sales)).json()
+    sent = await client.post(message + "/sent", headers=sales, json={
+        "message_id": preview["id"], "recipient": preview["send_to"],
+        "subject": preview["subject"], "draft_text": preview["draft_text"],
+    })
     assert sent.json()["status"] == "sent_by_sales"
     await db_session.refresh(order)
     assert order.status == "CUSTOMER_REPLIED"

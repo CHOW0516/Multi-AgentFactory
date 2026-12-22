@@ -161,7 +161,7 @@ async def _quoted_parts(session) -> list[tuple[Part, Quotation, Customer]]:
         .where(Quotation.status == "open", Part.id.not_in(scenario_parts))
         .order_by(Quotation.quote_number)
     )
-    return list(rows.tuples())
+    return [(part, quote, customer) for part, quote, customer in rows]
 
 
 async def _scenario_order(session, number_suffix: str) -> tuple[Order, OrderLine, Part, Customer] | None:
@@ -178,7 +178,7 @@ async def _lathe_only_parts(session) -> list[tuple[Part, Customer]]:
     result = []
     for part, customer in (
         await session.execute(select(Part, Customer).join(Customer).order_by(Part.part_number))
-    ).tuples():
+    ):
         types = set(await session.scalars(select(Routing.machine_type).where(Routing.part_id == part.id)))
         if "cnc_lathe" in types and "cnc_mill" not in types:
             result.append((part, customer))

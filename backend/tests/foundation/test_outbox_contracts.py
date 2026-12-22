@@ -22,7 +22,8 @@ def test_every_emitted_event_has_a_contract():
 
 
 async def test_chat_and_permission_events_drain(db_session, fake_broker):
-    emit(db_session, "event.chat.thread_changed", {"thread_id": uuid.uuid4(), "owner_id": None, "owner_role": None})
+    emit(db_session, "event.chat.thread_changed", {"thread_id": uuid.uuid4(), "owner_id": uuid.uuid4(),
+                                                   "owner_role": "sales", "deleted": True})
     emit(db_session, "event.chat.proposal_changed", {"proposal_id": uuid.uuid4(), "kind": "schedule"})
     emit(db_session, "event.permissions.changed", {"role": "sales"})
     emit(db_session, "event.order.state_changed", {"order_id": uuid.uuid4(), "from_state": "A", "to_state": "B"})

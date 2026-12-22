@@ -116,7 +116,8 @@ def test_ws_role_and_notification_recipients():
     )
 
 
-async def test_desktop_websocket_route(users, fake_broker):
+@pytest.mark.parametrize("legacy", [True, False])
+async def test_desktop_websocket_route(users, fake_broker, legacy):
     from app.main import create_app
 
     application = create_app()
@@ -129,14 +130,16 @@ async def test_desktop_websocket_route(users, fake_broker):
         "root_path": "",
         "scheme": "ws",
         "headers": [],
-        "query_string": f"token={token}".encode(),
-        "subprotocols": [],
+        "query_string": f"token={token}".encode() if legacy else b"",
+        "subprotocols": [] if legacy else ["factory-v1", f"bearer.{token}"],
     }
     await inbox.put({"type": "websocket.connect"})
     async with application.router.lifespan_context(application):
         connection = asyncio.create_task(application(scope, inbox.get, outgoing.put))
         try:
-            assert (await asyncio.wait_for(outgoing.get(), 2))["type"] == "websocket.accept"
+            accepted = await asyncio.wait_for(outgoing.get(), 2)
+            assert accepted["type"] == "websocket.accept"
+            assert accepted.get("subprotocol") == (None if legacy else "factory-v1")
             await fake_broker.publish("event.agent_message", b'{"payload":{"unit_price":1000}}')
             frame = await asyncio.wait_for(outgoing.get(), 2)
             assert json.loads(frame["text"])["data"]["payload"] == {}

@@ -65,6 +65,19 @@ registerMock("GET", "/chat/threads/related", ({ query }) => {
   return thread ? { thread_id: thread.id } : null;
 });
 
+function removePrivate(id?: string) {
+  const account = mockInbox();
+  const before = account.inbox.length;
+  for (const thread of [...account.inbox]) {
+    if (thread.kind === "private" && !thread.orderId && (!id || thread.id === id))
+      account.inbox.splice(account.inbox.indexOf(thread), 1);
+  }
+  account.save();
+  return { deleted: before - account.inbox.length };
+}
+registerMock("DELETE", "/chat/threads/:id", ({ params }) => removePrivate(params.id));
+registerMock("DELETE", "/chat/threads", ({ query }) => query.get("confirm") === "true" && removePrivate());
+
 registerMock("POST", "/chat/threads", ({ body }) => {
   const { order_id: orderId } = body as { order_id?: string };
   const account = mockInbox();

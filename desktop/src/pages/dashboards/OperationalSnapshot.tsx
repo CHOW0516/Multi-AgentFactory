@@ -334,6 +334,7 @@ function MaterialShortagesCard() {
 
 function PendingApprovalsCard({ canSeeApprovals, canSeeProposals }: { canSeeApprovals: boolean; canSeeProposals: boolean }) {
   const t = useText();
+  const canSeeOrders = useCan("orders.view");
   const approvalsQuery = useQuery({
     queryKey: ["approvals", "waiting"],
     enabled: canSeeApprovals,
@@ -355,7 +356,7 @@ function PendingApprovalsCard({ canSeeApprovals, canSeeProposals }: { canSeeAppr
       <header className="ops-card-head">
         <h3 id="ops-approvals-heading">{t("Pending approvals & proposals")}</h3>
         <CardAction
-          to={canSeeApprovals ? "/orders?needs_decision=1" : "/approvals?view=chat"}
+          to={canSeeApprovals ? (canSeeOrders ? "/orders?needs_decision=1" : "/approvals") : "/approvals?view=chat"}
           label={t(canSeeApprovals ? "Needs decision" : "Open proposals")}
         />
       </header>
@@ -374,7 +375,7 @@ function PendingApprovalsCard({ canSeeApprovals, canSeeProposals }: { canSeeAppr
                 {item.approval_type === "replan" ? t("Re-plan") : t("Approval")}
               </span>
               <span className="ops-row-main">
-                <Link className="ops-row-link mono" to={`/orders/${item.order_id}?stage=schedule`}><strong>{item.order_number}</strong></Link>
+                <Link className="ops-row-link mono" to={canSeeOrders ? `/orders/${item.order_id}?stage=schedule` : `/approvals/${item.id}`}><strong>{item.order_number}</strong></Link>
                 <small>
                   {item.customer_name ?? t("Customer")} — {t("Waiting")} {timeSince(item.waiting_since)}
                   {item.reminded ? ` (${t("Overdue reminder")})` : ""}

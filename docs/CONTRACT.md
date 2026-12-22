@@ -127,8 +127,10 @@ Events (published with `publish_event`):
 | P1 | `GET/POST/PATCH /users`, `/customers`, `/parts`, `/parts/{id}/bom`, `/parts/{id}/routing`, `/suppliers`, `/machines`, `/shifts`, `/holidays` | master data CRUD |
 | P1 | `GET/PATCH /settings` | business thresholds |
 | P1 | `GET /health` | health |
-| P2 | `GET /orders`, `GET /orders/{id}`, `GET /orders/{id}/document` (file), `GET /orders/{id}/fields`, `PATCH /orders/{id}/fields`, `POST /orders/{id}/fields/confirm`, `POST /orders/upload` | orders and field check |
-| P2 | `GET /orders/{id}/plan-options`, `GET /orders/{id}/material-status`, `GET /orders/{id}/customer-message`, `POST /orders/{id}/customer-message/sent` | approval pack data |
+| P2 | `GET /orders`, `GET /orders/{id}`, `GET /orders/{id}/document` (file), `GET /orders/{id}/fields`, `POST /orders/{id}/fields/review`, `POST /orders/upload` | orders and atomic field review |
+| API | `GET /orders?search=…&through_id=…` | Search order number, PO or customer. For later pages use the first result ID from page one to exclude newer intake. |
+| API | `DELETE /chat/threads/{id}`, `DELETE /chat/threads?confirm=true` | Current owner and role’s private threads only. Single returns 204, bulk returns deleted count. Active turns return 409. |
+| P2 | `GET /orders/{id}/plan-options`, `GET /orders/{id}/material-status`, `GET /orders/{id}/customer-message`, `PATCH /orders/{id}/customer-message`, `POST /orders/{id}/customer-message/sent`, `POST /orders/{id}/customer-message/send` | approval pack and [reviewed replies](google-mail.md#order-reply-and-field-review-rollout) |
 | P2 | `GET /materials`, `GET /materials/{id}`, `POST /stock-movements`, `GET /stock-movements`, `GET /holds`, `GET /purchase-requests`, `POST /cycle-counts` | materials |
 | P2 | `GET/POST/PATCH /quotations`, `POST /quotations/{id}/check-date` | quotations + what-if |
 | P2 | `GET /schedule?from&to&machine_id`, `POST /plan/what-if` | schedule, what-if |
@@ -140,7 +142,7 @@ Events (published with `publish_event`):
 | P3 | `GET /qc/orders/{id}`, `POST /qc/records` | quality |
 | P3 | `POST /machines/{id}/status`, `POST /machines/{id}/output`, `POST /machines/{id}/breakdown`, `GET /machines/{id}/overview`, `GET /floor` (all machines with status, current order, count, utilisation today) | machine operations |
 | P3 | `GET /notifications`, `POST /notifications/{id}/read` | notifications |
-| P3 | `WS /ws?token=` | pushes `{type, data, at}` where type is `agent_message`, `order_state_changed`, `approval_created`, `machine_status_changed`, `notification` |
+| P3 | `WS /ws` | Offer protocols `factory-v1` and `bearer.<JWT>`. The server selects only `factory-v1`. Legacy query authentication remains supported for older desktops. Events use `{type, data, at}`. A private chat deletion sends `chat_thread_changed` with `thread_id` and `deleted: true`. |
 
 Response shapes: P1 writes them as TypeScript types in `desktop/src/api/types.ts` and Pydantic models in `backend/app/schemas/api.py` during the foundation. Both sides use those.
 
@@ -175,7 +177,7 @@ Response shapes: P1 writes them as TypeScript types in `desktop/src/api/types.ts
 4. **Extra columns** you can use: `orders.order_number` (e.g. `SO-2026-0412`, unique), `orders.priority` (1 = highest, default 5), `orders.previous_order_id`, `orders.completed_at`, `order_lines.part_number_text` / `revision_text` (as written on the PO), `extracted_fields.needs_check` / `check_reason`, `schedule_slots.plan_option_id` / `quantity` / `is_overtime`, `plan_options.split_quantity_first` / `split_finish_date_first` / `machine_load` / `status`, `approvals.status` (`waiting|decided|cancelled`) / `what_changed` / `reminded_at` / `escalated_at`, `materials.unit_cost`, `parts.qc_sample_every` / `qc_notes`, `quotations.quote_number`, `machine_events.happened_at` / `order_id`, `workflow_runs.pending_message_id`, `agent_messages.in_reply_to` / `attempt`. Column names that differ from section F: `stock_movements.movement_type`, `stock_holds.hold_type`, `maintenance_events.maintenance_type`, `machines.floor_x/floor_y`, `holidays.holiday_date`.
 5. **Envelope** has `in_reply_to` (a result's task `message_id`). `publish_result` sets it.
 6. **`event.machine.unavailable`** uses the wire field `"from"`; in Python it is `MachineUnavailable.from_`. `app.messaging` already dumps with `by_alias=True`.
-7. **Files opened in an iframe** (e.g. the PO PDF) can pass the JWT as `?token=...`; `current_user` accepts it. Desktop: `fileUrl("/orders/<id>/document")` from `src/api/client.ts`.
+7. **File previews and downloads** use the authorization header via `apiFetch`. The desktop uses temporary blob URLs for previews and downloads. Deploy the updated backend before the desktop so WebSocket login succeeds. Do not record authorization or WebSocket protocol headers in logs.
 8. **Mock-mode live events:** `emitMockEvent(event)` from `src/api/client.ts` feeds `useLiveEvents` when `VITE_USE_MOCKS=true` (used by P5's mock generator).
 9. **Business thresholds** can be changed by admin at runtime. Read them with `app.api.settings.effective_settings(session)` instead of `settings.<name>` when the value is a business rule.
 10. **Claude calls:** forced `tool_choice` is not supported on the current models. For structured output use `call_claude(..., response_schema=...)` (returns `.data`). `extraction` calls keep working after the daily cost limit; `orchestrator` and `explain` calls raise `DailyCostLimitReached`.

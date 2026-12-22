@@ -223,7 +223,7 @@ def parse_json_text(text: str) -> Any:
     if cleaned.startswith("```"):
         cleaned = cleaned.split("\n", 1)[1] if "\n" in cleaned else ""
         cleaned = cleaned.rsplit("```", 1)[0]
-    return json.loads(cleaned)
+    return json.loads(cleaned, parse_constant=_reject_json_constant)
 
 
 # ---------------------------------------------------------------- provider call
@@ -273,7 +273,10 @@ async def post_chat_completion(request: dict) -> dict:
         raise LlmUnavailable(
             f"AI provider returned {response.status_code}: {response.text[:300]}", retryable=retryable
         )
-    return response.json()
+    try:
+        return response.json()
+    except ValueError as error:
+        raise LlmUnavailable("AI provider returned an invalid JSON response") from error
 
 
 _DEFAULT_POST_CHAT_COMPLETION = post_chat_completion
@@ -494,7 +497,12 @@ async def call_ai(
     else:
         raw_reply = await post_chat_completion(request)
     latency_ms = round((perf_counter() - started) * 1000)
-    reply = from_provider_reply(raw_reply)
+    try:
+        reply = from_provider_reply(raw_reply)
+        if any(block.type == "text" and not isinstance(block.text, str) for block in reply.content):
+            raise ValueError("Expected text content")
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError) as error:
+        raise LlmUnavailable("AI provider returned a malformed completion") from error
     tokens_in = reply.usage.get("prompt_tokens")
     tokens_out = reply.usage.get("completion_tokens")
     reported = all(type(value) is int and value >= 0 for value in (tokens_in, tokens_out))
@@ -536,5 +544,8 @@ async def call_ai(
     text = "".join(block.text for block in reply.content if block.type == "text")
     if response_schema and reply.stop_reason == "length":
         raise LlmTruncated(f"The {purpose} reply was cut off at {request['max_tokens']} tokens")
-    data = parse_json_text(text) if response_schema and text else None
+    try:
+        data = parse_json_text(text) if response_schema and (text or not reply.content) else None
+    except ValueError as error:
+        raise LlmUnavailable("AI provider returned invalid structured output") from error
     return AiResult(reply, text, data, tokens_in, tokens_out, call_cost, usage, reply.stop_reason)

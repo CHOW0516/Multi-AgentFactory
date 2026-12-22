@@ -12,11 +12,6 @@ from app.agents.order.customer import close_order, draft_customer_reply
 from app.agents.order.extraction import MIN_PDF_TEXT_CHARS, extract_document, pdf_text
 from app.agents.order.intake import Attachment, store_documents
 from app.core.config import get_settings, settings
-
-
-@pytest.fixture(autouse=True)
-def _force_imap_source(monkeypatch):
-    monkeypatch.setattr(get_settings(), "mail_source", "imap")
 from app.models import (
     AuditLog,
     CustomerMessage,
@@ -143,7 +138,12 @@ async def test_sales_can_correct_an_unmatched_part(
         ],
     )
     assert edit.status_code == 200, edit.text
-    confirmed = await client.post(endpoint + "/confirm", headers=sales)
+    assert (await client.post(endpoint + "/confirm", headers=sales)).status_code == 409
+    fields = (await client.get(endpoint, headers=sales)).json()
+    confirmed = await client.post(endpoint + "/review", headers=sales, json={
+        "reviewed": {f["id"]: [f["value"], f["corrected_value"], f["needs_check"]] for f in fields},
+        "corrections": [],
+    })
     assert confirmed.status_code == 200, confirmed.text
     assert len(fake_broker.published_to("event.order.fields_corrected")) == 1
     line = await db_session.scalar(select(OrderLine).where(OrderLine.order_id == order.id))
@@ -187,6 +187,21 @@ async def test_imap_skips_duplicate_message_id(catalog, monkeypatch, db_session,
     assert mailbox.seen == [b"1", b"2"]
     assert await db_session.scalar(select(func.count()).select_from(SourceDocument)) == 1
     assert await db_session.scalar(select(func.count()).select_from(Order)) == 1
+    assert len(fake_broker.published_to("event.order.received")) == 1
+
+
+@pytest.fixture(autouse=True)
+def _force_imap_source(monkeypatch):
+    monkeypatch.setattr(get_settings(), "mail_source", "imap")
+
+
+async def test_concurrent_redelivery_creates_one_order(catalog, db_session, fake_broker):
+    import asyncio
+
+    metadata, files, _ = mail.message_parts(sample_email())
+    results = await asyncio.gather(*(store_documents(files, email=metadata) for _ in range(12)))
+    assert len({batch[0].id for batch in results}) == 1
+    assert await db_session.scalar(select(func.count()).select_from(SourceDocument)) == 1
     assert len(fake_broker.published_to("event.order.received")) == 1
 
 

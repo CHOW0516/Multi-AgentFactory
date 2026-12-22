@@ -159,6 +159,10 @@ describe("OrderProgress across all 7 contract fixtures", () => {
     const second = { source_order_id: "source-2", source_order_number: "SO-2", drawing_id: "drawing-2", revision: "B", file_name: "second.pdf" };
     const choose = vi.fn(() => ({ status: "DESIGNING" }));
     registerMock("POST", `/orders/${order.id}/design/reuse`, choose);
+    registerMock("GET", `/orders/${order.id}/design/reuse/drawing`, ({ query }) => {
+      expect(query.get("drawing_id")).toBe(second.drawing_id);
+      return new Blob(["%PDF-1.4"], { type: "application/pdf" });
+    });
     const complete = vi.fn(() => ({ status: "VERIFIED" }));
     registerMock("POST", `/orders/${order.id}/design/reuse/complete`, complete);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
@@ -180,7 +184,7 @@ describe("OrderProgress across all 7 contract fixtures", () => {
     const use = previous.getByRole("button", { name: "Reuse design" });
     expect(use).toBeDisabled();
     await userEvent.click(previous.getByRole("button", { name: "Preview second.pdf" }));
-    expect(previous.getByTitle("second.pdf")).toBeInTheDocument();
+    expect((await previous.findByTitle("second.pdf")).getAttribute("src")).toMatch(/^blob:/);
     expect(use).toBeDisabled();
     await userEvent.click(secondChoice);
     expect(firstChoice).not.toBeChecked();

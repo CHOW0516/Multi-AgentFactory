@@ -110,7 +110,7 @@ def project_event(routing_key, envelope, user_id, role, capabilities=None):
                 return None
         elif str(owner) != str(user_id) or data.get("owner_role") != role:
             return None
-        data = {"thread_id": data["thread_id"]}
+        data = {"thread_id": data["thread_id"], **({"deleted": True} if data.get("deleted") else {})}
     elif routing_key == "event.chat.progress":
         owner = data.get("owner_id")
         if owner is None:
@@ -204,6 +204,11 @@ async def subscribe():
 
 @router.websocket("/ws")
 async def websocket(socket: WebSocket, token: str = ""):
+    # Only echo the protocol name. Older clients still supply the query parameter.
+    protocols = socket.scope.get("subprotocols", [])
+    protocol = "factory-v1" if "factory-v1" in protocols else None
+    if protocol:
+        token = next((p.removeprefix("bearer.") for p in protocols if p.startswith("bearer.")), "")
     try:
         claims = decode_access_token(token)
         user_id = uuid.UUID(claims["sub"])
@@ -228,7 +233,7 @@ async def websocket(socket: WebSocket, token: str = ""):
 
     try:
         async with subscribe() as frames:
-            await socket.accept()
+            await socket.accept(subprotocol=protocol)
             reader = asyncio.create_task(socket.receive())
             frame = asyncio.create_task(frames.get())
             try:

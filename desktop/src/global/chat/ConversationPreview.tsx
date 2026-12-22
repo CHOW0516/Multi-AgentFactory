@@ -76,7 +76,9 @@ export function ConversationPreview({ selected, threads, ping, viewport, open, s
   const width = Math.min(260, Math.max(0, viewport.width - 16));
   const placement = placePreview(ping, viewport, { width, height });
 
-  useLiveEvents(["chat_thread_changed"], ({ data }) => onWatch(data.thread_id));
+  useLiveEvents(["chat_thread_changed"], ({ data }) => {
+    if (!data.deleted) onWatch(data.thread_id);
+  });
   useLiveEvents(["chat_progress"], ({ data }) => { if (data.phase === "done") onWatch(data.thread_id); });
   useLiveEvents(["order_state_changed", "approval_created"], ({ data }) => onWatch(data.order_id));
   useLiveEvents(["notification"], (event) => {

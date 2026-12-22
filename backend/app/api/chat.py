@@ -2040,6 +2040,8 @@ async def replay_turn(app, identifier, thread_id, structured, user):
     while True:
         async with session_scope() as session:
             entry = await session.get(ChatEntry, identifier)
+            if entry is None:  # Deleted after the worker finished, before stream replay.
+                return
             if entry.status not in ("queued", "running"):
                 proposal = await session.get(ActionProposal, entry.proposal_id) if entry.proposal_id else None
                 out = (

@@ -6,7 +6,7 @@ import json
 import logging
 import re
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 from uuid import UUID
@@ -15,19 +15,19 @@ from docx import Document
 from docx.table import Table
 from openpyxl import load_workbook
 from PIL import Image, ImageSequence
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 from pypdf import PdfReader
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents.order.events import flush_events, stage_event
 from app.agents.order.documents import ensure_document
+from app.agents.order.events import flush_events, stage_event
 from app.agents.order.intake import address_of, document_path, sender_customer_ids
 from app.api.settings import effective_settings
 from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import session_scope
-from app.llm.client import call_ai, document_block, image_block
+from app.llm.client import LlmTruncated, LlmUnavailable, call_ai, document_block, image_block
 from app.models import AuditLog, Customer, ExtractedField, Order, OrderLine, Part, Quotation, SourceDocument
 from app.orchestrator.chat_threads import lock_po_identity, po_identity, record_po
 from app.schemas.contracts import ExtractDocumentResult, QuotationMismatch
@@ -74,7 +74,13 @@ SYSTEM_PROMPT = (
     "For each field copy the relevant source text and give confidence from 0 to 1. "
     "Use null for unavailable values or source text, and never invent a PO line. "
     "Use ISO dates (YYYY-MM-DD) and plain decimal strings without currencies or separators. "
-    "Use the customer purchasing these goods, not the factory receiving the PO."
+    "Use the customer purchasing these goods, not the factory receiving the PO. "
+    "Preserve leading zeros in identifiers and revisions. Use ordered quantity and per-unit price "
+    "on each part's own row, never a subtotal, tax, pack size or extended amount. "
+    "Copy the exact printed date into source_text. Never guess a locale for ambiguous dates. "
+    "If delivery is ambiguous, unconfirmed, or split across dates, return null for due_date, "
+    "confidence 0, and include the delivery schedule verbatim in notes. "
+    "Never substitute the issue date or payment date for delivery."
 )
 LINE_FIELD = re.compile(r"^lines\[(\d+)\]\.(part_number|revision|quantity|unit_price)$")
 FIELD_LENGTHS = {
@@ -177,7 +183,90 @@ def compact(value: str) -> str:
 LITERAL_FIELDS = re.compile(r"^(po_number|lines\[\d+\]\.part_number)$")
 # Numbers may be reformatted ("25" in a cell, "25.00" extracted), so compare them as numbers.
 NUMERIC_FIELDS = re.compile(r"^lines\[\d+\]\.(quantity|unit_price)$")
-NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+AMOUNT = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
+# Do not accept digits inside part IDs, dates, or negative numbers as positive quantities.
+NUMBER = re.compile(rf"(?<![\w./,+-]){AMOUNT}(?![\w/+-]|[.,]\d)")
+DELIVERY_LABEL = re.compile(r"\b(?:deliver(?:y)?|due|ship\s*by|need\s*by)\b|交货|交期|送达", re.I)
+DAY_FIRST = re.compile(r"(?<![\d./-])(\d{1,2})[./-](\d{1,2})[./-](?:\d{4}|\d{2})(?!\d)")
+DATE_TEXT = re.compile(
+    r"\b(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|"
+    r"\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})\b"
+    r"|\d{4}年\d{1,2}月\d{1,2}日"
+)
+
+
+def delivery_problem(text_value: str, source: str, value: str | None) -> str | None:
+    delivery = [line for line in text_value.splitlines() if DELIVERY_LABEL.search(line)
+                and not re.search(r"\b(?:payment|invoice)\s+due\b", line, re.I)]
+    if source and compact(source) in compact(text_value):
+        delivery.append(source)
+    for line in delivery:
+        for a, b in DAY_FIRST.findall(line):
+            if 1 <= int(a) <= 12 and 1 <= int(b) <= 12 and int(a) != int(b):
+                return "Ambiguous delivery date. Confirm day and month with the buyer."
+    dates = {d for line in delivery for d in DATE_TEXT.findall(line)}
+    if len({d.casefold() for d in dates}) > 1:
+        return "Multiple delivery dates. Confirm the schedule before planning."
+    if dates and value:
+        printed = next(iter(dates)).replace(",", "").replace("/", "-").replace(".", "-")
+        for pattern in ("%Y-%m-%d", "%d-%m-%Y", "%m-%d-%Y", "%d %B %Y", "%d %b %Y",
+                        "%B %d %Y", "%b %d %Y", "%Y年%m月%d日"):
+            try:
+                expected = datetime.strptime(printed, pattern).date()
+            except ValueError:
+                continue
+            if expected != parse_date(value):
+                return "Delivery date differs from the printed date"
+            break
+    return None
+
+
+def check_table(rows: list[ExtractedField], raw_text: str) -> None:
+    """Verify unambiguous tables independently of the order chosen by the model."""
+    by_name = {row.field_name: row for row in rows}
+    header = re.compile(r"\b(?:qty|quantity)\b.*?\bunit\s+price\b\s+(?:(?:line|extended)\s+)?(?:total|amount)\s*$", re.I)
+    tail = re.compile(rf"\s+({AMOUNT})\s+({AMOUNT})\s+({AMOUNT})\s*$")
+    table = False
+    records = {}
+    for line in raw_text.splitlines():
+        if header.search(line):
+            table = True
+            continue
+        if not table or not (match := tail.search(line)):
+            continue
+        prefix = line[:match.start()].split()
+        if not prefix:
+            continue
+        part = prefix[1] if len(prefix) >= 3 and prefix[0].isdigit() else prefix[0]
+        records.setdefault(part.casefold(), []).append(match.groups())
+    if not records:
+        return
+    parts = [field for field in rows if field.field_name.endswith(".part_number")]
+    printed_count = sum(len(entries) for entries in records.values())
+    if printed_count != len(parts) and "po_number" in by_name:
+        po = by_name["po_number"]
+        po.needs_check = True
+        po.check_reason = "Printed and extracted line counts differ. Check for missing or duplicated lines."
+    for field in parts:
+        if not field.value:
+            continue
+        entries = records.get(field.value.strip().casefold(), [])
+        if len(entries) != 1:
+            field.needs_check, field.check_reason = True, "Cannot match this part to a unique printed line"
+            continue
+        qty, price, total = (Decimal(v.replace(",", "")) for v in entries[0])
+        prefix = field.field_name.rsplit(".", 1)[0]
+        for key, expected in (("quantity", qty), ("unit_price", price)):
+            row = by_name.get(f"{prefix}.{key}")
+            if row is None:
+                continue
+            reason = None
+            if abs(qty * price - total) >= Decimal("0.01"):
+                reason = "Printed quantity times unit price differs from the line total"
+            elif parse_decimal(row.value, scale=3, minimum=Decimal(0)) != expected:
+                reason = "Value differs from the printed row for this part"
+            if reason:
+                row.needs_check, row.check_reason = True, reason
 
 
 def numbers_in(text_value: str) -> set[Decimal]:
@@ -192,8 +281,7 @@ def numbers_in(text_value: str) -> set[Decimal]:
 
 def check_against_document(rows: list[ExtractedField], blocks: list[dict]) -> None:
     """The model's own confidence is not reliable. When we have the document's text (Word, Excel,
-    email body), check that values and quoted source text really appear in it; flag the field for
-    sales if not. PDFs and images have no text here, so they rely on the other checks only."""
+    email body or PDF text layer), flag unsupported values for sales review."""
     texts = [block["text"] for block in blocks if block.get("type") == "text"]
     if not texts:
         return
@@ -202,20 +290,26 @@ def check_against_document(rows: list[ExtractedField], blocks: list[dict]) -> No
     document_numbers = numbers_in(raw_text)
     for row in rows:
         problem = None
+        if row.field_name == "due_date":
+            problem = delivery_problem(raw_text, row.source_text or "", row.value)
         if row.value and NUMERIC_FIELDS.match(row.field_name):
             try:
-                if Decimal(row.value.replace(",", "")) not in document_numbers:
+                number = Decimal(row.value.replace(",", ""))
+                if number not in document_numbers:
                     problem = "Number was not found in the document"
+                elif row.source_text and number not in numbers_in(row.source_text):
+                    problem = "Number differs from its source quote"
             except InvalidOperation:
                 problem = "Value is not a number"
         elif row.value and LITERAL_FIELDS.match(row.field_name):
-            if compact(row.value) not in document_text:
+            if not re.search(r"(?<![\w-])" + re.escape(row.value.strip()) + r"(?![\w-])", raw_text, re.I):
                 problem = "Value was not found in the document"
-        elif row.source_text and compact(row.source_text) not in document_text:
+        elif not problem and row.source_text and compact(row.source_text) not in document_text:
             problem = "Quoted source text was not found in the document"
         if problem:
             row.needs_check = True
             row.check_reason = problem
+    check_table(rows, raw_text)
 
 
 def check_email_conflicts(rows, email_extraction, email_body, failed=False):
@@ -227,7 +321,35 @@ def check_email_conflicts(rows, email_extraction, email_body, failed=False):
         return
     if email_extraction is None:
         return
-    email_rows = {item.field_name: item for item in field_rows(rows[0].order_id, email_extraction)}
+    # A buyer may mention just one part or list the same parts in a different order.
+    # Match that part to the attachment before comparing prices and quantities.
+    parts = [row for row in rows if row.field_name.endswith(".part_number")]
+    destinations = {}
+    for index, line in enumerate(email_extraction.lines):
+        number = line.part_number.value
+        candidates = [p for p in parts if number and p.value and same_value(p.value, number)]
+        if len(candidates) == 1:
+            destination = candidates[0].field_name.split(".")[0]
+        elif len(parts) <= 1 and len(email_extraction.lines) == 1:
+            destination = "lines[0]"
+        else:
+            destination = None
+        if not destination or destination in destinations.values():
+            for row in rows:
+                if row.field_name == "po_number" or row in candidates:
+                    row.needs_check = True
+                    row.check_reason = "Cannot uniquely match email items to the attachment. Review both sources."
+            continue
+        destinations[index] = destination
+    email_rows = {}
+    for item in field_rows(rows[0].order_id, email_extraction):
+        name = item.field_name
+        if match := LINE_FIELD.fullmatch(name):
+            destination = destinations.get(int(match[1]))
+            if not destination:
+                continue
+            name = f"{destination}.{match[2]}"
+        email_rows[name] = item
     for row in rows:
         other = email_rows.get(row.field_name)
         if not other or not row.value or not other.value:
@@ -463,6 +585,9 @@ async def reconcile(
         return ready or None
 
     for row in fields:
+        if row.field_name == "notes" and not row.value and not row.source_text:
+            # No notes on the PO is valid. Missing commercial fields still require review.
+            continue
         if row.confidence < Decimal(str(config["extraction_confidence_threshold"])):
             flag(row.field_name, "Low extraction confidence")
 
@@ -589,7 +714,7 @@ async def find_previous(session: AsyncSession, order: Order) -> PreviousOrder | 
         select(Order)
         .where(
             Order.customer_id == order.customer_id,
-            func.lower(func.trim(Order.po_number)) == order.po_number.lower(),
+            func.lower(func.trim(Order.po_number)) == order.po_number.strip().lower(),
             Order.id != order.id,
             Order.status.not_in(IGNORED_PREVIOUS),
         )
@@ -600,6 +725,24 @@ async def find_previous(session: AsyncSession, order: Order) -> PreviousOrder | 
         return None
     if same_revision(previous.po_revision, order.po_revision):
         return PreviousOrder("duplicate", previous)
+    # A superseded revision is normally REJECTED. It must never replace the
+    # active order if the customer resends that old attachment later.
+    revision = (order.po_revision or "").strip()
+    if revision:
+        historical = await session.scalar(
+            select(Order)
+            .where(
+                Order.customer_id == order.customer_id,
+                func.lower(func.trim(Order.po_number)) == order.po_number.strip().lower(),
+                func.lower(func.trim(Order.po_revision)) == revision.lower(),
+                Order.id != order.id,
+                Order.status != "SENDER_REVIEW",
+            )
+            .order_by(Order.created_at.desc(), Order.id)
+            .limit(1)
+        )
+        if historical is not None:
+            return PreviousOrder("duplicate", historical)
     if previous.status in PROTECTED_FROM_REVISION:
         return PreviousOrder("protected_revision", previous)
     return PreviousOrder("revision", previous)
@@ -689,6 +832,29 @@ async def earlier_extraction(session: AsyncSession, digest: str) -> PurchaseOrde
     return PurchaseOrder.model_validate(entry.after["raw"])
 
 
+async def extract_fields(order_id: UUID, blocks: list[dict], instructions: str) -> PurchaseOrder:
+    """Retry a cut-off response once from the original source, never from partial JSON."""
+    async def request(prompt):
+        return await call_ai(
+            "order", "extraction", [{"role": "user", "content": blocks}],
+            system=prompt, response_schema=PurchaseOrder.model_json_schema(), order_id=order_id,
+        )
+
+    prompt = SYSTEM_PROMPT + instructions
+    try:
+        response = await request(prompt)
+    except LlmTruncated:
+        # Each attempt uses the configured output cap and the normal provider cost checks.
+        response = await request(
+            prompt + " Return compact JSON. Quote only the shortest exact evidence needed per field. "
+            "Keep every line item. Do not resolve ambiguity by guessing."
+        )
+    try:
+        return PurchaseOrder.model_validate(response.data)
+    except ValidationError as error:
+        raise LlmUnavailable("AI returned an invalid purchase order. No fields were saved.") from error
+
+
 async def read_purchase_order(document: SourceDocument, order_id: UUID, blocks: list[dict], digest: str):
     """Returns the extraction and where it came from: 'demo', 'reused' or 'ai'."""
     sidecar = demo_data_path(document)
@@ -698,15 +864,10 @@ async def read_purchase_order(document: SourceDocument, order_id: UUID, blocks: 
         reused = await earlier_extraction(session, digest)
     if reused is not None:
         return reused, "reused"
-    response = await call_ai(
-        "order",
-        "extraction",
-        [{"role": "user", "content": blocks}],
-        system=SYSTEM_PROMPT + "\nReply with one JSON object that matches the given schema and nothing else.",
-        response_schema=PurchaseOrder.model_json_schema(),
-        order_id=order_id,
+    extraction = await extract_fields(
+        order_id, blocks, "\nReply with one JSON object that matches the given schema and nothing else."
     )
-    return PurchaseOrder.model_validate(response.data), "ai"
+    return extraction, "ai"
 
 
 async def extract_document(document_id: UUID) -> ExtractDocumentResult:
@@ -728,12 +889,10 @@ async def extract_document(document_id: UUID) -> ExtractDocumentResult:
     email_extraction, comparison_failed = None, False
     if source != "demo" and document.email_body and document.email_body.strip() and document.mime_type != "text/plain":
         try:
-            response = await call_ai(
-                "order", "extraction", [{"role": "user", "content": [{"type": "text", "text": document.email_body[:20000]}]}],
-                system=SYSTEM_PROMPT + " Read only this email body, independently of any attachment. Missing fields are null.",
-                response_schema=PurchaseOrder.model_json_schema(), order_id=order_id,
+            email_extraction = await extract_fields(
+                order_id, [{"type": "text", "text": document.email_body[:20000]}],
+                " Read only this email body, independently of any attachment. Missing fields are null.",
             )
-            email_extraction = PurchaseOrder.model_validate(response.data)
         except Exception:
             comparison_failed = True
 

@@ -99,10 +99,14 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
   return (contentType.includes("application/json") ? await response.json() : await response.blob()) as T;
 }
 
-/** URL for files the browser opens directly (e.g. a PO PDF in an iframe). Adds the token as a query value. */
-export function fileUrl(path: string): string {
-  const token = useAuthStore.getState().token ?? "";
-  return `${API_BASE_URL}/api${path}${path.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}`;
+/** Fetch with the normal authorization header. Keep credentials out of URLs and access logs. */
+export async function downloadFile(path: string, name: string): Promise<void> {
+  const file = await apiFetch<Blob>(path);
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
 
 // ---------------------------------------------------------------- live events
@@ -175,7 +179,7 @@ function connectSocket(): void {
   if (socket) disconnectLiveEvents();
   clearTimeout(reconnectTimer);
   reconnectTimer = undefined;
-  const current = new WebSocket(`${WS_URL}?token=${encodeURIComponent(token)}`);
+  const current = new WebSocket(WS_URL, ["factory-v1", "bearer." + token]);
   socket = current;
   socketToken = token;
   let opened = false;

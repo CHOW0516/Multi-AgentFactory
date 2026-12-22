@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useThemeStore } from "../theme/theme-store";
+import { useCan } from "../components/roles";
 import { apiFetch, queryClient } from "../api/client";
 import type { AttentionItem } from "../api/types";
 import { useText } from "../i18n/locale";
@@ -79,16 +80,17 @@ export function Layout({ routes, children }: { routes: PageRoute[]; children: Re
   const shellStyle = dock.side ? ({ "--assistant-dock-width": `${dock.width}px` } as CSSProperties) : undefined;
 
   // Lightweight live urgency badges for grouped sidebar links (reuses shared ["attention"] cache).
+  const canSeeAttention = useCan("dashboards.view");
   const attentionQuery = useQuery({
     queryKey: ["attention"],
-    enabled: Boolean(user),
+    enabled: Boolean(user) && canSeeAttention,
     staleTime: 30_000,
     retry: false,
     queryFn: () => apiFetch<AttentionItem[]>("/attention"),
   });
 
   const navBadges = useMemo(() => {
-    const items = Array.isArray(attentionQuery.data) ? attentionQuery.data : [];
+    const items = canSeeAttention && Array.isArray(attentionQuery.data) ? attentionQuery.data : [];
     let floorDown = 0;
     let ordersAction = 0;
     let materialsShort = 0;
@@ -109,7 +111,7 @@ export function Layout({ routes, children }: { routes: PageRoute[]; children: Re
     if (ordersAction > 0) map["/orders"] = { label: `${ordersAction}`, tone: "warn" };
     if (materialsShort > 0) map["/materials"] = { label: `${materialsShort}`, tone: "danger" };
     return map;
-  }, [attentionQuery.data]);
+  }, [attentionQuery.data, canSeeAttention]);
 
   const groupedRoutes = useMemo(() => {
     return GROUP_ORDER

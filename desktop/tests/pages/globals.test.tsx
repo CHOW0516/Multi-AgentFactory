@@ -214,6 +214,17 @@ describe("chat", () => {
     expect(screen.queryByRole("heading", { name: "Workspace home" })).not.toBeInTheDocument();
   });
 
+  it("requires confirmation to remove a new private chat", async () => {
+    logInAs("sales");
+    renderPage(<AgentChatPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "New chat" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Delete chat" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByText("Cancel"));
+    await userEvent.click(screen.getByRole("button", { name: "Delete chat" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByText("Delete"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Delete chat" })).toBeNull());
+  });
+
   it("filters the current tab to unread conversations", async () => {
     const user = logInAs("manager");
     const { client } = renderPage(<AgentChatPage />);

@@ -115,6 +115,7 @@ async def load_scenario(
     due: date | None,
     *,
     order: Order | None = None,
+    approval_lead_minutes: int = 0,
     outage: ReplanForMachinePayload | None = None,
     extra_blocked: dict[UUID, list[Window]] | None = None,
 ) -> Scenario:
@@ -193,7 +194,8 @@ async def load_scenario(
     )
     return Scenario(
         zone=ZoneInfo(settings.app_timezone),
-        now=now,
+        # Delay proposed work only. Existing slots above are classified against real time.
+        now=now + timedelta(minutes=approval_lead_minutes),
         ready_date=ready,
         due_date=due,
         machines=machines,
@@ -336,6 +338,7 @@ async def plan_order(
         material_ready_date or date.max,
         order.due_date,
         order=order,
+        approval_lead_minutes=settings.plan_approval_lead_minutes,
         outage=outage,
         extra_blocked=extra_blocked,
     )
@@ -412,6 +415,7 @@ async def plan_order(
             "task_id": str(task_id) if task_id else None,
             "result": result.model_dump(mode="json"),
             "skipped": reasons,
+            "material_prices": {str(m.id): str(m.unit_cost) if m.unit_cost is not None else None for m in materials},
             "replaced_slots": [slot_snapshot(slot) for slot in scenario.replaces],
         },
     )
@@ -483,6 +487,19 @@ async def validate_plan(
     )
     if audit is not None:
         saved.update({UUID(row["id"]): row for row in audit.after.get("replaced_slots", [])})
+        prices = audit.after.get("material_prices")
+        if prices:
+            # Read scalar values from the database even if older Material objects
+            # remain in this session. Hold prices stable through the lock decision.
+            current = await session.execute(
+                select(Material.id, Material.unit_cost)
+                .where(Material.id.in_([UUID(key) for key in prices]))
+                .order_by(Material.id)
+                .with_for_update(read=True)
+            )
+            expected = {key: Decimal(cost) if cost is not None else None for key, cost in prices.items()}
+            if {str(mid): cost for mid, cost in current} != expected:
+                changes.append("Material prices changed. Recalculate the margin before approval.")
     actual = {slot.id: slot for slot in locked}
     for slot_id, snapshot in saved.items():
         found = actual.get(slot_id)
@@ -702,6 +719,25 @@ async def replan_for_machine(
 
     # Plan sequentially while carrying forward tentative machine reservations to avoid self-collisions.
     reserved_windows: dict[UUID, list[Window]] = defaultdict(list)
+    # Two outages can be processed before either replacement is approved. Respect
+    # the recommended replacement for other locked jobs, not every alternative
+    # or a speculative new order. Current jobs will replace their own proposals.
+    if order_ids:
+        locked_orders = select(ScheduleSlot.order_id).where(ScheduleSlot.status == "locked")
+        pending = await session.execute(
+            select(ScheduleSlot.machine_id, ScheduleSlot.start_at, ScheduleSlot.end_at)
+            .join(PlanOption, ScheduleSlot.plan_option_id == PlanOption.id)
+            .where(
+                ScheduleSlot.status == "tentative",
+                ScheduleSlot.end_at > datetime.now(UTC),
+                PlanOption.status == "proposed",
+                PlanOption.is_recommended.is_(True),
+                PlanOption.order_id.in_(locked_orders),
+                PlanOption.order_id.not_in(order_ids),
+            )
+        )
+        for mid, start, end in pending:
+            reserved_windows[mid].append((start, end))
     planned_results: dict[UUID, PlanOrderResult] = {}
     tier1_options: dict[UUID, PlanOption] = {}
     all_safe_for_auto_ripple = tier1_eligible

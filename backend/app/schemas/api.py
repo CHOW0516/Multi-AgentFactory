@@ -435,6 +435,8 @@ class PurchaseSendIn(BaseModel):
 
 
 class PurchaseReceiveIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    material_id: uuid.UUID | None = None  # Optional scanned material for existing desktop clients.
     quantity: Decimal | None = None  # default: the ordered quantity
     reference: str | None = None
 
@@ -554,6 +556,7 @@ class QuotationComparison(ApiModel):
 
 
 class ApprovalPack(ApprovalSummary):
+    actions: list["ActionOut"] = Field(default_factory=list)
     document_url: str | None
     fields: list[ExtractedFieldOut]
     quotation_comparison: list[QuotationComparison]
@@ -712,7 +715,9 @@ class MachineStatusIn(BaseModel):
 
 
 class MachineOutputIn(BaseModel):
-    count: int
+    model_config = ConfigDict(extra="forbid")
+    count: int = Field(strict=True, ge=0, le=10**12)
+    rejected_count: int = Field(default=0, strict=True, ge=0, le=10**12)
     order_id: uuid.UUID | None = None
 
 

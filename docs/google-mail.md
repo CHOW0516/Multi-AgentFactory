@@ -43,6 +43,15 @@ OAuth client secrets, PKCE verifiers, and Google tokens stay on the backend only
 - `email.send`: approve or reject `send_email` action proposals and create explicit resend drafts.
 - **At-most-once automatic sending**: sending intent is committed before contacting Google, and sends are never retried automatically. Uncertain outcomes (`unknown`) are reconciled against Gmail Sent by RFC `Message-ID`; resending requires explicit human acknowledgement and a new approval.
 
+## Order reply and field review rollout
+
+Release the backend and desktop client together in a maintenance window. Stage both artifacts first, pause order reviews and outbound sends, deploy the backend, upgrade the desktop clients and smoke-test both actions against a test mailbox before resuming. Older desktop clients lack the full approval payload. A newer desktop client cannot use the atomic review endpoint on an older backend. If rollback is needed, pause writes and roll back the pair together. Recheck unresolved sends against Gmail before resuming.
+
+后端和桌面端需要配套发布。先准备好两个版本，在维护窗口暂停审批和发信，部署后端，再更新桌面端。用测试邮箱验证审核和发信后再恢复使用。旧版客户端缺少完整审核信息，新版客户端也无法在旧后端提交新的审核请求。如需回退，应一起回退，并在恢复前核查所有发送结果不明的邮件。
+
+- Read the latest draft with `GET /api/orders/{id}/customer-message`. Both `/send` and `/sent` accept the reviewed `message_id` (preview ID), `recipient` (preview send_to, possibly null for manual marking), `subject` and `draft_text`. Refresh and review on a conflict. A missing Sent search result leaves the attempt unresolved even after ten minutes. A later match updates the original message and advances the workflow only if the reply is still current.
+- Use `POST /api/orders/{id}/fields/review` with `reviewed` mapping every field ID to the displayed triple `[value, corrected_value, needs_check]`, plus a `corrections` array of `{field_id, corrected_value}`. On conflict, reload and review changes before submitting again. Legacy PATCH remains available for draft corrections. Legacy `/fields/confirm` rejects human-corrected fields. Recreate any pending Ping field confirmation proposals that predate the revision check.
+
 ## Manual test script (live Google OAuth consent — UNVERIFIED)
 
 > **Status: UNVERIFIED.** Automated tests verify the entire flow against a mock Google HTTP transport (`httpx.MockTransport`) and a real local loopback HTTP listener (`node --test tests/mail/google-loopback.test.cjs`), but live Google consent requires the owner's browser and Google test-user account.
@@ -74,3 +83,9 @@ OAuth client secrets, PKCE verifiers, and Google tokens stay on the backend only
 6. **Disconnect & reconnect**:
    - As Admin in **Settings -> Mailbox**, click **Disconnect** and confirm. Verify status becomes `revoked`, polling stops, and existing orders/emails remain intact.
    - Click **Reconnect Google** with the same mailbox to confirm reconnection succeeds cleanly (and that attempting to connect a different Gmail address is rejected).
+
+### Edit an order reply ｜ 编辑订单回复
+
+Use **Edit reply** on an unsent order draft. Save sends `PATCH /api/orders/{id}/customer-message` with `message_id`, `opening` and `closing`. The server keeps the reviewed facts paragraph and original subject. A changed draft receives a new ID. A stale or delivery-locked request returns 409. Copy any unsaved text before cancelling. Check the recipient, the complete wording and the commitment before approving delivery. Saving never sends mail.
+
+在订单的未发送草稿中选择“编辑回复”。可调整开场白和结尾，系统保留已审核的订单事实段和主题。保存修改后生成新版本，不自动发送。若其他人已更新草稿或发件状态未确定，系统拒绝覆盖。取消前先复制未保存的文字，发送前核对收件人、完整措辞和交期。

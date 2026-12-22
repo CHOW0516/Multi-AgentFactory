@@ -133,7 +133,11 @@ async def test_dfm_stock_gate_and_schedule_reply(
     draft = await db_session.scalar(select(CustomerMessage).where(CustomerMessage.order_id == order.id))
     assert draft.status == "draft" and "PO-DFM" in draft.draft_text
     assert (await progress())["current_stage"] == "schedule"
-    sent = await client.post(base + "/customer-message/sent", headers=auth_headers("sales"))
+    preview = (await client.get(base + "/customer-message", headers=auth_headers("sales"))).json()
+    sent = await client.post(base + "/customer-message/sent", headers=auth_headers("sales"), json={
+        "message_id": preview["id"], "recipient": preview["send_to"],
+        "subject": preview["subject"], "draft_text": preview["draft_text"],
+    })
     assert sent.status_code == 200 and sent.json()["status"] == "sent_by_sales"
     assert (await progress())["current_stage"] == "production"
 

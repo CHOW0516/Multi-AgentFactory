@@ -128,6 +128,9 @@ async def test_machine_tick_publishes_running_count_and_idle(db_session, fake_br
     fake_broker.published.clear()
     await simulation.tick(now + timedelta(hours=2), 20)
     assert _events_for(fake_broker, machine) == [("count", "100"), ("status", "idle")]
+    counts = [json.loads(msg.body)["payload"] for msg in fake_broker.published_to("event.machine.raw")]
+    final = next(p for p in counts if p["machine_id"] == str(machine.id) and p["kind"] == "count")
+    assert datetime.fromisoformat(final["at"]) == now + timedelta(hours=1, microseconds=-1)
 
     fake_broker.published.clear()
     await simulation.tick(now + timedelta(hours=3), 20)

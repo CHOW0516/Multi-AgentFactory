@@ -88,7 +88,7 @@ export interface ScheduleOut { slots: ScheduleSlotOut[]; maintenance: Maintenanc
 // ---- approvals / chat / agents / dashboard / history / quality / machines (P3) ----
 export interface ApprovalSummary { id: Uuid; order_id: Uuid; order_number: string; customer_name: string | null; approval_type: "order" | "replan"; status: "waiting" | "decided" | "cancelled"; due_date: IsoDate | null; waiting_since: IsoDateTime; reminded: boolean }
 export interface QuotationComparison { field: string; po_value: string | null; quote_value: string | null; matches: boolean }
-export interface ApprovalPack extends ApprovalSummary { document_url: string | null; fields: ExtractedFieldOut[]; quotation_comparison: QuotationComparison[]; material: MaterialStatusOut; plan_options: PlanOptionOut[]; gantt_slots: ScheduleSlotOut[]; customer_message: CustomerMessageOut | null; what_changed: string[] | null }
+export interface ApprovalPack extends ApprovalSummary { actions?: ActionOut[]; document_url: string | null; fields: ExtractedFieldOut[]; quotation_comparison: QuotationComparison[]; material: MaterialStatusOut; plan_options: PlanOptionOut[]; gantt_slots: ScheduleSlotOut[]; customer_message: CustomerMessageOut | null; what_changed: string[] | null }
 export interface ApprovalDecisionIn { decision: "approve" | "reject" | "choose_option" | "question"; chosen_option_id?: Uuid | null; reject_reason?: "replan" | "counter_offer" | "decline" | null; comment?: string | null }
 export interface ChatRequest { message: string; order_id?: Uuid | null }
 export interface AgentSummary { name: AgentName; parent?: AgentName | null; job_scope: string; uses_llm: boolean; queue_depth: number; in_progress: number; success_rate_today: number; average_latency_ms: number; tokens_today: number; cost_today_usd: number; dead_letter_count: number; last_seen: IsoDateTime | null }
@@ -181,7 +181,7 @@ export interface LiveEventDataMap {
   approval_created: { approval_id: Uuid; order_id: Uuid; approval_type: "order" | "replan" };
   machine_status_changed: { machine_id: Uuid; status: MachineStatus };
   factory_action_applied: { kind: "schedule" | "machine_status" | "breakdown" | "stock_count" | "confirm_fields" | "reuse_design" | "approve_plan" | "add_part" | "calibrate_routing" | "auto_ripple_shift" };
-  chat_thread_changed: { thread_id: Uuid };
+  chat_thread_changed: { thread_id: Uuid; deleted?: boolean };
   chat_proposal_changed: { proposal_id: Uuid };
   chat_progress: {
     thread_id: Uuid;

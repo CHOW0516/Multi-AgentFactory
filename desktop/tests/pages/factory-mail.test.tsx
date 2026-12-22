@@ -2,6 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { registerMock } from "../../src/api/client";
+import * as api from "../../src/api/client";
 import { orders } from "../../src/components/mock-data";
 import { displayName, MailboxPage, threadChip, type ThreadSummary } from "../../src/pages/mailbox/MailboxPage";
 import "../../src/pages/mailbox/mocks";
@@ -65,4 +66,22 @@ it("names senders and picks one tag per thread", () => {
   const base = { intake_error: false, send_failed: true, order: null, reply: null } as unknown as ThreadSummary;
   expect(threadChip(base)).toEqual({ text: "Reply not sent", tone: "red" });
   expect(threadChip({ ...base, send_failed: false })).toBeNull();
+});
+
+it("shows older server matches even if the latest snippet does not contain the search", async () => {
+  const fetch = vi.spyOn(api, "apiFetch");
+  try {
+    const base = await api.apiFetch<{ threads: ThreadSummary[] }>("/mailbox/threads");
+    fetch.mockImplementation(async (path) => {
+      if (!path.includes("search=historic")) return base;
+      const second = path.includes("page=2");
+      return { page: second ? 2 : 1, has_more: !second, threads: [base.threads[second ? 1 : 0]] };
+    });
+    renderPage(<MailboxPage />, { path: "/mailbox", route: "/mailbox" });
+    await screen.findAllByTestId("mail-row");
+    await userEvent.type(screen.getByPlaceholderText(/Search mail/), "historic");
+    expect(await screen.findAllByTestId("mail-row", {}, { timeout: 3000 })).toHaveLength(2);
+  } finally {
+    fetch.mockRestore();
+  }
 });

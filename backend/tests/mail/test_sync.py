@@ -97,6 +97,12 @@ async def test_subjectless_pdf_survives_restart_and_legacy_recovery(
     gmail.routes[route] = data
     assert (await client.get(url, headers=auth_headers("admin"))).content == payload
     assert path.read_bytes() == payload
+    # The verified legacy copy must now survive another cache loss without Gmail.
+    gmail.routes.pop(route)
+    path.write_bytes(b"")
+    assert (await client.get(url, headers=auth_headers("admin"))).content == payload
+    path.unlink()
+    assert (await client.get(url, headers=auth_headers("admin"))).content == payload
     await db_session.refresh(order)
     assert order.status == "SENDER_REVIEW"
     assert await db_session.scalar(select(func.count()).select_from(Order)) == 1

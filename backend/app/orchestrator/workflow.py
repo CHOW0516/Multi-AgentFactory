@@ -18,8 +18,8 @@ from app.models import (
     Approval,
     AuditLog,
     MachineEvent,
-    PurchaseRequest,
     Order,
+    PurchaseRequest,
     ScheduleSlot,
     User,
     WorkflowRun,
@@ -258,6 +258,19 @@ async def cancel(session, order, run, reason):
     clear(run)
     update(run, cancel_reason=reason)
     await transition(session, order, run, "CANCELLED")
+    purchases = list(await session.scalars(
+        select(PurchaseRequest).where(
+            PurchaseRequest.order_id == order.id,
+            PurchaseRequest.status.in_(("sent", "received")),
+        )
+    ))
+    if purchases:
+        notify(
+            session, await alert_users(session, "materials.manage"), "purchase_review_required",
+            f"Review purchases for cancelled order {order.order_number}",
+            f"{len(purchases)} purchase(s) already sent or received. Check supplier commitments and unused stock.",
+            "/materials", actionable=True,
+        )
     notify(
         session,
         await alert_users(session, "orders.view"),
@@ -643,8 +656,10 @@ async def production_progress(session, order, run, now):
         )
     )
     started = order.status == "IN_PRODUCTION"
-    finished = bool(slots)
+    finished = any(slot.quantity > 0 for slot in slots)
     for slot in slots:
+        if slot.quantity == 0:  # Setup or a cycle interrupted before its first finished piece.
+            continue
         if slot.status == "done":
             started = True
             continue

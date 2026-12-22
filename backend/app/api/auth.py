@@ -1,3 +1,4 @@
+import asyncio
 import os
 import time
 from collections import defaultdict, deque
@@ -65,10 +66,11 @@ async def health(response: Response, session: AsyncSession = Depends(get_session
     if revision:
         response.headers["X-App-Revision"] = revision[:12]
     try:
-        await session.execute(text("SELECT 1"))
+        await asyncio.wait_for(session.execute(text("SELECT 1")), timeout=3)
         database_ok = True
     except Exception:
         database_ok = False
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     return HealthOut(
         status="ok" if database_ok else "degraded", database=database_ok, app_mode=settings.app_mode
     )

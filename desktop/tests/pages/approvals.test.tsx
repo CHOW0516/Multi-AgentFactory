@@ -9,6 +9,7 @@ import { ApprovalPackView } from "../../src/pages/approval-detail/ApprovalPackVi
 import { RejectDialog } from "../../src/pages/approval-detail/RejectDialog";
 import { ApprovalsPage, sortApprovals } from "../../src/pages/approvals/ApprovalsPage";
 import { SchedulePlanReview } from "../../src/pages/order-detail/SchedulePlanReview";
+import { useAuthStore } from "../../src/shell/auth-store";
 import { logInAs, renderPage } from "./helpers";
 
 vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-api")).mockedClient(importOriginal));
@@ -59,16 +60,33 @@ registerMock("POST", "/approvals/test-approve/decision", decideApprove);
 registerMock("GET", "/approvals/test-counter", () => ({ ...approvalPackFor(approvals[0]), id: "test-counter", status: "waiting" }));
 registerMock("POST", "/approvals/test-counter/decision", decideCounter);
 
+// Register exact paths before the lazy wildcard /approvals/:approvalId mock.
+registerMock("GET", "/approvals/test-redirect", () => ({ ...approvalPackFor(approvals[0]), id: "test-redirect" }));
+
 function LocationProbe() {
   const location = useLocation();
   return <div data-testid="location-probe">{location.pathname}{location.search}</div>;
 }
 
 describe("approval redirects and schedule plan review API payloads", () => {
+  it("routes approval-only readers to the waiting list without granting orders access", async () => {
+    logInAs("planner");
+    const previous = useAuthStore.getState().capabilities;
+    useAuthStore.setState({ capabilities: ["approvals.view", "prices.view"] });
+    const view = renderPage(<ApprovalsPage />, { path: "/approvals", route: "/approvals" });
+    try {
+      const approval = approvals.find(row => row.status === "waiting")!;
+      expect(await screen.findByRole("link", { name: new RegExp(approval.order_number) }, { timeout: 4000 }))
+        .toHaveAttribute("href", `/approvals/${approval.id}`);
+    } finally {
+      view.unmount();
+      useAuthStore.setState({ capabilities: previous });
+    }
+  });
+
   it("redirects /approvals/:approvalId to /orders/:orderId?stage=schedule", async () => {
     logInAs("manager");
     const pack = approvalPackFor(approvals[0]);
-    registerMock("GET", "/approvals/test-redirect", () => ({ ...pack, id: "test-redirect" }));
     renderPage(
       <Routes>
         <Route path="/approvals/:approvalId" element={<ApprovalDetailPage />} />

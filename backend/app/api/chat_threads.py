@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import String, and_, case, cast, func, or_, select
+from sqlalchemy import String, and_, case, cast, delete, func, or_, select
 
 from app.api.action_proposals import can_review, describe_proposal
 from app.api.po_chat_notifications import (
@@ -22,6 +22,7 @@ from app.orchestrator.chat_threads import (
     private_thread,
     record_po,
     thread_access,
+    thread_changed,
 )
 from app.schemas.actions import ProposalOut
 
@@ -185,6 +186,48 @@ async def create_thread(body: ThreadCreate, session=Depends(get_session), user=D
     last_message_at = await session.scalar(last_message_time(thread.id)) if thread.last_position else None
     await session.commit()
     return show_thread(thread, customer.name if customer else None, position or 0, last_message_at, order)
+
+
+async def delete_private_threads(session, user, identifier=None):
+    query = select(ChatThread).where(
+        ChatThread.owner_id == user.id, ChatThread.owner_role == user.role,
+        or_(ChatThread.private_key.is_(None), ChatThread.private_key == "legacy"),
+        ChatThread.order_id.is_(None),
+    )
+    if identifier is not None:
+        query = query.where(ChatThread.id == identifier)
+    threads = list(await session.scalars(query.order_by(ChatThread.id).with_for_update()))
+    if identifier is not None and not threads:
+        raise HTTPException(404, "Private conversation not found")
+    ids = [thread.id for thread in threads]
+    if not ids:
+        return 0
+    # The worker locks entries before the thread when committing an answer. Don't
+    # wait for it here or remove a turn that could still generate a proposal.
+    busy = await session.scalar(select(ChatEntry.id).where(
+        ChatEntry.thread_id.in_(ids), ChatEntry.status.in_(("queued", "running"))
+    ).limit(1))
+    if busy:
+        raise HTTPException(409, "Wait for Ping to finish, then delete the conversation.")
+    for thread in threads:
+        thread_changed(session, thread, deleted=True)
+    # Entries, summaries and read cursors disappear. Independently approved business records stay.
+    await session.execute(delete(ChatThread).where(ChatThread.id.in_(ids)))
+    await session.commit()
+    return len(ids)
+
+
+@router.delete("/chat/threads/{thread_id}", status_code=204)
+async def delete_thread(thread_id: UUID, session=Depends(get_session), user=Depends(require("assistant.use"))):
+    await delete_private_threads(session, user, thread_id)
+    return Response(status_code=204)
+
+
+@router.delete("/chat/threads")
+async def clear_history(confirm: bool = False, session=Depends(get_session), user=Depends(require("assistant.use"))):
+    if not confirm:
+        raise HTTPException(400, "Confirm clearing private conversations first.")
+    return {"deleted": await delete_private_threads(session, user)}
 
 
 @router.get("/chat/threads/{thread_id}/messages", response_model=MessagePage)

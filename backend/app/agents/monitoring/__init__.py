@@ -125,6 +125,8 @@ async def slot_for(session, machine_id, at):
         return None
     if latest.end_at > at:
         return latest
+    if latest.quantity == 0:
+        return None  # Setup-only time cannot be overdue for a part count.
     reported = await reported_for(latest)
     if reported is not None and reported >= latest.quantity:
         return None
@@ -225,7 +227,7 @@ async def jobs_for(session, machine_ids, at):
             continue
         if chosen.end_at <= at:
             done = counts_at.get(chosen.id)
-            if done is not None and int(done) >= chosen.quantity:
+            if chosen.quantity == 0 or (done is not None and int(done) >= chosen.quantity):
                 continue  # finished its full quantity: later events belong to no order
         jobs[machine_id] = (chosen, counts_latest.get(chosen.id))
     return jobs

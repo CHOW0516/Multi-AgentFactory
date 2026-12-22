@@ -95,6 +95,15 @@ Agent Chat	智能体聊天	Sembang Ejen
 Agent Chat, unread conversations {count}	智能体聊天，有 {count} 个未读会话	Sembang Ejen, {count} perbualan belum dibaca
 PO chats	采购订单聊天	Sembang pesanan belian
 My chats	我的聊天	Sembang saya
+Delete chat	删除聊天	Padam sembang
+Clear my chats	清空私聊	Kosongkan sembang saya
+Delete this private chat?	删除这段私聊？	Padam sembang peribadi ini?
+Delete all private chats, including hidden chats?	删除全部私聊，包括筛选后隐藏的聊天？	Padam semua sembang peribadi termasuk yang tersembunyi?
+This cannot be undone. PO chats and approvals are kept.	此操作无法撤销。订单聊天和审批记录将保留。	Tindakan ini tidak boleh dibatalkan. Sembang PO dan kelulusan dikekalkan.
+Edit reply	编辑回复	Edit balasan
+Opening	开场白	Pembukaan
+Closing	结束语	Penutup
+Draft changed. Copy your edits before cancelling.	草稿已变化，请先复制修改内容再取消。	Draf telah berubah. Salin suntingan sebelum membatalkan.
 New chat	新建聊天	Sembang baharu
 Conversation	会话	Perbualan
 Conversations	会话列表	Senarai perbualan

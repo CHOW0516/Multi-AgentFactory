@@ -24,6 +24,29 @@ async def options(db_session, result):
     return {row.option_type: row for row in rows}
 
 
+async def test_mid_shift_plan_allows_review_but_still_expires(capacity, make_order, db_session, monkeypatch):
+    await capacity(cycle_seconds=60)
+    order = await make_order(due_date=MONDAY)
+    now = at(MONDAY, 9) + timedelta(seconds=41)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now.astimezone(tz)
+
+    monkeypatch.setattr(service, "datetime", Clock)
+    monkeypatch.setattr(service.settings, "plan_approval_lead_minutes", 15)
+    result = await service.plan_order(db_session, order.id, MONDAY)
+    await db_session.flush()
+    option_id = result.recommended_option_id
+    (slot,) = await service.option_slots(db_session, option_id)
+    assert slot.start_at == at(MONDAY, 9) + timedelta(minutes=16)
+    now += timedelta(minutes=5)
+    assert (await service.recheck_plan(db_session, order.id, option_id)).valid
+    now = slot.start_at + timedelta(seconds=1)
+    assert not (await service.recheck_plan(db_session, order.id, option_id)).valid
+
+
 async def test_as_requested_then_recheck_detects_a_conflict(capacity, make_order, db_session):
     machine = await capacity(cycle_seconds=60)
     order, other = await make_order(due_date=MONDAY), await make_order()
@@ -33,6 +56,7 @@ async def test_as_requested_then_recheck_detects_a_conflict(capacity, make_order
     await db_session.flush()
     proposed = await options(db_session, result)
     chosen = proposed["as_requested"]
+    assert "overtime" not in proposed
     assert result.can_meet_due_date and result.recommended_option_id == chosen.id
     assert (await service.recheck_plan(db_session, order.id, chosen.id)).valid
     (slot,) = await service.option_slots(db_session, chosen.id)
@@ -62,11 +86,27 @@ async def test_delay_split_and_overtime(capacity, make_order, db_session):
     assert "as_requested" not in proposed
     delay, split, extra = proposed["delay"], proposed["split"], proposed["overtime"]
     assert delay.finish_date == TUESDAY
+    for option in (delay, split, extra):
+        slots = await service.option_slots(db_session, option.id)
+        assert sum(slot.quantity for slot in slots) == 10
     assert split.split_quantity_first == 8 and split.split_finish_date_first == MONDAY
     assert split.finish_date == TUESDAY
     assert extra.finish_date == MONDAY and extra.overtime_hours == Decimal("1")
     assert extra.extra_cost == Decimal("60") and extra.margin == Decimal("190")
     assert result.recommended_option_id == extra.id
+
+
+def test_interrupted_setup_and_partial_cycles_do_not_duplicate_output():
+    from app.agents.planning.solver import machine_time
+
+    start = at(MONDAY, 8)
+    windows = [(start + timedelta(seconds=a), start + timedelta(seconds=b))
+               for a, b in [(0, 1), (60, 125), (200, 255), (300, 360)]]
+    clock = machine_time(Machine(id=uuid4()), start, windows, [], [])
+    slots = clock.place(start, 0, 181, 1, Decimal(20), None, setup=61)
+    assert [s.quantity for s in slots] == [0, 0, 10, 10]
+    fractional = clock.place(start, 0, 181, 1, Decimal("2.555"), None)
+    assert sum(s.quantity for s in fractional) == Decimal("2.555")
 
 
 async def test_move_lower_priority_order_and_lock_atomically(capacity, make_order, db_session):
@@ -168,6 +208,38 @@ async def test_replan_affected_machine(capacity, make_order, db_session):
     slots = list(await db_session.scalars(select(ScheduleSlot).where(ScheduleSlot.plan_option_id.in_(ids))))
     regular = [slot for slot in slots if not slot.is_overtime and slot.start_at.date() == MONDAY]
     assert regular and {slot.machine_id for slot in regular} == {alternate.id}
+
+
+async def test_two_outages_do_not_double_book_the_only_spare(capacity, make_order, db_session):
+    first = await capacity()
+    second = Machine(code="MILL-02", name="Mill 2", machine_type="milling")
+    spare = Machine(code="MILL-03", name="Mill 3", machine_type="milling")
+    db_session.add_all([second, spare])
+    await db_session.flush()
+    start, end = at(MONDAY, 8), at(MONDAY, 12)
+    for machine in (first, second):
+        order = await make_order(quantity=2, due_date=MONDAY)
+        db_session.add(MaintenanceEvent(machine_id=machine.id, maintenance_type="breakdown",
+                                        start_at=start, end_at=end))
+        db_session.add(ScheduleSlot(order_id=order.id, machine_id=machine.id, routing_step=1,
+                                    quantity=2, start_at=start, end_at=at(MONDAY, 10), status="locked"))
+    await db_session.commit()
+    picks = []
+    for machine in (first, second):
+        report = await service.replan_for_machine(db_session, ReplanForMachinePayload(
+            machine_id=machine.id, unavailable_from=start, unavailable_to=end
+        ))
+        (oid,) = report.affected_order_ids
+        option_id = await db_session.scalar(select(PlanOption.id).where(
+            PlanOption.order_id == oid, PlanOption.is_recommended.is_(True)
+        ))
+        (slot,) = await service.option_slots(db_session, option_id)
+        assert slot.machine_id == spare.id
+        picks.append((oid, option_id))
+        await db_session.commit()
+    for oid, option_id in picks:
+        assert (await service.recheck_plan(db_session, oid, option_id)).valid
+        await service.lock_plan(db_session, oid, option_id)
 
 
 async def test_what_if_is_read_only(capacity, catalog, client, auth_headers, db_session):

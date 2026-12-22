@@ -35,11 +35,9 @@ test("demo PO goes from email to approved order with a customer reply draft", as
   await bringOrderToApproval(page, token, order);
   const approval = await waitingApproval(token, order.id, "order");
 
-  // Approve in the approval inbox.
-  await openRoute(page, "/approvals");
-  await page.getByTestId(`approval-row-${approval.id}`).click();
-  await expect(page.getByTestId("approval-pack")).toBeVisible();
-  await page.getByTestId("approve-button").click();
+  await openRoute(page, `/approvals/${approval.id}`);
+  await expect(page.getByTestId("schedule-plan-review")).toBeVisible();
+  await page.getByTestId("schedule-approve-button").click();
 
   // After the re-check the plan is locked and a reply is drafted for sales.
   await waitForOrderStatus(token, order.id, ["REPLY_DRAFTED"]);
@@ -57,12 +55,8 @@ test("manager rejects with a counter offer and the reply draft changes", async (
   const pack = await api<{ customer_message: { draft_text: string } | null }>(token, "GET", `/approvals/${approval.id}`);
   const draftBefore = pack.customer_message?.draft_text ?? "";
 
-  await openRoute(page, "/approvals");
-  await page.getByTestId(`approval-row-${approval.id}`).click();
-  await page.getByTestId("reject-button").click();
-  await page.getByTestId("reject-reason-counter_offer").check();
-  await page.getByTestId("reject-comment").fill("Offer a later date at the quoted price.");
-  await page.getByTestId("reject-submit").click();
+  await openRoute(page, `/approvals/${approval.id}`);
+  await page.getByTestId("schedule-counter-offer-button").click();
 
   // Counter offer: holds are kept and a new reply with the later option is drafted.
   await waitForOrderStatus(token, order.id, ["REPLY_DRAFTED"]);

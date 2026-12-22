@@ -1,5 +1,6 @@
 """Ping's one-tap cards: confirm an order's fields, approve its plan."""
 
+import asyncio
 import json
 
 import pytest
@@ -78,6 +79,50 @@ async def test_confirm_fields_card_confirms_with_empty_po_revision(catalog, fake
     assert await db_session.scalar(
         select(AuditLog.id).where(AuditLog.action == "confirm_fields", AuditLog.entity_id == str(order.id))
     )
+    assert len(fake_broker.published_to("event.order.fields_corrected")) == 1
+
+
+async def test_review_rejects_stale_desktop_and_ping(catalog, fake_ai, db_session, client, auth_headers, fake_broker):
+    data = extraction()
+    data["po_revision"] = {"value": None, "confidence": 0.0, "source_text": None}
+    order = await field_check_order(fake_ai, db_session, data)
+    admin = auth_headers("admin")
+    url = f"/api/orders/{order.id}/fields"
+    proposal = proposal_of(await ask(client, fake_ai, admin, "confirm_fields", {}, order_id=str(order.id)))
+    fields = (await client.get(url, headers=admin)).json()
+    field = next(item for item in fields if item["field_name"] == "po_revision")
+    snapshot = {f["id"]: [f["value"], f["corrected_value"], f["needs_check"]] for f in fields}
+    correction = {"field_id": field["id"], "corrected_value": "B"}
+    assert (await client.patch(url, headers=admin, json=[correction])).status_code == 200
+    body = {"reviewed": snapshot, "corrections": [{**correction, "corrected_value": "C"}]}
+    assert (await client.post(url + "/review", headers=admin, json=body)).status_code == 409
+    assert (await decide(client, admin, proposal["id"])).json()["status"] == "stale"
+    assert not fake_broker.published_to("event.order.fields_corrected")
+    snapshot[field["id"]][1] = "B"
+    result = await client.post(url + "/review", headers=admin, json=body)
+    assert result.status_code == 200, result.text
+    assert len(fake_broker.published_to("event.order.fields_corrected")) == 1
+
+
+async def test_only_one_concurrent_field_review_commits(catalog, fake_ai, db_session, client, auth_headers, fake_broker):
+    data = extraction()
+    data["po_revision"] = {"value": None, "confidence": 0.0, "source_text": None}
+    order = await field_check_order(fake_ai, db_session, data)
+    url = f"/api/orders/{order.id}/fields"
+    fields = (await client.get(url, headers=auth_headers("admin"))).json()
+    snapshot = {str(f["id"]): [f["value"], f["corrected_value"], f["needs_check"]] for f in fields}
+    field_id = next(f["id"] for f in fields if f["field_name"] == "po_revision")
+
+    async def submit(role, revision):
+        return await client.post(url + "/review", headers=auth_headers(role), json={
+            "reviewed": snapshot, "corrections": [{"field_id": field_id, "corrected_value": revision}],
+        })
+
+    results = await asyncio.gather(submit("admin", "A"), submit("sales", "B"))
+    assert sorted(response.status_code for response in results) == [200, 409]
+    saved = (await client.get(url, headers=auth_headers("admin"))).json()
+    winner = "A" if results[0].status_code == 200 else "B"
+    assert next(f["corrected_value"] for f in saved if f["id"] == field_id) == winner
     assert len(fake_broker.published_to("event.order.fields_corrected")) == 1
 
 

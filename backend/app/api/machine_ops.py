@@ -83,9 +83,10 @@ async def find_machine(session, machine_id):
     return machine
 
 
-async def submit(session, user, machine_id, kind, value, now):
+async def submit(session, user, machine_id, kind, value, now, *, details=None):
     await ManualSource(session).submit(MachineRaw(machine_id=machine_id, kind=kind, value=str(value), at=now))
-    await write_audit(session, user, f"submit_machine_{kind}", "machine", machine_id, after={"value": value})
+    await write_audit(session, user, f"submit_machine_{kind}", "machine", machine_id,
+                      after={"value": value, **(details or {})})
     await session.commit()
     return {"status": "accepted"}
 
@@ -104,13 +105,16 @@ async def output(
 ):
     await find_machine(session, machine_id)
     now = datetime.now(UTC)
-    if not 0 <= body.count <= 10**12:
-        raise HTTPException(422, "Count must be between zero and one trillion")
-    if body.order_id:
-        slot = await slot_for(session, machine_id, now)
-        if slot is None or slot.order_id != body.order_id:
-            raise HTTPException(409, "That order is not the machine's current job")
-    return await submit(session, user, machine_id, "count", body.count, now)
+    slot = await slot_for(session, machine_id, now)
+    if slot is None or (body.order_id and slot.order_id != body.order_id):
+        raise HTTPException(409, "That order is not the machine's current job")
+    accepted = body.count - body.rejected_count
+    if accepted < 0 or accepted > slot.quantity:
+        raise HTTPException(422, f"Accepted output must be between zero and {slot.quantity} for this slot")
+    return await submit(session, user, machine_id, "count", accepted, now, details={
+        "order_id": str(slot.order_id), "slot_id": str(slot.id),
+        "gross_count": body.count, "rejected_count": body.rejected_count,
+    })
 
 
 @router.post("/machines/{machine_id}/breakdown", status_code=202)

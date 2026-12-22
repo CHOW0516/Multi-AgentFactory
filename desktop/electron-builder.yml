@@ -10,6 +10,10 @@ files:
   - dist-electron/**
   - package.json
 artifactName: "${productName}-${version}-${os}-${arch}.${ext}"
+publish:
+  provider: github
+  owner: CHOW0516
+  repo: Multi-AgentFactory
 win:
   target: nsis
   icon: build/icon.png

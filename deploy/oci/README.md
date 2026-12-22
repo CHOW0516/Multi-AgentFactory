@@ -3,6 +3,8 @@
 This guide replaces Render with **OCI Container Instances** while keeping **Supabase** (PostgreSQL) and **CloudAMQP** (RabbitMQ).
 The existing `deploy/render/Dockerfile` and `deploy/render/start.sh` work without modification.
 
+**Before replacing an instance**, audit older originals with `python -m app.document_storage` on an instance that still has the files. Use the [recovery runbook](../../docs/RUNBOOK.md) to import trusted legacy files and validate a database restore. The container's local document directory is a replaceable cache only after that audit passes. The Compose backup scheduler is separate from OCI. Arrange independent database backups and retain the mailbox encryption key separately.
+
 ---
 
 ## 1. Create an OCIR Repository & Auth Token
@@ -56,6 +58,7 @@ In OCI Console → **Developer Services → Containers & Artifacts → Container
 - **Environment variables:**
   - `EMBED_WORKERS=true`
   - `APP_MODE=demo`
+  - `SEED_DEMO_ON_START=true` only for a fresh demo database. For production, use `APP_MODE=production` and omit demo seeding. Empty production databases receive only the initial administrator.
   - `PORT=10000`
   - `IMAP_HOST=`
   - `CORS_ALLOWED_ORIGINS=app://.,http://localhost:5173` *(add your web URL if applicable)*

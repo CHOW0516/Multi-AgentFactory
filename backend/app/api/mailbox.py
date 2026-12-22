@@ -5,8 +5,8 @@ Read-only. Everything shown here is already saved by Gmail intake (inbound_messa
 """
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import or_, select
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import String, cast, func, literal, or_, select, union_all
 
 from app.core.config import settings
 from app.core.db import get_session
@@ -52,13 +52,64 @@ async def names(session, model, identifiers) -> dict:
     return {row.id: row.name for row in await session.scalars(select(model).where(model.id.in_(identifiers)))}
 
 
+async def conversation_page(session, page, page_size, search, order_id):
+    # Page by the last activity of each whole conversation. Filtering individual messages
+    # before grouping would drop the rest of a matching conversation.
+    incoming, outgoing = InboundMessage, OutboundEmail
+    key = func.coalesce(func.nullif(incoming.thread_id, ''), cast(incoming.id, String))
+    known_threads = select(incoming.thread_id).where(incoming.thread_id != '').distinct().subquery()
+    sent_key = func.coalesce(key, known_threads.c.thread_id, literal('sent:') + cast(outgoing.id, String))
+    inbound = select(key.label('key'), incoming.received_at.label('at'))
+    outbound = select(sent_key.label('key'), func.coalesce(outgoing.sent_at, outgoing.created_at).label('at')).select_from(
+        outgoing
+    ).outerjoin(incoming, incoming.id == outgoing.inbound_id).outerjoin(
+        known_threads, known_threads.c.thread_id == outgoing.gmail_thread_id
+    )
+    if search or order_id:
+        orders = select(Order.id)
+        if order_id:
+            orders = orders.where(Order.id == order_id)
+        else:
+            orders = orders.outerjoin(Customer, Customer.id == Order.customer_id).where(or_(
+                *(col.icontains(search, autoescape=True) for col in (Order.order_number, Order.po_number, Customer.name))
+            ))
+        linked = select(SourceDocument.email_message_id).join(
+            Order, Order.source_document_id == SourceDocument.id
+        ).where(Order.id.in_(orders), SourceDocument.email_message_id.is_not(None))
+        received_match = or_(incoming.order_id.in_(orders), incoming.rfc822_message_id.in_(linked))
+        sent_match = outgoing.order_id.in_(orders)
+        if search:
+            received_match = or_(received_match, *(col.icontains(search, autoescape=True)
+                                                   for col in (incoming.sender, incoming.subject, incoming.body)))
+            sent_match = or_(sent_match, *(col.icontains(search, autoescape=True)
+                                           for col in (outgoing.recipient, outgoing.subject, outgoing.body)))
+        inbound = inbound.add_columns(received_match.label('matches'))
+        outbound = outbound.add_columns(sent_match.label('matches'))
+    activity = union_all(inbound, outbound).subquery()
+    query = select(activity.c.key).group_by(activity.c.key)
+    if search or order_id:
+        query = query.having(func.bool_or(activity.c.matches))
+    query = query.order_by(func.max(activity.c.at).desc(), activity.c.key).offset((page - 1) * page_size)
+    keys = list(await session.scalars(query.limit(page_size + 1)))
+    selected = keys[:page_size]
+    received = list(await session.scalars(select(incoming).where(key.in_(selected)).order_by(incoming.id)))
+    sent = list(await session.scalars(
+        select(outgoing).outerjoin(incoming, incoming.id == outgoing.inbound_id).outerjoin(
+            known_threads, known_threads.c.thread_id == outgoing.gmail_thread_id
+        ).where(sent_key.in_(selected)).order_by(outgoing.id)))
+    return received, sent, len(keys) > page_size
+
+
 @router.get('/mailbox/threads')
-async def mailbox_threads(session=Depends(get_session), user=Depends(require('email.view'))):
-    """Recent conversations, newest first. The page filters them into folders by itself."""
-    inbound_rows = list(await session.scalars(
-        select(InboundMessage).order_by(InboundMessage.received_at.desc()).limit(LIST_LIMIT)))
-    outbound_rows = list(await session.scalars(
-        select(OutboundEmail).order_by(OutboundEmail.created_at.desc()).limit(LIST_LIMIT)))
+async def mailbox_threads(
+    session=Depends(get_session), user=Depends(require('email.view')),
+    page: int = Query(1, ge=1), page_size: int = Query(LIST_LIMIT, ge=1, le=LIST_LIMIT),
+    search: str = Query('', max_length=200), order_id: uuid.UUID | None = None,
+):
+    """Page complete threads and resolve order links beyond the latest page."""
+    if search.strip() and order_id:
+        raise HTTPException(422, 'Choose a search or a specific order')
+    inbound_rows, outbound_rows, more = await conversation_page(session, page, page_size, search.strip(), order_id)
     created = await orders_by_message(session, inbound_rows)
     reply_ids = [row.customer_reply_id for row in inbound_rows if row.customer_reply_id]
     replies = {row.id: row for row in await session.scalars(
@@ -92,7 +143,7 @@ async def mailbox_threads(session=Depends(get_session), user=Depends(require('em
         created_here = [order for row in received for order in created.get(row.rfc822_message_id, [])]
         thread_orders = created_here + [orders[row.order_id] for row in received + sent
                           if row.order_id in orders and orders[row.order_id] not in created_here]
-        order = thread_orders[-1] if thread_orders else None
+        order = next((item for item in thread_orders if item.id == order_id), thread_orders[-1] if thread_orders else None)
         reply = next((replies[row.customer_reply_id] for row in reversed(received) if row.customer_reply_id in replies), None)
         last_kind, last_at, last = messages[-1]
         result.append({
@@ -106,15 +157,16 @@ async def mailbox_threads(session=Depends(get_session), user=Depends(require('em
             'message_count': len(messages),
             'has_attachment': any(created.get(row.rfc822_message_id) for row in received),
             'intake_error': any(row.status == 'error' for row in received),
-            'send_failed': any(row.status in ('failed', 'unknown') for row in sent),
-            'sent_count': len(sent),
+            'send_failed': bool(sent and sent[-1].status == 'failed'),
+            'delivery_unknown': any(row.status == 'unknown' for row in sent),
+            'sent_count': sum(row.status == 'sent' for row in sent),
             'orders_created': len({order.id for order in created_here if order.status not in ('NOT_PO', 'NOT_A_PO')}),
             'order': {'id': order.id, 'order_number': order.order_number, 'status': order.status,
                       'customer_id': order.customer_id, 'customer_name': customers.get(order.customer_id)} if order else None,
             'reply': {'verdict': reply.verdict, 'status': reply.status} if reply else None,
         })
     result.sort(key=lambda item: item['last_at'], reverse=True)
-    return {'source': settings.mail_source, 'threads': result}
+    return {'source': settings.mail_source, 'threads': result, 'page': page, 'has_more': more}
 
 
 async def order_card(session, order: Order, show_prices: bool) -> dict:

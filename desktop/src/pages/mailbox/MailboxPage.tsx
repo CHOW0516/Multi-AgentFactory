@@ -5,7 +5,7 @@ import "./mailbox.css";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { apiFetch, fileUrl } from "../../api/client";
+import { apiFetch, downloadFile } from "../../api/client";
 import type { OrderState } from "../../api/types";
 import { AgentBadge } from "../../components/AgentBadge";
 import { formatDate, formatDateTime, formatMoney, formatNumber } from "../../components/format";
@@ -35,7 +35,7 @@ export interface ThreadSummary {
   reply: { verdict: Verdict; status: "open" | "accepted" | "rejected" | "ignored" } | null;
 }
 
-interface ThreadList { source: "gmail" | "imap"; threads: ThreadSummary[] }
+interface ThreadList { source: "gmail" | "imap"; threads: ThreadSummary[]; page?: number; has_more?: boolean }
 
 type ThreadMessage =
   | { kind: "received"; id: string; at: string; sender: string; subject: string; body: string; intake_error: string | null;
@@ -135,10 +135,28 @@ export function MailboxPage() {
   const orderId = params.get("order");
   const [search, setSearch] = useState("");
   const [seen, setSeen] = useState(loadSeen);
+  const words = search.trim().toLowerCase();
+  const [lookup, setLookup] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setLookup(words), 300);
+    return () => clearTimeout(timer);
+  }, [words]);
+  const filter = orderId ? `order_id=${encodeURIComponent(orderId)}`
+    : words && lookup === words ? `search=${encodeURIComponent(lookup)}` : "";
 
   const list = useQuery({
-    queryKey: ["mailbox", "threads"], refetchInterval: 60_000,
-    queryFn: () => apiFetch<ThreadList>("/mailbox/threads"),
+    queryKey: ["mailbox", "threads", filter], refetchInterval: 60_000,
+    queryFn: async ({ signal }) => {
+      const first = await apiFetch<ThreadList>(filter ? `/mailbox/threads?${filter}` : "/mailbox/threads", { signal });
+      if (!first.has_more || !filter || orderId) return first;
+      const found = new Map(first.threads.map(thread => [thread.id, thread]));
+      for (let page = 2; ; page++) {
+        const batch = await apiFetch<ThreadList>(`/mailbox/threads?${filter}&page=${page}`, { signal });
+        for (const thread of batch.threads) found.set(thread.id, thread);
+        if (!batch.has_more || !batch.threads.length) break;
+      }
+      return { ...first, threads: [...found.values()], has_more: false };
+    },
   });
   const threads = useMemo(() => list.data?.threads ?? [], [list.data]);
 
@@ -159,11 +177,11 @@ export function MailboxPage() {
     return [...found.entries()].sort((first, second) => first[1].localeCompare(second[1]));
   }, [threads]);
 
-  const words = search.trim().toLowerCase();
   const shown = threads.filter((thread) => {
     if (customer) { if (thread.order?.customer_id !== customer) return false; }
     else if (!FOLDERS.find((item) => item.key === folder)?.match(thread)) return false;
-    if (!words) return true;
+    // Server matches can come from an earlier message, outside the visible snippet.
+    if (!words || (filter.startsWith("search=") && list.data?.page)) return true;
     return [thread.subject, thread.sender, thread.recipient, thread.snippet, thread.order?.order_number, thread.order?.customer_name]
       .some((text) => text?.toLowerCase().includes(words));
   });
@@ -342,9 +360,10 @@ function MessageView({ message }: { message: ThreadMessage }) {
         {message.kind === "received" && message.attachments.length ? (
           <div className="fmail-files">
             {message.attachments.map((file) => (
-              <a key={file.id} className="fmail-file" href={fileUrl(file.url)} target="_blank" rel="noreferrer">
+              <button key={file.id} type="button" className="fmail-file"
+                onClick={() => void downloadFile(file.url, file.name).catch(() => window.alert(t("Could not load this.")))}>
                 <i>{file.name.split(".").at(-1)?.toUpperCase() ?? "FILE"}</i> {file.name}
-              </a>
+              </button>
             ))}
           </div>
         ) : null}

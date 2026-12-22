@@ -8,7 +8,6 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import aliased
 
 from app.core.config import settings
-from app.orchestrator.design import drawing_issue
 from app.models import (
     AgentMessage,
     Approval,
@@ -23,6 +22,7 @@ from app.models import (
     StockMovement,
     WorkflowRun,
 )
+from app.orchestrator.design import drawing_issue
 from app.schemas.api import BlockerOut, MaterialStatusOut, OrderProgress, StageOut, StageSummary, TaskOut
 
 from .read_models import material_statuses
@@ -507,7 +507,7 @@ def project(fact, now=None):
         stages["production"].state = (
             "done"
             if all(
-                slot.status == "done" or count is not None and count >= slot.quantity
+                slot.quantity == 0 or slot.status == "done" or count is not None and count >= slot.quantity
                 for slot, count in fact.slots
             )
             else "active"

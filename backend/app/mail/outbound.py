@@ -17,13 +17,17 @@ from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import session_scope
 from app.core.permissions import can
-from app.models import ActionProposal, Approval, AuditLog, Customer, CustomerMessage, Order, PlanOption, SourceDocument
+from app.models import ActionProposal, Approval, AuditLog, Customer, CustomerMessage, Order, PlanOption, SourceDocument, User
 from app.models.mail import InboundMessage, MailConnection, OutboundEmail
 from app.orchestrator.outbox import emit
 
 from .content import signature_ok
 from .google import GMAIL_URL, GoogleError, authenticated, mailbox_problem, oauth_configured, request
 from .oauth import lock_mailbox
+from .reply_status import record_reply_sent
+
+# Older versions marked an inconclusive Sent search as a definitive refusal.
+LEGACY_UNCONFIRMED = 'No Sent match within reconciliation window; no resend attempted'
 
 
 def address(value):
@@ -135,7 +139,20 @@ async def gmail_ready(session):
     return bool(connection and connection.encrypted_token and connection.status not in ('expired', 'revoked'))
 
 
-async def send_customer_reply(session, user, order, message):
+async def prior_delivery(session, message):
+    # An unresolved Gmail attempt still owns this revision. Do not edit around it.
+    return await session.scalar(
+        select(OutboundEmail)
+        .join(AuditLog, AuditLog.entity_id == cast(OutboundEmail.id, String))
+        .where(OutboundEmail.order_id == message.order_id, or_(
+            OutboundEmail.status != 'failed', OutboundEmail.last_error == LEGACY_UNCONFIRMED),
+               AuditLog.entity == 'outbound_email', AuditLog.action == 'send_customer_reply',
+               AuditLog.after['customer_message_id'].as_string() == str(message.id))
+        .order_by(OutboundEmail.created_at.desc()).limit(1)
+    )
+
+
+async def send_customer_reply(session, user, order, message, reviewed):
     """Send the order's reply to the customer from the shared Gmail. At most once: a reply that was sent,
     or may have been sent, is never sent again. Only a send Google clearly refused can be tried again."""
     if not await can(session, user, 'email.send'):
@@ -147,20 +164,14 @@ async def send_customer_reply(session, user, order, message):
     if not connection or not connection.encrypted_token or connection.status in ('expired', 'revoked'):
         raise ValueError('Reconnect the shared Gmail mailbox first (Settings, Mailbox)')
     # Identical text in another email is not proof that this particular draft was sent.
-    earlier = await session.scalar(
-        select(OutboundEmail)
-        .join(AuditLog, AuditLog.entity_id == cast(OutboundEmail.id, String))
-        .where(OutboundEmail.order_id == order.id, OutboundEmail.status != 'failed',
-               AuditLog.entity == 'outbound_email', AuditLog.action == 'send_customer_reply',
-               AuditLog.after['customer_message_id'].as_string() == str(message.id))
-        .order_by(OutboundEmail.created_at.desc()).limit(1).with_for_update(of=OutboundEmail)
-    )
+    earlier = await prior_delivery(session, message)
     if earlier:
+        if earlier.status == 'failed':
+            raise ValueError('Gmail delivery is still unconfirmed. Check the Sent folder before taking further action.')
         return earlier
-    inbound, recipient = await reply_recipient(session, order)
+    inbound, recipient, subject = reviewed
     if recipient is None:
         raise ValueError('The customer has no email address. Add one in master data, or send it yourself.')
-    subject = ('Re: ' + inbound.subject if inbound else message.subject).replace('\r', ' ').replace('\n', ' ')
     row = OutboundEmail(request_id=uuid.uuid4(), rfc822_message_id=make_msgid(domain='factory.local'),
                         order_id=order.id, inbound_id=inbound.id if inbound else None, recipient=recipient,
                         subject=subject[:300], body=message.draft_text, document_ids=[], created_by=user.id,
@@ -188,6 +199,8 @@ async def deliver(session, user, row, connection, payload):
     if error and error.state in ('expired', 'revoked'):
         await mailbox_problem(session, await session.get(MailConnection, connection.id, populate_existing=True), error)
     row = await session.get(OutboundEmail, row.id, with_for_update=True, populate_existing=True)
+    if row.status == 'sent':
+        return row  # A mailbox poll already confirmed delivery.
     if error:
         row.status, row.last_error = ('unknown' if error.uncertain else 'failed'), str(error)
     else:
@@ -296,6 +309,9 @@ async def decide_email(session, proposal, user, decision):
         oauth_configured()
         if row.status != 'draft' or row.attempts:
             raise ValueError('This email has already been decided; it will not be resent')
+        if any(proposal.change.get(key) != getattr(row, key)
+               for key in ('recipient', 'subject', 'body', 'document_ids')):
+            raise ValueError('Email changed after review. Prepare a new approval.')
         connection = await session.scalar(select(MailConnection))
         if not connection or not connection.encrypted_token or connection.status in ('expired', 'revoked'):
             raise ValueError('Reconnect the shared Gmail mailbox first')
@@ -319,13 +335,29 @@ async def decide_email(session, proposal, user, decision):
     return proposal
 
 
+async def finalize_customer_reply(session, row):
+    # Only interactive order replies have this durable link. A proposal may have identical text.
+    identifier = await session.scalar(select(AuditLog.after['customer_message_id'].as_string()).where(
+        AuditLog.entity == 'outbound_email', AuditLog.entity_id == str(row.id),
+        AuditLog.action == 'send_customer_reply'))
+    if not identifier or not row.approved_by:
+        return
+    order = await session.get(Order, row.order_id, with_for_update=True)
+    message = await session.get(CustomerMessage, uuid.UUID(identifier), with_for_update=True)
+    if message and message.order_id == order.id:
+        user = await session.get(User, row.approved_by)
+        await record_reply_sent(session, order, message, user, 'sent_by_gmail')
+
+
 async def reconcile_unknown(client):
     async with session_scope() as session:
         now = datetime.now(UTC)
         rows = await session.scalars(select(OutboundEmail).where(
-            or_(OutboundEmail.status == 'unknown', OutboundEmail.status == 'sending'),
+            or_(OutboundEmail.status.in_(('unknown', 'sending')),
+                (OutboundEmail.status == 'failed') & (OutboundEmail.last_error == LEGACY_UNCONFIRMED)),
             OutboundEmail.sending_at < now - timedelta(seconds=60)).with_for_update(skip_locked=True))
         for row in rows:
+            previous = row.status
             row.status = 'unknown'
             data = await request(client, 'GET', GMAIL_URL + '/messages', params={
                 'q': 'in:sent rfc822msgid:' + row.rfc822_message_id, 'maxResults': 1})
@@ -333,8 +365,11 @@ async def reconcile_unknown(client):
             if matches:
                 row.status, row.gmail_message_id, row.sent_at = 'sent', matches[0]['id'], now
                 row.last_error = None
-            elif row.sending_at < now - timedelta(minutes=10):
-                row.status, row.last_error = 'failed', 'No Sent match within reconciliation window; no resend attempted'
+                row.gmail_thread_id = matches[0].get('threadId', row.gmail_thread_id)
+                await finalize_customer_reply(session, row)
+            elif previous == 'unknown':
+                # A missing search hit is never proof of refusal. Avoid duplicate audit events.
+                continue
             for proposal in await session.scalars(select(ActionProposal).where(
                     ActionProposal.kind == 'send_email', ActionProposal.target_id == row.id, ActionProposal.status == 'applied')):
                 proposal.result = {'outbound_id': str(row.id), 'status': row.status, **({'error': row.last_error} if row.last_error else {})}

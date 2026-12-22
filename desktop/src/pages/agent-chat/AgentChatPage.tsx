@@ -1,3 +1,8 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiFetch } from "../../api/client";
+import { ConfirmDialog } from "../../components/Dialog";
+import { useChatPanel } from "../../components/chat-store";
+import { forgetThread, isCurrentChatAccount, threadsKey, useChatAccount } from "../../global/chat/threads";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { PageHeader } from "../../components/PageHeader";
@@ -50,6 +55,25 @@ export function AgentChatPage() {
     setParams({ tab: kind });
   }
 
+  const account = useChatAccount();
+  const cache = useQueryClient();
+  const [target, setTarget] = useState<ChatThread | "all" | null>(null);
+  const deletion = useMutation({
+    mutationFn: (item: ChatThread | "all") => apiFetch(
+      item === "all" ? "/chat/threads?confirm=true" : `/chat/threads/${item.id}`, { method: "DELETE" }),
+    onSuccess: async (_, item) => {
+      await cache.cancelQueries({ queryKey: threadsKey(account) });
+      if (!isCurrentChatAccount(account)) return;
+      const ids = new Set(item === "all" ? inbox.filter(row => row.kind === "private").map(row => row.id) : [item.id]);
+      cache.setQueriesData<ChatThread[]>({ queryKey: threadsKey(account) }, rows => rows?.filter(row => !ids.has(row.id)));
+      for (const id of ids) forgetThread(cache, account, id);
+      const quick = useChatPanel.getState();
+      if (quick.threadId && ids.has(quick.threadId)) useChatPanel.setState({ threadId: null, open: false });
+      if (requestedThread && ids.has(requestedThread)) selectTab("private");
+      void cache.invalidateQueries({ queryKey: threadsKey(account) });
+    },
+  });
+
   function summarize(threadId: string) {
     setPrompt({ threadId, message: t("Summarize my recent important emails"), request_id: crypto.randomUUID() });
   }
@@ -99,6 +123,13 @@ export function AgentChatPage() {
   }, [canViewEmail, create, emailLink, orderId, selected, setParams, t, tabHistory, threads.isSuccess]);
 
   return <div className="agent-chat-page">
+    <ConfirmDialog open={!!target} danger title={t(target === "all" ? "Clear my chats" : "Delete chat")}
+      message={<>{target && target !== "all" && <p>{title(target)}</p>}
+        {t(target === "all" ? "Delete all private chats, including hidden chats?" : "Delete this private chat?")}
+        {" "}{t("This cannot be undone. PO chats and approvals are kept.")}</>}
+      confirmLabel={t("Delete")} onClose={() => setTarget(null)}
+      onConfirm={() => { if (target) deletion.mutate(target); setTarget(null); }} />
+    {deletion.isError && <p role="alert">{deletion.error.message}</p>}
     <PageHeader title="Agent Chat" />
     <div className="agent-chat-layout" data-conversation-open={conversationOpen}>
       <section className="agent-chat-inbox" aria-label={t("Chats")}>
@@ -128,6 +159,8 @@ export function AgentChatPage() {
               aria-pressed={unreadOnly} onClick={() => setUnreadOnly((current) => !current)}>{t("Unread")}</button>
             <button type="button" className="button button-small" disabled={creation.isPending || Boolean(orderId)}
               onClick={() => { setUnreadOnly(false); selectTab("private"); create(undefined); }}>{t("New chat")}</button>
+            {tab === "private" && tabHistory.length > 0 && <button type="button" className="button button-small"
+              disabled={deletion.isPending || creation.isPending} onClick={() => setTarget("all")}>{t("Clear my chats")}</button>}
           </div>
         </header>
         {!conversationOpen && creation.isError && <p className="agent-chat-state" role="alert">{t("Could not open the conversation.")}</p>}
@@ -167,6 +200,8 @@ export function AgentChatPage() {
           <div className="agent-chat-heading-group">
             <div className="agent-chat-heading-actions">
               <h2 id="agent-chat-heading" ref={heading} tabIndex={-1}>{selected ? title(selected) : t("Conversation")}</h2>
+              {selected?.kind === "private" && <button type="button" className="button button-small"
+                disabled={deletion.isPending} onClick={() => setTarget(selected)}>{t("Delete chat")}</button>}
               {selected?.order_id && <Link className="button button-small" to={`/orders/${selected.order_id}`}>{t("View order")}</Link>}
             </div>
             {selected?.order_number && <span className="small muted">{selected.order_number}</span>}

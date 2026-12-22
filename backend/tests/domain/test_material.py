@@ -11,6 +11,8 @@ from app.agents.material.service import (
     confirm_holds,
     expire_holds,
     forecast,
+    material_status,
+    material_statuses,
     recheck_holds,
     release_holds,
 )
@@ -29,6 +31,34 @@ async def set_bom(db_session, catalog, quantity=1, scrap=0):
         )
     )
     await db_session.commit()
+
+
+async def test_issues_and_returns_change_only_the_remaining_order_demand(
+    catalog, make_order, make_stock, db_session, client, auth_headers
+):
+    await set_bom(db_session, catalog)
+    order, other = await make_order(), await make_order()
+    await make_stock(10)
+    await check_and_hold(db_session, order.id)
+    await confirm_holds(db_session, order.id)
+    await db_session.commit()
+    for kind, qty, remaining, held in [("issue", 4, 6, 6), ("issue", 6, 0, 0), ("return", 2, 2, 0)]:
+        response = await client.post(
+            "/api/stock-movements",
+            headers=auth_headers("store"),
+            json=dict(material_id=str(catalog.material.id), order_id=str(order.id), movement_type=kind, quantity=qty),
+        )
+        assert response.status_code == 201
+        single = await material_status(db_session, order.id)
+        bulk = await material_statuses(db_session, [order.id, other.id])
+        assert bulk[order.id].needs == single.needs
+        assert bulk[other.id].needs[0].needed == 10
+        need = single.needs[0]
+        assert (need.needed, need.held, need.short) == (remaining, held, 0)
+        assert (await recheck_holds(db_session, order.id)).valid == (kind == "issue")
+    result = await check_and_hold(db_session, order.id)
+    assert len(result.hold_ids) == 1
+    assert (await db_session.get(StockHold, result.hold_ids[0])).quantity == 2
 
 
 async def test_two_orders_cannot_reserve_the_same_stock(catalog, make_order, make_stock, db_session):

@@ -255,7 +255,9 @@ class MachineSimulation:
             del self.counted_slots[slot_id]
             finished = now >= end_at and machine_id not in self.broken_until
             if finished and self.last_count.get(slot_id) != quantity:
-                published.append(await self._publish(machine_id, "count", str(quantity), now))
+                # A tick may already be in the next job. Slot end is exclusive.
+                at = end_at - timedelta(microseconds=1)
+                published.append(await self._publish(machine_id, "count", str(quantity), at))
             self.last_count.pop(slot_id, None)
         return published
 

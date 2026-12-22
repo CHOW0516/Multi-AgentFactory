@@ -148,6 +148,22 @@ class Forecast:
         ]
 
 
+async def subtract_issued(session: AsyncSession, required: dict[UUID, dict[UUID, Decimal]]) -> None:
+    """Reduce warehouse demand by net issues for the same order and material only."""
+    rows = await session.execute(
+        select(StockMovement.order_id, StockMovement.material_id, func.sum(StockMovement.quantity))
+        .where(
+            StockMovement.order_id.in_(required),
+            StockMovement.movement_type.in_(("issue", "return")),
+        )
+        .group_by(StockMovement.order_id, StockMovement.material_id)
+    )
+    for order_id, material_id, balance in rows:
+        needs = required[order_id]
+        if material_id in needs and balance < ZERO:
+            needs[material_id] = max(ZERO, needs[material_id] + balance)
+
+
 async def forecast(
     session: AsyncSession,
     needed: dict[UUID, Decimal],
@@ -160,6 +176,9 @@ async def forecast(
     config = await effective_settings(session)
     materials = await load_materials(session, needed)
     stock, held = await balances(session, needed, now, order_id)
+    if order_id:
+        needed = needed.copy()  # Keep gross BOM quantities for costing.
+        await subtract_issued(session, {order_id: needed})
     own_holds = await order_holds(session, order_id) if order_id else []
     own: dict[UUID, Decimal] = defaultdict(Decimal)
     firm: dict[UUID, Decimal] = defaultdict(Decimal)
@@ -290,7 +309,7 @@ async def recheck_holds(session: AsyncSession, order_id: UUID) -> RecheckResult:
     if previous is None:
         changes.append("No previous material check is recorded.")
     else:
-        if set(previous.hold_ids) - active:
+        if set(previous.hold_ids) - active and any(n.held < n.needed for n in current.needs):
             changes.append("One or more material holds expired or were released.")
         original = {item.material_id: item for item in previous.shortages}
         for shortage in current.shortages:
@@ -493,6 +512,7 @@ async def material_statuses(session, order_ids, now=None):
     for run in await session.scalars(select(WorkflowRun).where(WorkflowRun.order_id.in_(order_ids))):
         if design := approved_design(run):
             required[run.order_id] = design_requirements(design)
+    await subtract_issued(session, required)
     ids = {key for needs in required.values() for key in needs}
     materials = list(await session.scalars(select(Material).where(Material.id.in_(ids)).order_by(Material.code)))
     stock = dict((await session.execute(select(StockMovement.material_id, func.sum(StockMovement.quantity))

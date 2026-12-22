@@ -1,5 +1,8 @@
 // Non-order chat proposals view (/approvals?proposal=... or /approvals?view=chat).
 // Order approvals moved into /orders/:orderId?stage=schedule; bare /approvals redirects to Orders -> Needs decision.
+import { useQuery } from "@tanstack/react-query";
+import { apiFetch } from "../../api/client";
+import { QueryState } from "../../components/QueryState";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import type { ApprovalSummary } from "../../api/types";
 import { PageHeader } from "../../components/PageHeader";
@@ -25,6 +28,22 @@ export function ApprovalsPage() {
   const t = useText();
   const wantsProposals = params.get("view") === "chat" || params.has("proposal") || (!canSeeApprovals && canSeeProposals);
 
+  const waiting = useQuery({
+    queryKey: ["approvals", "waiting"],
+    enabled: canSeeApprovals && !canSeeOrders && !wantsProposals,
+    queryFn: () => apiFetch<ApprovalSummary[]>("/approvals?status=waiting"),
+  });
+  if (canSeeApprovals && !canSeeOrders && !wantsProposals) {
+    return <div>
+      <PageHeader title={t("Needs decision")} />
+      <QueryState query={waiting}>{items => items.length
+        ? <ul>{sortApprovals(items).map(item => <li key={item.id}>
+          <Link to={`/approvals/${item.id}`}>{item.order_number} · {item.customer_name} · {item.due_date}</Link>
+        </li>)}</ul>
+        : <p>{t("Nothing is waiting for you.")}</p>}</QueryState>
+      {canSeeProposals && <Link to="/approvals?view=chat">{t("Chat proposals")}</Link>}
+    </div>;
+  }
   if (!wantsProposals && canSeeOrders) {
     return <Navigate to="/orders?needs_decision=1" replace />;
   }

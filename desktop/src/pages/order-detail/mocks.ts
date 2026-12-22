@@ -56,8 +56,12 @@ registerMock("PATCH", "/orders/:orderId/fields", ({ params, body }) => {
   }
   return fields;
 });
-registerMock("POST", "/orders/:orderId/fields/confirm", ({ params }) => {
+registerMock("POST", "/orders/:orderId/fields/review", ({ params, body }) => {
   const order = orderOr404(params.orderId);
+  for (const correction of (body as { corrections: FieldCorrection[] }).corrections) {
+    const field = fieldsByOrder[order.id]?.find(candidate => candidate.id === correction.field_id);
+    if (field) Object.assign(field, { corrected_value: correction.corrected_value, corrected_by: users[3].id });
+  }
   order.status = "VERIFIED";
   for (const field of fieldsByOrder[order.id] ?? []) field.needs_check = false;
   return order;
@@ -82,6 +86,14 @@ registerMock("GET", "/orders/:orderId/customer-message", ({ params }) => {
   const message = customerMessages[order.id];
   if (!message) throw new ApiError(404, "No customer message");
   return message;
+});
+registerMock("PATCH", "/orders/:orderId/customer-message", ({ params, body }) => {
+  const message = customerMessages[params.orderId];
+  const edit = body as { message_id: string; opening: string; closing: string };
+  if (!message || message.status !== "draft" || message.id !== edit.message_id) throw new ApiError(409, "Draft changed");
+  const facts = message.draft_text.split("\n\n").at(-2);
+  return customerMessages[params.orderId] = { ...message, id: crypto.randomUUID(),
+    draft_text: [edit.opening.trim(), facts, edit.closing.trim()].join("\n\n") };
 });
 registerMock("POST", "/orders/:orderId/customer-message/send", ({ params }) => {
   const order = orderOr404(params.orderId);

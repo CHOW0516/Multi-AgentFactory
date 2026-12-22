@@ -98,7 +98,7 @@ export async function waitingApproval(
 ): Promise<ApprovalSummary> {
   const approvals = await waitFor(
     `${approvalType} approval for order ${orderId}`,
-    async () => (await api<Page_<ApprovalSummary>>(token, "GET", "/approvals?status=waiting")).items,
+    () => api<ApprovalSummary[]>(token, "GET", "/approvals?status=waiting"),
     (items) => items.some((item) => item.order_id === orderId && item.approval_type === approvalType),
   );
   return approvals.find((item) => item.order_id === orderId && item.approval_type === approvalType) as ApprovalSummary;
@@ -115,12 +115,12 @@ export async function bringOrderToApproval(page: Page, token: string, order: Ord
 }
 
 // ---- desktop app ----
-export async function launchDesktop(): Promise<{ app: ElectronApplication; page: Page }> {
-  const mainFile = path.join(REPOSITORY_ROOT, "desktop", "dist-electron", "main.cjs");
+export async function launchDesktop(profile?: string): Promise<{ app: ElectronApplication; page: Page }> {
+  const mainFile = path.join(REPOSITORY_ROOT, "desktop", process.env.E2E_BUILD_DIR ?? "", "dist-electron", "main.cjs");
   // Chromium refuses to start as root (CI containers) unless its OS sandbox is off.
   const runningAsRoot = process.getuid?.() === 0;
   const app = await electron.launch({
-    args: runningAsRoot ? ["--no-sandbox", mainFile] : [mainFile],
+    args: [...(runningAsRoot ? ["--no-sandbox"] : []), ...(profile ? [`--user-data-dir=${profile}`] : []), mainFile],
     env: { ...process.env, NODE_ENV: "production" },
   });
   const page = await app.firstWindow();
@@ -137,6 +137,10 @@ export async function logIn(page: Page, email: string): Promise<void> {
   await page.getByLabel("Password").fill(SEED_PASSWORD);
   await page.getByRole("button", { name: /log in|sign in/i }).click();
   await expect(page.getByLabel("Email")).toHaveCount(0);
+}
+
+export async function logInAsSales(page: Page): Promise<void> {
+  await logIn(page, SALES_EMAIL);
 }
 
 export async function logInAsManager(page: Page): Promise<void> {

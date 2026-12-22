@@ -375,7 +375,12 @@ def propose(
         attempt("split", cutoff=due, split=True)
     else:
         reasons["split"] = "a split requires a due date and a remaining quantity that cannot ship together"
-    if due is not None:
+    if on_time:
+        # The overtime model requires at least one second outside the shift.
+        # For an already feasible deadline this can manufacture a zero-cost
+        # one-second setup fragment and win the earliest-finish tie break.
+        reasons["overtime"] = "the normal shift already meets the due date"
+    elif due is not None:
         attempt("overtime", cutoff=due, overtime=True)
     else:
         reasons["overtime"] = "an overtime option requires a due date"

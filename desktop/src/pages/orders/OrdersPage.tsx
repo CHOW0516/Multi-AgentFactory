@@ -1,7 +1,7 @@
 import { Select } from "../../components/Select";
 import { DatePicker } from "../../components/DatePicker";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type { CustomerOut, OrderState, OrderSummary, Page } from "../../api/types";
@@ -98,29 +98,47 @@ export function OrdersPage() {
   const [groupByCustomer, setGroupByCustomer] = useState(() => localStorage.getItem(GROUP_KEY) === "on");
   const toggleGroup = (on: boolean) => { setGroupByCustomer(on); localStorage.setItem(GROUP_KEY, on ? "on" : "off"); };
   // All quick views share one population so a late production order counts in both.
-  const ordersPath = buildOrdersQuery({ ...filters, status: "", lateRiskOnly: false });
+  const [term, setTerm] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(search.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+  const ordersPath = buildOrdersQuery({ ...filters, status: "", lateRiskOnly: false })
+    + (term ? "&search=" + encodeURIComponent(term) : "");
+  const enabled = searchParams.get("view") !== "master-sheet";
   const ordersQuery = useQuery({
-    queryKey: ["orders", "browse", ordersPath],
-    enabled: searchParams.get("view") !== "master-sheet",
+    queryKey: ["orders", "browse", ordersPath], enabled,
+    queryFn: ({ signal }) => apiFetch<Page<OrderSummary>>(ordersPath, { signal }),
+  });
+  const first = ordersQuery.data;
+  const anchor = first?.items[0]?.id;
+  const more = Boolean(enabled && first && anchor && first.total > first.items.length);
+  const remaining = useQuery({
+    queryKey: ["orders", "browse", ordersPath, "rest", anchor, first?.total],
+    enabled: more,
     queryFn: async ({ signal }) => {
-      const first = await apiFetch<Page<OrderSummary>>(ordersPath, { signal });
-      const items = new Map(first.items.map(order => [order.id, order]));
-      for (let page = 2; page <= Math.ceil(first.total / first.page_size); page++) {
-        const batch = await apiFetch<Page<OrderSummary>>(`${ordersPath}&page=${page}`, { signal });
-        if (!batch.items.length) break;
-        for (const order of batch.items) items.set(order.id, order);
+      if (!first || !anchor) return [];
+      const pages = Math.ceil(first.total / first.page_size);
+      const results: OrderSummary[] = [];
+      for (let page = 2; page <= pages; page += 3) {
+        const batches = await Promise.all(Array.from({ length: Math.min(3, pages - page + 1) }, (_, i) =>
+          apiFetch<Page<OrderSummary>>(`${ordersPath}&page=${page + i}&through_id=${anchor}`, { signal })));
+        for (const batch of batches) results.push(...batch.items);
       }
-      return [...items.values()];
+      return results;
     },
   });
+  const partial = ordersQuery.isPending || (more && !remaining.data) || term !== search.trim();
   const customersQuery = useQuery({ queryKey: ["customers"], queryFn: () => apiFetch<CustomerOut[] | Page<CustomerOut>>("/customers") });
   const customers = Array.isArray(customersQuery.data) ? customersQuery.data : customersQuery.data?.items ?? [];
 
   const allItems = useMemo(() => {
     const search = filters.search.trim().toLowerCase();
-    return (ordersQuery.data ?? []).filter(order => !search || [order.order_number, order.po_number, order.customer_name]
+    const unique = new Map((first?.items ?? []).map(row => [row.id, row]));
+    if (more) for (const row of remaining.data ?? []) if (!unique.has(row.id)) unique.set(row.id, row);
+    return [...unique.values()].filter(order => !search || [order.order_number, order.po_number, order.customer_name]
       .some(value => value?.toLowerCase().includes(search)));
-  }, [ordersQuery.data, filters.search]);
+  }, [first, more, remaining.data, filters.search]);
   const counts = useMemo(() => {
     let waiting = 0;
     let late = 0;
@@ -188,7 +206,7 @@ export function OrdersPage() {
   if (searchParams.get("view") === "master-sheet") return <MasterSheet />;
   return (
     <div>
-      <PageHeader title={t("Orders")} subtitle={t("{count} orders", { count: ordersQuery.isPending ? "…" : rows.length })}
+      <PageHeader title={t("Orders")} subtitle={t("{count} orders", { count: partial ? "…" : rows.length })}
         actions={<>
           <Link to="/orders?view=master-sheet" className="button">{t("Master Sheet")}</Link>
           {canSeeProposals && needsDecisionOnly ? (
@@ -198,25 +216,25 @@ export function OrdersPage() {
         </>} />
       <div className="segment-bar" role="group" aria-label={t("Quick order views")}>
         <button type="button" className="segment-pill" aria-pressed={showAll} onClick={() => applySegment("all")}>
-          {t("All")} <span className="segment-pill-count">{counts.total}</span>
+          {t("All")} <span className="segment-pill-count">{partial ? "…" : counts.total}</span>
         </button>
         <button type="button" className="segment-pill" aria-pressed={needsDecisionOnly} onClick={() => applySegment("decision")}>
-          {t("Needs decision")} <span className="segment-pill-count">{counts.waiting}</span>
+          {t("Needs decision")} <span className="segment-pill-count">{partial ? "…" : counts.waiting}</span>
         </button>
         <button type="button" className="segment-pill" aria-pressed={filters.lateRiskOnly} onClick={() => applySegment("risk")}>
-          {t("Late risk")} <span className="segment-pill-count">{counts.late}</span>
+          {t("Late risk")} <span className="segment-pill-count">{partial ? "…" : counts.late}</span>
         </button>
         <button type="button" className="segment-pill" aria-pressed={filters.status === "IN_PRODUCTION"} onClick={() => applySegment("production")}>
-          {t("In production")} <span className="segment-pill-count">{counts.inProd}</span>
+          {t("In production")} <span className="segment-pill-count">{partial ? "…" : counts.inProd}</span>
         </button>
         <button type="button" className="segment-pill" aria-pressed={filters.status === "COMPLETED"} onClick={() => applySegment("completed")}>
-          {t("Completed")} <span className="segment-pill-count">{counts.done}</span>
+          {t("Completed")} <span className="segment-pill-count">{partial ? "…" : counts.done}</span>
         </button>
       </div>
       <div className="filter-bar" role="search">
         <div className="field">
           <label htmlFor="order-search">{t("Search")}</label>
-          <input id="order-search" placeholder={t("Order, PO or customer")} value={filters.search} onChange={(event) => setSearch(event.target.value)} />
+          <input id="order-search" maxLength={300} placeholder={t("Order, PO or customer")} value={filters.search} onChange={(event) => setSearch(event.target.value)} />
         </div>
         <div className="field">
           <label htmlFor="order-status">{t("Status")}</label>
@@ -251,6 +269,8 @@ export function OrdersPage() {
           {t("Late risk only")}
         </label>
       </div>
+      {more && remaining.isError && <p role="alert">{remaining.error.message}{" "}
+        <button className="button" onClick={() => void remaining.refetch()}>{t("Retry")}</button></p>}
       <DataTable columns={columns} rows={rows} rowKey={(order) => order.id}
         onRowClick={(order) => navigate(`/orders/${order.id}`)}
         rowClassName={(order) => [

@@ -43,9 +43,7 @@ test("machine breakdown on a planned order brings a replan approval", async () =
 
   // The orchestrator replans and asks the manager again.
   const replan = await waitingApproval(token, order.id, "replan");
-  await openRoute(page, "/approvals");
-  await expect(page.getByTestId(`approval-row-${replan.id}`)).toBeVisible();
-  await page.getByTestId(`approval-row-${replan.id}`).click();
+  await openRoute(page, `/approvals/${replan.id}`);
   await expect(page.getByTestId("approval-what-changed")).toContainText(/breakdown|down/i);
 
   // Put the machine back so later runs start clean.

@@ -17,7 +17,7 @@ from app.api.approvals import allowed as approval_allowed
 from app.api.approvals import decide_approval, options_for
 from app.api.materials import lock_material, record_cycle_count
 from app.api.order_diagnosis import confirm_blockers
-from app.api.orders import confirm_field_review, locked_run
+from app.api.orders import confirm_field_review, field_revision, locked_run
 from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import get_session
@@ -237,7 +237,7 @@ async def draft(
                 raise ValueError("Use this PO as the target and specify the previous PO as source_order_number.")
             baseline, change = await preview_reuse(session, order, await find_run(session, order.id), request)
         elif kind == "confirm_fields":
-            baseline, change = await preview_confirm_fields(order)
+            baseline, change = await preview_confirm_fields(session, order)
         elif kind == "add_part":
             baseline, change = await preview_add_part(session, order, request)
         else:
@@ -374,13 +374,14 @@ async def preview_reuse(session, order, run, request):
     return baseline, change
 
 
-async def preview_confirm_fields(order):
+async def preview_confirm_fields(session, order):
     if order.status != "NEEDS_FIELD_CHECK":
         raise ValueError(f"{order.order_number} is not waiting for a field check (it is {order.status}).")
     blocking = await confirm_blockers(order.id)
     if blocking:
         raise ValueError("Confirm fields would fail: " + "; ".join(blocking))
-    return {"status": order.status}, {"status_before": order.status}
+    revision = await field_revision(session, order.id)
+    return {"status": order.status, "field_revision": revision}, {"status_before": order.status}
 
 
 async def waiting_approval(session, order_id):
@@ -439,9 +440,11 @@ async def apply_proposal(session, proposal, user):
     if proposal.kind == "schedule":
         return await apply_schedule(session, proposal, user)
     if proposal.kind == "confirm_fields":
-        order = await session.get(Order, proposal.target_id)
+        order = await session.get(Order, proposal.target_id, with_for_update={"key_share": True}, populate_existing=True)
         if order is None or order.status != proposal.baseline["status"]:
             raise ValueError("The order changed after the preview.")
+        if proposal.baseline.get("field_revision") != await field_revision(session, order.id):
+            raise ValueError("Fields changed after the preview. Ask Ping for a fresh review.")
         await confirm_field_review(session, order.id, user)
         return {"order_id": str(order.id)}
     if proposal.kind == "add_part":
@@ -617,6 +620,8 @@ async def decide_bundle(
     proposals = list(await session.scalars(query))
     if not proposals:
         raise HTTPException(404, "Proposal bundle not found")
+    if len(proposals) > 1 and any(p.kind == "send_email" and p.status == "pending" for p in proposals):
+        raise HTTPException(409, "Review each email separately before deciding the remaining actions.")
     for proposal in proposals:
         check_kind(user, proposal.kind)
         if proposal.kind == "send_email" and not has(user, "email.view"):
