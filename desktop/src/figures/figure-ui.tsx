@@ -1,3 +1,4 @@
+import { Icon } from "../shell/icons";
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import type { Page } from "../api/types";
 import { Plate } from "../iso/react/draw";
@@ -50,7 +51,7 @@ export function Drawer({ title, onClose, children, testId }: { title: string; on
     <div className="p5-drawer-body">
       <header>
         <h2 id={id}>{title}</h2>
-        <button type="button" className="icon-button" aria-label={t("Close details")} onClick={onClose}>×</button>
+        <button type="button" className="icon-button" aria-label={t("Close details")} onClick={onClose}><Icon name="close" size={16} /></button>
       </header>
       {children}
     </div>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ButtonPointerEvent, type RefObject } from "react";
 import { useText } from "../../i18n/locale";
+import { useLivePing } from "./ping3d/useLivePing";
 import { pingHeight, pingWidth, type Point } from "./ping-placement";
 import idle from "./sprites/idle.png";
 import blink from "./sprites/blink.png";
@@ -18,11 +19,14 @@ type Gaze = "left" | "right" | "up" | "down";
 
 export const sendNodDuration = 320;
 
-export function DurianPrincess({ launcher, expanded, listenDirection, sending, onActivate, onMove }: {
+/** Ping in 3D where the machine can draw it, and the drawn sprites everywhere else. */
+export function DurianPrincess({ launcher, expanded, listenDirection, sending, guideAt, notice, onActivate, onMove }: {
   launcher: RefObject<HTMLButtonElement>;
   expanded: boolean;
   listenDirection?: Gaze;
   sending: boolean;
+  guideAt: Point | null;
+  notice: unknown;
   onActivate: () => void;
   onMove: (point: Point, dropped: boolean) => void;
 }) {
@@ -35,6 +39,9 @@ export function DurianPrincess({ launcher, expanded, listenDirection, sending, o
   const blinkTimer = useRef(0);
   const gesture = useRef<Drag | null>(null);
   const suppressPointerClick = useRef(false);
+  const stage = useRef<HTMLSpanElement>(null);
+  const { engine, tip } = useLivePing({ stage, dragging, expanded, sending, gaze: listenDirection, guideAt, notice });
+  const drawn = !engine;
 
   useEffect(() => {
     for (const url of Object.values(sprites)) new Image().src = url;
@@ -47,7 +54,7 @@ export function DurianPrincess({ launcher, expanded, listenDirection, sending, o
   }, []);
 
   useEffect(() => {
-    if (dragging || reducedMotion) return;
+    if (!drawn || dragging || reducedMotion) return;
     function look(event: PointerEvent) {
       if (event.pointerType === "touch" || !launcher.current) return;
       const box = launcher.current.getBoundingClientRect();
@@ -67,23 +74,23 @@ export function DurianPrincess({ launcher, expanded, listenDirection, sending, o
       window.removeEventListener("blur", reset);
       document.documentElement.removeEventListener("pointerleave", reset);
     };
-  }, [dragging, launcher, reducedMotion]);
+  }, [dragging, drawn, launcher, reducedMotion]);
 
   useEffect(() => {
-    if (expanded || dragging || reducedMotion) {
+    if (!drawn || expanded || dragging || reducedMotion) {
       setBlinking(false);
       return;
     }
     const nextBlink = window.setInterval(blinkOnce, 4800);
     return () => { window.clearInterval(nextBlink); window.clearTimeout(blinkTimer.current); };
-  }, [dragging, expanded, reducedMotion]);
+  }, [dragging, drawn, expanded, reducedMotion]);
 
   useEffect(() => {
-    if (!sending || reducedMotion) return;
+    if (!drawn || !sending || reducedMotion) return;
     setNodding(true);
     const timer = window.setTimeout(() => setNodding(false), 190);
     return () => { window.clearTimeout(timer); setNodding(false); };
-  }, [reducedMotion, sending]);
+  }, [drawn, reducedMotion, sending]);
 
   function blinkOnce() {
     if (document.visibilityState === "hidden") return;
@@ -106,6 +113,7 @@ export function DurianPrincess({ launcher, expanded, listenDirection, sending, o
       origin: { x: bounds.left, y: bounds.top }, droppedAt: null,
     };
     suppressPointerClick.current = false;
+    engine?.set({ pressed: true });
     event.currentTarget.setPointerCapture?.(event.pointerId);
   }
 
@@ -127,6 +135,7 @@ export function DurianPrincess({ launcher, expanded, listenDirection, sending, o
     const drag = gesture.current;
     if (!drag || drag.pointer !== event.pointerId) return;
     gesture.current = null;
+    engine?.set({ pressed: false });
     suppressPointerClick.current = true;
     const released = event.type === "pointerup";
     const dx = event.clientX - drag.start.x;
@@ -163,7 +172,11 @@ export function DurianPrincess({ launcher, expanded, listenDirection, sending, o
       if (suppressPointerClick.current && (event.detail !== 0 || (event.nativeEvent as PointerEvent).pointerType)) return;
       activate();
     }}>
-    <img src={sprites[frame]} width={pingWidth} height={pingHeight} alt="" draggable={false} data-frame={frame} />
-    {!expanded && <span className="ping-tooltip" aria-hidden="true">{t("Chat with Ping")}</span>}
+    <span ref={stage} className="ping-stage" aria-hidden="true" />
+    {drawn && <img src={sprites[frame]} width={pingWidth} height={pingHeight} alt="" draggable={false} data-frame={frame} />}
+    {!expanded && (tip && !dragging && !guideAt && !notice
+      ? <span className="ping-tooltip ping-tip" aria-hidden="true">{t(tip).split(" ").map((word, index) =>
+        <span key={index} style={{ animationDelay: `${index * 45}ms` }}>{word} </span>)}</span>
+      : <span className="ping-tooltip" aria-hidden="true">{t("Chat with Ping")}</span>)}
   </button>;
 }

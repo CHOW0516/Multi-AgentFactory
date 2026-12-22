@@ -1,5 +1,6 @@
 // Ping walks the user to the spot that needs them: the page dims, the spot glows, Ping stands beside it
 // and a bubble explains the step. Clicking the highlighted button moves on to the next step.
+import { Icon } from "../../shell/icons";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -149,7 +150,7 @@ export function GuideOverlay() {
       style={{ left: bubble.left, top: bubble.top, width: bubble.width }}>
       <div className="guide-bubble-head">
         <strong>{guide.order_number} · {t(guide.title)}</strong>
-        <button type="button" className="icon-button" aria-label={t("Close guide")} onClick={stop}>×</button>
+        <button type="button" className="icon-button" aria-label={t("Close guide")} onClick={stop}><Icon name="close" size={16} /></button>
       </div>
       <span className="small muted">{t("Step {current} of {total}", { current: index + 1, total: guide.steps.length })}</span>
       <p>{step.text}</p>

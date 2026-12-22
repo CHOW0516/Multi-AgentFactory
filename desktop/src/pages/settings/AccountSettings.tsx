@@ -63,21 +63,21 @@ function PreferencesForm({ preferences }: { preferences: Preferences }) {
           <option value="light">{t("Light")}</option><option value="dark">{t("Dark")}</option>
         </Select>
       </label>
-      <div className="stack" style={{ gap: "var(--space-2)", justifyContent: "center" }}>
-        <label className="row"><input type="checkbox" checked={values.popups}
-          onChange={(event) => setValues({ ...values, popups: event.target.checked })} />{t("Show notification popups")}</label>
-        {isAdmin && <label className="row"><input type="checkbox" checked={values.all_alerts ?? true} data-testid="pref-all-alerts"
-          onChange={(event) => setValues({ ...values, all_alerts: event.target.checked })} />{t("All department alerts (POs, reviews, approvals, purchases)")}</label>}
-        <label className="row"><input type="checkbox" checked={values.show_ping_mascot ?? true} data-testid="pref-show-ping-mascot"
+      <div className="switch-list">
+        <label className="switch-row">{t("Show notification popups")}<input type="checkbox" className="switch" checked={values.popups}
+          onChange={(event) => setValues({ ...values, popups: event.target.checked })} /></label>
+        {isAdmin && <label className="switch-row">{t("All department alerts (POs, reviews, approvals, purchases)")}<input type="checkbox" className="switch" checked={values.all_alerts ?? true} data-testid="pref-all-alerts"
+          onChange={(event) => setValues({ ...values, all_alerts: event.target.checked })} /></label>}
+        <label className="switch-row">{t("Show Ping mascot")}<input type="checkbox" className="switch" checked={values.show_ping_mascot ?? true} data-testid="pref-show-ping-mascot"
           disabled={save.isPending}
           onChange={(event) => {
             const next = event.target.checked;
             setValues((current) => ({ ...current, show_ping_mascot: next }));
             save.mutate({ show_ping_mascot: next });
-          }} />{t("Show Ping mascot")}</label>
+          }} /></label>
         <small className="muted">{t("Ping stays available in the top bar (Ctrl+Shift+A).")}</small>
-        <label className="row"><input type="checkbox" checked={values.ping_guide ?? true} data-testid="pref-ping-guide"
-          onChange={(event) => setValues({ ...values, ping_guide: event.target.checked })} />{t("Problem spots glow")}</label>
+        <label className="switch-row">{t("Problem spots glow")}<input type="checkbox" className="switch" checked={values.ping_guide ?? true} data-testid="pref-ping-guide"
+          onChange={(event) => setValues({ ...values, ping_guide: event.target.checked })} /></label>
       </div>
     </div>
     <div className="row">

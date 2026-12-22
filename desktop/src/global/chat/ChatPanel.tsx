@@ -1,3 +1,4 @@
+import { Icon } from "../../shell/icons";
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
@@ -136,7 +137,7 @@ export function LiveReply({ live, onNavigate, quick }: {
       data-testid={quick ? "quick-chat-live-steps" : "chat-live-steps"}>
       {live.steps.map((step, index) => (
         <span key={`${step.tool}-${index}`} className={`chat-step-chip${step.done ? " is-done" : " is-active"}`}>
-          {step.done ? "✓" : "⟳"} {t(step.label)}
+          <Icon name={step.done ? "check" : "refresh"} size={13} /> {t(step.label)}
         </span>
       ))}
     </div> : !live?.streamText && <TypingIndicator />}

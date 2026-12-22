@@ -1,5 +1,6 @@
 // "← Back to <last page>" on every page you reached from another page in the app, however you got there
 // (Ping, a notification, a link or the sidebar). It goes back one step in the app's own history.
+import { Icon } from "../../shell/icons";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { queryClient } from "../../api/client";
@@ -53,6 +54,6 @@ export function BackButton() {
   if (!back && !parent) return null;
   return <button type="button" className="button button-small back-button" data-testid="page-back"
     onClick={() => back ? navigate(-back.steps) : navigate(`/${parent}`)}>
-    ← {t("Back to {page}", { page: back ? pageLabel(back.path) : pageLabel(`/${parent}`) })}
+    <Icon name="chevron-left" size={15} />{t("Back to {page}", { page: back ? pageLabel(back.path) : pageLabel(`/${parent}`) })}
   </button>;
 }

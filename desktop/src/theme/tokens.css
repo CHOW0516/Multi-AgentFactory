@@ -76,16 +76,65 @@
 }
 
 :root {
-  --radius: 12px;
+  /* Corner radii. Nested corners stay concentric: inner radius = outer radius - padding. */
+  --radius-xs: 6px;
   --radius-small: 8px;
+  --radius-medium: 10px;
+  --radius: 12px;
+  --radius-large: 16px;
+  --radius-full: 999px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
   --space-5: 22px;
   --space-6: 32px;
-  --font-sans: "Plus Jakarta Sans", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Menlo, monospace;
+  /* Type scale. Hierarchy comes from size and weight together; use only these steps. */
+  --text-caption: 11px;
+  --text-footnote: 12px;
+  --text-body: 13px;
+  --text-callout: 14px;
+  --text-headline: 15px;
+  --text-title-3: 17px;
+  --text-title-2: 20px;
+  --text-title-1: 24px;
+  --text-large: 28px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  /* The platform's own fonts: they are always installed and carry their own optical sizes. */
+  --font-sans: "Segoe UI Variable Text", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Segoe UI Variable Display", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "Cascadia Code", Consolas, Menlo, monospace;
+  /* Motion. Springs are critically damped; --spring-bounce is only for things that were thrown or tossed. */
+  --motion-fast: 140ms ease;
+  --spring: 380ms linear(0, 0.068, 0.217, 0.387, 0.545, 0.676, 0.777, 0.851, 0.902, 0.937, 0.96, 0.975, 0.985, 0.995, 1);
+  --spring-bounce: 560ms linear(0, 0.1, 0.33, 0.58, 0.79, 0.94, 1.03, 1.06, 1.065, 1.05, 1.03, 1.012, 1.002, 0.998, 1);
   --sidebar-width: 224px;
   --topbar-height: 54px;
+}
+
+/* Floating layer only (panels over a scene, popovers, dialogs). Never on cards or lists. */
+:root, :root[data-theme="light"] {
+  --material: rgba(255, 255, 255, 0.78);
+  --material-edge: rgba(15, 23, 42, 0.08);
+  --material-highlight: inset 0 0.5px 0 rgba(255, 255, 255, 0.9);
+  --material-blur: blur(20px) saturate(170%);
+  --scrim: rgba(15, 23, 42, 0.32);
+  --on-accent: #fff;
+}
+:root[data-theme="dark"] {
+  --material: rgba(24, 35, 54, 0.76);
+  --material-edge: rgba(255, 255, 255, 0.1);
+  --material-highlight: inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
+  --scrim: rgba(2, 6, 14, 0.55);
+  --on-accent: #0b111c;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root, :root[data-theme="light"], :root[data-theme="dark"] {
+    --material: var(--color-surface);
+    --material-edge: var(--color-border-strong);
+    --material-blur: none;
+  }
 }

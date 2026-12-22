@@ -254,6 +254,7 @@ export function OrdersPage() {
           <label htmlFor="order-due">{t("Due by")}</label>
           <DatePicker id="order-due" value={filters.dueBefore} onChange={(dueBefore) => update({ dueBefore })} />
         </div>
+        <div className="filter-checks">
         <label className="row small">
           <input type="checkbox" checked={needsDecisionOnly} data-testid="filter-needs-decision"
             onChange={(event) => update({}, event.target.checked)} />
@@ -268,6 +269,7 @@ export function OrdersPage() {
           <input type="checkbox" checked={filters.lateRiskOnly} onChange={(event) => update({ lateRiskOnly: event.target.checked })} />
           {t("Late risk only")}
         </label>
+        </div>
       </div>
       {more && remaining.isError && <p role="alert">{remaining.error.message}{" "}
         <button className="button" onClick={() => void remaining.refetch()}>{t("Retry")}</button></p>}

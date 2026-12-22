@@ -5,7 +5,7 @@ import { Fragment, useState } from "react";
 import { USE_MOCKS, apiFetch, downloadFile } from "../../api/client";
 import type { AuditEntryOut, Page, UserOut } from "../../api/types";
 import { itemsOf } from "../../components/api-helpers";
-import { formatDateTime } from "../../components/format";
+import { formatDateTime, nameLabel } from "../../components/format";
 import { PageHeader } from "../../components/PageHeader";
 import { EmptyState, ErrorState, LoadingSkeleton } from "../../components/QueryState";
 import { useText } from "../../i18n/locale";
@@ -55,6 +55,7 @@ export function HistoryPage() {
   const [filters, setFilters] = useState<HistoryFilters>({ actor: "", entity: "", from: "", to: "", text: "" });
   const [page, setPage] = useState(1);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [exportError, setExportError] = useState(false);
   const queryString = historyQueryString(filters, page);
   const historyQuery = useQuery({ queryKey: ["history", queryString], queryFn: () => apiFetch<Page<AuditEntryOut>>(`/history?${queryString}`) });
   const usersQuery = useQuery({ queryKey: ["users"], queryFn: () => apiFetch<UserOut[]>("/users"), retry: false });
@@ -64,9 +65,10 @@ export function HistoryPage() {
   const update = (change: Partial<HistoryFilters>) => { setFilters((current) => ({ ...current, ...change })); setPage(1); };
 
   function exportCsv() {
+    setExportError(false);
     if (!USE_MOCKS) {
       void downloadFile(`/history/export.csv?${historyQueryString(filters, 1)}`, "history.csv")
-        .catch(() => window.alert(t("Could not load this.")));
+        .catch(() => setExportError(true));
       return;
     }
     const link = document.createElement("a");
@@ -80,6 +82,7 @@ export function HistoryPage() {
     <div>
       <PageHeader title={t("History")} subtitle={t("Every action by people and agents, with before and after values.")}
         actions={<button type="button" className="button" onClick={exportCsv} disabled={entries.length === 0}>{t("Export CSV")}</button>} />
+      {exportError ? <p className="error-text" role="alert">{t("Could not load this.")}</p> : null}
       <div className="filter-bar" role="search">
         <div className="field"><label htmlFor="history-text">{t("Text")}</label>
           <input id="history-text" placeholder={t("Order number, value…")} value={filters.text} onChange={(event) => update({ text: event.target.value })} /></div>
@@ -105,9 +108,9 @@ export function HistoryPage() {
                   <Fragment key={entry.id}>
                     <tr>
                       <td>{formatDateTime(entry.created_at)}</td>
-                      <td>{entry.agent ? <span className="badge">{entry.agent} {t("agent")}</span> : entry.user_id ? userName(entry.user_id) : t("System")}</td>
-                      <td>{entry.action}</td>
-                      <td>{entry.entity}{entry.entity_id ? <span className="muted small mono"> {entry.entity_id.slice(0, 8)}</span> : null}</td>
+                      <td>{entry.agent ? <span className="badge">{nameLabel(entry.agent)} {t("agent")}</span> : entry.user_id ? userName(entry.user_id) : t("System")}</td>
+                      <td>{t(nameLabel(entry.action))}</td>
+                      <td>{t(nameLabel(entry.entity))}{entry.entity_id ? <span className="muted small mono"> {entry.entity_id.slice(0, 8)}</span> : null}</td>
                       <td className="align-right">
                         {entry.before || entry.after ? (
                           <button type="button" className="link-button small" aria-expanded={expanded === entry.id}

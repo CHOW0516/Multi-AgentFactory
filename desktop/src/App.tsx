@@ -1,11 +1,12 @@
 // Routes come from src/pages/*/route.tsx (auto-discovered). Do not register pages here.
 import { Suspense, useEffect } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useCapabilitiesSync } from "./components/roles";
 import { useAuthStore } from "./shell/auth-store";
 import { Layout } from "./shell/Layout";
 import { LoginFallback } from "./shell/LoginFallback";
 import { LoadingSkeleton } from "./components/QueryState";
+import { Icon } from "./shell/icons";
 import { canOpen, discoverRoutes, type PageRoute } from "./shell/routes";
 import { useAccountPreferences } from "./i18n/preferences";
 import { useText } from "./i18n/locale";
@@ -46,7 +47,7 @@ export function App({ routes = discoverRoutes() }: { routes?: PageRoute[] }) {
         ))}
         <Route path="/login" element={<Navigate to="/" replace />} />
         <Route path="*" element={firstPage && firstPage.path !== "/" ? <Navigate to={firstPage.path} replace />
-          : <p className="empty-state">{t(appRoutes.length === 0 ? "No pages yet" : "Page not found.")}</p>} />
+          : <div className="empty-page"><Icon name="search" /><p>{t(appRoutes.length === 0 ? "No pages yet" : "Page not found.")}</p>{firstPage ? <Link className="button" to={firstPage.path}>{t(firstPage.label)}</Link> : null}</div>} />
       </Routes></Suspense>
     </Layout>
   );

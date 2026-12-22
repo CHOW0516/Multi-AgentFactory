@@ -203,7 +203,7 @@ export function MailboxPage() {
   return (
     <div className="fmail" data-testid="factory-mail">
       <header className="fmail-top">
-        <div className="fmail-brand"><span aria-hidden="true">✉</span> <b>Factory</b> {t("Mail")}</div>
+        <h1>{t("Mail")}</h1>
         <label className="fmail-search">
           <Icon name="search" />
           <input type="search" placeholder={t("Search mail, PO, customer or SO number")} value={search}
@@ -237,8 +237,8 @@ export function MailboxPage() {
             : (
               <>
                 <div className="fmail-toolbar">
-                  <button type="button" className="fmail-icon-button" title={t("Refresh")} aria-label={t("Refresh")}
-                    onClick={() => void list.refetch()}>⟳</button>
+                  <button type="button" className="icon-button" aria-label={t("Refresh")}
+                    onClick={() => void list.refetch()}><Icon name="refresh" size={16} /></button>
                   <span className="fmail-range">{shown.length ? `1–${shown.length} ${t("of")} ${shown.length}` : ""}</span>
                 </div>
                 {list.data?.source === "imap" ? (
@@ -273,7 +273,7 @@ function ThreadRow({ thread, unread, onOpen }: { thread: ThreadSummary; unread: 
           <span className="fmail-subject">{thread.subject || t("(no subject)")}</span>
           <span className="fmail-snippet"> – {thread.snippet}</span>
         </span>
-        {thread.has_attachment ? <span className="fmail-clip" title={t("Has a PO file")} aria-label={t("Has a PO file")}>📎</span> : null}
+        {thread.has_attachment ? <span className="fmail-clip" title={t("Has a PO file")} aria-label={t("Has a PO file")}><Icon name="paperclip" size={14} /></span> : null}
         <span className="fmail-time">{listTime(thread.last_at)}</span>
       </button>
     </li>
@@ -294,7 +294,7 @@ function ThreadView({ id, onBack }: { id: string; onBack: () => void }) {
   return (
     <div className="fmail-thread">
       <div className="fmail-toolbar">
-        <button type="button" className="fmail-icon-button" onClick={onBack} aria-label={t("Back to inbox")} title={t("Back to inbox")}>←</button>
+        <button type="button" className="icon-button" onClick={onBack} aria-label={t("Back to inbox")}><Icon name="chevron-left" size={18} /></button>
       </div>
       <h1 className="fmail-thread-title">
         {detail.data.subject || t("(no subject)")}
@@ -320,8 +320,8 @@ function ThreadView({ id, onBack }: { id: string; onBack: () => void }) {
               </div>
               {message.reply.quote ? <blockquote className="fmail-quote">"{message.reply.quote}"</blockquote> : null}
               {message.reply.status === "open" ? (
-                <button type="button" className="fmail-pill" onClick={() => navigate(`/orders/${message.reply!.order_id}`)}>
-                  {t("Confirm on the order page")} →
+                <button type="button" className="button button-small" onClick={() => navigate(`/orders/${message.reply!.order_id}`)}>
+                  {t("Confirm on the order page")} <Icon name="chevron-right" size={14} />
                 </button>
               ) : <p className="fmail-muted">{t("Handled")}: {t(message.reply.status)}</p>}
             </div>
@@ -330,8 +330,8 @@ function ThreadView({ id, onBack }: { id: string; onBack: () => void }) {
       ))}
       {lastOrder ? (
         <div className="fmail-actions">
-          <button type="button" className="fmail-pill" onClick={() => navigate(`/orders/${lastOrder.id}`)}
-            title={t("Replies are written and sent from the order page")}>↩ {t("Reply")}</button>
+          <button type="button" className="button button-small" onClick={() => navigate(`/orders/${lastOrder.id}`)}
+            title={t("Replies are written and sent from the order page")}>{t("Reply")}</button>
         </div>
       ) : null}
     </div>
@@ -340,6 +340,7 @@ function ThreadView({ id, onBack }: { id: string; onBack: () => void }) {
 
 function MessageView({ message }: { message: ThreadMessage }) {
   const t = useText();
+  const [fileError, setFileError] = useState(false);
   const from = message.kind === "received" ? displayName(message.sender) : message.by ?? t("Factory");
   return (
     <article className="fmail-msg" data-testid={`mail-${message.kind}`}>
@@ -361,13 +362,14 @@ function MessageView({ message }: { message: ThreadMessage }) {
         {message.kind === "received" && message.attachments.length ? (
           <div className="fmail-files">
             {message.attachments.map((file) => (
-              <button key={file.id} type="button" className="fmail-file"
-                onClick={() => void downloadFile(file.url, file.name).catch(() => window.alert(t("Could not load this.")))}>
+              <button key={file.id} type="button" className="button button-small fmail-file"
+                onClick={() => { setFileError(false); void downloadFile(file.url, file.name).catch(() => setFileError(true)); }}>
                 <i>{file.name.split(".").at(-1)?.toUpperCase() ?? "FILE"}</i> {file.name}
               </button>
             ))}
           </div>
         ) : null}
+        {fileError ? <p className="error-text" role="alert">{t("Could not load this.")}</p> : null}
         {message.kind === "sent" ? <SendStatus status={message.status} error={message.last_error} /> : null}
         {message.kind === "sent_outside" ? (
           <p className="fmail-status grey">{t("Marked as sent outside the app (not sent from this mailbox).")}</p>
@@ -403,7 +405,7 @@ function ReadBox({ order }: { order: OrderCard }) {
       <div className="fmail-box grey">
         <div className="fmail-box-title"><AgentBadge agent="order" /> {t("The Order agent decided this email is not a PO.")}</div>
         {canReview ? (
-          <button type="button" className="fmail-pill" disabled={treatAsPo.isPending} onClick={() => treatAsPo.mutate()}>
+          <button type="button" className="button button-small" disabled={treatAsPo.isPending} onClick={() => treatAsPo.mutate()}>
             {t("This is a PO, read it")}
           </button>
         ) : null}
@@ -415,7 +417,7 @@ function ReadBox({ order }: { order: OrderCard }) {
     <div className="fmail-box blue" data-testid="mail-read-box">
       <div className="fmail-box-title">
         <span><AgentBadge agent="order" /> {t("What the Order agent read from this email")}</span>
-        <button type="button" className="fmail-pill" onClick={() => navigate(`/orders/${order.id}`)}>{t("Open")} {order.order_number} →</button>
+        <button type="button" className="button button-small" onClick={() => navigate(`/orders/${order.id}`)}>{t("Open")} {order.order_number} <Icon name="chevron-right" size={14} /></button>
       </div>
       <table className="fmail-table">
         <thead><tr><th>{t("PO no.")}</th><th>{t("Part")}</th><th>{t("Rev")}</th><th>{t("Qty")}</th><th>{t("Unit price")}</th><th>{t("Due date")}</th></tr></thead>

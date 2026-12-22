@@ -1,9 +1,9 @@
 /* Ping's guide: dimmed page with a glowing spot, step bubble, problem glows, badge and banner. */
 .guide-spot {
-  position: fixed; z-index: 70; pointer-events: none; border-radius: 10px;
+  position: fixed; z-index: 70; pointer-events: none; border-radius: var(--radius-medium);
   box-shadow: 0 0 0 9999px rgba(15, 17, 20, 0.45), 0 0 0 3px var(--color-accent);
   animation: guide-spot-pulse 1.4s ease-in-out infinite;
-  transition: top 0.3s ease, left 0.3s ease, width 0.3s ease, height 0.3s ease;
+  transition: top var(--motion-fast), left var(--motion-fast), width var(--motion-fast), height var(--motion-fast);
 }
 .guide-dim { position: fixed; inset: 0; z-index: 70; pointer-events: none; background: rgba(15, 17, 20, 0.45); }
 @keyframes guide-spot-pulse {
@@ -28,12 +28,12 @@
 
 /* Problem spots pulse red with a small pointer. */
 .guide-glow {
-  position: fixed; z-index: 30; pointer-events: none; border: 2px solid var(--color-danger); border-radius: 8px;
+  position: fixed; z-index: 30; pointer-events: none; border: 2px solid var(--color-danger); border-radius: var(--radius-small);
   animation: guide-glow-pulse 1.4s ease-in-out infinite;
 }
 .guide-glow-pointer {
   position: absolute; top: -11px; right: -11px; width: 20px; height: 20px; border-radius: 50%;
-  display: grid; place-items: center; font-size: 12px; font-weight: 800; color: #fff; background: var(--color-danger);
+  display: grid; place-items: center; font-size: var(--text-footnote); font-weight: var(--weight-bold); color: #fff; background: var(--color-danger);
   animation: guide-bounce 1.4s ease-in-out infinite;
 }
 @keyframes guide-glow-pulse {
@@ -56,4 +56,3 @@
   .guide-spot, .guide-bubble, .guide-glow, .guide-glow-pointer { animation: none; }
   .guide-spot, .ping-launcher-area[data-follow-guide="true"] { transition: none; }
 }
-.back-button { margin-bottom: 12px; }

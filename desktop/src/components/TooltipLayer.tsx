@@ -22,7 +22,8 @@ export function TooltipLayer() {
     let openTimer: ReturnType<typeof setTimeout> | undefined;
     let closeTimer: ReturnType<typeof setTimeout> | undefined;
     let pointerFocus = false;
-    let focusTimer: ReturnType<typeof setTimeout> | undefined;
+    // A target that leaves the page sends no pointerout, so its hint would stay on every later page.
+    const removal = new MutationObserver(() => { if (active.current && !active.current.target.isConnected) hide(); });
     const targetOf = (target: EventTarget | null) => target instanceof Element ? target.closest(selector) : null;
     const textOf = (target: Element) => target.getAttribute("data-tooltip") ?? target.getAttribute("aria-label") ?? "";
 
@@ -39,6 +40,7 @@ export function TooltipLayer() {
     }
     function hide() {
       clearTimers();
+      removal.disconnect();
       detachDescription();
       active.current = null;
       hoveredPopup.current = false;
@@ -57,6 +59,7 @@ export function TooltipLayer() {
         if (!descriptions.includes(id)) descriptions.push(id);
         target.setAttribute("aria-describedby", descriptions.join(" "));
         active.current = next;
+        removal.observe(document.body, { childList: true, subtree: true });
         setHint(next);
       };
       if (immediate) reveal();
@@ -100,12 +103,11 @@ export function TooltipLayer() {
     }
     function onPointerDown() {
       pointerFocus = true;
-      clearTimeout(focusTimer);
-      focusTimer = setTimeout(() => { pointerFocus = false; }, 0);
       hovered = null;
       hide();
     }
     function onKeyDown(event: KeyboardEvent) {
+      pointerFocus = false;  // focus moved by code after a click, as when a drawer opens, shows no hint
       if (event.key === "Escape" && active.current) {
         // Hints are descriptive, not another dialog layer. Preserve the host
         // control's Escape behavior (closing a menu, editor or inspector).
@@ -122,7 +124,7 @@ export function TooltipLayer() {
     window.addEventListener("resize", hide);
     return () => {
       clearTimers();
-      clearTimeout(focusTimer);
+      removal.disconnect();
       detachDescription();
       active.current = null;
       document.removeEventListener("pointerover", onPointerOver);

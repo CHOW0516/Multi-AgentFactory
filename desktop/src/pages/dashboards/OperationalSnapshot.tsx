@@ -101,8 +101,10 @@ function MachineAvailabilityCard() {
                   const hasTelemetryIssue = machine.telemetry?.state === "stale" || machine.telemetry?.state === "disconnected";
                   const statusTone = machine.status === "down"
                     ? "badge-problem"
-                    : machine.status === "maintenance" || machine.status === "setup"
+                    : machine.status === "setup"
                       ? "badge-warn"
+                      : machine.status === "maintenance"
+                      ? "badge-action"
                       : machine.status === "running"
                         ? "badge-ok"
                         : "";

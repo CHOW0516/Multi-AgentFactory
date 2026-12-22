@@ -44,7 +44,7 @@
   background: transparent;
   color: var(--color-text-muted);
   font: inherit;
-  font-weight: 650;
+  font-weight: var(--weight-semibold);
   cursor: pointer;
 }
 .agent-chat-tab:not(:disabled):hover,
@@ -54,10 +54,10 @@
 .agent-chat-unread-count {
   min-inline-size: 18px;
   padding: 1px 4px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   background: var(--color-accent);
   color: #fff;
-  font-size: 11px;
+  font-size: var(--text-caption);
   line-height: 16px;
 }
 :root[data-theme="dark"] .agent-chat-unread-count { color: #0b111c; }
@@ -99,14 +99,14 @@
 .agent-chat-row:not(:disabled):hover { background: var(--color-surface-muted); }
 .agent-chat-row[aria-current="true"],
 .agent-chat-row[aria-current="true"]:hover { background: var(--color-accent-soft); }
-.agent-chat-row[data-unread="true"] .agent-chat-row-title { color: var(--color-text); font-weight: 700; }
+.agent-chat-row[data-unread="true"] .agent-chat-row-title { color: var(--color-text); font-weight: var(--weight-bold); }
 .agent-chat-row:disabled { cursor: default; }
 .agent-chat-row:focus-visible,
 .agent-chat-tab:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 .agent-chat-unread-dot { grid-column: 1; width: 8px; height: 8px; border-radius: 50%; }
 .agent-chat-row[data-unread="true"] .agent-chat-unread-dot { background: var(--color-accent); }
 .agent-chat-row-title { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-chat-row-detail { grid-column: 2; color: var(--color-text-muted); font-size: 11px; overflow-wrap: anywhere; }
+.agent-chat-row-detail { grid-column: 2; color: var(--color-text-muted); font-size: var(--text-caption); overflow-wrap: anywhere; }
 .agent-chat-conversation-head {
   display: flex;
   flex-wrap: wrap;
@@ -141,7 +141,7 @@
   padding: 10px 14px;
   border-color: transparent;
   border-radius: var(--radius);
-  font-size: 14px;
+  font-size: var(--text-callout);
 }
 .agent-chat-conversation .chat-teammate { align-self: flex-start; }
 .agent-chat-linked-message {

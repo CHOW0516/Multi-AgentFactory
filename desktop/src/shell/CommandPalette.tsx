@@ -72,7 +72,7 @@ export function CommandPalette({
     for (const route of routes) {
       const label = t(route.label);
       if (!q || label.toLowerCase().includes(q) || route.path.toLowerCase().includes(q)) {
-        out.push({ id: `page:${route.path}`, group: t("Pages"), label, sub: route.path, icon: route.icon, to: route.path });
+        out.push({ id: `page:${route.path}`, group: t("Pages"), label, icon: route.icon, to: route.path });
       }
     }
 
@@ -216,7 +216,7 @@ export function CommandPalette({
                       <Icon name={item.icon} size={15} />
                       <span>{item.label}</span>
                     </span>
-                    {item.sub ? <span className="cmd-item-sub mono">{item.sub}</span> : null}
+                    {item.sub ? <span className="cmd-item-sub tabular">{item.sub}</span> : null}
                   </button>
                 ))}
               </div>

@@ -1,3 +1,4 @@
+import { Icon } from "../../shell/icons";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { NoticeTemplates } from "../../api/types";
@@ -58,7 +59,7 @@ export function NoticeCard({ category, title, detail, action, dismiss, unread, c
       {unread && <span className="ping-notice-unread" aria-label={t("Unread")} />}
       <span className="ping-notice-category">{label}</span>
       <strong>{title}</strong>
-      {dismiss && <button className="link-button ping-notice-close" type="button" aria-label={t("Close")} onClick={dismiss}>×</button>}
+      {dismiss && <button className="icon-button ping-notice-close" type="button" aria-label={t("Close")} onClick={dismiss}><Icon name="close" size={14} /></button>}
     </div>
     {detail && normalize(detail) !== normalize(title) && <p className="ping-notice-detail">{detail}</p>}
     {children}

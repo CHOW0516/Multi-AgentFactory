@@ -694,9 +694,9 @@ function AssistantWorkspace() {
           <Icon name="sparkles" size={13} />
         </span>
         <span className="assistant-pill-label" aria-hidden="true">{t("Ask Ping")}</span>
-        <span className="assistant-ai-bars" data-state={orbState} aria-hidden="true">
+        {orbState === "working" ? <span className="assistant-ai-bars" data-state={orbState} aria-hidden="true">
           <i /><i /><i />
-        </span>
+        </span> : null}
         {hasAttention ? (
           <span className="assistant-pill-dot" aria-hidden="true" />
         ) : unreadThreads > 0 ? (

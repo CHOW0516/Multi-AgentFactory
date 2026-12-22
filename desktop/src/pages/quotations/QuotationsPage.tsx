@@ -7,7 +7,7 @@ import type { CustomerOut, Page, PartOut, QuotationIn, QuotationOut } from "../.
 import { itemsOf } from "../../components/api-helpers";
 import { DataTable, type Column } from "../../components/DataTable";
 import { Drawer } from "../../components/Dialog";
-import { formatDate, formatNumber } from "../../components/format";
+import { formatDate, formatNumber, nameLabel } from "../../components/format";
 import { Money } from "../../components/Money";
 import { PageHeader } from "../../components/PageHeader";
 import { useText } from "../../i18n/locale";
@@ -32,7 +32,7 @@ export function QuotationsPage() {
     { key: "quantity", header: "Quantity", align: "right", render: (quotation) => formatNumber(quotation.quantity) },
     { key: "price", header: "Unit price", align: "right", render: (quotation) => <Money value={quotation.unit_price} /> },
     { key: "date", header: "Quoted date", render: (quotation) => formatDate(quotation.quoted_due_date), sortValue: (quotation) => quotation.quoted_due_date ?? "9999" },
-    { key: "status", header: "Status", render: (quotation) => <span className={`badge${quotation.status === "open" ? " badge-action" : ""}`}>{quotation.status}</span> },
+    { key: "status", header: "Status", render: (quotation) => <span className={`badge${quotation.status === "open" ? " badge-action" : ""}`}>{t(nameLabel(quotation.status))}</span> },
     { key: "actions", header: "", render: (quotation) => (
       quotation.status === "open"
         ? <button type="button" className="link-button small" onClick={(event) => { event.stopPropagation(); setEditing(quotation); }}>{t("Edit")}</button>

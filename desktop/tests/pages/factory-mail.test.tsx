@@ -40,7 +40,7 @@ it("opens a conversation: the email, what the agent read, and our Gmail reply", 
   await userEvent.click((await screen.findAllByTestId("mail-row"))[0]);
   const box = await screen.findByTestId("mail-read-box");
   expect(within(box).getByText(orders[0].lines[0].part_number_text!)).toBeInTheDocument();
-  expect(within(box).getByRole("button", { name: `Open ${orders[0].order_number} →` })).toBeInTheDocument();
+  expect(within(box).getByRole("button", { name: `Open ${orders[0].order_number}` })).toBeInTheDocument();
   expect(screen.getByTestId("mail-sent")).toHaveTextContent("Sent by Gmail, on the same thread");
   // Opened once, so it no longer counts as unread.
   await userEvent.click(screen.getByRole("button", { name: "Back to inbox" }));

@@ -2,13 +2,13 @@
 .agent-workspace .p5-station-plate { fill: #193751; stroke: #829ec4; }
 .agent-workspace .p5-tool-plate { fill: #1f3b4d; stroke: #7fb4d8; stroke-dasharray: 2 1; }
 .agent-workspace .p5-station[data-active] .p5-station-plate { stroke: var(--color-accent); stroke-width: 1.4px; }
-.agent-scope { margin: 0 0 12px; color: var(--color-text-muted); font-size: 12px; line-height: 1.6; }
+.agent-scope { margin: 0 0 12px; color: var(--color-text-muted); font-size: var(--text-footnote); line-height: 1.6; }
 .agent-workspace .p5-list summary { cursor: pointer; }
 .agent-workspace .p5-list summary strong { display: inline; }
 .agent-workspace .p5-list summary small { display: block; }
 .agent-replay { position: absolute; bottom: var(--floor-inset); left: var(--floor-inset); z-index: 3; width: min(620px, calc(100% - var(--floor-inset) * 2)); padding: 10px 12px; }
-.agent-replay > summary { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 650; cursor: pointer; list-style: none; }
-.agent-replay > summary > svg:last-child { margin-left: auto; transition: transform 160ms ease; }
+.agent-replay > summary { display: flex; align-items: center; gap: 7px; font-size: var(--text-footnote); font-weight: var(--weight-semibold); cursor: pointer; list-style: none; }
+.agent-replay > summary > svg:last-child { margin-left: auto; transition: transform var(--motion-fast); }
 .agent-replay[open] > summary > svg:last-child { transform: rotate(180deg); }
 .agent-replay .p5-replay { border: 0; padding: 12px 0 0; margin: 0; gap: 8px; }
 .agent-replay .p5-notice { margin: 0; padding-bottom: 0; }
@@ -88,15 +88,15 @@
   flex-wrap: wrap;
   gap: 6px;
 }
-.agent-preview-head strong { font-size: 14px; }
+.agent-preview-head strong { font-size: var(--text-callout); }
 .agent-preview-head .icon-button { width: 24px; height: 24px; flex: none; }
-.agent-preview-scope { margin: 0; font-size: 12px; color: var(--color-text-muted); line-height: 1.45; }
+.agent-preview-scope { margin: 0; font-size: var(--text-footnote); color: var(--color-text-muted); line-height: 1.45; }
 .agent-preview-activity {
   margin: 0;
   padding: 6px 8px;
-  border-radius: 7px;
+  border-radius: var(--radius-xs);
   background: var(--color-surface-muted);
-  font-size: 12px;
+  font-size: var(--text-footnote);
 }
 .agent-preview-metrics {
   display: grid;
@@ -106,11 +106,11 @@
 }
 .agent-preview-metrics > div {
   padding: 6px 7px;
-  border-radius: 7px;
+  border-radius: var(--radius-xs);
   background: var(--color-surface-muted);
 }
-.agent-preview-metrics dt { font-size: 10.5px; color: var(--color-text-muted); }
-.agent-preview-metrics dd { margin: 2px 0 0; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.agent-preview-metrics dt { font-size: var(--text-caption); color: var(--color-text-muted); }
+.agent-preview-metrics dd { margin: 2px 0 0; font-size: var(--text-callout); font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; }
 .agent-preview-foot {
   display: flex;
   align-items: center;
@@ -132,10 +132,10 @@
   .agent-replay .p5-replay { flex-wrap: wrap; }
   .agent-preview-card { top: auto; right: auto; left: var(--floor-inset); bottom: calc(var(--floor-inset) + 60px); width: min(332px, calc(100% - var(--floor-inset) * 2)); }
 }
-.p5-message-action { margin: 4px 0; font-size: 12px; color: var(--color-text-muted); }
+.p5-message-action { margin: 4px 0; font-size: var(--text-footnote); color: var(--color-text-muted); }
 .huddle-replay { margin-top: 10px; }
 .huddle-bubbles { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow: auto; }
-.huddle-bubbles li { display: grid; gap: 2px; padding: 7px 10px; border-radius: 10px 10px 10px 2px; background: var(--color-surface-muted); font-size: 12px; transition: opacity 200ms ease; }
-.huddle-bubbles li strong { font-size: 11px; color: var(--color-text-muted); }
+.huddle-bubbles li { display: grid; gap: 2px; padding: 7px 10px; border-radius: 10px 10px 10px 2px; background: var(--color-surface-muted); font-size: var(--text-footnote); transition: opacity var(--motion-fast); }
+.huddle-bubbles li strong { font-size: var(--text-caption); color: var(--color-text-muted); }
 .huddle-bubbles li[aria-current] { background: var(--color-accent-soft); box-shadow: inset 3px 0 0 var(--color-accent); }
 .huddle-bubbles li[data-dim] { opacity: 0.45; }

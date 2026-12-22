@@ -1,3 +1,4 @@
+import { Icon } from "../../shell/icons";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useGuide } from "../guide/guide-store";
@@ -244,7 +245,8 @@ function PingScreen({ launcher, onOpen, open, setOpen, requestedThread, since, s
     data-tooltip-align={ping.x < 32 ? "left" : viewport.width - ping.x < pingWidth + 32 ? "right" : undefined}>
     <DurianPrincess launcher={launcher} expanded={open}
       listenDirection={guideGaze ?? (open && listening ? composerGaze[placement.side] : undefined)}
-      sending={sending} onActivate={activate} onMove={movePing} />
+      sending={sending} guideAt={followingGuide ? guideAt : null} notice={open ? null : pending[0]?.shownAt}
+      onActivate={activate} onMove={movePing} />
     <ConversationPreview selected={selected} threads={orderInbox.data ?? inbox.data ?? []} ping={ping} viewport={viewport}
       since={since} seen={seen} watched={watched} onWatch={onWatch} pending={pending} setPending={setPending} open={open}
       onOpen={(thread) => {
@@ -270,7 +272,7 @@ function PingScreen({ launcher, onOpen, open, setOpen, requestedThread, since, s
         <h2>{t("Chat with Ping")}</h2>
         <button type="button" className="button button-small" onClick={() => void newChat()}
           disabled={newPending}>{t("New chat")}</button>
-        <button className="icon-button" type="button" onClick={dismiss} aria-label={t("Close composer")}>×</button>
+        <button className="icon-button" type="button" onClick={dismiss} aria-label={t("Close composer")}><Icon name="close" size={16} /></button>
       </header>
       {(openPage || selected) && <p className="ping-open-page small muted">
         {openOrder?.order_number ? t("Looking at {order}", { order: openOrder.order_number }) : openPage && t(openPage.title)}

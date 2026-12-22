@@ -1,13 +1,11 @@
-.live-connection { display: flex; align-items: center; gap: var(--space-2); flex: none; font-size: 12px; }
+.live-connection { display: flex; align-items: center; gap: var(--space-2); flex: none; font-size: var(--text-footnote); }
 .live-connection [role="status"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 30px;
   height: 30px;
-  border-radius: 999px;
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-muted);
+  border-radius: var(--radius-full);
   color: var(--color-text);
 }
 .live-connection i { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--color-warning); }

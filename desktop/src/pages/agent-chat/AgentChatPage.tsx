@@ -1,3 +1,4 @@
+import { Icon } from "../../shell/icons";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "../../api/client";
 import { ConfirmDialog } from "../../components/Dialog";
@@ -196,7 +197,7 @@ export function AgentChatPage() {
           {conversationOpen && <button type="button" className="button button-small agent-chat-back" disabled={creation.isPending} onClick={() => {
             focusNext.current = "list";
             selectTab(tab);
-          }}><span aria-hidden="true">← </span>{t("Back to chats")}</button>}
+          }}><Icon name="chevron-left" size={15} />{t("Back to chats")}</button>}
           <div className="agent-chat-heading-group">
             <div className="agent-chat-heading-actions">
               <h2 id="agent-chat-heading" ref={heading} tabIndex={-1}>{selected ? title(selected) : t("Conversation")}</h2>
@@ -220,10 +221,11 @@ export function AgentChatPage() {
             includeNotices={Boolean(selected.order_id)} readOnly={selected.archived}
             prompt={prompt?.threadId === selected.id ? prompt : undefined}
             targetMessage={requestedMessage ?? undefined} targetNavigation={location.key} />
-          : !creation.isError && !threads.isError && <p className="agent-chat-state muted" role={conversationOpen ? "status" : undefined}>
-            {t(!conversationOpen ? "Choose a conversation" : orderId || threads.isPending || emailLink
-              ? "Opening conversation…" : "Conversation not found")}
-          </p>}
+          : !creation.isError && !threads.isError && <div className="empty-page" role={conversationOpen ? "status" : undefined}>
+            <Icon name="chat" />
+            <p>{t(!conversationOpen ? "Choose a conversation" : orderId || threads.isPending || emailLink
+              ? "Opening conversation…" : "Conversation not found")}</p>
+          </div>}
       </section>
     </div>
   </div>;
