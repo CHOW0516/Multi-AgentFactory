@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useThemeStore } from "../theme/theme-store";
+import { revealTheme } from "../theme/theme-reveal";
 import { useCan } from "../components/roles";
 import { apiFetch, queryClient } from "../api/client";
 import type { AttentionItem } from "../api/types";
@@ -134,14 +135,17 @@ export function Layout({ routes, children }: { routes: PageRoute[]; children: Re
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  async function toggleTheme() {
+  async function toggleTheme(button: Element) {
     setSavingTheme(true);
     const next = theme === "light" ? "dark" : "light";
+    const shown = revealTheme(next, button);
     try {
       const saved = await apiFetch<Preferences>("/me/preferences", { method: "PATCH", body: { theme: next } });
+      await shown;
       queryClient.setQueryData(preferenceKey(user?.id), saved);
       if (useAuthStore.getState().user?.id === user?.id) useThemeStore.getState().setTheme(saved.theme);
     } catch {
+      await shown;
       if (useAuthStore.getState().user?.id === user?.id) useThemeStore.getState().setTheme(next);
     } finally { setSavingTheme(false); }
   }
@@ -185,7 +189,7 @@ export function Layout({ routes, children }: { routes: PageRoute[]; children: Re
 
         <div className="shell-topbar-right">
           {rightGlobals.map(({ name, Component }) => <Component key={name} />)}
-          <button className="icon-button" type="button" onClick={() => void toggleTheme()} disabled={savingTheme}
+          <button className="icon-button" type="button" onClick={(event) => void toggleTheme(event.currentTarget)} disabled={savingTheme}
             aria-label={t(theme === "light" ? "Switch to dark theme" : "Switch to light theme")}
             data-tooltip={t(theme === "light" ? "Dark theme" : "Light theme")}>
             <Icon name={theme === "light" ? "moon" : "sun"} size={17} />

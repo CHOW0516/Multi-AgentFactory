@@ -19,10 +19,15 @@ export interface Pose {
   stem: number;
   feet: number;
   dizzy: number;
+  blush: number;
+  /** One eye shut, 0 to 1. */
+  wink: number;
+  /** Off the ground for good: no shadow, 0 to 1. */
+  aloft: number;
 }
 export const REST: Pose = {
   x: 0, y: 0, roll: 0, yaw: 0, pitch: 0, stretch: 1, lookX: 0, lookY: 0, lid: 0, cheer: 0, brow: 0,
-  pupil: 1, smile: 1, mouth: 0, stem: 0, feet: 0, dizzy: 0,
+  pupil: 1, smile: 1, mouth: 0, stem: 0, feet: 0, dizzy: 0, blush: 0, wink: 0, aloft: 0,
 };
 
 const VERTEX = `#version 300 es
@@ -43,7 +48,7 @@ in vec3 vNormal; in vec3 vColour; in vec3 vLocal; in vec3 vWorld;
 uniform float uLine; uniform int uPart; uniform float uSide; uniform float uTime;
 uniform vec4 uEye;    // look x, look y, lid, cheer
 uniform vec4 uFace;   // brow, pupil, smile, mouth
-uniform float uDizzy;
+uniform float uDizzy; uniform vec2 uMore;  // blush, wink
 out vec4 colour;
 const vec3 INK = vec3(0.055, 0.17, 0.05);
 float edge(float d) { float w = fwidth(d); return smoothstep(w, -w, d); }
@@ -60,6 +65,7 @@ void main() {
     float front = step(0.0, vLocal.z);
     vec2 cheek = vec2(abs(p.x) - 0.47, p.y - 0.0);
     c = mix(c, vec3(0.68, 0.96, 0.67), front * edge(length(cheek) - 0.105));
+    c = mix(c, vec3(0.98, 0.5, 0.47), front * uMore.x * 0.85 * smoothstep(0.17, 0.07, length(cheek)));
     // Mouth: a line that opens into a lens
     vec2 m = p - vec2(0.0, -0.05);
     float w = 0.125 + uFace.w * 0.03, t = clamp(m.x / w, -1.0, 1.0);
@@ -73,6 +79,7 @@ void main() {
   }
   if (uPart == 1) {
     vec2 p = vLocal.xy;
+    float shut = max(uEye.z, uSide > 0.0 ? uMore.y : 0.0);
     vec2 centre = vec2(uEye.x * 0.5 - uSide * 0.12, uEye.y * 0.46 - 0.02);
     float spin = uDizzy * uTime * 9.0;
     centre += uDizzy * 0.24 * vec2(cos(spin), sin(spin * uSide));
@@ -85,8 +92,8 @@ void main() {
     c = mix(c, vec3(1.0), 0.85 * edge(length((q - vec2(0.38, -0.42)) ) - 0.13));
     // Lids meet on one seam, which curves down in sleep and up in a smile
     float seam = -0.12 + (0.34 - uEye.w * 0.75) * p.x * p.x + uEye.w * 0.2;
-    float upper = mix(1.25, seam, uEye.z) + uFace.x * p.x * uSide * (1.0 - uEye.z) * 0.5 - abs(uFace.x) * 0.34 * (1.0 - uEye.z);
-    float lower = mix(-1.25 + uEye.w * 0.62 - uEye.w * p.x * p.x * 0.3, seam, uEye.z);
+    float upper = mix(1.25, seam, shut) + uFace.x * p.x * uSide * (1.0 - shut) * 0.5 - abs(uFace.x) * 0.34 * (1.0 - shut);
+    float lower = mix(-1.25 + uEye.w * 0.62 - uEye.w * p.x * p.x * 0.3, seam, shut);
     float open = max(p.y - upper, lower - p.y);
     vec3 lid = vec3(0.6, 0.8, 0.15);
     c = mix(mix(lid, INK, edge(open - 0.075)), c, edge(open));
@@ -140,7 +147,7 @@ export function createPainter(canvas: HTMLCanvasElement): Painter | null {
     return null;
   }
   gl.useProgram(program);
-  const at = Object.fromEntries(["uModel", "uView", "uLine", "uPart", "uSide", "uTime", "uEye", "uFace", "uDizzy"]
+  const at = Object.fromEntries(["uModel", "uView", "uLine", "uPart", "uSide", "uTime", "uEye", "uFace", "uDizzy", "uMore"]
     .map((name) => [name, gl.getUniformLocation(program, name)]));
 
   const model = buildModel();
@@ -190,6 +197,7 @@ export function createPainter(canvas: HTMLCanvasElement): Painter | null {
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.uniform1f(at.uTime, time);
       gl.uniform1f(at.uDizzy, pose.dizzy);
+      gl.uniform2f(at.uMore, pose.blush, pose.wink);
       gl.uniform4f(at.uEye, pose.lookX, pose.lookY, pose.lid, pose.cheer);
       gl.uniform4f(at.uFace, pose.brow, pose.pupil, pose.smile, pose.mouth);
 
@@ -199,7 +207,7 @@ export function createPainter(canvas: HTMLCanvasElement): Painter | null {
       gl.disable(gl.CULL_FACE);
       gl.uniform1f(at.uLine, 0);
       gl.uniform1i(at.uPart, 4);
-      const spread = 1 / (1 + lift * 1.1);
+      const spread = Math.max(0, 1 - pose.aloft) / (1 + lift * 1.1);
       gl.uniformMatrix4fv(at.uModel, false, chain(move(pose.x, 0, 0), scale(0.8 * spread, 0.13 * spread, 1)));
       gl.drawArrays(gl.TRIANGLES, model.vertices.length / 9, 6);
       gl.disable(gl.BLEND);
