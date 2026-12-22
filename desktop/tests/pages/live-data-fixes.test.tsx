@@ -5,7 +5,9 @@ import type { PlanOptionOut, TimelineEntry } from "../../src/api/types";
 import { addDays, todayIso } from "../../src/components/format";
 import { PlanComparison } from "../../src/components/PlanComparison";
 import { StatusChange } from "../../src/components/StatusChange";
+import { RecommendedPlanSummary } from "../../src/pages/approval-detail/ApprovalPackView";
 import { Timeline } from "../../src/pages/order-detail/Timeline";
+import { logInAs } from "./helpers";
 
 const stateEntry = (minute: number, before: string | null, after: string): TimelineEntry => ({
   at: `2026-12-02T05:${String(minute).padStart(2, "0")}:00Z`, kind: "state_change", title: "state_changed",
@@ -54,4 +56,14 @@ it("warns when the plan would finish on a day that has passed, but not today", (
   expect(view.container).toHaveTextContent("This date has passed");
   view.rerender(<PlanComparison orderNumber="SO-1" promisedDate={null} dueDate={due} option={option(addDays(todayIso(), 1))} />);
   expect(view.container).not.toHaveTextContent("This date has passed");
+});
+
+it("shows the margin as an amount of money, not a percentage", () => {
+  logInAs("manager");
+  const option = {
+    id: "plan-1", option_type: "delay", finish_date: "2027-01-06", impacted_orders: [], overtime_hours: "0", extra_cost: "0", margin: "-249187.33", explanation: null,
+  } as unknown as PlanOptionOut;
+  const { container } = render(<RecommendedPlanSummary option={option} />);
+  expect(container).toHaveTextContent("MYR -249,187.33");
+  expect(container).not.toHaveTextContent("%");
 });
