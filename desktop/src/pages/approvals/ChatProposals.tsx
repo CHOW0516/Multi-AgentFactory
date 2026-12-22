@@ -132,6 +132,17 @@ export function ProposalChanges({ proposal }: { proposal: ActionProposal }) {
       {change.note && <p className="small muted">{change.note}</p>}
     </div>;
   }
+  if (proposal.kind === "send_reply") {
+    const { change } = proposal;
+    return <div className="stack">
+      <dl className="row">
+        <div><dt>{t("To")}</dt><dd>{change.recipient}</dd></div>
+        <div><dt>{t("Subject")}</dt><dd>{change.subject}</dd></div>
+      </dl>
+      <pre style={{ whiteSpace: "pre-wrap", fontFamily: "inherit", margin: 0 }}>{change.body}</pre>
+      {change.on_po_thread && <p className="small muted">{t("Sent as a reply on the customer's PO email.")}</p>}
+    </div>;
+  }
   if (proposal.kind === "send_email") {
     const { change } = proposal;
     return <div className="stack">

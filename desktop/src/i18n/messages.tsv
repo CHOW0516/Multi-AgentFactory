@@ -1351,3 +1351,6 @@ Back to inbox	返回收件箱	Kembali ke peti masuk
 Search mail, PO, customer or SO number	搜索邮件、PO、客户或 SO 编号	Cari mel, PO, pelanggan atau nombor SO
 What the Order agent read from this email	订单助手从这封邮件读到的内容	Apa yang ejen Pesanan baca daripada e-mel ini
 Sent by Gmail, on the same thread	已通过 Gmail 在同一邮件串中发送	Dihantar melalui Gmail, dalam bebenang yang sama
+Send customer reply	发送客户回复	Hantar balasan pelanggan
+Sent as a reply on the customer's PO email.	作为客户采购订单邮件的回复发送。	Dihantar sebagai balasan pada e-mel PO pelanggan.
+Sent to the customer by Gmail. The order is marked as replied.	已通过 Gmail 发送给客户。订单已标记为已回复。	Dihantar kepada pelanggan melalui Gmail. Pesanan ditanda sebagai sudah dibalas.

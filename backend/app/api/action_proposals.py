@@ -17,7 +17,15 @@ from app.api.approvals import allowed as approval_allowed
 from app.api.approvals import decide_approval, options_for
 from app.api.materials import lock_material, record_cycle_count
 from app.api.order_diagnosis import confirm_blockers
-from app.api.orders import confirm_field_review, field_revision, locked_run
+from app.api.orders import (
+    REPLY_STATES,
+    ReplyApproval,
+    confirm_field_review,
+    field_revision,
+    latest_message,
+    locked_run,
+    send_reply_by_gmail,
+)
 from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import get_session
@@ -145,6 +153,7 @@ KIND_CAPABILITY = {
     "approve_plan": "approvals.decide",
     "add_part": "master_data.manage",
     "calibrate_routing": "master_data.manage",
+    "send_reply": "email.send",
 }
 
 
@@ -156,6 +165,13 @@ def check_kind(user, kind) -> None:
     if kind == "send_email":
         if not (has(user, "email.send") and has(user, "email.view")):
             raise HTTPException(403, "Your department cannot send email")
+        return
+    if kind == "send_reply":
+        # Same people as the order page's Send by Gmail button.
+        if not all(has(user, capability) for capability in (
+            "orders.review", "orders.view", "prices.view", "email.view", "email.send"
+        )):
+            raise HTTPException(403, "Your department cannot send customer replies")
         return
     if not has(user, "assistant.actions") or not has(user, KIND_CAPABILITY[kind]):
         raise HTTPException(403, "Your department cannot make this change")
@@ -221,7 +237,7 @@ async def draft(
         change = {"outbound_id": str(email.id), "recipient": email.recipient, "subject": email.subject,
                   "body": email.body, "document_ids": email.document_ids,
                   "delivery_policy": "At-most-once automatically. Unknown delivery is reconciled, never automatically resent."}
-    elif kind in ("confirm_fields", "approve_plan", "add_part", "reuse_design"):
+    elif kind in ("confirm_fields", "approve_plan", "add_part", "reuse_design", "send_reply"):
         order = (
             await by_code(session, Order, Order.order_number, request.order_number)
             if request.order_number
@@ -238,6 +254,8 @@ async def draft(
             baseline, change = await preview_reuse(session, order, await find_run(session, order.id), request)
         elif kind == "confirm_fields":
             baseline, change = await preview_confirm_fields(session, order)
+        elif kind == "send_reply":
+            baseline, change = await preview_send_reply(session, order)
         elif kind == "add_part":
             baseline, change = await preview_add_part(session, order, request)
         else:
@@ -372,6 +390,65 @@ async def preview_reuse(session, order, run, request):
                 "decision": meta.get("reuse_decision"), "draft": meta.get("design_draft"),
                 "documents": meta.get("design_documents", [])}
     return baseline, change
+
+
+async def preview_send_reply(session, order):
+    from app.mail.outbound import gmail_ready, reply_recipient
+
+    try:
+        message = await latest_message(session, order.id)
+    except HTTPException:
+        raise ValueError(f"{order.order_number} has no customer reply drafted yet.") from None
+    if message.status != "draft":
+        raise ValueError(f"The reply for {order.order_number} was already sent.")
+    if order.status not in REPLY_STATES:
+        raise ValueError(f"{order.order_number} is not waiting for a customer reply (it is {order.status}).")
+    if not await gmail_ready(session):
+        raise ValueError("The shared Gmail mailbox is not connected. Reconnect it in Settings, Mailbox.")
+    inbound, recipient = await reply_recipient(session, order)
+    if recipient is None:
+        raise ValueError("The customer has no email address. Add one in master data, or send it yourself.")
+    subject = ("Re: " + inbound.subject).replace("\r", " ").replace("\n", " ")[:300] if inbound else message.subject
+    baseline = {"message_id": str(message.id), "recipient": recipient}
+    change = {"po_number": order.po_number, "recipient": recipient, "subject": subject,
+              "body": message.draft_text, "on_po_thread": inbound is not None}
+    return baseline, change
+
+
+async def decide_reply(session, proposal, user, decision):
+    """Ping's Send customer reply card. Same send as the order page button: at most once, then the order moves on."""
+    proposal.decided_at, proposal.decided_by = datetime.now(UTC), user.id
+    if decision == "reject":
+        proposal.status = "rejected"
+    else:
+        approval = ReplyApproval(
+            message_id=UUID(proposal.baseline["message_id"]), recipient=proposal.baseline["recipient"],
+            subject=proposal.change["subject"], draft_text=proposal.change["body"],
+        )
+        try:
+            await send_reply_by_gmail(session, user, proposal.target_id, approval)
+        except HTTPException as problem:
+            # The send helper may have committed; reload the proposal before changing it.
+            proposal = await get_proposal(session, proposal.id, lock=True)
+            proposal.decided_at, proposal.decided_by = datetime.now(UTC), user.id
+            if problem.status_code == 502:
+                proposal.result = {"error": problem.detail}  # Google refused, nothing sent: Send can be pressed again.
+            else:
+                proposal.status, proposal.result = "stale", {"reason": problem.detail}
+            await write_audit(session, user, "decide_action", "action_proposal", proposal.id,
+                              after={"decision": decision, "kind": "send_reply", "status": proposal.status})
+            emit(session, "event.chat.proposal_changed", {"proposal_id": proposal.id, "kind": "send_reply"})
+            await session.commit()
+            raise
+        proposal = await get_proposal(session, proposal.id, lock=True)
+        proposal.decided_at, proposal.decided_by = datetime.now(UTC), user.id
+        proposal.status, proposal.result = "applied", {"status": "sent"}
+        emit(session, "event.factory_action.applied", {"kind": "send_reply"})
+    await write_audit(session, user, "decide_action", "action_proposal", proposal.id,
+                      after={"decision": decision, "kind": "send_reply", "status": proposal.status})
+    emit(session, "event.chat.proposal_changed", {"proposal_id": proposal.id, "kind": "send_reply"})
+    await session.commit()
+    return proposal
 
 
 async def preview_confirm_fields(session, order):
@@ -634,6 +711,11 @@ async def decide_bundle(
             from app.mail.outbound import decide_email
 
             await decide_email(session, proposal, user, body.decision)
+        elif proposal.kind == "send_reply":
+            try:
+                await decide_reply(session, proposal, user, body.decision)
+            except HTTPException:
+                pass  # The card shows the reason; the other proposals still get decided.
         else:
             if await _apply_decision_on_locked_proposal(session, proposal, body.decision, user):
                 flushed_orders.append(proposal.target_id)
@@ -681,6 +763,8 @@ async def decide(
         raise HTTPException(403, "Your department cannot review email content")
     if proposal.status != "pending":
         return proposal
+    if proposal.kind == "send_reply":
+        return await decide_reply(session, proposal, user, body.decision)
     if proposal.kind == "send_email":
         from app.mail.outbound import decide_email
         try:

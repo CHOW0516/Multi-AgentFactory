@@ -15,15 +15,18 @@ beforeEach(() => {
   useAuthStore.setState({ user: { id: "admin", role: "admin" } as UserOut, token: "unused-app-session" });
   window.factoryGoogleMail = { connect: vi.fn().mockResolvedValue(undefined), cancel: vi.fn().mockResolvedValue(undefined) };
 });
-function view() {
-  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}><MemoryRouter><MailboxTab /></MemoryRouter></QueryClientProvider>);
+function view(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })) {
+  return render(<QueryClientProvider client={queryClient}><MemoryRouter><MailboxTab /></MemoryRouter></QueryClientProvider>);
 }
 it("shows expired status and a reconnect path without exposing credentials", async () => {
-  view();
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+  view(queryClient);
   expect(await screen.findByText("organisation@example.invalid")).toBeInTheDocument();
   expect(screen.getByRole("alert")).toHaveTextContent("expired");
   fireEvent.click(screen.getByRole("button", { name: "Reconnect Google" }));
   await waitFor(() => expect(window.factoryGoogleMail!.connect).toHaveBeenCalledOnce());
+  await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ["mailbox"] }));
   expect(screen.queryByText(/refresh_token|access_token|client_secret/)).not.toBeInTheDocument();
 });
 it("is absent for non-admin users and makes no mailbox request", () => {

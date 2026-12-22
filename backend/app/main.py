@@ -6,9 +6,11 @@ import logging
 import os
 import pkgutil
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 import app.api as api_package
 from app.core.config import settings
@@ -70,7 +72,22 @@ def create_app() -> FastAPI:
     for module_name, router in discover_routers():
         application.include_router(router, prefix="/api")
         logger.debug("Included router from app.api.%s", module_name)
+    desktop_ui_dir = Path(settings.desktop_ui_dir)
+    if (desktop_ui_dir / "index.html").is_file():
+        application.mount("/app", DesktopUiFiles(directory=desktop_ui_dir, html=True), name="desktop-ui")
+        logger.info("Serving desktop screens from %s at /app/", desktop_ui_dir)
     return application
+
+
+class DesktopUiFiles(StaticFiles):
+    """Built desktop screens. index.html and version.json are never cached, so a new deploy shows at once.
+    Other files have content hashes in their names, so normal caching is safe."""
+
+    def file_response(self, full_path, stat_result, scope, status_code=200):
+        response = super().file_response(full_path, stat_result, scope, status_code)
+        if Path(full_path).name in {"index.html", "version.json"}:
+            response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 app = create_app()

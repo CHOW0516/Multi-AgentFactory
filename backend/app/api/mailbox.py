@@ -100,6 +100,15 @@ async def conversation_page(session, page, page_size, search, order_id):
     return received, sent, len(keys) > page_size
 
 
+@router.post('/mailbox/sync')
+async def mailbox_sync(user=Depends(require('email.view'))):
+    """Pull new Gmail mail now (e.g. right after switching accounts) instead of waiting for the poller."""
+    from app.mail.sync import poll_once  # no-op unless the mail source is Gmail; skips if a poll is running
+
+    await poll_once()
+    return {'ok': True}
+
+
 @router.get('/mailbox/threads')
 async def mailbox_threads(
     session=Depends(get_session), user=Depends(require('email.view')),

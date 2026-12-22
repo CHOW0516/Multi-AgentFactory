@@ -147,6 +147,7 @@ export function MailboxPage() {
   const list = useQuery({
     queryKey: ["mailbox", "threads", filter], refetchInterval: 60_000,
     queryFn: async ({ signal }) => {
+      if (!filter) await apiFetch("/mailbox/sync", { method: "POST", signal }).catch(() => undefined);
       const first = await apiFetch<ThreadList>(filter ? `/mailbox/threads?${filter}` : "/mailbox/threads", { signal });
       if (!first.has_more || !filter || orderId) return first;
       const found = new Map(first.threads.map(thread => [thread.id, thread]));

@@ -9,8 +9,10 @@ import { ErrorState } from "./components/QueryState";
 import "./theme/global.css";
 import { initTheme } from "./theme/theme-store";
 import { useLocale } from "./i18n/locale";
+import { startUiUpdateChecks } from "./shell/ui-updates";
 
 initTheme();
+startUiUpdateChecks();
 document.documentElement.lang = useLocale.getState().language;
 const router = createHashRouter([{
   path: "*", element: <App />,

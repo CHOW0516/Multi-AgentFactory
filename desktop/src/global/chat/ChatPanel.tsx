@@ -52,7 +52,7 @@ function PurchaseOrderUpdate({ entry, onNavigate, compact }: {
   </NoticeCard>;
 }
 
-export function OneTapActions({ proposalId }: { proposalId: string }) {
+export function OneTapActions({ proposalId, applyLabel = "Apply" }: { proposalId: string; applyLabel?: string }) {
   const t = useText();
   const decide = useDecideProposal(proposalId);
   return <>
@@ -60,7 +60,7 @@ export function OneTapActions({ proposalId }: { proposalId: string }) {
     <div className="row">
       <button type="button" className="button" disabled={decide.isPending} onClick={() => decide.mutate("reject")}>{t("Reject proposal")}</button>
       <button type="button" className="button button-primary" data-testid="chat-proposal-apply" disabled={decide.isPending}
-        onClick={() => decide.mutate("approve")}>{decide.isPending ? t("Saving…") : t("Apply")}</button>
+        onClick={() => decide.mutate("approve")}>{decide.isPending ? t("Saving…") : t(applyLabel)}</button>
     </div>
   </>;
 }
@@ -72,15 +72,19 @@ export function ProposalCard({ proposal, onNavigate }: { proposal: ActionProposa
     title={`${t(proposalLabels[proposal.kind])} · ${proposal.target_label}`}
     detail={proposal.status === "pending" ? undefined : t(proposalStatusLabel(proposal))}
     action={proposal.status === "pending" && oneTapKinds.includes(proposal.kind)
-      ? <OneTapActions proposalId={proposal.id} />
+      ? <OneTapActions proposalId={proposal.id} applyLabel={proposal.kind === "send_reply" ? "Send by Gmail" : "Apply"} />
       : <Link className="button button-small" to={`/approvals?proposal=${proposal.id}`} onClick={onNavigate}>{t("Review proposal")}</Link>}>
     {proposal.source === "proactive" && <span className="badge">{t("Proactive")}</span>}
     <ProposalConflicts proposal={proposal} />
-    {(proposal.kind === "add_part" || proposal.kind === "reuse_design" || proposal.kind === "calibrate_routing") && proposal.status === "pending" && (
+    {(proposal.kind === "add_part" || proposal.kind === "reuse_design" || proposal.kind === "calibrate_routing" || proposal.kind === "send_reply") && proposal.status === "pending" && (
       <ProposalChanges proposal={proposal} />
     )}
     {proposal.kind === "reuse_design" && proposal.status === "applied" &&
       <p>{t("DFM approved. The material check has been requested.")}</p>}
+    {proposal.kind === "send_reply" && proposal.status === "applied" &&
+      <p>{t("Sent to the customer by Gmail. The order is marked as replied.")}</p>}
+    {proposal.kind === "send_reply" && proposal.status === "pending" && proposal.result?.error &&
+      <p className="error-text" role="alert">{proposal.result.error}</p>}
     {proposal.status === "stale" && proposal.result?.reason && <p className="error-text" role="alert">{proposal.result.reason}</p>}
   </NoticeCard>;
 }
