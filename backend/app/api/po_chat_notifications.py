@@ -11,7 +11,7 @@ from app.api.history import show_notification
 from app.core.config import settings
 from app.core.permissions import has
 from app.models import (
-    FINISHING_STATES, Approval, AuditLog, ChatThread, CustomerMessage, Material, Notification, Order, OutboundEmail, ScheduleSlot, WorkflowRun,
+    Approval, AuditLog, ChatThread, CustomerMessage, Material, Notification, Order, OutboundEmail, ScheduleSlot, WorkflowRun,
 )
 from app.orchestrator.chat_threads import po_thread, thread_access
 from app.orchestrator.design import drawing_issue
@@ -41,8 +41,7 @@ STATE_EVENTS = {
     "MATERIALS_WAITING": "materials_shortage",
     "SCHEDULE_BLOCKED": "schedule_blocked",
     "IN_PRODUCTION": "production_started",
-    "FINAL_CHECK": "production_completed",
-    "COMPLETED": "order_completed",
+    "COMPLETED": "production_completed",
 }
 
 
@@ -169,8 +168,6 @@ async def recorded_updates(session, user, order, audits, approvals):
                 shortages = []
             if state in STATE_EVENTS and state != previous:
                 kind = STATE_EVENTS[state]
-                if kind == "order_completed" and previous not in FINISHING_STATES:
-                    kind = "production_completed"  # Closed before the final check and delivery steps existed.
                 details = {}
                 if kind == "materials_shortage":
                     known = after.get("shortages", shortages) or []

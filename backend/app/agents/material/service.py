@@ -162,7 +162,7 @@ async def subtract_issued(session: AsyncSession, required: dict[UUID, dict[UUID,
         needs = required[order_id]
         if material_id in needs and balance < ZERO:
             needs[material_id] = max(ZERO, needs[material_id] + balance)
-    # Once the store records what was really used, nothing is left to reserve, even if it was under the BOM.
+    # Once the material was taken out of stock, nothing is left to reserve, even if it was under the BOM.
     for order_id in await session.scalars(
         select(Order.id).where(Order.id.in_(required), Order.material_recorded_at.is_not(None))
     ):
@@ -490,20 +490,8 @@ def material_need(material, needed, stock, available, held, supplier, now, warni
         last_counted_at=material.last_counted_at), warnings
 
 
-async def material_statuses(session, order_ids, now=None):
-    """Fresh page-sized inventory projection: a fixed number of queries, including competing holds."""
-    from collections import defaultdict
-    from decimal import ROUND_CEILING
-    from zoneinfo import ZoneInfo
-
-    from app.api.settings import effective_settings
-    from app.core.config import settings
-    from app.models import SupplierItem
-
-    now = now or datetime.now(UTC)
-    if not order_ids:
-        return {}
-    today = now.astimezone(ZoneInfo(settings.app_timezone)).date()
+async def planned_material(session, order_ids) -> dict[UUID, dict[UUID, Decimal]]:
+    """What each order needs by its design or bill of materials, before anything was issued."""
     required = defaultdict(dict)
     rows = await session.execute(
         select(OrderLine.order_id, BomLine.material_id,
@@ -517,6 +505,16 @@ async def material_statuses(session, order_ids, now=None):
     for run in await session.scalars(select(WorkflowRun).where(WorkflowRun.order_id.in_(order_ids))):
         if design := approved_design(run):
             required[run.order_id] = design_requirements(design)
+    return required
+
+
+async def material_statuses(session, order_ids, now=None):
+    """Fresh page-sized inventory projection: a fixed number of queries, including competing holds."""
+    now = now or datetime.now(UTC)
+    if not order_ids:
+        return {}
+    today = now.astimezone(ZoneInfo(settings.app_timezone)).date()
+    required = await planned_material(session, order_ids)
     await subtract_issued(session, required)
     ids = {key for needs in required.values() for key in needs}
     materials = list(await session.scalars(select(Material).where(Material.id.in_(ids)).order_by(Material.code)))

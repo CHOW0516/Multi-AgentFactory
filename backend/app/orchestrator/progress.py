@@ -1,6 +1,5 @@
 """Order progress, derived from workflow and business facts; never persisted as another workflow."""
 
-from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -10,7 +9,6 @@ from sqlalchemy.orm import aliased
 
 from app.core.config import settings
 from app.models import (
-    FINISHING_STATES,
     AgentMessage,
     Approval,
     AuditLog,
@@ -29,10 +27,9 @@ from app.schemas.api import BlockerOut, MaterialStatusOut, OrderProgress, StageO
 
 from .read_models import material_statuses
 
-STAGES = ("po_review", "designing", "materials", "schedule", "production", "final_check", "delivery")
-# People do the last two steps, so no agent is named for them.
-AGENTS = ("order", "planning", "material", "planning", "plc", None, None)
-LABELS = dict(zip(STAGES, ("PO review", "Designing (DFM)", "Materials", "Schedule", "Production", "Final check", "Delivery"), strict=True))
+STAGES = ("po_review", "designing", "materials", "schedule", "production")
+AGENTS = ("order", "planning", "material", "planning", "plc")
+LABELS = dict(zip(STAGES, ("PO review", "Designing (DFM)", "Materials", "Schedule", "Production"), strict=True))
 STATE_STAGE = {
     "RECEIVED": "po_review",
     "EXTRACTED": "po_review",
@@ -53,9 +50,9 @@ STATE_STAGE = {
     "REPLY_DRAFTED": "schedule",
     "CUSTOMER_REPLIED": "production",
     "IN_PRODUCTION": "production",
-    "FINAL_CHECK": "final_check",
-    "READY_TO_DELIVER": "delivery",
-    "COMPLETED": "delivery",
+    "FINAL_CHECK": "production",  # old steps, still in the history of some orders
+    "READY_TO_DELIVER": "production",
+    "COMPLETED": "production",
 }
 TASK_STAGES = {
     "extract_document": "po_review",
@@ -87,11 +84,6 @@ TASK_STAGES.update(
         "customer_answer": "schedule",
         "customer_reply": "schedule",
         "mark_sent": "schedule",
-        "final_check": "final_check",
-        "remove_final_check": "final_check",
-        "record_delivery": "delivery",
-        "cancel_delivery": "delivery",
-        "close_short": "delivery",
     }
 )
 TASK_LABELS = {
@@ -134,7 +126,7 @@ def stage_for(*, state=None, action=None, agent=None):
 
 def task_stage(state, task):
     stage = STATE_STAGE.get(state)
-    if stage in ("materials", "schedule", "production", "final_check", "delivery"):
+    if stage in ("materials", "schedule", "production"):
         return stage
     return stage_for(state=state, action=task.get("action"), agent=task.get("agent"))
 
@@ -352,17 +344,6 @@ def project(fact, now=None):
     if (meta.get("design_record") or {}).get("method") == "reused_design":
         stages["designing"].state = "not_required"
         stages["designing"].summary = "Existing design reused."
-    recorded = Counter(entry.action for entry in fact.audits)
-    for key, added, removed in (
-        ("final_check", "final_check", "remove_final_check"),
-        ("delivery", "record_delivery", "cancel_delivery"),
-    ):
-        has_record = recorded[added] > recorded[removed]
-        if outcome == "completed" and not has_record:
-            # Orders completed before these steps existed have no record.
-            stages[key].state, stages[key].summary = "not_required", "Not recorded for this order."
-        elif has_record and stages[key].state == "pending":
-            stages[key].state, stages[key].summary = "active", "Partly recorded."
     blockers = []
 
     def block(code, key, message, owner="person", evidence=None, state="blocked"):
@@ -464,15 +445,6 @@ def project(fact, now=None):
         if order.status == "SCHEDULE_BLOCKED":
             block("schedule_prerequisite", "schedule",
                   " ".join(meta.get("schedule_blockers") or ["Review the schedule prerequisites."]))
-        if order.status == "FINAL_CHECK":
-            block("final_check_waiting", "final_check",
-                  "Machines are finished. Count the good and rejected parts.", state="waiting")
-        if order.status == "READY_TO_DELIVER" and not meta.get("fully_delivered"):
-            block("delivery_waiting", "delivery", "Checked. Record each delivery to the customer.", state="waiting")
-        if order.status in FINISHING_STATES and any(need.needed > 0 for need in fact.material.needs):
-            block("material_use_unrecorded", current,
-                  "The store has not recorded the material used. The order cannot complete without it.",
-                  state="waiting")
         if order.status == "WAITING_CUSTOMER":
             block("customer_answer_waiting", "schedule", "Waiting for the customer answer.", state="waiting")
         if fact.replies:
@@ -533,7 +505,7 @@ def project(fact, now=None):
     if production and not outcome and not any(item.stage == "production" for item in blockers):
         stages["production"].state = (
             "done"
-            if order.status in FINISHING_STATES or all(
+            if all(
                 slot.quantity == 0 or slot.status == "done" or count is not None and count >= slot.quantity
                 for slot, count in fact.slots
             )
@@ -784,9 +756,7 @@ async def actions_for(session, fact, user, progress):
             and has(user, "orders.manage")
         ):
             add("retry", "Retry the failed step", base + "/retry")
-        if has(user, "orders.manage") or has(user, "orders.cancel") and order.status not in (
-            "IN_PRODUCTION", *FINISHING_STATES
-        ):
+        if has(user, "orders.manage") or has(user, "orders.cancel") and order.status != "IN_PRODUCTION":
             add("cancel", "Cancel order", base + "/cancel", reason=True)
     if fact.message and fact.message.status == "draft" and has(user, "orders.review"):
         from app.mail.outbound import gmail_ready

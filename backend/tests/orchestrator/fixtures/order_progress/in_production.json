@@ -47,22 +47,6 @@
     "summary": "LATHE-02: 640 / 1,200",
     "visits": 1,
     "updated_at": "2026-12-02T05:00:00Z"
-   },
-   {
-    "key": "final_check",
-    "agent": null,
-    "state": "pending",
-    "summary": "",
-    "visits": 0,
-    "updated_at": null
-   },
-   {
-    "key": "delivery",
-    "agent": null,
-    "state": "pending",
-    "summary": "",
-    "visits": 0,
-    "updated_at": null
    }
   ],
   "blockers": [],

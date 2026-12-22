@@ -47,22 +47,6 @@
     "summary": "",
     "visits": 0,
     "updated_at": null
-   },
-   {
-    "key": "final_check",
-    "agent": null,
-    "state": "pending",
-    "summary": "",
-    "visits": 0,
-    "updated_at": null
-   },
-   {
-    "key": "delivery",
-    "agent": null,
-    "state": "pending",
-    "summary": "",
-    "visits": 0,
-    "updated_at": null
    }
   ],
   "blockers": [

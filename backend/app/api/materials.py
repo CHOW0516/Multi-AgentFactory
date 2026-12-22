@@ -25,7 +25,6 @@ from app.core.db import get_session
 from app.core.permissions import has, require
 from app.models import (
     CLOSED_ORDER_STATES,
-    FINISHING_STATES,
     AuditLog,
     Material,
     Order,
@@ -130,12 +129,12 @@ async def lock_material(session: AsyncSession, material_id: UUID) -> Material:
     return rows[0]
 
 
-async def save_movement(session: AsyncSession, movement: StockMovement, user: User) -> None:
+async def save_movement(session: AsyncSession, movement: StockMovement, actor: User | str) -> None:
     session.add(movement)
     await session.flush()
     await write_audit(
         session,
-        user,
+        actor,
         "create",
         "stock_movements",
         movement.id,
@@ -153,8 +152,8 @@ async def save_movement(session: AsyncSession, movement: StockMovement, user: Us
         await notify_restored_stock(session, movement.material_id)
 
 
-async def require_free_stock(session: AsyncSession, material_id: UUID, quantity: Decimal, order_id: UUID | None):
-    """409 when stock not held for other orders cannot cover the quantity. Lock the material first."""
+async def free_stock(session: AsyncSession, material_id: UUID, order_id: UUID | None) -> Decimal:
+    """Stock that is not held for other orders. Lock the material first."""
     now = datetime.now(UTC)
     stock, held = await balances(session, [material_id], now)
     available = stock.get(material_id, ZERO) - held.get(material_id, ZERO)
@@ -164,7 +163,11 @@ async def require_free_stock(session: AsyncSession, material_id: UUID, quantity:
                 StockHold.order_id == order_id, StockHold.material_id == material_id, active_holds(now)
             )
         )
-    if quantity > available:
+    return available
+
+
+async def require_free_stock(session: AsyncSession, material_id: UUID, quantity: Decimal, order_id: UUID | None):
+    if quantity > await free_stock(session, material_id, order_id):
         raise HTTPException(409, "Insufficient unreserved stock. Refresh inventory and check other orders' holds.")
 
 
@@ -359,7 +362,7 @@ async def material_supply(
 
     # Orders that have not started production still need their material.
     open_orders = list(await session.execute(select(Order.id, Order.order_number, Order.due_date).where(
-        Order.status.not_in((*CLOSED_ORDER_STATES, "FAILED", "IN_PRODUCTION", *FINISHING_STATES)))))
+        Order.status.not_in((*CLOSED_ORDER_STATES, "FAILED", "IN_PRODUCTION")))))
     statuses = await material_statuses(session, [row.id for row in open_orders])
     needs = []
     for row in open_orders:

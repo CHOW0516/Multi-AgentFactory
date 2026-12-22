@@ -281,8 +281,6 @@ async def test_produced_progress_matches_fixture_scenario_and_shape(path, db_ses
         ("REPLY_DRAFTED", None, "schedule", None),
         ("CUSTOMER_REPLIED", None, "production", None),
         ("IN_PRODUCTION", None, "production", None),
-        ("FINAL_CHECK", None, "final_check", None),
-        ("READY_TO_DELIVER", None, "delivery", None),
         ("COMPLETED", None, None, "completed"),
         ("CANCELLED", None, None, "cancelled"),
         ("REJECTED", None, None, "rejected"),

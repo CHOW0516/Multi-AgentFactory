@@ -66,9 +66,9 @@ describe("OrderProgress across all 7 contract fixtures", () => {
 
     // All stages appear in workflow order.
     const tabs = screen.getAllByRole("tab");
-    expect(tabs).toHaveLength(7);
+    expect(tabs).toHaveLength(5);
     expect(tabs.map((tab) => tab.getAttribute("data-stage-key"))).toEqual([
-      "po_review", "designing", "materials", "schedule", "production", "final_check", "delivery",
+      "po_review", "designing", "materials", "schedule", "production",
     ]);
 
     // Freshness timestamp is displayed
@@ -129,10 +129,10 @@ describe("OrderProgress across all 7 contract fixtures", () => {
     expect(screen.getByTestId("stage-tab-po_review")).toHaveFocus();
 
     fireEvent.keyDown(screen.getByTestId("stage-tab-po_review"), { key: "End" });
-    expect(screen.getByTestId("stage-tab-delivery")).toHaveFocus();
+    expect(screen.getByTestId("stage-tab-production")).toHaveFocus();
 
-    fireEvent.keyDown(screen.getByTestId("stage-tab-delivery"), { key: "ArrowLeft" });
-    expect(screen.getByTestId("stage-tab-final_check")).toHaveFocus();
+    fireEvent.keyDown(screen.getByTestId("stage-tab-production"), { key: "ArrowLeft" });
+    expect(screen.getByTestId("stage-tab-schedule")).toHaveFocus();
   });
 
   it("uses vertical orientation below 760px", () => {

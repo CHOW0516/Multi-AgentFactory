@@ -28,7 +28,7 @@ export function OrderActions({ order }: { order: OrderDetail }) {
     },
   });
 
-  const canCancel = (canRetry || (canCancelAny && !["IN_PRODUCTION", "FINAL_CHECK", "READY_TO_DELIVER"].includes(order.status))) && !CLOSED.includes(order.status);
+  const canCancel = (canRetry || (canCancelAny && order.status !== "IN_PRODUCTION")) && !CLOSED.includes(order.status);
   return (
     <>
       {order.status === "SENDER_REVIEW" && isSales ? (

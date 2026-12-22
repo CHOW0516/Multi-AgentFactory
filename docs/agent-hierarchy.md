@@ -17,8 +17,8 @@ orchestrator still sends each task directly to the agent that does it (`orchestr
 The grouping is published as `parent` in `GET /api/agents` and shown on the Agent Map roster.
 
 Quality was retired with the QC department (migration 0009). When produced quantities
-reach the job quantity, people record the final check, the material used and the delivery; then the order
-completes. Old quality messages stay in history.
+reach the job quantity, the planned material leaves stock and the order completes; quality checks and
+delivery happen outside the app. Old quality messages stay in history.
 
 ## Ownership
 

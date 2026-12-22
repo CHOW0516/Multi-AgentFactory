@@ -1,7 +1,7 @@
 // One order's progress as a row of steps, for lists where there is no room for the full stage strip.
 import type { StageKey, StageSummary } from "../api/types";
 
-const STEPS: StageKey[] = ["po_review", "designing", "materials", "schedule", "production", "final_check", "delivery"];
+const STEPS: StageKey[] = ["po_review", "designing", "materials", "schedule", "production"];
 
 export function StageTrack({ stage }: { stage: StageSummary }) {
   const current = stage.current_stage ? STEPS.indexOf(stage.current_stage) : STEPS.length;

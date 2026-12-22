@@ -75,15 +75,7 @@ describe("orders search", () => {
 describe("diagrams", () => {
   it("fills the steps before the current stage and marks the current one", () => {
     const view = render(<StageTrack stage={{ current_stage: "schedule", state: "waiting", label: "", blocker: null }} />);
-    expect([...view.container.querySelectorAll("i")].map((step) => step.dataset.stageState)).toEqual(["done", "done", "done", "waiting", "pending", "pending", "pending"]);
-  });
-  it("shows the final check and the delivery as steps after production", () => {
-    const states = (current_stage: "production" | "final_check" | "delivery") =>
-      [...render(<StageTrack stage={{ current_stage, state: "waiting", label: "", blocker: null }} />).container.querySelectorAll("i")]
-        .slice(4).map((step) => step.dataset.stageState);
-    expect(states("production")).toEqual(["waiting", "pending", "pending"]);
-    expect(states("final_check")).toEqual(["done", "waiting", "pending"]);
-    expect(states("delivery")).toEqual(["done", "done", "waiting"]);
+    expect([...view.container.querySelectorAll("i")].map((step) => step.dataset.stageState)).toEqual(["done", "done", "done", "waiting", "pending"]);
   });
   it("shows how much material is short and when it arrives", () => {
     const need = { material_id: "m", material_code: "SS-1", material_name: "Steel", unit: "sheet", needed: "14", available: "4", held: "4", short: "10", arrives: "2026-12-28", last_counted_at: null };

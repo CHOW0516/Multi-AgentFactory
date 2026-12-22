@@ -66,7 +66,7 @@ async def test_dfm_stock_gate_and_schedule_reply(
     assert data["current_stage"] == "designing"
     assert data["design_matches"] == []
     assert [row["key"] for row in data["stages"]] == [
-        "po_review", "designing", "materials", "schedule", "production", "final_check", "delivery",
+        "po_review", "designing", "materials", "schedule", "production",
     ]
     design_path = base + "/design/drawings"
     sample = b"%PDF-1.4\n% sample engineering drawing\n"

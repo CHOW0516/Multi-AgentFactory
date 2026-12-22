@@ -36,7 +36,7 @@
     "key": "schedule",
     "agent": "planning",
     "state": "waiting",
-    "summary": "3 plan options · recommended finishes 18 Dec",
+    "summary": "3 plan options \u00b7 recommended finishes 18 Dec",
     "visits": 1,
     "updated_at": "2026-12-02T05:00:00Z"
    },
@@ -45,22 +45,6 @@
     "agent": "plc",
     "state": "pending",
     "summary": "Not started",
-    "visits": 0,
-    "updated_at": null
-   },
-   {
-    "key": "final_check",
-    "agent": null,
-    "state": "pending",
-    "summary": "",
-    "visits": 0,
-    "updated_at": null
-   },
-   {
-    "key": "delivery",
-    "agent": null,
-    "state": "pending",
-    "summary": "",
     "visits": 0,
     "updated_at": null
    }

@@ -18,7 +18,7 @@ type NoticeData = NoticeTemplates & {
 const approvalKinds = new Set([
   "approval_created", "approval_waiting", "approval_reminder", "approval_escalated",
   "field_check", "fields_need_review", "sender_review", "reply_drafted", "purchase_drafted", "schedule_approval", "dfm_choice_required",
-  "final_check", "ready_to_deliver", "material_use",
+  "material_use",
 ]);
 const issueKinds = new Set([
   "workflow_failed", "order_cancelled", "order_stuck", "behind_schedule", "email_skipped",

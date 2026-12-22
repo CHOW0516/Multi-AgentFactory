@@ -47,22 +47,6 @@
     "summary": "",
     "visits": 1,
     "updated_at": "2026-12-02T05:00:00Z"
-   },
-   {
-    "key": "final_check",
-    "agent": null,
-    "state": "done",
-    "summary": "",
-    "visits": 1,
-    "updated_at": "2026-12-02T05:00:00Z"
-   },
-   {
-    "key": "delivery",
-    "agent": null,
-    "state": "done",
-    "summary": "",
-    "visits": 1,
-    "updated_at": "2026-12-02T05:00:00Z"
    }
   ],
   "blockers": [],

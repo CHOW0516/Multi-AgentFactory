@@ -17,7 +17,7 @@ import { Timeline } from "./Timeline";
 import { DesignReview } from "./DesignReview";
 import { MaterialSummary } from "./MaterialSummary";
 
-export const STAGE_KEYS: StageKey[] = ["po_review", "designing", "materials", "schedule", "production", "final_check", "delivery"];
+export const STAGE_KEYS: StageKey[] = ["po_review", "designing", "materials", "schedule", "production"];
 
 export const STAGE_LABELS: Record<StageKey, string> = {
   po_review: "PO review",
@@ -25,8 +25,6 @@ export const STAGE_LABELS: Record<StageKey, string> = {
   materials: "Materials",
   schedule: "Schedule",
   production: "Production",
-  final_check: "Final check",
-  delivery: "Delivery",
 };
 
 export const STAGE_AGENT_NAMES: Record<StageAgent, string> = {
@@ -419,7 +417,7 @@ export function OrderProgress({
                 <span className="stage-tab-name">{t(STAGE_LABELS[stage.key])}</span>
                 {isCurrent ? <span className="stage-current-tag">{t(agentWorking ? "AI working" : "Current")}</span> : null}
               </span>
-              <span className="stage-tab-agent">{t(stage.agent ? STAGE_AGENT_NAMES[stage.agent] : "People")}</span>
+              <span className="stage-tab-agent">{t(STAGE_AGENT_NAMES[stage.agent])}</span>
               <span className="stage-state-pill">
                 <Icon name={STAGE_STATE_ICONS[stage.state]} size={14} />
                 <span>{t(stageStateLabel(stage))}</span>
@@ -446,7 +444,7 @@ export function OrderProgress({
                 <span>{t(stageStateLabel(inspected))}</span>
               </span>
               <span>
-                {t("Responsible")}: {inspected.agent ? <AgentBadge agent={inspected.agent} /> : t("People")}
+                {t("Responsible")}: <AgentBadge agent={inspected.agent} />
                 {showPersonHint ? <> · <strong>{t("Needs a person")}</strong></> : null}
               </span>
               {inspected.updated_at ? (

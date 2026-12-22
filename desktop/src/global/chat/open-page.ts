@@ -25,8 +25,6 @@ export const STAGE_NAMES: Record<string, string> = {
   materials: "Materials",
   schedule: "Schedule",
   production: "Production",
-  final_check: "Final check",
-  delivery: "Delivery",
 };
 
 export function openPageFor(pathname: string, search: string): OpenPage | null {
