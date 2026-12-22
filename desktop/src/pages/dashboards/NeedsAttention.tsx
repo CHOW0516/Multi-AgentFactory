@@ -10,6 +10,13 @@ import { QueryState } from "../../components/QueryState";
 import { Icon } from "../../shell/icons";
 import { useText } from "../../i18n/locale";
 
+// The item kinds come from the server; an unknown kind still gets a sensible symbol.
+const KIND_ICONS: [prefix: string, icon: string][] = [
+  ["machine", "factory"], ["plc", "bolt"], ["approval", "approvals"], ["customer", "mail"], ["email", "mail"],
+  ["material", "materials"], ["order", "clock"], ["person", "help"],
+];
+const kindIcon = (kind: string) => KIND_ICONS.find(([prefix]) => kind.startsWith(prefix))?.[1] ?? "warning";
+
 type SeverityFilter = "all" | "high" | "normal";
 
 export function NeedsAttention() {
@@ -62,6 +69,7 @@ export function NeedsAttention() {
               itemKey={(item) => `${item.kind}-${item.link}-${item.title}`}
               render={(item) => (
                 <div className="attention-item">
+                  <span className="attention-symbol" data-severity={item.severity}><Icon name={kindIcon(item.kind)} size={18} /></span>
                   <span className={`badge ${item.severity === "high" ? "badge-problem" : "badge-warn"}`}>
                     {t(item.severity === "high" ? "Urgent" : "To do")}
                   </span>

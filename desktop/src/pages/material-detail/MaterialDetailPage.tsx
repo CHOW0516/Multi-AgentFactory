@@ -10,10 +10,12 @@ import { Money } from "../../components/Money";
 import { PageHeader } from "../../components/PageHeader";
 import { QueryState } from "../../components/QueryState";
 import { useCan, useCanSeePrices } from "../../components/roles";
+import { StockBar } from "../../components/StockBar";
 import { MovementForm } from "../materials/MovementForm";
 import { OrderMoreForm, PurchaseTable, SupplySummary } from "../materials/Purchases";
 import { MOVEMENT_LABELS } from "../materials/movement-rules";
 import { useText } from "../../i18n/locale";
+import { StockHistory } from "./StockHistory";
 
 export function MaterialDetailPage() {
   const t = useText();
@@ -48,14 +50,16 @@ export function MaterialDetailPage() {
         <div className="stack">
           <PageHeader title={`${material.code}`} subtitle={material.name} />
           {material.warnings.length > 0 ? <div className="banner banner-warning">{material.warnings.join(". ")}</div> : null}
-          <div className="grid-tiles">
-            <div className="card compact"><div className="kpi-label">{t("Stock")}</div><div className="kpi-value">{formatNumber(material.stock)} <span className="kpi-unit">{material.unit}</span></div></div>
-            <div className="card compact"><div className="kpi-label">{t("Held for orders")}</div><div className="kpi-value">{formatNumber(material.held)}</div></div>
-            <div className="card compact"><div className="kpi-label">{t("Available")}</div><div className="kpi-value">{formatNumber(material.available)}</div></div>
-            <div className="card compact"><div className="kpi-label">{t("Last counted")}</div><div className="kpi-value" style={{ fontSize: 18 }}>{material.last_counted_at ? t("{time} ago", { time: timeSince(material.last_counted_at) }) : t("Never")}</div></div>
-            {canSeePrices ? <div className="card compact"><div className="kpi-label">{t("Unit cost")}</div><div className="kpi-value" style={{ fontSize: 18 }}><Money value={material.unit_cost} /></div></div> : null}
+          <div className="card compact material-shelf">
+            <StockBar material={material} />
+            <dl>
+              <div><dt>{t("Stock")}</dt><dd>{formatNumber(material.stock)} {material.unit}</dd></div>
+              <div><dt>{t("Last counted")}</dt><dd>{material.last_counted_at ? t("{time} ago", { time: timeSince(material.last_counted_at) }) : t("Never")}</dd></div>
+              {canSeePrices ? <div><dt>{t("Unit cost")}</dt><dd><Money value={material.unit_cost} /></dd></div> : null}
+            </dl>
           </div>
           {supplyQuery.data ? <SupplySummary material={material} supply={supplyQuery.data} /> : null}
+          <StockHistory material={material} movements={itemsOf(movementsQuery.data)} />
           <section aria-label={t("Purchase history")} className="stack">
             <div className="page-actions" style={{ justifyContent: "space-between" }}>
               <h2 className="section-title">{t("Purchase history")}</h2>

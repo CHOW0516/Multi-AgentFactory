@@ -11,6 +11,7 @@ import { addDays, formatDate, formatMoney, todayIso } from "../../components/for
 import { Select } from "../../components/Select";
 import { useCan } from "../../components/roles";
 import { formatLocale, useText } from "../../i18n/locale";
+import { Icon } from "../../shell/icons";
 
 // Quantities show up to 3 decimals and no trailing zeros: "2 m", "2.5 m".
 function amount(value: string | number | null | undefined) {
@@ -19,11 +20,29 @@ function amount(value: string | number | null | undefined) {
 }
 
 const STATUS_LABELS: Record<string, string> = { draft: "Draft", sent: "Ordered", received: "Received", cancelled: "Cancelled" };
+const PURCHASE_STEPS = ["draft", "sent", "received"];
 
 function refreshPurchases(queryClient: ReturnType<typeof useQueryClient>) {
   void queryClient.invalidateQueries({ queryKey: ["materials"] });
   void queryClient.invalidateQueries({ queryKey: ["stock-movements"] });
   void queryClient.invalidateQueries({ queryKey: ["purchase-requests"] });
+}
+
+function SupplyRow({ label, parts, scale, unit }: {
+  label: string; scale: number; unit: string; parts: { kind: string; label: string; value: number }[];
+}) {
+  const shown = parts.filter((part) => part.value > 0);
+  return (
+    <div className="supply-row">
+      <strong>{label}</strong>
+      <div>
+        <div className="supply-bar" aria-hidden="true">
+          {shown.map((part) => <i key={part.kind} data-kind={part.kind} style={{ width: `${(part.value / scale) * 100}%` }} />)}
+        </div>
+        <ul>{shown.map((part) => <li key={part.kind} data-kind={part.kind}><i />{part.label} <b>{amount(part.value)} {unit}</b></li>)}</ul>
+      </div>
+    </div>
+  );
 }
 
 export function SupplySummary({ material, supply }: { material: MaterialOut; supply: MaterialSupplyOut }) {
@@ -34,6 +53,7 @@ export function SupplySummary({ material, supply }: { material: MaterialOut; sup
   const needed = Number(supply.needed_by_orders);
   const coming = Number(supply.on_order) + Number(supply.in_draft);
   const short = Math.max(needed + Number(supply.min_stock) - Number(supply.available) - coming, 0);
+  const scale = Math.max(needed + Number(supply.min_stock), Math.max(0, Number(supply.available)) + coming + short) || 1;
   const visibleOrders = showAll ? supply.orders : supply.orders.slice(0, 5);
   const orderColumns: Column<OrderNeed>[] = [
     { key: "order", header: "Order", render: (need) => canSeeOrders ? <Link to={`/orders/${need.order_id}`}>{need.order_number}</Link> : need.order_number },
@@ -42,27 +62,28 @@ export function SupplySummary({ material, supply }: { material: MaterialOut; sup
   ];
   return (
     <section className="stack" aria-label={t("Supply")} data-testid="supply-summary">
-      <div className="grid-tiles">
-        <div className="card compact">
-          <div className="kpi-label">{t("Needed by open orders")}</div>
-          <div className="kpi-value">{amount(needed)} <span className="kpi-unit">{unit}</span></div>
-          <div className="small muted">{t("{count} order(s) not started yet", { count: supply.orders.length })}</div>
-        </div>
-        <div className="card compact">
-          <div className="kpi-label">{t("On the way")}</div>
-          <div className="kpi-value">{amount(supply.on_order)} <span className="kpi-unit">{unit}</span></div>
-          <div className="small muted">
-            {supply.next_arrival ? t("Next arrives {date}", { date: formatDate(supply.next_arrival) }) : t("Nothing ordered yet")}
-            {Number(supply.in_draft) > 0 ? <> · {t("{quantity} {unit} drafted, not sent", { quantity: amount(supply.in_draft), unit })}</> : null}
-          </div>
-        </div>
-        <div className={short > 0 ? "card compact supply-short" : "card compact"}>
-          <div className="kpi-label">{short > 0 ? t("Short") : t("Covered")}</div>
-          <div className={short > 0 ? "kpi-value mismatch" : "kpi-value"}>{amount(short)} <span className="kpi-unit">{unit}</span></div>
-          <div className="small muted">{Number(supply.suggested_quantity) > 0
+      <div className="card compact supply-balance" data-short={short > 0 || undefined}>
+        <header>
+          <h2 className="section-title">{t("Need against supply")}</h2>
+          <strong className={short > 0 ? "mismatch" : "supply-covered"}>
+            <Icon name={short > 0 ? "warning" : "check"} size={16} /> {short > 0 ? `${t("Short")} ${amount(short)} ${unit}` : t("Covered")}
+          </strong>
+        </header>
+        <SupplyRow label={t("Need")} scale={scale} unit={unit} parts={[
+          { kind: "orders", label: t("Needed by open orders"), value: needed },
+          { kind: "minimum", label: t("Minimum"), value: Number(supply.min_stock) },
+        ]} />
+        <SupplyRow label={t("Have")} scale={scale} unit={unit} parts={[
+          { kind: "free", label: t("Available"), value: Math.max(0, Number(supply.available)) },
+          { kind: "coming", label: t("On the way"), value: Number(supply.on_order) },
+          { kind: "draft", label: t("Drafted, not sent"), value: Number(supply.in_draft) },
+          { kind: "short", label: t("Short"), value: short },
+        ]} />
+        <p className="small muted">
+          {Number(supply.suggested_quantity) > 0
             ? t("Suggest ordering {quantity} {unit}", { quantity: amount(supply.suggested_quantity), unit }) : t("No need to order")}
-            {Number(supply.min_stock) > 0 ? <> · {t("keeps {quantity} {unit} minimum", { quantity: amount(supply.min_stock), unit })}</> : null}</div>
-        </div>
+          {supply.next_arrival ? <> · {t("Next arrives {date}", { date: formatDate(supply.next_arrival) })}</> : null}
+        </p>
       </div>
       {supply.orders.length > 0 ? (
         <details className="card compact">
@@ -274,8 +295,13 @@ export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetr
       : canSeeOrders ? <Link to={`/orders/${request.order_id}`}>{request.order_number}</Link> : request.order_number },
     { key: "needed", header: "Needed by", render: (request) => formatDate(request.needed_by), sortValue: (request) => request.needed_by ?? "9999" },
     { key: "status", header: "Status", render: (request) => (
-      <span className={request.status === "draft" ? "badge badge-warn" : request.is_late ? "badge badge-problem" : "badge"}>
+      <><span className={request.status === "draft" ? "badge badge-warn" : request.is_late ? "badge badge-problem" : "badge"}>
         {t(STATUS_LABELS[request.status] ?? request.status)}</span>
+      {PURCHASE_STEPS.includes(request.status) ? (
+        <span className="purchase-track" aria-hidden="true">
+          {PURCHASE_STEPS.map((step, index) => <i key={step} data-done={index <= PURCHASE_STEPS.indexOf(request.status) || undefined} />)}
+        </span>
+      ) : null}</>
     ) },
     { key: "arrival", header: "Expected arrival", render: arrival, sortValue: (request) => request.expected_arrival ?? request.received_at ?? "9999" },
     { key: "actions", header: "", hidden: !canEdit, render: actions },

@@ -9,6 +9,7 @@ import { apiFetch, downloadFile } from "../../api/client";
 import type { OrderState } from "../../api/types";
 import { AgentBadge } from "../../components/AgentBadge";
 import { formatDate, formatDateTime, formatMoney, formatNumber } from "../../components/format";
+import { Avatar, avatarColour } from "../../components/Avatar";
 import { useCan } from "../../components/roles";
 import { OrderStatusBadge, orderTone } from "../../components/StatusBadge";
 import { useText } from "../../i18n/locale";
@@ -105,17 +106,6 @@ function listTime(value: string, now = new Date()): string {
   if (date.toDateString() === now.toDateString()) return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   if (date.getFullYear() === now.getFullYear()) return date.toLocaleDateString([], { day: "numeric", month: "short" });
   return formatDate(value);
-}
-
-const AVATAR_COLOURS = ["#1a73e8", "#16a765", "#e8710a", "#a142f4", "#d93025", "#12b5cb", "#f538a0", "#5f6368"];
-function avatarColour(name: string): string {
-  let total = 0;
-  for (const character of name) total += character.charCodeAt(0);
-  return AVATAR_COLOURS[total % AVATAR_COLOURS.length];
-}
-
-function Avatar({ name }: { name: string }) {
-  return <span className="fmail-avatar" style={{ background: avatarColour(name) }} aria-hidden="true">{(name.trim()[0] ?? "?").toUpperCase()}</span>;
 }
 
 // "Read" marks stay on this computer only, like a personal view of the shared inbox.
@@ -267,6 +257,7 @@ function ThreadRow({ thread, unread, onOpen }: { thread: ThreadSummary; unread: 
   return (
     <li>
       <button type="button" className={`fmail-row${unread ? " unread" : ""}`} onClick={onOpen} data-testid="mail-row">
+        <Avatar name={displayName(thread.sender || thread.recipient)} />
         <span className="fmail-from">{people}{thread.message_count > 1 ? <span className="fmail-n"> {thread.message_count}</span> : null}</span>
         <span className="fmail-mid">
           {chip ? <span className={`fmail-chip ${chip.tone}`}>{t(chip.text)}</span> : null}

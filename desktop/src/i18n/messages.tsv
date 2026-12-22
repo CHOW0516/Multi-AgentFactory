@@ -1382,3 +1382,21 @@ on time	准时	tepat masa
 {count} move	{count} 个移动	{count} bergerak
 Why this plan	为什么选这个计划	Mengapa pelan ini
 Show the numbers	显示数字	Tunjuk angka
+free	可用	bebas
+held	已预留	ditahan
+min	最低	min
+{count} d late	迟 {count} 天	lewat {count} hari
+{count} d left	剩 {count} 天	{count} hari lagi
+Stock over time	库存变化	Stok mengikut masa
+Now	现在	Sekarang
+Stock went from {start} to {end} {unit}	库存从 {start} 变为 {end} {unit}	Stok berubah dari {start} ke {end} {unit}
+Minimum	最低库存	Minimum
+Enough	充足	Cukup
+Getting low	偏低	Semakin rendah
+Below minimum	低于最低库存	Bawah minimum
+Stock health	库存健康	Kesihatan stok
+Need against supply	需求与供应	Keperluan berbanding bekalan
+Need	需要	Perlu
+Have	现有	Ada
+Drafted, not sent	已起草，未发送	Didraf, belum dihantar
+Total value	总金额	Jumlah nilai
