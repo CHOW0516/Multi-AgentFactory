@@ -13,26 +13,8 @@ from app.core.audit import write_audit
 from app.models import PlanOption, PurchaseRequest, ScheduleSlot, StockHold
 
 
-async def release_order_resources(session: AsyncSession, order_id, reason: str, now: datetime | None = None):
-    now = now or datetime.now(UTC)
-
-    # Proposals that were never chosen.
-    proposed = list(
-        await session.scalars(
-            select(PlanOption.id).where(PlanOption.order_id == order_id, PlanOption.status == "proposed")
-        )
-    )
-    if proposed:
-        await session.execute(
-            delete(ScheduleSlot).where(
-                ScheduleSlot.plan_option_id.in_(proposed), ScheduleSlot.status == "tentative"
-            )
-        )
-        await session.execute(
-            update(PlanOption).where(PlanOption.id.in_(proposed)).values(status="discarded")
-        )
-
-    # Locked machine time: future work is freed, work in progress ends now, past work is done.
+async def release_machine_time(session: AsyncSession, order_id, now: datetime) -> list[str]:
+    """Free the order's locked machine time: future work is freed, work in progress ends now, past work is done."""
     freed = await session.execute(
         delete(ScheduleSlot)
         .where(
@@ -58,6 +40,29 @@ async def release_order_resources(session: AsyncSession, order_id, reason: str, 
         .where(ScheduleSlot.order_id == order_id, ScheduleSlot.status == "locked", ScheduleSlot.end_at <= now)
         .values(status="done")
     )
+    return freed_ids
+
+
+async def release_order_resources(session: AsyncSession, order_id, reason: str, now: datetime | None = None):
+    now = now or datetime.now(UTC)
+
+    # Proposals that were never chosen.
+    proposed = list(
+        await session.scalars(
+            select(PlanOption.id).where(PlanOption.order_id == order_id, PlanOption.status == "proposed")
+        )
+    )
+    if proposed:
+        await session.execute(
+            delete(ScheduleSlot).where(
+                ScheduleSlot.plan_option_id.in_(proposed), ScheduleSlot.status == "tentative"
+            )
+        )
+        await session.execute(
+            update(PlanOption).where(PlanOption.id.in_(proposed)).values(status="discarded")
+        )
+
+    freed_ids = await release_machine_time(session, order_id, now)
 
     holds = list(await session.scalars(select(StockHold).where(StockHold.order_id == order_id)))
     for hold in holds:

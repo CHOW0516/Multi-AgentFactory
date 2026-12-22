@@ -88,8 +88,8 @@ async def test_interrupted_operation_needs_only_the_actual_output_counts(db_sess
         await db_session.flush()
         await workflow.production_progress(db_session, order, run, now)
         if count != 7:
-            assert not run.attempts.get("task")
-    assert run.attempts["task"]["action"] == "close_order"
+            assert order.status == "IN_PRODUCTION"
+    assert order.status != "IN_PRODUCTION"
 
 
 async def statements(client, headers):

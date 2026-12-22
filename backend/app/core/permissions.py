@@ -19,6 +19,8 @@ CAPABILITIES: dict[str, str] = {
     "orders.review": "Upload POs, correct and confirm extracted PO fields, record customer answers",
     "orders.cancel": "Cancel an order that has not started production",
     "orders.manage": "Retry failed orders and cancel orders in production",
+    "orders.check": "Record the final check of finished parts",
+    "orders.deliver": "Record deliveries to customers",
     "approvals.view": "See approvals",
     "approvals.decide": "Decide approvals and set the approval policy",
     "quotations.view": "See quotations",
@@ -50,12 +52,14 @@ CAPABILITIES: dict[str, str] = {
 ADMIN_ONLY = frozenset({"settings.manage", "permissions.manage", "mail.connect", "layout.edit"})
 DEPARTMENTS = ("manager", "sales", "planner", "store")  # admin is implicit; qc was retired in 0009
 
-# The seed reproduces behaviour before this migration (see migration 0009). Do not widen it there.
+# Seeded by migrations 0009 and 0020. Do not widen those; add a migration for a new grant.
 DEFAULT_GRANTS: dict[str, tuple[str, ...]] = {
     "manager": (
         "orders.view",
         "orders.cancel",
         "orders.manage",
+        "orders.check",
+        "orders.deliver",
         "approvals.view",
         "approvals.decide",
         "quotations.view",
@@ -80,6 +84,7 @@ DEFAULT_GRANTS: dict[str, tuple[str, ...]] = {
         "orders.view",
         "orders.review",
         "orders.cancel",
+        "orders.deliver",
         "quotations.view",
         "quotations.manage",
         "floor.view",
@@ -91,6 +96,7 @@ DEFAULT_GRANTS: dict[str, tuple[str, ...]] = {
     ),
     "planner": (
         "orders.view",
+        "orders.check",
         "materials.view",
         "schedule.view",
         "machines.report",

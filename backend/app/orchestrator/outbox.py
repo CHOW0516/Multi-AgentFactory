@@ -59,6 +59,7 @@ ACTIONABLE_KINDS = frozenset(
         "approval_created", "approval_reminder", "approval_escalated", "field_check", "po_receipt",
         "reply_drafted", "sender_review", "customer_reply", "workflow_failed", "machine_unavailable",
         "behind_schedule", "email_skipped", "purchase_drafted", "order_stuck",
+        "final_check", "ready_to_deliver", "material_use",
     }
 )
 

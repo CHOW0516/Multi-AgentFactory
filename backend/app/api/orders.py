@@ -35,6 +35,7 @@ from app.mail.content import signature_ok
 from app.mail.reply_status import record_reply_sent
 from app.models import (
     CLOSED_ORDER_STATES,
+    FINISHING_STATES,
     AuditLog,
     Customer,
     CustomerMessage,
@@ -964,7 +965,7 @@ async def cancel_order(
     order, run = await locked_run(session, order_id)
     if order.status in CLOSED_ORDER_STATES:
         raise HTTPException(409, f"The order is already {order.status}")
-    if order.status == "IN_PRODUCTION" and not has(user, "orders.manage"):
+    if order.status in ("IN_PRODUCTION", *FINISHING_STATES) and not has(user, "orders.manage"):
         raise HTTPException(403, "Your department cannot cancel an order in production")
     await workflow.cancel(session, order, run, reason)
     await write_audit(session, user, "cancel_order", "orders", order.id, None, {"reason": reason})

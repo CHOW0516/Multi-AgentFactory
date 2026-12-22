@@ -25,6 +25,7 @@ from app.core.db import get_session
 from app.core.permissions import has, require
 from app.models import (
     CLOSED_ORDER_STATES,
+    FINISHING_STATES,
     AuditLog,
     Material,
     Order,
@@ -152,6 +153,21 @@ async def save_movement(session: AsyncSession, movement: StockMovement, user: Us
         await notify_restored_stock(session, movement.material_id)
 
 
+async def require_free_stock(session: AsyncSession, material_id: UUID, quantity: Decimal, order_id: UUID | None):
+    """409 when stock not held for other orders cannot cover the quantity. Lock the material first."""
+    now = datetime.now(UTC)
+    stock, held = await balances(session, [material_id], now)
+    available = stock.get(material_id, ZERO) - held.get(material_id, ZERO)
+    if order_id is not None:
+        available += await session.scalar(
+            select(func.coalesce(func.sum(StockHold.quantity), 0)).where(
+                StockHold.order_id == order_id, StockHold.material_id == material_id, active_holds(now)
+            )
+        )
+    if quantity > available:
+        raise HTTPException(409, "Insufficient unreserved stock. Refresh inventory and check other orders' holds.")
+
+
 async def consume_holds(session: AsyncSession, order_id: UUID, material_id: UUID, quantity, user: User):
     """Issued material is no longer reserved: reduce the order's holds by the issued quantity.
     Without this the issue lowers stock and the hold stays, so available stock drops twice."""
@@ -212,17 +228,9 @@ async def add_movement(
     await lock_material(session, body.material_id)
     if kind in {"issue", "scrap"}:
         # Read after the material lock so competing clerks see committed withdrawals.
-        now = datetime.now(UTC)
-        stock, held = await balances(session, [body.material_id], now)
-        available = stock.get(body.material_id, ZERO) - held.get(body.material_id, ZERO)
-        if kind == "issue" and body.order_id is not None:
-            available += await session.scalar(
-                select(func.coalesce(func.sum(StockHold.quantity), 0)).where(
-                    StockHold.order_id == body.order_id, StockHold.material_id == body.material_id, active_holds(now)
-                )
-            )
-        if abs(body.quantity) > available:
-            raise HTTPException(409, "Insufficient unreserved stock. Refresh inventory and check other orders' holds.")
+        await require_free_stock(
+            session, body.material_id, abs(body.quantity), body.order_id if kind == "issue" else None
+        )
     row = StockMovement(**values, user_id=user.id)
     await save_movement(session, row, user)
     if kind == "issue" and body.order_id is not None:
@@ -351,7 +359,7 @@ async def material_supply(
 
     # Orders that have not started production still need their material.
     open_orders = list(await session.execute(select(Order.id, Order.order_number, Order.due_date).where(
-        Order.status.not_in((*CLOSED_ORDER_STATES, "FAILED", "IN_PRODUCTION")))))
+        Order.status.not_in((*CLOSED_ORDER_STATES, "FAILED", "IN_PRODUCTION", *FINISHING_STATES)))))
     statuses = await material_statuses(session, [row.id for row in open_orders])
     needs = []
     for row in open_orders:

@@ -162,6 +162,11 @@ async def subtract_issued(session: AsyncSession, required: dict[UUID, dict[UUID,
         needs = required[order_id]
         if material_id in needs and balance < ZERO:
             needs[material_id] = max(ZERO, needs[material_id] + balance)
+    # Once the store records what was really used, nothing is left to reserve, even if it was under the BOM.
+    for order_id in await session.scalars(
+        select(Order.id).where(Order.id.in_(required), Order.material_recorded_at.is_not(None))
+    ):
+        required[order_id].clear()
 
 
 async def forecast(

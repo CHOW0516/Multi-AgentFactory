@@ -65,25 +65,31 @@ export function MachineDrawer({
     queryKey: overviewKey(machine.id),
     queryFn: ({ signal }) => apiFetch<MachineOverview>(`${path}/overview`, { signal }),
   });
-  const [action, setAction] = useState<"status" | "breakdown" | null>(null);
+  const [action, setAction] = useState<"status" | "breakdown" | "output" | null>(null);
   const [status, setStatus] = useState(machine.status);
   const [note, setNote] = useState("");
   const [hours, setHours] = useState("");
+  const [made, setMade] = useState("");
+  const [rejected, setRejected] = useState("");
   const [saved, setSaved] = useState(false);
   const statusId = useId();
   const update = useMutation({
-    mutationFn: (command: { action: "status" | "breakdown"; status: MachineStatus; note: string; hours: string }) =>
+    mutationFn: (command: { action: "status" | "breakdown" | "output"; status: MachineStatus; note: string; hours: string; made: string; rejected: string }) =>
       apiFetch(`${path}/${command.action}`, {
         method: "POST",
         body: command.action === "status"
           ? { status: command.status }
+          : command.action === "output"
+          ? { count: Number(command.made), rejected_count: Number(command.rejected || 0) }
           : { note: command.note.trim() || null, expected_hours: command.hours === "" ? null : Number(command.hours) },
       }),
     onSuccess: (_, command) => {
-      const nextStatus = command.action === "status" ? command.status : "down";
-      client.setQueryData<FloorOut>(floorKey, (previous) => withMachineStatus(previous, machine.id, nextStatus));
-      client.setQueryData<MachineOverview>(overviewKey(machine.id), (previous) =>
-        previous && { ...previous, machine: { ...previous.machine, status: nextStatus } });
+      if (command.action !== "output") {
+        const nextStatus = command.action === "status" ? command.status : "down";
+        client.setQueryData<FloorOut>(floorKey, (previous) => withMachineStatus(previous, machine.id, nextStatus));
+        client.setQueryData<MachineOverview>(overviewKey(machine.id), (previous) =>
+          previous && { ...previous, machine: { ...previous.machine, status: nextStatus } });
+      }
       void client.invalidateQueries({ queryKey: floorKey });
       void client.invalidateQueries({ queryKey: overviewKey(machine.id) });
       setAction(null);
@@ -108,7 +114,7 @@ export function MachineDrawer({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (action && !update.isPending) update.mutate({ action, status, note, hours });
+    if (action && !update.isPending) update.mutate({ action, status, note, hours, made, rejected });
   }
 
   return (
@@ -153,6 +159,12 @@ export function MachineDrawer({
               onClick={() => { setNote(""); setHours(""); setAction(action === "breakdown" ? null : "breakdown"); update.reset(); setSaved(false); }}>
               {t("Log breakdown")}
             </button>
+            {current?.current_job && machine.telemetry?.source !== "plc" ? (
+              <button type="button" className="button button-small" disabled={update.isPending}
+                onClick={() => { setMade(""); setRejected(""); setAction(action === "output" ? null : "output"); update.reset(); setSaved(false); }}>
+                {t("Report output")}
+              </button>
+            ) : null}
           </div>
           {saved && <p className="p5-notice" role="status">{t("Machine updated.")}</p>}
           {action && (
@@ -164,6 +176,11 @@ export function MachineDrawer({
                     {Object.entries(statusNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </Select>
                 </div>
+              ) : action === "output" ? (
+                <>
+                  <label>{t("Total made so far for this job (good and bad)")}<input type="number" min="0" step="1" required value={made} onChange={(event) => setMade(event.target.value)} /></label>
+                  <label>{t("Bad parts so far")}<input type="number" min="0" step="1" placeholder="0" value={rejected} onChange={(event) => setRejected(event.target.value)} /></label>
+                </>
               ) : (
                 <>
                   <label>{t("Breakdown note")}<textarea value={note} onChange={(event) => setNote(event.target.value)} rows={3} /></label>

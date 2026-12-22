@@ -15,7 +15,7 @@ from app.core.config import settings
 from app.core.permissions import load_capabilities
 from app.mail import sync
 from app.mail.outbound import draft_email, wire_message
-from app.models import ActionProposal, SourceDocument
+from app.models import ActionProposal, Order, SourceDocument
 from app.models.mail import InboundMessage, MailConnection, OutboundEmail
 
 from ..conftest import run_alembic
@@ -94,8 +94,9 @@ async def test_migration_roundtrip_preserves_existing_business_rows(db_session, 
     await db_session.commit()
     run_alembic('downgrade', '0009')
     try:
-        await db_session.refresh(mail_order)
-        assert mail_order.id == identity and mail_order.order_number == 'SO-GMAIL'
+        # Only the columns both versions have: the old schema lacks later ones.
+        number = await db_session.scalar(select(Order.order_number).where(Order.id == identity))
+        assert number == 'SO-GMAIL'
     finally:
         await db_session.commit()
         run_alembic('upgrade', 'head')

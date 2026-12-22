@@ -208,6 +208,8 @@ async def apply_options(session, job):
         if order is None or order.status in (
             "FAILED",
             "DECLINED",
+            "FINAL_CHECK",
+            "READY_TO_DELIVER",
             "COMPLETED",
             "REJECTED",
             "CANCELLED",

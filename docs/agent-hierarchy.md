@@ -16,8 +16,9 @@ message routing: every agent keeps its own process, RabbitMQ queue and message c
 orchestrator still sends each task directly to the agent that does it (`orchestrator/workflow.py`).
 The grouping is published as `parent` in `GET /api/agents` and shown on the Agent Map roster.
 
-Quality was retired with the QC department (migration 0009). Orders complete when produced quantities
-reach the job quantity; physical QC happens outside the app. Old quality messages stay in history.
+Quality was retired with the QC department (migration 0009). When produced quantities
+reach the job quantity, people record the final check, the material used and the delivery; then the order
+completes. Old quality messages stay in history.
 
 ## Ownership
 

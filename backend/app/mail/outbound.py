@@ -54,7 +54,8 @@ async def body_for(session, order):
     approved = await session.scalar(select(Approval.id).join(PlanOption, Approval.chosen_option_id == PlanOption.id).where(
         Approval.order_id == order.id, Approval.status == 'decided', Approval.decision.in_(('approve', 'choose_option')),
         PlanOption.status == 'chosen'))
-    if approved and order.promised_date and order.status in ('CONFIRMED', 'REPLY_DRAFTED', 'CUSTOMER_REPLIED', 'IN_PRODUCTION', 'COMPLETED'):
+    if approved and order.promised_date and order.status in ('CONFIRMED', 'REPLY_DRAFTED', 'CUSTOMER_REPLIED', 'IN_PRODUCTION',
+                                                                 'FINAL_CHECK', 'READY_TO_DELIVER', 'COMPLETED'):
         body += f'Your confirmed delivery date is {order.promised_date.isoformat()}.\n'
     else:
         body += 'Your order is under review. No delivery date or commercial change is confirmed in this message.\n'
@@ -69,7 +70,7 @@ async def delay_facts(session, order):
     from app.agents.material.service import material_status
 
     if not order.due_date or order.status in ('CONFIRMED', 'REPLY_DRAFTED', 'CUSTOMER_REPLIED', 'IN_PRODUCTION',
-                                              'COMPLETED', 'CANCELLED', 'REJECTED', 'DECLINED', 'SENDER_REVIEW', 'NOT_PO', 'FAILED'):
+                                              'FINAL_CHECK', 'READY_TO_DELIVER', 'COMPLETED', 'CANCELLED', 'REJECTED', 'DECLINED', 'SENDER_REVIEW', 'NOT_PO', 'FAILED'):
         return None
     try:
         status = await material_status(session, order.id)
