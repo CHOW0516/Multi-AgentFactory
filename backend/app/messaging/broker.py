@@ -150,7 +150,7 @@ class InMemoryBroker:
         return None
 
     async def close(self) -> None:
-        return None
+        self.consumers.clear()
 
     async def declare_queue(self, queue_name: str, bindings: list[str], prefetch: int = 10) -> None:
         return None

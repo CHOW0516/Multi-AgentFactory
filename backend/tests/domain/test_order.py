@@ -181,6 +181,7 @@ def sample_email():
 
 
 async def test_imap_skips_duplicate_message_id(catalog, monkeypatch, db_session, fake_broker):
+    monkeypatch.setattr(get_settings(), "imap_host", "mock.invalid")
     mailbox = Mailbox(sample_email())
     monkeypatch.setattr(mail, "open_mailbox", lambda: mailbox)
     await mail.poll_once()
@@ -188,6 +189,12 @@ async def test_imap_skips_duplicate_message_id(catalog, monkeypatch, db_session,
     assert await db_session.scalar(select(func.count()).select_from(SourceDocument)) == 1
     assert await db_session.scalar(select(func.count()).select_from(Order)) == 1
     assert len(fake_broker.published_to("event.order.received")) == 1
+
+
+async def test_empty_imap_host_disables_polling(monkeypatch):
+    monkeypatch.setattr(get_settings(), "imap_host", "")
+    monkeypatch.setattr(mail, "open_mailbox", lambda: pytest.fail("IMAP is disabled"))
+    await mail.poll_once()
 
 
 @pytest.fixture(autouse=True)

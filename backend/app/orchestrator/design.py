@@ -118,7 +118,8 @@ async def verify_drawing(document, expected=None):
     if not document or document.mime_type not in DRAWING_MIME_TYPES:
         return None
     try:
-        await ensure_document(document)
+        # Preserve mismatched drawings for review. file_digest verifies the approved hash below.
+        await ensure_document(document, verify_cache=False)
         digest = await asyncio.to_thread(file_digest, document.file_path)
     except (OSError, ValueError):
         return None

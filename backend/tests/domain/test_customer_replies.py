@@ -18,6 +18,7 @@ from app.orchestrator.attention import attention_items
 @pytest.fixture(autouse=True)
 def _force_imap_source(monkeypatch):
     monkeypatch.setattr(get_settings(), "mail_source", "imap")
+    monkeypatch.setattr(get_settings(), "imap_host", "mock.invalid")
 
 PO_FILE = Path(__file__).parent / "fixtures" / "pos" / "01-standard.pdf"
 

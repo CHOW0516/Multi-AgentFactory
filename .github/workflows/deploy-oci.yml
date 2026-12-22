@@ -1,18 +1,18 @@
-name: Deploy Backend to Oracle Cloud (OCI)
+name: Factory regression checks and optional OCI deployment
 
 on:
   push:
     branches:
       - main
-    paths:
-      - "backend/**"
-      - "desktop/**"
-      - "deploy/render/**"
-      - ".github/workflows/deploy-oci.yml"
   workflow_dispatch:
+    inputs:
+      deploy_oci:
+        type: boolean
+        description: Publish to Oracle Cloud after tests
+        default: false
 
 concurrency:
-  group: deploy-oci-backend
+  group: factory-checks-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -41,9 +41,14 @@ jobs:
       - run: python -m pytest -q
         working-directory: backend
         env:
+          IMAP_HOST: ""
+          EMBED_WORKERS: "true"
           TEST_DATABASE_URL: postgresql+asyncpg://factory:disposable@localhost/factory_test
+      - name: Verify backup and recovery on disposable storage
+        run: tar -cf - scripts | docker run --rm -i --network none --user postgres -w /tmp postgres:16-alpine sh -ec 'tar xf - && sh scripts/test-recovery.sh'
 
   build-and-deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_oci && github.ref == 'refs/heads/main'
     needs: regression
     runs-on: ubuntu-latest
     steps:

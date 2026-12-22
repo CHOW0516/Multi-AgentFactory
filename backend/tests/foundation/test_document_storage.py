@@ -28,5 +28,11 @@ async def test_backfill_only_valid_missing_originals(db_session, tmp_path, monke
     path.write_bytes(b"%PDF-1.4\nchanged")
     assert await audit_documents(apply=True)
     assert await db_session.scalar(query) == original
+    path.write_bytes(b"%PDF-1.4\ncorrupt!")
+    assert (await ensure_document(row)).read_bytes() == original
+    assert await db_session.scalar(query) == original
     path.unlink()
+    assert (await ensure_document(row)).read_bytes() == original
+    db_session.expunge(row)
+    path.write_bytes(b"truncated")
     assert (await ensure_document(row)).read_bytes() == original

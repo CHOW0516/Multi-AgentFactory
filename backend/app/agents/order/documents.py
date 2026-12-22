@@ -60,10 +60,10 @@ async def persist_original(session, document, content):
     )
 
 
-async def original_bytes(session, document):
+async def original_bytes(session, document, *, recover_legacy=True):
     query = select(SourceDocument.file_content).where(SourceDocument.id == document.id)
     content = await session.scalar(query)
-    if content:
+    if content or not recover_legacy:
         return content
     recovered = await legacy_original(session, document)
     if recovered:
@@ -87,16 +87,33 @@ def restore(path, content):
             temporary.unlink(missing_ok=True)
 
 
-async def ensure_document(document):
+def cache_matches(path, content):
+    try:
+        with path.open("rb") as cached:
+            return cached.read(len(content) + 1) == content
+    except FileNotFoundError:
+        return False
+
+
+async def ensure_document(document, *, verify_cache=True):
     path = document_path(document.file_path)
-    if not path.is_file() or path.stat().st_size == 0:
-        session = async_object_session(document)
-        if session is None:
-            async with session_scope() as session:
-                content = await original_bytes(session, document)
-        else:
-            content = await original_bytes(session, document)
-        if not content:
-            raise FileNotFoundError("Original document unavailable")
+    try:
+        cached = path.stat().st_size > 0
+    except FileNotFoundError:
+        cached = False
+    if cached and not verify_cache:
+        return path
+    session = async_object_session(document)
+    if session is None:
+        async with session_scope() as session:
+            content = await original_bytes(session, document, recover_legacy=not cached)
+    else:
+        content = await original_bytes(session, document, recover_legacy=not cached)
+    if not content:
+        # Legacy uploads may exist only on disk. Never replace them with guesses.
+        if cached:
+            return path
+        raise FileNotFoundError("Original document unavailable")
+    if not cached or not await asyncio.to_thread(cache_matches, path, content):
         await asyncio.to_thread(restore, path, content)
     return path

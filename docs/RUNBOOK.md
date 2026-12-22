@@ -181,7 +181,11 @@ To change a model, edit `.env` and run `docker compose up -d` (no rebuild). Put 
 
 ## Desktop release
 
-The OCI workflow runs for matching backend changes on main. It does not replace installed desktops. Use a new, increasing tag such as `v0.2.0` to trigger Windows packaging. The release tag sets the app version. Set `CLOUD_API_URL` to the intended HTTPS API. Use a public GitHub release reachable from pilot PCs. Do not publish a test-server build to the pilot feed.
+The main branch runs regression and recovery checks. Oracle publishing requires a manual workflow dispatch on main with `deploy_oci` enabled. The Render Blueprint sets automatic deployments to wait for checks. For services managed manually, verify **Settings → Auto-Deploy → After CI Checks Pass** in Render. After rollout, run `python scripts/check-render.py <full-commit-sha>` from the repository root. This checks the running API revision, database, consumers, event backlog and hosted build availability. It cannot confirm backup retention. Verify that separately with the database provider.
+
+主分支运行回归和恢复测试。Oracle 发布需要在主分支手动启用 `deploy_oci`。Render 蓝图设置为检查通过后部署。手动管理的服务需在 Render 控制台核实自动部署选项。部署后运行 `python scripts/check-render.py <完整提交哈希>`，检查线上版本、数据库、消费者、事件积压和应用构建。备份保留情况需另向数据库服务商核实。
+
+Use a new, increasing tag such as `v0.2.0` to trigger Windows packaging. The release tag sets the app version. Set `CLOUD_API_URL` to the intended HTTPS API. Use a public GitHub release reachable from pilot PCs. Do not publish a test-server build to the pilot feed.
 
 推送到 main 且符合后端路径条件时，OCI 流程运行测试再部署。已安装的桌面端不会因此更新。发布 Windows 版本时使用递增的版本标签，例如 `v0.2.0`。确认 API 地址为目标环境，试用电脑可访问 GitHub 发布页。测试环境的安装包不要放到正式更新渠道。
 

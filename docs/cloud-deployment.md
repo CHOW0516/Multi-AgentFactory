@@ -1,6 +1,10 @@
 # Free Cloud Deployment & Windows Installer Guide
 
-This setup hosts **Factory Commit** completely online for **\$0/month forever** (no VM, no credit card, and your computer does not need to stay on):
+This setup hosts **Factory Commit** online. Check each provider's current quotas, backup retention and billing limits before relying on it for customer data.
+
+The supplied Blueprint runs a **demo**. Set `APP_MODE=production` and `SEED_DEMO_ON_START=false` with a separate production database before accepting real orders. An empty `IMAP_HOST` disables IMAP. For Gmail, configure `MAIL_SOURCE=gmail` and the shared mailbox as described in [RUNBOOK.md](RUNBOOK.md). Passing readiness checks does not prove inbox delivery.
+
+默认蓝图用于演示。接收真实订单前，应使用独立的生产数据库，并设置 `APP_MODE=production` 和 `SEED_DEMO_ON_START=false`。空的 `IMAP_HOST` 会停用 IMAP。使用 Gmail 时需配置邮件来源和共享邮箱。就绪检查通过无法证明收件正常。
 
 | Component | Free Service | Purpose |
 | :--- | :--- | :--- |
