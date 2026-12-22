@@ -697,8 +697,15 @@ async def replan_for_machine(
         )
     )
     late_order_id = payload.late_order_id
-    if late_order_id is not None and late_order_id not in order_ids:
-        order_ids.append(late_order_id)
+    if late_order_id is not None:
+        if late_order_id not in order_ids:
+            order_ids.append(late_order_id)
+        # A late job must not touch a plan that someone is deciding on: planning again would discard its options
+        # (leaving an approval with nothing to approve) or book it without approval. Approving rechecks the plan.
+        undecided = set(await session.scalars(
+            select(PlanOption.order_id).where(PlanOption.order_id.in_(order_ids), PlanOption.status == "proposed")
+        ))
+        order_ids = [order_id for order_id in order_ids if order_id not in undecided]
 
     # Sort impacted orders by priority then due date so joint reservations respect urgency.
     order_map = {
