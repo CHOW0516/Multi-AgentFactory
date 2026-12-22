@@ -91,3 +91,4 @@ registerMock("POST", "/cycle-counts", ({ body }) => {
   refreshTotals(material.id);
   return material;
 });
+registerMock("GET", "/material-use", () => []);

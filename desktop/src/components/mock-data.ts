@@ -390,7 +390,7 @@ export function mockFixtureOrder(name: ProgressFixtureName): OrderDetail {
 function mockStageForState(state: OrderState): StageKey {
   if (["RECEIVED", "EXTRACTED", "NEEDS_FIELD_CHECK", "SENDER_REVIEW"].includes(state)) return "po_review";
   if (["VERIFIED", "MATERIAL_CHECKED"].includes(state)) return "materials";
-  if (["IN_PRODUCTION", "COMPLETED"].includes(state)) return "production";
+  if (["IN_PRODUCTION", "FINAL_CHECK", "READY_TO_DELIVER", "COMPLETED"].includes(state)) return "production";
   return "schedule";
 }
 

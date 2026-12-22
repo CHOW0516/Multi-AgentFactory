@@ -14,6 +14,7 @@ from app.core.permissions import alert_users, users_with
 from app.messaging import publish_task
 from app.models import (
     CLOSED_ORDER_STATES,
+    FINISHING_STATES,
     AgentMessage,
     Approval,
     AuditLog,
@@ -31,7 +32,7 @@ from .outbox import emit, notify, notify_once
 
 # Orders that are being made or are finished. A revised or duplicate PO never releases these
 # automatically; sales and the manager decide.
-PRODUCTION_STATES = ("IN_PRODUCTION", "COMPLETED")
+PRODUCTION_STATES = ("IN_PRODUCTION", *FINISHING_STATES, "COMPLETED")
 
 # How long each task may take before the orchestrator gives up and sends it again.
 # A retry while the first attempt still runs wastes AI calls, so these are generous.
@@ -693,9 +694,11 @@ async def production_progress(session, order, run, now):
         finished &= reported is not None and int(reported) >= slot.quantity
     if started:
         await transition(session, order, run, "IN_PRODUCTION")
-    # QC is a physical department outside the app (migration 0009): reaching the quantity completes it.
+    # The machine count includes bad parts, so people check, record material and deliver before it completes.
     if finished:
-        order_task(run, "order", "close_order")
+        from .fulfilment import finish_production
+
+        await finish_production(session, order, run, now)
 
 
 RECHECK_STEPS = {

@@ -14,12 +14,13 @@ import { PageHeader } from "../../components/PageHeader";
 import { StockBar, stockLevel, type StockLevel } from "../../components/StockBar";
 import { useCan, useCanSeePrices } from "../../components/roles";
 import { Icon } from "../../shell/icons";
+import { MaterialUsedTab } from "./MaterialUsed";
 import { MovementForm } from "./MovementForm";
 import { PurchaseTable } from "./Purchases";
 import { useText } from "../../i18n/locale";
 
-type Tab = "stock" | "holds" | "shortages" | "count";
-const TAB_LABELS: Record<Tab, string> = { stock: "Stock", holds: "Holds", shortages: "Shortages and purchases", count: "Cycle count" };
+type Tab = "stock" | "holds" | "used" | "shortages" | "count";
+const TAB_LABELS: Record<Tab, string> = { stock: "Stock", holds: "Holds", used: "Material used", shortages: "Shortages and purchases", count: "Cycle count" };
 
 export function MaterialsPage() {
   const t = useText();
@@ -27,7 +28,7 @@ export function MaterialsPage() {
   const canCount = useCan("materials.count");
   const [params, setParams] = useSearchParams();
   const requested = params.get("tab");
-  const tab = requested === "shortages" || requested === "holds" || (requested === "count" && canCount) ? requested : "stock";
+  const tab = requested === "shortages" || requested === "holds" || requested === "used" || (requested === "count" && canCount) ? requested : "stock";
   function setTab(value: Tab) {
     const next = new URLSearchParams(params);
     next.set("tab", value);
@@ -70,7 +71,7 @@ export function MaterialsPage() {
       ) : null}
       <div className="tabs" role="tablist" aria-label={t("Material views")}>
         {(Object.keys(TAB_LABELS) as Tab[]).filter((key) => key !== "count" || canCount).map((key) => (
-          <button key={key} type="button" role="tab" className="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{TAB_LABELS[key]}</button>
+          <button key={key} type="button" role="tab" className="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{t(TAB_LABELS[key])}</button>
         ))}
       </div>
       {tab === "stock" ? (
@@ -89,6 +90,7 @@ export function MaterialsPage() {
         </>
       ) : null}
       {tab === "holds" ? <HoldsTab codeOf={codeOf} /> : null}
+      {tab === "used" ? <MaterialUsedTab /> : null}
       {tab === "shortages" ? <ShortagesTab materials={materials} /> : null}
       {tab === "count" && canCount ? <CycleCountTab materials={materials} /> : null}
       <Drawer open={movementOpen} title={t("Record a stock movement")} onClose={() => setMovementOpen(false)}>

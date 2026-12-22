@@ -103,7 +103,9 @@ async def status(
 async def output(
     machine_id: uuid.UUID, body: MachineOutputIn, session=Depends(get_session), user=Depends(require("machines.report"))
 ):
-    await find_machine(session, machine_id)
+    machine = await find_machine(session, machine_id)
+    if machine.data_source == "plc":
+        raise HTTPException(409, "The PLC counts this machine. Record rejected parts in the order's final check.")
     now = datetime.now(UTC)
     slot = await slot_for(session, machine_id, now)
     if slot is None or (body.order_id and slot.order_id != body.order_id):

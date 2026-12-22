@@ -9,6 +9,7 @@ from sqlalchemy.orm import aliased
 
 from app.core.config import settings
 from app.models import (
+    FINISHING_STATES,
     AgentMessage,
     Approval,
     AuditLog,
@@ -50,6 +51,8 @@ STATE_STAGE = {
     "REPLY_DRAFTED": "schedule",
     "CUSTOMER_REPLIED": "production",
     "IN_PRODUCTION": "production",
+    "FINAL_CHECK": "production",
+    "READY_TO_DELIVER": "production",
     "COMPLETED": "production",
 }
 TASK_STAGES = {
@@ -446,6 +449,15 @@ def project(fact, now=None):
         if order.status == "SCHEDULE_BLOCKED":
             block("schedule_prerequisite", "schedule",
                   " ".join(meta.get("schedule_blockers") or ["Review the schedule prerequisites."]))
+        if order.status == "FINAL_CHECK":
+            block("final_check_waiting", "production",
+                  "Machines are finished. Count the good and rejected parts.", state="waiting")
+        if order.status == "READY_TO_DELIVER" and not meta.get("fully_delivered"):
+            block("delivery_waiting", "production", "Checked. Record each delivery to the customer.", state="waiting")
+        if order.status in FINISHING_STATES and any(need.needed > 0 for need in fact.material.needs):
+            block("material_use_unrecorded", "production",
+                  "The store has not recorded the material used. The order cannot complete without it.",
+                  state="waiting")
         if order.status == "WAITING_CUSTOMER":
             block("customer_answer_waiting", "schedule", "Waiting for the customer answer.", state="waiting")
         if fact.replies:
@@ -757,7 +769,9 @@ async def actions_for(session, fact, user, progress):
             and has(user, "orders.manage")
         ):
             add("retry", "Retry the failed step", base + "/retry")
-        if has(user, "orders.manage") or has(user, "orders.cancel") and order.status != "IN_PRODUCTION":
+        if has(user, "orders.manage") or has(user, "orders.cancel") and order.status not in (
+            "IN_PRODUCTION", *FINISHING_STATES
+        ):
             add("cancel", "Cancel order", base + "/cancel", reason=True)
         if stage == "schedule" and has(user, "simulator.use"):
             add(

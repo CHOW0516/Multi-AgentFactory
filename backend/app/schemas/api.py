@@ -900,7 +900,7 @@ BlockerCode = Literal[
     "replanning", "customer_answer_waiting", "customer_reply_needs_review", "reply_draft_unsent",
     "background_processing", "worker_timeout", "workflow_failed", "workflow_inconsistent",
     "design_review", "schedule_prerequisite",
-    "design_reuse_review",
+    "design_reuse_review", "final_check_waiting", "delivery_waiting", "material_use_unrecorded",
 ]
 ActionCode = Literal[
     "release_intake", "treat_as_po", "review_fields", "open_plan_review", "approve_plan", "replan", "counter_offer",

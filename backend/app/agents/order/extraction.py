@@ -91,7 +91,7 @@ FIELD_LENGTHS = {
 }
 # Earlier orders that a new PO cannot duplicate or revise.
 IGNORED_PREVIOUS = ("CANCELLED", "REJECTED", "DECLINED", "SENDER_REVIEW")
-PROTECTED_FROM_REVISION = ("IN_PRODUCTION", "COMPLETED")
+PROTECTED_FROM_REVISION = ("IN_PRODUCTION", "FINAL_CHECK", "READY_TO_DELIVER", "COMPLETED")
 
 
 # A PDF with less text than this is treated as a scan and sent as an image.

@@ -136,3 +136,14 @@ registerMock("POST", "/customer-replies/:replyId/handle", ({ params, body }) => 
   if (action === "reject") order.status = "CANCELLED";
   return reply;
 });
+registerMock("GET", "/orders/:orderId/fulfilment", ({ params }) => {
+  const order = orderOr404(params.orderId);
+  const done = order.status === "COMPLETED";
+  return {
+    status: order.status, material_recorded: done, checks: [], deliveries: [],
+    lines: order.lines.map((line) => ({
+      order_line_id: line.id, line_number: line.line_number, part_number: line.part_number_text, revision: line.revision_text,
+      ordered: line.quantity, good: done ? line.quantity : "0", rejected: "0", delivered: done ? line.quantity : "0",
+    })),
+  };
+});

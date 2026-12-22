@@ -29,7 +29,7 @@ from app.orchestrator.outbox import drain_events
 from app.orchestrator.workflow import tick
 from app.schemas.envelope import Envelope
 
-from .test_workflow import answer, make_order, tasks
+from .test_workflow import make_order, tasks
 
 
 async def test_chat_refuses_mutation(client, auth_headers, fake_ai, db_session):
@@ -209,8 +209,8 @@ async def test_kpis_match_database_rows(db_session, users, client, auth_headers)
     ).status_code == 403
 
 
-async def test_order_completes_without_qc(db_session, fake_broker, client, auth_headers):
-    """QC is a physical department outside the app (migration 0009): finishing the quantity completes it."""
+async def test_finished_machines_ask_for_a_final_check(db_session, fake_broker, client, auth_headers):
+    """The machine count includes bad parts, so reaching the quantity never completes an order by itself."""
     order = await make_order(db_session, status="IN_PRODUCTION")
     machine = Machine(code="QC-1", machine_type="mill", name="Mill")
     db_session.add(machine)
@@ -234,9 +234,9 @@ async def test_order_completes_without_qc(db_session, fake_broker, client, auth_
     await db_session.commit()
     await tick()
     assert not tasks(fake_broker, "verify_completion")
-    await answer(fake_broker, "close_order", {})
+    assert not tasks(fake_broker, "close_order")
     await db_session.refresh(order)
-    assert order.status == "COMPLETED"
+    assert order.status == "FINAL_CHECK" and order.completed_at is None
     response = await client.post(
         "/api/qc/records", headers=auth_headers("admin"), json={"order_id": str(order.id), "check_name": "x", "result": "pass"}
     )

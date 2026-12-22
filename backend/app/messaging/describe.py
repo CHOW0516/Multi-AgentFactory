@@ -34,6 +34,9 @@ ALERT_AGENTS = {
     "workflow_failed": "orchestrator",
     "huddle_done": "orchestrator",
     "customer_reply": "order",
+    "final_check": "monitoring",
+    "ready_to_deliver": "order",
+    "material_use": "material",
     # needs attention
     "machine_down": "maintenance",
     "order_at_risk": "planning",
@@ -63,6 +66,7 @@ NOTICE_TITLES = (
     "Customer replied about {order}: {verdict}", "Could not read a PO email from {sender}",
     "PO email from an unknown sender: {sender}", "Agents met: {reason}",
     "Purchase order received for {order}", "Purchase requests drafted for {order}",
+    "Final check needed for {order}", "{order} is ready to deliver", "Record material used for {order}",
     "{machine}: telemetry {state}",
     "{order} needs you: {problem}", "New plan coming for {order}", "{order}: {step}", "{machine} is {status}",
 )

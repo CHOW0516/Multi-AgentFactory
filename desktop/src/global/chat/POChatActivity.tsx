@@ -18,6 +18,7 @@ const routineMessages: Record<string, string> = {
   schedule_review: "The schedule is ready. Please review it before production can start.",
   production_started: "Production has started.",
   production_completed: "Production is complete.",
+  order_completed: "The order is delivered and completed.",
 };
 
 function reasonText(value?: string | null) {

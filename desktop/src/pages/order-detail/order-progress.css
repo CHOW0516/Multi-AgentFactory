@@ -399,7 +399,7 @@
   font-size: var(--text-footnote);
 }
 
-.stage-track { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; width: 150px; margin-top: 5px; }
+.stage-track { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; width: 150px; margin-top: 5px; }
 .stage-track i { height: 6px; border-radius: var(--radius-full); background: var(--stage-tone); }
 .stage-track i[data-stage-state="pending"] { background: var(--color-border); }
 

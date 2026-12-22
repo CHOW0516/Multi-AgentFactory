@@ -11,6 +11,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.models.base import Money, Quantity, TableBase
 
 RELEASED_FOR_PRODUCTION = ("CUSTOMER_REPLIED", "IN_PRODUCTION")
+# The machines are finished; people still check the parts, record the material and deliver.
+FINISHING_STATES = ("FINAL_CHECK", "READY_TO_DELIVER")
 
 ORDER_STATES = (
     "RECEIVED",
@@ -27,6 +29,8 @@ ORDER_STATES = (
     "REPLY_DRAFTED",
     "CUSTOMER_REPLIED",
     "IN_PRODUCTION",
+    "FINAL_CHECK",
+    "READY_TO_DELIVER",
     "COMPLETED",
     "REJECTED",
     "DECLINED",
@@ -75,6 +79,7 @@ class Order(TableBase):
     quotation_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("quotations.id"))
     previous_order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("orders.id"))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    material_recorded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class OrderLine(TableBase):
@@ -214,3 +219,36 @@ class QcRecord(TableBase):
     measured_value: Mapped[str | None] = mapped_column(String(120))
     inspector_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     note: Mapped[str | None] = mapped_column(Text)
+
+
+class FinalCheck(TableBase):
+    """Finished parts a person counted. An order line's good total limits what can be delivered."""
+
+    __tablename__ = "final_checks"
+
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), index=True)
+    order_line_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("order_lines.id", ondelete="CASCADE"))
+    good_quantity: Mapped[Decimal] = mapped_column(Quantity)
+    rejected_quantity: Mapped[Decimal] = mapped_column(Quantity)
+    note: Mapped[str | None] = mapped_column(String(500))
+    checked_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+
+
+class Delivery(TableBase):
+    __tablename__ = "deliveries"
+
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), index=True)
+    delivery_number: Mapped[str] = mapped_column(String(40), unique=True)  # e.g. SO-2026-0412-D1
+    delivered_on: Mapped[date] = mapped_column(Date)
+    note: Mapped[str | None] = mapped_column(String(500))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    # A cancelled delivery stays, so its printed number is never used again.
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class DeliveryLine(TableBase):
+    __tablename__ = "delivery_lines"
+
+    delivery_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("deliveries.id", ondelete="CASCADE"), index=True)
+    order_line_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("order_lines.id", ondelete="CASCADE"))
+    quantity: Mapped[Decimal] = mapped_column(Quantity)
