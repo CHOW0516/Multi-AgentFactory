@@ -413,95 +413,11 @@ details[open] > summary:not(:has(> svg)):where(:not(.inspector-more > *))::befor
 details:not([open]) > summary .when-open, details[open] > summary .when-closed { display: none; }
 
 /* ---- Split-Screen Industrial Login ---- */
-.login-screen {
-  display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-  min-height: 100%;
-  background: var(--color-bg);
-}
-.login-showcase {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 40px 44px;
-  background: var(--color-surface);
-  border-right: 1px solid var(--color-border);
-}
-.login-showcase-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: var(--text-title-3);
-  font-weight: var(--weight-bold);
-  letter-spacing: -0.015em;
-}
-.login-showcase-copy h2 {
-  margin: 0 0 10px;
-  font-size: clamp(24px, 2.4vw, 32px);
-  line-height: 1.18;
-  letter-spacing: -0.015em;
-}
-.login-showcase-copy p {
-  margin: 0;
-  max-width: 44ch;
-  color: var(--color-text-muted);
-  font-size: var(--text-callout);
-  line-height: 1.55;
-}
-.login-pillars {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 24px;
-}
-.login-pillar {
-  padding: 12px 14px;
-  border-radius: var(--radius-small);
-  background: var(--color-surface-muted);
-  border: 1px solid var(--color-border);
-}
-.login-pillar strong {
-  display: block;
-  font-size: var(--text-body);
-  margin-bottom: 3px;
-}
-.login-pillar span {
-  display: block;
-  font-size: var(--text-footnote);
-  color: var(--color-text-muted);
-}
-.login-form-pane {
-  display: grid;
-  place-items: center;
-  padding: 32px 24px;
-}
-.login-form-pane .card {
-  width: min(400px, 100%);
-  padding: 28px;
-}
-.login-form-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 20px;
-}
-.login-form-head h1 {
-  margin: 0;
-  font-size: var(--text-title-2);
-  letter-spacing: -0.015em;
-}
-.login-form-head p {
-  margin: 4px 0 0;
-  font-size: var(--text-body);
-  color: var(--color-text-muted);
-}
+.login-screen { display: grid; place-items: center; min-height: 100%; padding: 24px; background: var(--color-bg); }
 
 @media (max-width: 960px) {
   .shell-cmd-trigger { width: 42px; padding: 0; justify-content: center; }
   .shell-cmd-trigger-left span, .shell-cmd-trigger kbd { display: none; }
-  .login-screen { grid-template-columns: 1fr; }
-  .login-showcase { display: none; }
 }
 @media (max-width: 760px) {
   .shell { --sidebar-rail-width: 48px; }

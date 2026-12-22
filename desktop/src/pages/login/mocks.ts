@@ -10,3 +10,4 @@ registerMock("POST", "/auth/login", ({ body }) => {
   return { access_token: `mock-token-${user.role}`, token_type: "bearer", user };
 });
 registerMock("GET", "/auth/me", () => useAuthStore.getState().user ?? users[1]);
+registerMock("GET", "/health", () => ({ status: "ok" }));

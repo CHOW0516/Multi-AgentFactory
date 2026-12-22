@@ -1,12 +1,45 @@
-import { useState, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ApiError, apiFetch } from "../../api/client";
 import type { TokenResponse } from "../../api/types";
 import { useAuthStore } from "../../shell/auth-store";
 import { Icon } from "../../shell/icons";
-import { LanguagePicker } from "../../i18n/LanguagePicker";
-import { useLocale, useText } from "../../i18n/locale";
-import "../../components/components.css";
+import { formatLocale, languages, useLocale, useText, type Language } from "../../i18n/locale";
+import { WalkingPing } from "./WalkingPing";
+import "./login.css";
+
+const languageCodes = Object.keys(languages) as Language[];
+const knobMarks: Record<Language, string> = { en: "EN", "zh-Hans": "中文", ms: "BM" };
+
+function PanelClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 10_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return <span>{now.toLocaleTimeString(formatLocale(), { hour: "2-digit", minute: "2-digit", hour12: false })}</span>;
+}
+
+function LanguageKnob() {
+  const t = useText();
+  const { language, select } = useLocale();
+  const nextLanguage = languageCodes[(languageCodes.indexOf(language) + 1) % languageCodes.length];
+  return (
+    <div className="login-knob" role="radiogroup" aria-labelledby="login-language" data-language={language}>
+      <span id="login-language" className="login-knob-name">{t("App language")}</span>
+      {languageCodes.map((code) => (
+        <label key={code} data-mark={code} lang={code}>
+          <input type="radio" name="app-language" className="sr-only" aria-label={languages[code]} value={code}
+            checked={language === code} onChange={() => select(code)} />
+          <span aria-hidden="true">{knobMarks[code]}</span>
+        </label>
+      ))}
+      {/* A mouse shortcut only: the radio buttons above already serve the keyboard and screen readers. */}
+      <div className="login-knob-dial" aria-hidden="true" onClick={() => select(nextLanguage)} />
+    </div>
+  );
+}
 
 export function LoginPage() {
   const [email, setEmail] = useState("");
@@ -17,8 +50,11 @@ export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const returnTo = (location.state as { from?: string } | null)?.from;
-  const { language, select } = useLocale();
   const t = useText();
+  const server = useQuery({
+    queryKey: ["login-server-health"], queryFn: ({ signal }) => apiFetch("/health", { signal }),
+    refetchInterval: 10_000, retry: false, networkMode: "always",
+  });
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -37,60 +73,42 @@ export function LoginPage() {
     }
   }
 
-  return (
-    <div className="login-screen">
-      <section className="login-showcase" aria-hidden="true">
-        <div className="login-showcase-brand">
-          <span className="shell-brand-icon"><Icon name="factory" size={18} /></span>
-          <span>Factory Commit</span>
-        </div>
-        <div className="login-showcase-copy">
-          <h2>{t("From customer PO to a confirmed plan")}</h2>
-          <p>{t("Coordinate live PLC shop-floor telemetry, material stock holds, multi-agent planning, and human approvals in one workspace.")}</p>
-          <div className="login-pillars">
-            <div className="login-pillar">
-              <strong>{t("Live shop floor")}</strong>
-              <span>{t("Isometric fleet state and read-only Modbus PLC feeds")}</span>
-            </div>
-            <div className="login-pillar">
-              <strong>{t("Multi-agent planning")}</strong>
-              <span>{t("Order, material, and schedule agents with Ping guidance")}</span>
-            </div>
-            <div className="login-pillar">
-              <strong>{t("Human sign-off")}</strong>
-              <span>{t("Transparent trade-offs, overtime cost, and energy impact")}</span>
-            </div>
-          </div>
-        </div>
-        <div className="small muted">{t("Factory Commit Desktop Operations Console")}</div>
-      </section>
+  const [lamp, status] = busy ? ["amber", "Logging in…"]
+    : error ? ["red", "Log in failed"]
+    : server.isPending ? ["amber", "Connecting to server"]
+    : server.isError ? ["red", "Server offline"]
+    : ["green", "Server online"];
 
-      <div className="login-form-pane">
-        <form className="card" onSubmit={submit} aria-label={t("Log in")}>
-          <div className="login-form-head">
-            <div>
-              <h1>Factory Commit</h1>
-              <p>{t("Sign in to your workspace")}</p>
-            </div>
-            <span className="shell-brand-icon"><Icon name="factory" size={17} /></span>
-          </div>
-          <LanguagePicker value={language} onChange={select} />
+  return (
+    <div className="login-panel" data-lamp={lamp}>
+      <div className="login-lamps" aria-hidden="true"><i data-colour="red" /><i data-colour="amber" /><i data-colour="green" /></div>
+      <form className="login-plate" onSubmit={submit} aria-label={t("Log in")}>
+        <header>
+          <span className="login-brand"><span className="shell-brand-icon"><Icon name="factory" size={18} /></span>Factory Commit</span>
+          <span className="login-engraving">{t("Operator panel")}</span>
+        </header>
+        <div className="login-display">
+          <div className="login-display-bar"><span role="status"><i aria-hidden="true" />{t(status)}</span><PanelClock /></div>
+          <h1>{t("Operator log in")}</h1>
           <div className="field">
             <label htmlFor="login-email">{t("Email")}</label>
             <input id="login-email" type="email" autoComplete="username" value={email}
-              onChange={(event) => setEmail(event.target.value)} required autoFocus />
+              onChange={(event) => { setEmail(event.target.value); setError(null); }} required autoFocus />
           </div>
           <div className="field">
             <label htmlFor="login-password">{t("Password")}</label>
             <input id="login-password" type="password" autoComplete="current-password" value={password}
-              onChange={(event) => setPassword(event.target.value)} required />
+              onChange={(event) => { setPassword(event.target.value); setError(null); }} required />
           </div>
-          {error ? <p className="error-text" role="alert">{t(error)}</p> : null}
-          <button className="button button-primary" type="submit" disabled={busy} style={{ width: "100%", justifyContent: "center" }}>
-            {t(busy ? "Logging in…" : "Log in")}
-          </button>
-        </form>
-      </div>
+          {error ? <p className="error-text" role="alert">{t(error)}</p>
+            : <p>{t("Enter your details, then press the green button.")}</p>}
+        </div>
+        <div className="login-controls">
+          <LanguageKnob />
+          <button className="login-start" type="submit" disabled={busy}>{t(busy ? "Logging in…" : "Log in")}</button>
+        </div>
+      </form>
+      <WalkingPing />
     </div>
   );
 }
