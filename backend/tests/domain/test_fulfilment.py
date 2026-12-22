@@ -200,3 +200,33 @@ async def test_plc_machine_refuses_manual_output(db_session, client, auth_header
     await db_session.commit()
     response = await client.post(f"/api/machines/{machine.id}/output", headers=auth_headers("manager"), json={"count": 1})
     assert response.status_code == 409 and "PLC" in response.json()["detail"]
+
+
+async def test_progress_shows_final_check_and_delivery_as_steps(steps, finished_job, client, auth_headers):
+    async def stages():
+        detail = await client.get(f"/api/orders/{finished_job.id}", headers=auth_headers("manager"))
+        progress = detail.json()["progress"]
+        return progress["current_stage"], [row["state"] for row in progress["stages"][-3:]]
+
+    assert await stages() == ("final_check", ["done", "waiting", "pending"])
+    await steps.check(6)
+    await steps.deliver(4)  # a part delivery can leave before the check is finished
+    assert await stages() == ("final_check", ["done", "waiting", "active"])
+    await steps.check(4)
+    assert await stages() == ("delivery", ["done", "done", "waiting"])
+    await steps.deliver(6)
+    assert await stages() == ("delivery", ["done", "done", "waiting"])  # the store still has to record material
+    await steps.use_material(20)
+    assert await stages() == (None, ["done", "done", "done"])
+
+    timeline = (await client.get(f"/api/orders/{finished_job.id}/timeline", headers=auth_headers("manager"))).json()
+    assert {"final_check", "delivery"} <= {row["stage"] for row in timeline}
+
+
+async def test_order_completed_without_a_check_does_not_claim_one(make_order, db_session):
+    from app.orchestrator.progress import order_progress
+
+    order = await make_order(10, status="COMPLETED")
+    stages = {row.key: row for row in (await order_progress(db_session, [order]))[order.id].stages}
+    assert stages["production"].state == "done"
+    assert stages["final_check"].state == stages["delivery"].state == "not_required"

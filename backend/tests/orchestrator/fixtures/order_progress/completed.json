@@ -41,16 +41,24 @@
     "updated_at": "2026-12-02T05:00:00Z"
    },
    {
-    "key": "simulation",
-    "agent": "simulator",
-    "state": "not_required",
-    "summary": "",
-    "visits": 0,
-    "updated_at": null
-   },
-   {
     "key": "production",
     "agent": "plc",
+    "state": "done",
+    "summary": "",
+    "visits": 1,
+    "updated_at": "2026-12-02T05:00:00Z"
+   },
+   {
+    "key": "final_check",
+    "agent": null,
+    "state": "done",
+    "summary": "",
+    "visits": 1,
+    "updated_at": "2026-12-02T05:00:00Z"
+   },
+   {
+    "key": "delivery",
+    "agent": null,
     "state": "done",
     "summary": "",
     "visits": 1,

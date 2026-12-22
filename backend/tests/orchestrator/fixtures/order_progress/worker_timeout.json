@@ -41,16 +41,24 @@
     "updated_at": "2026-12-02T05:00:00Z"
    },
    {
-    "key": "simulation",
-    "agent": "simulator",
-    "state": "not_required",
+    "key": "production",
+    "agent": "plc",
+    "state": "pending",
     "summary": "",
     "visits": 0,
     "updated_at": null
    },
    {
-    "key": "production",
-    "agent": "plc",
+    "key": "final_check",
+    "agent": null,
+    "state": "pending",
+    "summary": "",
+    "visits": 0,
+    "updated_at": null
+   },
+   {
+    "key": "delivery",
+    "agent": null,
     "state": "pending",
     "summary": "",
     "visits": 0,

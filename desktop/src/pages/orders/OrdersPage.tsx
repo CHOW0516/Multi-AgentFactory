@@ -78,7 +78,7 @@ export function CompactStageCell({ order }: { order: OrderSummary }) {
         <strong>{primary}</strong>
         {stage.current_stage !== null ? <>{" "}<span className="muted">· {stateText}</span></> : null}
       </span>
-      {finishedBadly ? null : <StageTrack stage={stage} status={order.status} />}
+      {finishedBadly ? null : <StageTrack stage={stage} />}
       {secondaryLabel ? <small className="orders-stage-label sr-only">{secondaryLabel}</small> : null}
       {stage.blocker ? <small className="orders-stage-blocker sr-only">{stage.blocker}</small> : null}
     </div>

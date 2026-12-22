@@ -892,7 +892,7 @@ class CustomerReplyHandleIn(BaseModel):
     action: Literal["accept", "reject", "ignore"]
 
 # Order progress is a read projection of the existing workflow and resource records.
-StageKey = Literal["po_review", "designing", "materials", "schedule", "simulation", "production"]
+StageKey = Literal["po_review", "designing", "materials", "schedule", "production", "final_check", "delivery"]
 StageState = Literal["pending", "active", "done", "waiting", "blocked", "failed", "not_required"]
 BlockerCode = Literal[
     "sender_review", "fields_need_review", "material_shortage", "material_arrival_unknown", "hold_expired",
@@ -905,13 +905,13 @@ BlockerCode = Literal[
 ActionCode = Literal[
     "release_intake", "treat_as_po", "review_fields", "open_plan_review", "approve_plan", "replan", "counter_offer",
     "decline", "ask_question", "customer_accepted", "customer_rejected", "handle_customer_reply",
-    "mark_reply_sent", "send_reply", "retry", "cancel", "open_simulator",
+    "mark_reply_sent", "send_reply", "retry", "cancel",
 ]
 
 
 class StageOut(ApiModel):
     key: StageKey
-    agent: Literal["order", "material", "planning", "simulator", "plc"]
+    agent: Literal["order", "material", "planning", "plc"] | None  # None: people do this step
     state: StageState
     summary: str
     visits: int

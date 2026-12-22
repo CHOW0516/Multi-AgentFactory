@@ -269,7 +269,7 @@ export interface GoogleMailDesktop {
 declare global { interface Window { factoryGoogleMail?: GoogleMailDesktop } }
 
 // ---- Order progress (CONTRACT-FU.md) ----
-export type StageKey = "po_review" | "designing" | "materials" | "schedule" | "simulation" | "production";
+export type StageKey = "po_review" | "designing" | "materials" | "schedule" | "production" | "final_check" | "delivery";
 export interface DesignMaterial {
   material_id: Uuid;
   code: string;
@@ -303,7 +303,7 @@ export interface DesignPlan {
   }[];
 }
 export type StageState = "pending" | "active" | "done" | "waiting" | "blocked" | "failed" | "not_required";
-export type StageAgent = "order" | "material" | "planning" | "simulator" | "plc";
+export type StageAgent = "order" | "material" | "planning" | "plc";
 export type BlockerCode =
   | "design_review" | "schedule_prerequisite" | "design_reuse_review"
   | "final_check_waiting" | "delivery_waiting" | "material_use_unrecorded"
@@ -314,11 +314,11 @@ export type BlockerCode =
 export type ActionCode =
   | "release_intake" | "review_fields" | "open_plan_review" | "approve_plan" | "replan" | "counter_offer"
   | "decline" | "ask_question" | "customer_accepted" | "customer_rejected" | "handle_customer_reply"
-  | "mark_reply_sent" | "send_reply" | "retry" | "cancel" | "open_simulator" | "treat_as_po";
+  | "mark_reply_sent" | "send_reply" | "retry" | "cancel" | "treat_as_po";
 
 export interface StageOut {
   key: StageKey;
-  agent: StageAgent;
+  agent: StageAgent | null; // null: people do this step
   state: StageState;
   summary: string;
   visits: number;

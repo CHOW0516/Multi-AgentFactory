@@ -1025,11 +1025,14 @@ One decision per order: approve the recommended plan, counter-offer, or reject w
 Order progress	订单进度	Kemajuan pesanan
 Order stages	订单阶段	Peringkat pesanan
 PO review	PO 审核	Semakan PO
-Simulation	仿真	Simulasi
 Production	生产	Pengeluaran
 Needs a person	需要人工处理	Perlu tindakan orang
 Blocked	已阻塞	Disekat
-Optional · not run	可选 · 未运行	Pilihan · belum dijalankan
+Delivery	交货	Penghantaran
+People	人工	Orang
+Not needed	无需	Tidak diperlukan
+Not recorded for this order.	此订单没有记录。	Tiada rekod untuk pesanan ini.
+Partly recorded.	已部分记录。	Direkodkan sebahagian.
 Current	当前	Semasa
 Data as of	数据截至	Data setakat
 Responsible	负责人	Bertanggungjawab
