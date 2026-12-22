@@ -63,18 +63,29 @@ class RabbitBroker:
         self.channel: AbstractChannel | None = None
         self.exchange: AbstractExchange | None = None
         self.dead_letter_exchange: AbstractExchange | None = None
+        self.connect_lock = asyncio.Lock()
 
     async def connect(self) -> None:
         if self.connection is not None:
             return
-        self.connection = await aio_pika.connect_robust(self.url)
-        self.channel = await self.connection.channel()
-        self.exchange = await self.channel.declare_exchange(
-            EXCHANGE_NAME, aio_pika.ExchangeType.TOPIC, durable=True
-        )
-        self.dead_letter_exchange = await self.channel.declare_exchange(
-            DEAD_LETTER_EXCHANGE_NAME, aio_pika.ExchangeType.DIRECT, durable=True
-        )
+        async with self.connect_lock:
+            if self.connection is not None:
+                return
+            connection = await aio_pika.connect_robust(self.url)
+            try:
+                channel = await connection.channel()
+                exchange = await channel.declare_exchange(
+                    EXCHANGE_NAME, aio_pika.ExchangeType.TOPIC, durable=True
+                )
+                dead_letter_exchange = await channel.declare_exchange(
+                    DEAD_LETTER_EXCHANGE_NAME, aio_pika.ExchangeType.DIRECT, durable=True
+                )
+            except BaseException:
+                await connection.close()
+                raise
+            self.channel, self.exchange, self.dead_letter_exchange = channel, exchange, dead_letter_exchange
+            # Set last: other callers treat a connection as "everything is ready".
+            self.connection = connection
 
     async def close(self) -> None:
         if self.connection is not None:

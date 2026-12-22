@@ -12,7 +12,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from app.api.action_proposals import KIND_CAPABILITY
 from app.core.db import session_scope
 from app.core.permissions import DEFAULT_GRANTS, capabilities_for
-from app.core.security import decode_access_token
+from app.core.security import decode_access_token, token_matches_password
 from app.messaging import InMemoryBroker, get_broker
 from app.models import User
 from app.schemas.contracts import UI_ONLY_EVENTS
@@ -217,7 +217,7 @@ async def websocket(socket: WebSocket, token: str = ""):
         return
     async with session_scope() as session:
         user = await session.get(User, user_id)
-        if not user or not user.is_active:
+        if not user or not user.is_active or not token_matches_password(claims, user):
             await socket.close(code=1008)
             return
         role = user.role
@@ -227,7 +227,7 @@ async def websocket(socket: WebSocket, token: str = ""):
         """Re-read the account so permission or role changes apply to an open socket."""
         async with session_scope() as session:
             current = await session.get(User, user_id)
-            if not current or not current.is_active:
+            if not current or not current.is_active or not token_matches_password(claims, current):
                 return None
             return current.role, await capabilities_for(session, current)
 

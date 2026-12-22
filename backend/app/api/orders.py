@@ -172,8 +172,14 @@ async def list_orders(
 @router.post("/orders/upload", response_model=OrderSummary, status_code=201)
 async def upload_order(file: UploadFile, user: User = Depends(require("orders.review"))):
     try:
-        data = await file.read(MAX_DOCUMENT_BYTES + 1)
-        (order,) = await store_documents([Attachment(file.filename or "", data)], user=user)
+        name = Path((file.filename or "").replace("\\", "/")).name
+        attachment = Attachment(name, await file.read(MAX_DOCUMENT_BYTES + 1))
+        if attachment.suffix not in DOCUMENT_TYPES or len(name) > 300:
+            raise ValueError(f"Unsupported PO file type: {attachment.suffix[:20]}")
+        # The same check as email attachments: a small .docx or .xlsx can unpack to gigabytes.
+        if not await asyncio.to_thread(signature_ok, attachment):
+            raise ValueError("The file is empty, larger than 20 MB, damaged, or not the type its name says")
+        (order,) = await store_documents([attachment], user=user)
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
     finally:

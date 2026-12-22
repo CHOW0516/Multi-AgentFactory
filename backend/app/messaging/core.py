@@ -262,7 +262,8 @@ def is_transient(error: BaseException) -> bool:
     if isinstance(error, OperationalError):
         return True
     if isinstance(error, DBAPIError):
-        return bool(error.connection_invalidated)
+        # 40001 and 40P01: PostgreSQL cancelled this transaction to end a conflict or deadlock; a retry works.
+        return bool(error.connection_invalidated) or getattr(error.orig, "sqlstate", None) in ("40001", "40P01")
     return isinstance(error, (ConnectionError, TimeoutError, asyncio.TimeoutError, OSError))
 
 

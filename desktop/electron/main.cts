@@ -44,6 +44,9 @@ async function createWindow(): Promise<void> {
       sandbox: true,
     },
   });
+  // The app uses no camera, microphone, location or other browser permission, so a page never gets one.
+  window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  window.webContents.session.setPermissionCheckHandler(() => false);
   // Open external links in the system browser, never inside the app.
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) void shell.openExternal(url);

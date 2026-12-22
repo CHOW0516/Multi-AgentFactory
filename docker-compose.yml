@@ -4,6 +4,11 @@
 #   docker compose run --rm migrate && docker compose run --rm seed
 name: factory-commit
 
+# Docker keeps container logs without a limit by default, which can fill the disk of a server that runs for months.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
 x-backend: &backend
   build: ./backend
   image: factory-commit-backend
@@ -14,10 +19,12 @@ x-backend: &backend
     postgres: { condition: service_healthy }
     rabbitmq: { condition: service_healthy }
   restart: unless-stopped
+  logging: *logging
 
 services:
   postgres:
     image: postgres:16
+    logging: *logging
     restart: unless-stopped  # come back after Docker Desktop restarts
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-factory}
@@ -34,6 +41,7 @@ services:
 
   rabbitmq:
     image: rabbitmq:3-management
+    logging: *logging
     restart: unless-stopped  # come back after Docker Desktop restarts
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-factory}
@@ -48,6 +56,7 @@ services:
 
   greenmail:
     image: greenmail/standalone:2.1.3
+    logging: *logging
     restart: unless-stopped  # come back after Docker Desktop restarts
     environment:
       GREENMAIL_OPTS: >-
@@ -101,12 +110,20 @@ services:
     <<: *backend
     command: ["python", "-m", "app.agents.maintenance"]
 
+  # Low memory: the orchestrator and all five agents in one process instead of six (docs/release-review.md).
+  # Use it INSTEAD of the six services above:  docker compose up -d api workers
+  workers:
+    <<: *backend
+    command: ["python", "-m", "app.cloud_workers"]
+    profiles: ["lean"]
+
   simulator:
     <<: *backend
     command: ["python", "-m", "app.simulator", "run"]
     restart: "no"
 
   backup:
+    logging: *logging
     image: postgres:16-alpine          # same pg_dump version as the database; busybox crond for BACKUP_CRON
     environment: &backup-environment
       PGHOST: postgres

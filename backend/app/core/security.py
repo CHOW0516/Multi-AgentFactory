@@ -1,5 +1,7 @@
 """Password hashing, JWT tokens, and role checks."""
 
+import hashlib
+import hmac
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -24,12 +26,33 @@ def hash_password(plain_password: str) -> str:
 
 
 def verify_password(plain_password: str, password_hash: str) -> bool:
-    return password_context.verify(plain_password, password_hash)
+    try:
+        return password_context.verify(plain_password, password_hash)
+    except ValueError:  # bcrypt refuses more than 72 bytes and NUL; such a password was never stored
+        return False
 
 
-def create_access_token(user_id: uuid.UUID, role: str) -> str:
+def verify_missing_user() -> None:
+    """Spend the same time as a real check, so a login attempt does not reveal which emails exist."""
+    password_context.dummy_verify()
+
+
+def password_stamp(password_hash: str) -> str:
+    """Changes when the password changes, so tokens issued before a reset stop working."""
+    return hmac.new(settings.jwt_secret.encode(), password_hash.encode(), hashlib.sha256).hexdigest()[:16]
+
+
+def token_matches_password(payload: dict, user: User) -> bool:
+    # Tokens without a stamp come from before this check, or from in-process calls; both expire normally.
+    stamp = payload.get("pwd")
+    return stamp is None or hmac.compare_digest(str(stamp).encode(), password_stamp(user.password_hash).encode())
+
+
+def create_access_token(user_id: uuid.UUID, role: str, password_hash: str | None = None) -> str:
     expires_at = datetime.now(UTC) + timedelta(minutes=settings.jwt_expire_minutes)
     payload = {"sub": str(user_id), "role": role, "exp": expires_at}
+    if password_hash is not None:
+        payload["pwd"] = password_stamp(password_hash)
     return jwt.encode(payload, settings.jwt_secret, algorithm="HS256")
 
 
@@ -56,7 +79,7 @@ async def current_user(
     except (jwt.PyJWTError, KeyError, ValueError):
         raise unauthorized from None
     user = await session.get(User, user_id)
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or not token_matches_password(payload, user):
         raise unauthorized
     from app.core.permissions import load_capabilities  # permissions imports this module
 

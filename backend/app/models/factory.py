@@ -116,6 +116,9 @@ class Holiday(TableBase):
 
 class MachineEvent(TableBase):
     __tablename__ = "machine_events"
+    __table_args__ = (
+        Index("ix_machine_events_order_machine_time", "order_id", "machine_id", "event_type", "happened_at"),
+    )
 
     machine_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("machines.id"), index=True)
     event_type: Mapped[str] = mapped_column(String(20))  # status | count

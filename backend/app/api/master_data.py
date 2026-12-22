@@ -3,6 +3,7 @@
 Everyone logged in can read. Users are edited by admin; other master data by admin or planner.
 """
 
+import asyncio
 import uuid
 from datetime import time
 from typing import Any
@@ -47,7 +48,10 @@ router = APIRouter(tags=["master data"])
 
 
 def snapshot(row: TableBase) -> dict[str, Any]:
-    return {column.key: str(getattr(row, column.key)) for column in row.__table__.columns}
+    """The row for the audit log, which managers can read and export: never the password hash."""
+    return {
+        column.key: str(getattr(row, column.key)) for column in row.__table__.columns if column.key != "password_hash"
+    }
 
 
 async def get_or_404[RowT: TableBase](session: AsyncSession, model: type[RowT], row_id: uuid.UUID) -> RowT:
@@ -89,7 +93,8 @@ async def update_row(session: AsyncSession, user: User, row: TableBase, values: 
     await flush_or_conflict(session)
     # The flush expires server-set columns such as updated_at; load them again before the sync snapshot reads them.
     await session.refresh(row)
-    await write_audit(session, user, "update", row.__tablename__, row.id, before, snapshot(row))
+    await write_audit(session, user, "update", row.__tablename__, row.id, before,
+                      snapshot(row) | ({"password": "changed"} if "password_hash" in values else {}))
     await commit_or_conflict(session)
     await session.refresh(row)
     return row
@@ -111,7 +116,7 @@ async def create_user(
 ):
     values = body.model_dump(exclude={"password"}) | {
         "email": body.email.strip().lower(),
-        "password_hash": hash_password(body.password),
+        "password_hash": await asyncio.to_thread(hash_password, body.password),
     }
     return await create_row(session, user, User, values)
 
@@ -125,8 +130,8 @@ async def update_user(
 ):
     target = await get_or_404(session, User, user_id)
     values = changed_values(body)
-    if "password" in values:
-        values["password_hash"] = hash_password(values.pop("password"))
+    if (password := values.pop("password", None)) is not None:
+        values["password_hash"] = await asyncio.to_thread(hash_password, password)
     if values.get("backup_approver_id") == user_id:
         raise HTTPException(422, "A user cannot be their own backup approver")
     if values.get("backup_approver_id"):

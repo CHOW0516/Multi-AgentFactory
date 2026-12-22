@@ -1,12 +1,14 @@
-"""Run orchestrator and all 5 specialist agents inside the FastAPI process.
+"""Run orchestrator and all 5 specialist agents in one process.
 
-Enabled only when EMBED_WORKERS=true (used on single-container free tiers like Render 512 MB RAM).
-Local docker-compose leaves EMBED_WORKERS unset and runs each worker in its own container.
+EMBED_WORKERS=true runs them inside the FastAPI process (single-container free tiers like Render 512 MB RAM).
+`python -m app.cloud_workers` runs them in one worker process beside the API (the compose service "workers").
+Local docker-compose leaves EMBED_WORKERS unset and by default runs each worker in its own container.
 """
 
 import asyncio
 import logging
 
+from app.core.logging import setup_logging
 from app.messaging import RESULT_ROUTING_KEY, RESULTS_QUEUE, get_broker, run_consumer
 
 logger = logging.getLogger(__name__)
@@ -39,7 +41,7 @@ async def start_embedded_workers() -> list[asyncio.Task]:
 
     # Connect once before spawning consumers so they share one robust connection cleanly.
     await get_broker().connect()
-    logger.info("EMBED_WORKERS=true: starting orchestrator and 5 specialist agents in-process")
+    logger.info("Starting orchestrator and 5 specialist agents in-process")
 
     specs = [
         (
@@ -61,3 +63,15 @@ async def start_embedded_workers() -> list[asyncio.Task]:
         ("agent.maintenance", maintenance_main),
     ]
     return [asyncio.create_task(_supervised(name, factory), name=name) for name, factory in specs]
+
+
+async def main() -> None:
+    setup_logging()
+    try:
+        await asyncio.gather(*await start_embedded_workers())
+    finally:
+        await get_broker().close()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

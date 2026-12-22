@@ -705,6 +705,8 @@ async def decide_bundle(
             raise HTTPException(403, "Your department cannot review email content")
     flushed_orders: list[UUID] = []
     for proposal in proposals:
+        # Deciding a reply commits, which drops the row locks: lock and re-read each proposal before using it.
+        await get_proposal(session, proposal.id, lock=True)
         if proposal.status != "pending":
             continue
         if proposal.kind == "send_email":

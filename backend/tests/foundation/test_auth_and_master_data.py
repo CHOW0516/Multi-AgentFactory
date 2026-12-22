@@ -20,7 +20,7 @@ async def test_missing_or_bad_token_is_rejected(client):
 
 
 async def test_only_admin_creates_users(client, auth_headers):
-    body = {"name": "New", "email": "new@test.local", "role": "sales", "password": "pw"}
+    body = {"name": "New", "email": "new@test.local", "role": "sales", "password": "ten-chars-long"}
     assert (await client.post("/api/users", json=body, headers=auth_headers("manager"))).status_code == 403
     created = await client.post("/api/users", json=body, headers=auth_headers("admin"))
     assert created.status_code == 201

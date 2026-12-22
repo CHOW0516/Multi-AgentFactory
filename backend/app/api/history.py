@@ -1,16 +1,16 @@
 import csv
-import io
 import json
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from sqlalchemy import String, cast, func, or_, select
 
 from app.core.audit import write_audit
 from app.core.config import settings
-from app.core.db import get_session
+from app.core.db import get_session, session_scope
 from app.core.permissions import require
 from app.core.security import current_user
 from app.messaging.describe import alert_agent, notice_template
@@ -62,9 +62,10 @@ def audit_query(actor=None, agent=None, user_id=None, entity=None, start=None, e
 
 def history_time(value):
     timezone = ZoneInfo(settings.app_timezone)
-    if isinstance(value, datetime):
-        return value if value.tzinfo else value.replace(tzinfo=timezone)
-    return datetime.combine(value, time.min, timezone)
+    if not isinstance(value, datetime):
+        value = datetime.combine(value, time.min)
+    # Convert here: a date near year 1 or 9999 must fail before an export starts to answer.
+    return (value if value.tzinfo else value.replace(tzinfo=timezone)).astimezone(UTC)
 
 
 @router.get("/history", response_model=Page[AuditEntryOut])
@@ -95,6 +96,17 @@ def csv_value(value):
     return "'" + text if text.lstrip().startswith(("=", "+", "-", "@")) else text
 
 
+class Echo:
+    """csv.writer needs a file; this one hands each line straight back."""
+
+    write = staticmethod(str)
+
+
+def csv_lines(rows) -> str:
+    writer = csv.writer(Echo)
+    return "".join(writer.writerow(row) for row in rows)
+
+
 @router.get("/history/export.csv")
 async def export_csv(
     actor: str | None = None,
@@ -105,18 +117,27 @@ async def export_csv(
     end: date | datetime | None = Query(None, alias="to"),
     q: str | None = None,
     text: str | None = None,
-    session=Depends(get_session),
     user=Depends(require("history.view")),
 ):
-    output = io.StringIO()
-    writer = csv.writer(output)
     fields = list(AuditEntryOut.model_fields)
-    writer.writerow(fields)
-    query = audit_query(actor, agent, user_id, entity, start, end, q or text)
-    async for entry in await session.stream_scalars(query):
-        writer.writerow([csv_value(getattr(entry, field)) for field in fields])
-    return Response(
-        output.getvalue(),
+    # Plain columns, sent in parts: the log grows without limit, so never hold all of it in memory.
+    # PostgreSQL writes JSON as json.dumps does, so take it as text instead of parsing and dumping every row.
+    query = audit_query(actor, agent, user_id, entity, start, end, q or text).with_only_columns(
+        *(
+            func.nullif(cast(getattr(AuditLog, field), String), "null")
+            if field in ("before", "after") else getattr(AuditLog, field)
+            for field in fields
+        )
+    )
+
+    async def parts():
+        yield csv_lines([fields])
+        async with session_scope() as session:
+            async for rows in (await session.stream(query)).partitions(1000):
+                yield csv_lines([csv_value(value) for value in row] for row in rows)
+
+    return StreamingResponse(
+        parts(),
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=audit-log.csv"},
     )

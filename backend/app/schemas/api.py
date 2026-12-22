@@ -7,9 +7,9 @@ Add a model here by request to P1 (docs/requests/<id>.md); do not define a diffe
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from app.schemas.floor import LayoutOut
 from app.schemas.preferences import ReplyLanguage
@@ -31,9 +31,19 @@ class Page[ItemT](ApiModel):
 
 
 # ---- auth / users (P1) ----
+def bcrypt_password(value: str) -> str:
+    if len(value.encode("utf-8", "surrogatepass")) > 72 or "\x00" in value:
+        raise ValueError("Use at most 72 bytes and no NUL character")
+    return value
+
+
+# The desktop asks for 10 characters too (SettingsPage.tsx).
+NewPassword = Annotated[str, Field(min_length=10), AfterValidator(bcrypt_password)]
+
+
 class LoginRequest(BaseModel):
-    email: str
-    password: str
+    email: str = Field(max_length=320)
+    password: str = Field(max_length=1024)
 
 
 class TokenResponse(ApiModel):
@@ -59,14 +69,14 @@ class UserCreate(BaseModel):
     name: str
     email: str
     role: AssignableRole
-    password: str
+    password: NewPassword
     backup_approver_id: uuid.UUID | None = None
 
 
 class UserUpdate(BaseModel):
     name: str | None = None
     role: AssignableRole | None = None
-    password: str | None = None
+    password: NewPassword | None = None
     backup_approver_id: uuid.UUID | None = None
     is_active: bool | None = None
 

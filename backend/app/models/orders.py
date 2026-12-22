@@ -4,7 +4,7 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, LargeBinary, Numeric, String, Text
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, LargeBinary, Numeric, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -106,6 +106,7 @@ class ExtractedField(TableBase):
 
 class ScheduleSlot(TableBase):
     __tablename__ = "schedule_slots"
+    __table_args__ = (Index("ix_schedule_slots_machine_id_start_at", "machine_id", "start_at"),)
 
     order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"), index=True)
     plan_option_id: Mapped[uuid.UUID | None] = mapped_column(

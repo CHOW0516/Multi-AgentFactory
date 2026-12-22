@@ -10,10 +10,13 @@ from pathlib import Path
 
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
 import app.api as api_package
+from app.core.bad_input import add_bad_input_handlers
 from app.core.config import settings
+from app.core.http_guard import HttpGuard
 from app.core.logging import setup_logging
 from app.messaging import get_broker
 
@@ -61,7 +64,12 @@ async def lifespan(application: FastAPI):
 
 
 def create_app() -> FastAPI:
-    application = FastAPI(title=settings.app_name, lifespan=lifespan)
+    # The API description helps an attacker more than a user, so only the demo serves it.
+    docs = {} if settings.app_mode == "demo" else {"openapi_url": None, "docs_url": None, "redoc_url": None}
+    application = FastAPI(title=settings.app_name, lifespan=lifespan, **docs)
+    add_bad_input_handlers(application)
+    application.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
+    application.add_middleware(HttpGuard)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,

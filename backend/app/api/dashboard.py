@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 
 from app.agents.monitoring.energy import daily_energy
-from app.api.machine_ops import local_start, utilisation
+from app.api.machine_ops import local_start, utilisations
 from app.core.config import settings
 from app.core.db import get_session
 from app.core.permissions import has, require
@@ -124,13 +124,13 @@ async def latest_stats(session, now):
         (
             "utilisation_today",
             "Utilisation today",
-            average([await utilisation(session, mid, day, now) for mid in machines]),
+            average(list((await utilisations(session, machines, day, now)).values())),
             "%",
         ),
         (
             "utilisation_week",
             "Utilisation this week",
-            average([await utilisation(session, mid, week, now) for mid in machines]),
+            average(list((await utilisations(session, machines, week, now)).values())),
             "%",
         ),
         ("open_shortages", "Materials short", await shortages(session), None),
@@ -210,16 +210,15 @@ async def machines_chart(session, name, start, end, now):
     machines = list(await session.scalars(select(Machine).order_by(Machine.code)))
     end = min(end, now)
     elapsed = max(0, (end - start).total_seconds() / 3600)
-    actual = [(machine.code, await utilisation(session, machine.id, start, end)) for machine in machines]
+
+    async def points(since, until):
+        percent = await utilisations(session, [machine.id for machine in machines], since, until)
+        return [(machine.code, percent[machine.id]) for machine in machines]
+
+    actual = await points(start, end)
     if name == "machine_utilisation":
-        today = [
-            (machine.code, await utilisation(session, machine.id, local_start(now), now))
-            for machine in machines
-        ]
-        week_start = local_start(now, local_date(now).weekday())
-        week = [
-            (machine.code, await utilisation(session, machine.id, week_start, now)) for machine in machines
-        ]
+        today = await points(local_start(now), now)
+        week = await points(local_start(now, local_date(now).weekday()), now)
         return [
             ChartSeries(name="Selected period", points=actual),
             ChartSeries(name="Today", points=today),

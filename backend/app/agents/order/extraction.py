@@ -1,4 +1,7 @@
-"""Extract grounded fields and reconcile them with the factory's catalog."""
+"""Extract grounded fields and reconcile them with the factory's catalog.
+
+Each document reader is imported where it is used: together they cost about 30 MB in every process.
+"""
 
 import asyncio
 import hashlib
@@ -11,12 +14,7 @@ from decimal import Decimal, InvalidOperation
 from io import BytesIO
 from uuid import UUID
 
-from docx import Document
-from docx.table import Table
-from openpyxl import load_workbook
-from PIL import Image, ImageSequence
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
-from pypdf import PdfReader
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -102,6 +100,8 @@ MIN_PDF_TEXT_CHARS = 80
 
 def pdf_text(data: bytes) -> str:
     """The PDF's own text layer, keeping the column layout. Empty for scans or unreadable files."""
+    from pypdf import PdfReader
+
     try:
         reader = PdfReader(BytesIO(data))
         pages = [page.extract_text(extraction_mode="layout") or "" for page in reader.pages]
@@ -124,6 +124,8 @@ def input_blocks(document: SourceDocument) -> list[dict]:
             return [{"type": "text", "text": "Purchase order (text layer of a PDF):\n" + text_layer}]
         return [document_block(data)]
     if mime == "image/tiff":
+        from PIL import Image, ImageSequence
+
         blocks = []
         with Image.open(BytesIO(data)) as image:
             for frame in ImageSequence.Iterator(image):
@@ -134,6 +136,9 @@ def input_blocks(document: SourceDocument) -> list[dict]:
     if mime.startswith("image/"):
         return [image_block(data, mime)]
     if path.suffix == ".docx":
+        from docx import Document
+        from docx.table import Table
+
         elements = []
         for element in Document(BytesIO(data)).iter_inner_content():
             if isinstance(element, Table):
@@ -142,6 +147,8 @@ def input_blocks(document: SourceDocument) -> list[dict]:
                 elements.append(element.text)
         return [{"type": "text", "text": "\n".join(elements) or "(Empty document)"}]
     if path.suffix == ".xlsx":
+        from openpyxl import load_workbook
+
         book = load_workbook(BytesIO(data), read_only=True, data_only=True)
         try:
             cells = []

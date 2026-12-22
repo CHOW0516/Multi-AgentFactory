@@ -5,8 +5,6 @@ from html.parser import HTMLParser
 from io import BytesIO
 from zipfile import BadZipFile, ZipFile
 
-from PIL import Image
-
 from app.agents.order.intake import MAX_DOCUMENT_BYTES
 
 
@@ -61,6 +59,8 @@ def signature_ok(attachment):
     formats = {'.png': 'PNG', '.jpg': 'JPEG', '.jpeg': 'JPEG', '.gif': 'GIF',
                '.webp': 'WEBP', '.tif': 'TIFF', '.tiff': 'TIFF'}
     if suffix in formats:
+        from PIL import Image
+
         try:
             with Image.open(BytesIO(content)) as image:
                 valid = image.format == formats[suffix] and image.width * image.height <= 50_000_000

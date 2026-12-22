@@ -35,6 +35,10 @@ class WorkflowRun(TableBase):
 
 class AgentMessage(TableBase):
     __tablename__ = "agent_messages"
+    __table_args__ = (
+        Index("ix_agent_messages_from_agent_sent_at", "from_agent", "sent_at"),
+        Index("ix_agent_messages_action_order_id", "action", "order_id", text("sent_at DESC")),
+    )
 
     message_id: Mapped[uuid.UUID] = mapped_column(unique=True)
     correlation_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
@@ -47,7 +51,7 @@ class AgentMessage(TableBase):
     payload: Mapped[dict] = mapped_column(JSONB, default=dict)
     notes: Mapped[str | None] = mapped_column(Text)
     attempt: Mapped[int] = mapped_column(Integer, default=1)
-    in_reply_to: Mapped[uuid.UUID | None] = mapped_column()
+    in_reply_to: Mapped[uuid.UUID | None] = mapped_column(index=True)
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     tokens_in: Mapped[int] = mapped_column(Integer, default=0)
     tokens_out: Mapped[int] = mapped_column(Integer, default=0)
@@ -101,6 +105,7 @@ class Notification(TableBase):
     actionable: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
 
     __table_args__ = (
+        Index("ix_notifications_user_id_created_at", "user_id", "created_at"),
         Index(
             "uq_notifications_user_dedupe",
             "user_id",
@@ -150,10 +155,11 @@ class ActionProposal(TableBase):
 
 class AuditLog(TableBase):
     __tablename__ = "audit_log"
+    __table_args__ = (Index("ix_audit_log_created_at_id", text("created_at DESC"), "id"),)
 
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), index=True)
     agent: Mapped[str | None] = mapped_column(String(30), index=True)
-    action: Mapped[str] = mapped_column(String(80))
+    action: Mapped[str] = mapped_column(String(80), index=True)
     entity: Mapped[str] = mapped_column(String(60), index=True)
     entity_id: Mapped[str | None] = mapped_column(String(60), index=True)
     before: Mapped[dict | None] = mapped_column(JSONB)

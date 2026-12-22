@@ -4,7 +4,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, literal, or_, select, union_all
 from sqlalchemy.orm import aliased
 
 from app.api.machine_ops import local_start
@@ -127,12 +127,15 @@ async def stats(session, names, queues, user):
     last_seen = dict(
         (
             await session.execute(
-                select(AgentMessage.from_agent, func.max(AgentMessage.sent_at))
-                .where(AgentMessage.from_agent.in_(names))
-                .group_by(AgentMessage.from_agent)
+                # One index lookup per agent; GROUP BY would read the whole message history.
+                union_all(*(
+                    select(literal(name), select(func.max(AgentMessage.sent_at))
+                           .where(AgentMessage.from_agent == name).scalar_subquery())
+                    for name in names
+                ))
             )
         ).all()
-    )
+    ) if names else {}
     task = aliased(AgentMessage)
     result = aliased(AgentMessage)
     pending = dict(

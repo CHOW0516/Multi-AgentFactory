@@ -2,7 +2,7 @@
 
 import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import select, text
@@ -17,6 +17,17 @@ from app.models import ActionProposal, AuditLog, Notification
 OUTBOX = "p3_event_outbox"
 REJECTED = "p3_event_outbox_rejected"
 logger = logging.getLogger(__name__)
+
+
+_last_stamp = datetime.min.replace(tzinfo=UTC)
+
+
+def next_stamp() -> datetime:
+    """The outbox publishes in created_at order. A coarse clock (Windows) gives several events the same time,
+    and their random ids would then decide the order, so always move forward."""
+    global _last_stamp
+    _last_stamp = max(datetime.now(UTC), _last_stamp + timedelta(microseconds=1))
+    return _last_stamp
 
 
 def emit(
@@ -37,7 +48,7 @@ def emit(
             entity=OUTBOX,
             action=routing_key,
             after=jsonable_encoder(payload),
-            created_at=datetime.now(UTC),
+            created_at=next_stamp(),
         )
     )
 

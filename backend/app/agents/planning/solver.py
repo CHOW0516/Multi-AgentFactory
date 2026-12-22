@@ -1,4 +1,9 @@
-"""CP-SAT job-shop model. Machine work time skips shifts, holidays, and blocked slots."""
+"""CP-SAT job-shop model. Machine work time skips shifts, holidays, and blocked slots.
+
+OR-Tools pulls in pandas and numpy (about 65 MB), so it loads with the first schedule, not with the process.
+"""
+
+from __future__ import annotations
 
 import math
 from collections import defaultdict
@@ -6,12 +11,14 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
 from time import monotonic
+from typing import TYPE_CHECKING
 from uuid import UUID
-
-from ortools.sat.python import cp_model
 
 from app.agents.planning.calendar import Window, cut
 from app.models import Machine, Routing, ScheduleSlot
+
+if TYPE_CHECKING:
+    from ortools.sat.python import cp_model
 
 
 @dataclass(frozen=True)
@@ -136,6 +143,8 @@ class ScheduleModel:
         performance_profiles: dict[tuple[UUID, UUID | None], object] | None = None,
         human_buffer_enabled: bool = False,
     ) -> None:
+        from ortools.sat.python import cp_model
+
         self.origin = origin
         self.horizon = self.offset(end)
         self.clocks = clocks
@@ -341,6 +350,8 @@ class ScheduleModel:
         return [op.end for rows in per_order.values() for _, op in rows]
 
     def solve(self, time_limit: float) -> tuple[cp_model.CpSolver, cp_model.CpSolverStatus]:
+        from ortools.sat.python import cp_model
+
         solver = cp_model.CpSolver()
         solver.parameters.max_time_in_seconds = time_limit
         solver.parameters.num_search_workers = 1
@@ -372,7 +383,58 @@ class ScheduleModel:
         return sorted(placements, key=lambda slot: (slot.start, slot.end, slot.machine_id, slot.step))
 
 
+FIRST_WINDOW = timedelta(days=7)
+
+
 def solve_schedule(
+    *,
+    origin: datetime,
+    horizon: datetime,
+    regular: list[Window],
+    extra: list[Window],
+    ready: datetime,
+    time_limit: float,
+    due: datetime | None = None,
+    split: bool = False,
+    overtime: bool = False,
+    relocate: list[ScheduleSlot] | None = None,
+    **rest,
+) -> tuple[Solution | None, bool]:
+    """Solve in the shortest window that holds a plan. Returns (plan, proven best or proven impossible).
+
+    Every shift in the window adds choices for every step, and a long window can use up the whole time limit
+    without finding any plan. A short one is exact when the goal is the earliest finish: whatever finishes
+    even earlier fits in the same window. A split or a moved order also weighs work that ends later, so those
+    always use the full horizon.
+    """
+    stop = monotonic() + time_limit
+
+    def attempt(end: datetime, limit: float):
+        return _solve_window(
+            origin=origin, horizon=end, ready=ready, time_limit=limit, due=due, split=split, overtime=overtime,
+            relocate=relocate, regular=until(regular, end), extra=until(extra, end), **rest,
+        )
+
+    if split or relocate:
+        return attempt(horizon, time_limit)
+    if due is not None:
+        horizon = min(horizon, due)  # every step must end by then
+    if not overtime:
+        window = FIRST_WINDOW
+        while ready + window < horizon:
+            # Keep most of the time for the longer windows in case this one holds no plan.
+            solution, complete = attempt(ready + window, (stop - monotonic()) * 0.3)
+            if solution is not None:
+                return solution, complete
+            window *= 3
+    return attempt(horizon, stop - monotonic())
+
+
+def until(windows: list[Window], end: datetime) -> list[Window]:
+    return [(start, min(stop, end)) for start, stop in windows if start < end]
+
+
+def _solve_window(
     *,
     origin: datetime,
     horizon: datetime,
@@ -391,6 +453,8 @@ def solve_schedule(
     performance_profiles: dict[tuple[UUID, UUID | None], object] | None = None,
     human_buffer_enabled: bool = False,
 ) -> tuple[Solution | None, bool]:
+    from ortools.sat.python import cp_model
+
     stop = monotonic() + time_limit
     if ready >= horizon or (due is not None and due <= ready):
         return None, True

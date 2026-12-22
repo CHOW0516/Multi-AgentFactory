@@ -62,9 +62,28 @@ jobs:
       - name: Verify backup and recovery on disposable storage
         run: tar -cf - scripts | docker run --rm -i --network none --user postgres -w /tmp postgres:16-alpine sh -ec 'tar xf - && sh scripts/test-recovery.sh'
 
+  desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
   build-and-deploy:
     if: github.event_name == 'workflow_dispatch' && inputs.deploy_oci && github.ref == 'refs/heads/main'
-    needs: [regression, recovery]
+    needs: [regression, recovery, desktop]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

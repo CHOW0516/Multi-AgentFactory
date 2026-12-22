@@ -23,7 +23,7 @@ recovery verify "$name"
 running=$(docker compose ps --services --status running)
 echo "$running" | grep -qx rabbitmq || { echo "Start RabbitMQ before recovery." >&2; exit 1; }
 set --
-for service in api orchestrator agent-order agent-material agent-planning agent-quality agent-monitoring agent-maintenance simulator plc-adapter backup; do
+for service in api orchestrator agent-order agent-material agent-planning agent-quality agent-monitoring agent-maintenance workers simulator plc-adapter backup; do
     if echo "$running" | grep -qx "$service"; then set -- "$@" "$service"; fi
 done
 if [ "$#" -gt 0 ]; then
