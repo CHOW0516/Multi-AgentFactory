@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "react-router-dom";
 import { useChatPanel } from "../../../components/chat-store";
-import { controlReaction, pageReaction } from "./life";
+import { controlReaction, pageReaction, pokeReaction } from "./life";
 import type { PingEngine } from "./engine";
 
 /** Shown once per section, the first time someone opens it. */
@@ -29,16 +29,25 @@ const readMet = (): string[] => {
 let ready: PingEngine | null = null;
 let failed = false;
 let lastPage: string | null = null;
+let pokes: number[] = [];
+
+/** Ping in 3D once it is up, for the code that moves the button around. */
+export const livePing = () => ready;
+
+/** Clicked. Keeps count, because the fifth click in a row does not feel like the first. */
+export function pokePing() {
+  pokes = [...pokes.filter((at) => Date.now() - at < 4000), Date.now()];
+  const { seconds, ...reaction } = pokeReaction(pokes.length);
+  ready?.react(reaction, seconds);
+}
 let deliberate = 0;  // when the user last pressed a button that saves or sends
 
-export function useLivePing({ stage, dragging, expanded, sending, gaze, guideAt, notice }: {
+export function useLivePing({ stage, dragging, expanded, sending, gaze, notice }: {
   stage: RefObject<HTMLSpanElement>;
   dragging: boolean;
   expanded: boolean;
   sending: boolean;
   gaze?: "left" | "right" | "up" | "down";
-  /** Where the guide has sent Ping, if it has. */
-  guideAt: object | null;
   /** Changes when a new message pops up. */
   notice: unknown;
 }) {
@@ -69,8 +78,7 @@ export function useLivePing({ stage, dragging, expanded, sending, gaze, guideAt,
   useLayoutEffect(() => engine?.set({ working }), [engine, working]);
   useLayoutEffect(() => engine?.set({ gaze: gaze ?? null }), [engine, gaze]);
   useEffect(() => { if (sending) engine?.react({ act: "nod", mood: "happy" }, 1.2); }, [engine, sending]);
-  useEffect(() => { if (expanded) engine?.react({ act: "greet", mood: "happy" }, 1.6); }, [engine, expanded]);
-  useEffect(() => { if (guideAt) engine?.react({ act: "travel", mood: "focus" }); }, [engine, guideAt]);
+  useEffect(() => { if (expanded && Date.now() - (pokes.at(-1) ?? 0) > 400) engine?.react({ act: "greet", mood: "happy" }, 1.6); }, [engine, expanded]);
   useEffect(() => {
     if (notice && notice !== firstNotice.current) engine?.react({ act: "cheer", mood: "excited" }, 3.5);
     firstNotice.current = notice;

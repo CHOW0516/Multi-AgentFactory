@@ -1,155 +1,222 @@
-# Graph Report - Multi-AgentFactory  (2026-12-06)
+# Graph Report - gw  (2026-12-22)
 
 ## Corpus Check
 - cluster-only mode — file stats not available
 
 ## Summary
-- 4702 nodes · 15008 edges · 225 communities (151 shown, 51 thin omitted)
-- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 598 edges (avg confidence: 0.89)
-- Token cost: 156,165 input · 3,197 output
+- 6983 nodes · 23449 edges · 264 communities (208 shown, 56 thin omitted)
+- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 770 edges (avg confidence: 0.89)
+- Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `e70c594b`
+- Built from commit: `cc81fa55`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- Frontend API Data Types
-- API Contract Types
-- Desktop API Client & Live Events
-- AI Client & Cost Limits
-- Notifications & Agent Badges
 - Assistant Feed & Chat Markdown
-- Attention & Customer Replies API
-- Message Broker & Usage Monitoring
-- Isometric Figure Options
-- Map Scene Motion
-- Master Data Management
-- Auth & Health Endpoints
-- Database Base & Catalog Models
-- Simulator & Demo POs
-- LLM Call Tracking & Evals
-- Email Intake & PDF Text
-- Floor Layout API
+- Materials Pages
+- Core Models & Permission Tests Setup
+- Desktop API Client & Live Events
+- API Contract Types
+- Production Planning Service
+- Frontend API Data Types
+- Energy Use & Tariff Planning
+- Machine Monitoring Sources
+- Core Models & Permissions Tests
+- AI Client & Cost Limits
 - Delivery Confidence Estimation
-- Isometric Drawing Kit
-- Lathe Geometry Rendering
-- Machine Energy Monitoring
-- Peak Tariff Planning
-- Chat Panel State Store
-- Chat Actions Tests
-- Agent Huddle Views
-- Document Field Extraction
-- PLC Demo Setup & Modbus
-- Demo Floor Events
-- Machine Replans & Notifications
-- Agent Messages & Figure UI
+- Approvals Page & Mocks
 - Order Events & Orders API
 - Chat Reply Generation
-- Agent Map Geometry
-- Machine Monitoring Sources
-- Approvals Page & Mocks
-- Demo Scenarios Seeding
-- Architecture Contracts & Guides
-- Material Holds & Purchasing
-- Agent Messages API
-- Performance & Dashboard Audit
-- Agent Map View
+- Isometric Figure Options
 - Chat Threads API
-- Core Models & Permissions Tests
-- PLC Adapter Persistence
-- Floor Editor Model
-- Orchestrator & Real Data Tests
-- Planning Service
-- Chat Context Compaction
-- App Settings & Policies
-- Line Simulator API
-- Dialogs & Line Simulator Page
-- Action Proposals
-- Chat Turns & App Bootstrap
+- Auth & Health Endpoints
+- Email Intake & PDF Text
+- Master Data Management
+- Mailbox & History Pages
+- Demo Scenarios Seeding
+- LLM Call Tracking & Evals
 - Schedule Calendar View
-- Materials Inventory API
-- TypeScript Config
-- Planning Energy Costs
-- Outbound Email Delivery
-- Order Workflow Tests
-- Line Simulation Engine
-- Approvals Inbox
-- AI Harness Budget Design
-- Working Calendar Windows
-- Gmail OAuth & Mail Models
-- Worker Entrypoints & Outbox
-- Compaction Acceptance Checks
-- Planning Tests
-- Desktop E2E Test Helpers
-- Backend Service Stack
-- Gmail API Endpoints
-- Test PO Generation
-- Customer Replies Tests
-- Isometric Tube Geometry
-- Line Simulator Model
-- Line Canvas Interactions
-- Inbox Digest & Urgent Alerts
-- Google OAuth & Encryption
-- OpenPLC Demo Channels
-- Isometric Figure Drawing
-- Customer Drafts & Replies
-- Desktop UI Features
-- Dashboard KPIs & Charts
-- Quotations API
-- Desktop Dev Dependencies
-- Attention List & Briefing
+- Agent Map View
+- Isometric Drawing Kit
+- Material Holds & Purchasing
 - Huddle Orchestration
-- Agent Map Mocks
-- Time Picker Component
+- Agent Map Geometry
+- Orchestrator Runtime & Workers
+- Line Simulator Panels
+- Machine Replans & Notifications
+- Agent Huddle Views
+- Attention & Customer Replies API
+- Message Broker & Usage Monitoring
+- Action Proposals
+- Map Scene Motion
+- Page Text & Settings Helpers
+- Floor Editor Model
+- Demo Purchase Order Files
+- Lathe Geometry Rendering
+- Document Field Extraction
+- Peak Tariff Planning
+- Materials Inventory API
+- Agent Messages API
+- Chat Approval & Ping Guide Tests
+- Release Hardening & Stock Reservations
+- Desktop Package Config
+- Deployment Readiness & Release Review
+- Desktop Release Workflow
+- Live Ping Reactions
+- Chat Context Compaction
+- Floor Layout API
+- PLC Compose Setup
+- Login & Security
+- PLC Demo Compose Setup
+- Outbound Reply Tests
+- AI Harness Design
+- Performance & Dashboard Audit
 - Order Intake & Gmail Sync
-- Settings & Scenario Checks
+- PLC Adapter Persistence
+- PLC Admin API
+- Mailbox API & Outbound Email
+- Line Simulator API
+- AI Evaluation Runner
+- Order Workflow Tests
+- Isometric Figure Drawing
+- Tube & Lathe Geometry
+- Machine Energy Monitoring
+- PLC Demo Setup & Modbus
+- Gmail OAuth & Mail Models
+- UI Screenshot Capture
+- Inbox Digest & Urgent Alerts
+- Guide API & Stuck Orders
+- Desktop Installer Config
+- Backend Test Fixtures
+- Factory Floor Camera
+- Line Simulation Engine
+- Dashboard KPIs & Charts
+- Chat Turns & App Bootstrap
+- RabbitMQ Broker
+- Desktop E2E Test Helpers
+- Purchase Order Extraction Tests
+- Customer Replies Tests
+- Durian Mascot Animation
+- Action Proposals & Audit Log
+- Gmail API Endpoints
+- Orders & Domain Test Setup
+- Email Drafting & Sending
+- Simulator & Demo POs
 - Backend Libraries & Gmail Setup
+- Ownership Script Tests
+- Planning Energy Costs
+- Ping 3D Engine
+- Ping Guide Overlay
+- Order Document Storage
+- Order Diagnosis
+- Order Progress Facts
+- PLC Demo Setup & Modbus Mapping
+- Permission & Reconcile Tests
+- Line Simulator Model
+- Agent Message Contracts
+- Product Overview & Ping Assistant
+- TypeScript Config
+- Purchase Order Test Lines
+- Stress & Failure Drills
+- Backend Services Overview
+- Ping 3D Painter
+- Ping 3D Model
+- Desktop UI Features
+- App Settings Configuration
+- Recorded Job Replay
+- Line Canvas Interactions
+- Map Geometry Types
 - Floor Layout Editing
 - PLC Build & Packaging
-- Huddle Tests
-- Line Simulator Panels
+- Time Picker Component
 - Agent Map Burst Benchmark
-- App Config & Router Discovery
-- Desktop Runtime Dependencies
-- Stock Movement Form
-- Tooltip Layer
-- Electron TypeScript Config
-- Machine Maintenance Repair Estimates
-- Quality Inspection Plans
+- Orchestrator Compose Service
+- Machine Performance Profiles
+- Simulator Email Tests
+- Chat Panel State Store
+- Ping Flight
+- Design Plans & Reuse
+- Operations Runbook & Cloud Deployment
+- Deployment Build Steps
+- Render Blueprint
 - WebSocket Live Queue
+- Compose Health Checks
+- PLC E2E Test Driver
+- Shared Contract & Orchestrator Design
+- Suppliers & Purchase Requests
+- PLC E2E Compose Setup
+- Message Envelope & Workflow Steps
+- Tooltip Layer
+- Database Engine & Slot Counts
+- New Customer From Email Tests
+- Chat API & Permissions
 - Line Canvas Camera Controls
-- Ownership Script Tests
-- Lathe Geometry Helpers
-- Assessment and Handoff Findings
-- Email HTML Content Parsing
-- Floor Editor UI Review
-- Live Animation Hooks
-- Line Simulator Playback
-- Runtime Agent Services
+- PLC E2E Compose Environments
+- Recovery Test Script
+- Demo Purchase Order Sending
+- Electron Main Process
+- Line Simulator Schemas
+- Electron TypeScript Config
+- Non-PO Email Filtering
+- Deployment Runbook Screens
+- Local Rehearsal Report
+- Floor Machine Overview
+- Chat Actions Tests
+- Architecture Contracts & Guides
+- Regression Workflow Services
+- App Settings & Capacity
+- E2E Test Runner
+- Dialogs & Line Simulator Page
+- Machine Fault Simulation
+- Compose Backup & Recovery Settings
+- Postgres Compose Service
+- Build & Deploy Workflow Job
+- Deployment Workflow Variables
+- PLC E2E Monitoring Service
+- PLC E2E API Service
 - Desktop npm Scripts
 - WebGL Camera Shaders
 - Shared WebGL Shaders
-- Path Ownership Checker
-- Package Manifest Metadata
-- Durian Mascot Animation
-- UI Screenshot Capture
-- Google Mail Loopback Tests
-- Chat Stop Reason Handling
-- Electron Main Process
+- Maintenance Agent Compose Service
+- Material Agent Compose Service
+- Compose Service Dependencies
+- Planning Agent Compose Service
+- API Compose Service
+- Migration Compose Service
+- Seed Compose Service
+- Simulator Compose Service
+- Workers Compose Service
+- Workflow Steps
+- Deployment Workflow Triggers
+- Standard PO Fixture
+- Order Agent Compose Service
+- Backup & Logging Compose Service
+- Shared Backend Compose Settings
+- Compose Agent Dependencies
+- PLC Ladder Program Builder
+- Dashboard Charts API
+- Oracle Cloud Deployment Guide
+- Scenario Walkthrough Checks
+- Recovery Workflow Job
+- Compose Service Health Checks
+- Postgres Environment Settings
+- PLC Test Loop
+- Replan Clash Handling
+- HTTP Request Guard
 - Core Domain Capabilities
+- Desktop Test Workflow Job
 - Team Ownership Areas
+- PLC Adapter Compose Service
+- Factory Simulator & Seeder
 - Desktop Theme Tokens
-- Line Simulator Mocks
-- PLC Test Inputs
-- Camera Performance Benchmark
-- UI Review Script
-- Factory Test Scenarios
 - Fake WebSocket Test Double
-- E2E Test Runner
-- Alembic Migration Environment
-- Chat Threads Migration
-- Desktop Installer Packaging
+- Runtime Orchestrator
+- Factory Exception Tests Report
+- Foundation Integration Plan
+- Recovery Script
+- Factory Test Scenarios
 - Mascot Blink Sprite
 - Mascot Down Gaze Sprite
 - Mascot Idle Sprite
@@ -158,30 +225,26 @@
 - Mascot Right Gaze Sprite
 - Mascot Up Gaze Sprite
 - Isometric Rendering Kit
-- Department Permissions Migration
-- Gmail Migration
-- XLSX to CSV Converter
-- Controls UI Review
-- Integration Candidate Script
+- AI Harness Pre-Merge Findings
+- PLC Compose Services
 - Database Backup Script
-- Floor Layout Migration
+- Chat Page Context Tests
 - Desktop HTML Entry
+- Ping Mascot Component
+- Agent Messages & Figure UI
 - Agent Map Reference
 - Factory Floor Reference
+- AI Harness Live Evaluation
 - Desktop Workflow Plan
 - Isometric Figure Plan
+- Performance Design Decisions
 - Desktop Integration Assumptions
 - Figure Integration Requests
 - PLC Channel Mapping
-- Desktop Dev Script
-- Standard PO Fixture
-- Landscape PO Fixture
-- Two-Column PO Fixture
-- Small-Form PO Fixture
-- Commercial PO Fixture
-- Supplier-Copy PO Fixture
-- Two-Page PO Fixture
+- Restore Script
+- Eval Runner & Database Isolation
 - Scanned PO Fixture
+- Test Settings Helpers
 - Cancelled Order Fixtures
 - Completed Order Fixtures
 - In-Production Order Fixtures
@@ -189,693 +252,915 @@
 - Schedule Locking Fixtures
 - Restored Stock Fixtures
 - Material Timeout Fixtures
-- Chat Server Context Separation
-- OpenPLC Test Provisioning
-- Chat Evaluation Harness
-- Orchestrator Integration Tests
-- jsdom Dependency
-- Testing Library DOM
+- Assistant Chat Contract
+- Oracle Cloud Deployment Notes
 - Foundation Plan
 - Domain Agent Plan
 - Orchestrator Plan
 - Domain Integration Requests
-- Electron E2E Tests
-- Spreadsheet PO Fixture
-- Testing Library User Event
-- Node Type Definitions
-- TypeScript Dependency
-- Vite Dependency
-- Multi-Agent Development Orchestration
 - Overlap Check Script
 - Ownership Check Script
-- Restore Script
+- Factory Backend Service
 - Demo Floor Modbus Config
 - PLC Fixture Modbus Config
-- Manual Post-Deploy Checks
-- Tool Read Caching and Write Ordering
-- Preserved Harness Safeguards
-- Unverified AI Price Cache
-- Factory Backend Service
+- Desktop Screen Hosting
+- Integration Candidate Script
+- Desktop Google Mail Bridge
 
 ## God Nodes (most connected - your core abstractions)
-1. `useText()` - 176 edges
-2. `User` - 131 edges
-3. `auth_headers()` - 113 edges
-4. `session_scope()` - 108 edges
-5. `apiFetch()` - 105 edges
-6. `write_audit()` - 101 edges
-7. `Order` - 100 edges
-8. `Machine` - 76 edges
-9. `ScheduleSlot` - 67 edges
-10. `TableBase` - 65 edges
+1. `useText()` - 241 edges
+2. `User` - 183 edges
+3. `Order` - 149 edges
+4. `apiFetch()` - 141 edges
+5. `session_scope()` - 140 edges
+6. `write_audit()` - 126 edges
+7. `react` - 120 edges
+8. `Icon()` - 112 edges
+9. `Machine` - 100 edges
+10. `WorkflowRun` - 86 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `P2: queue admission bypasses order visibility (existence oracle)` --references--> `queue_turn()`  [EXTRACTED]
-  docs/plans/ai-harness-handoff.md → backend/app/api/chat.py
-- `P2: scenario creation not idempotent per turn` --references--> `prepare_scenario()`  [EXTRACTED]
-  docs/plans/ai-harness-handoff.md → backend/app/api/sim_lines.py
-- `W10 Row lock held across provider calls` --references--> `process_chat_turn()`  [EXTRACTED]
-  docs/plans/ai-harness-handoff.md → backend/app/api/chat.py
-- `call_ai caller preflight audit` --references--> `call_ai()`  [EXTRACTED]
-  docs/plans/ai-harness-handoff.md → backend/app/llm/client.py
-- `W1 Malformed tool-call JSON executes as {}` --references--> `call_ai()`  [EXTRACTED]
-  docs/plans/ai-harness-handoff.md → backend/app/llm/client.py
+- `OCI Container Instance Backend Deployment` --semantically_similar_to--> `Render Blueprint (factory-commit-api)`  [INFERRED] [semantically similar]
+  deploy/oci/README.md → render.yaml
+- `PLC Modbus Adapter Service (app.agents.plc)` --shares_data_with--> `Modbus TCP FC03 v2 Register Map (%QW0..%QW63)`  [INFERRED]
+  docker-compose.plc-demo.yml → plc/demo-floor/README.md
+- `Factory Commit Multi-Agent Operations & Scheduling Platform` --references--> `Windows Installer Build & GitHub Release Job`  [EXTRACTED]
+  README.md → .github/workflows/desktop-release.yml
+- `Order Decision & Plan Review Panel (Pipeline + Schedule Comparison + Ask Ping)` --conceptually_related_to--> `OR-Tools CP-SAT Scheduling`  [INFERRED]
+  docs/my-work-concept.png → README.md
+- `Order Decision & Plan Review Panel (Pipeline + Schedule Comparison + Ask Ping)` --conceptually_related_to--> `Ping AI Assistant`  [INFERRED]
+  docs/my-work-concept.png → README.md
 
 ## Import Cycles
 - None detected.
 
 ## Hyperedges (group relationships)
 - **Consistent editable floor session** — docs_floor_editor_draft_lifecycle, docs_floor_editor_undo_redo_history, docs_floor_editor_transactional_layout_save, docs_floor_editor_machine_identity_and_placement [EXTRACTED 1.00]
-- **Prepared, verified and reversible demo telemetry switch** — plc_demo_floor_readme_prepare, plc_demo_floor_readme_probe, plc_demo_floor_readme_enable, plc_demo_floor_readme_local_machine_mapping, plc_demo_floor_readme_rollback [EXTRACTED 1.00]
-- **Chat turn pipeline (chat -> queue_turn -> process_chat_turn -> generate_reply -> respond -> call_ai)** — backend_app_api_chat_chat, backend_app_api_chat_queue_turn, backend_app_api_chat_process_chat_turn, backend_app_api_chat_generate_reply, backend_app_api_chat_respond, backend_app_llm_client_call_ai [EXTRACTED 1.00]
-- **Tool loop safeguards** — docs_ai_harness_input_error_guard, docs_ai_harness_tool_result_caps, docs_ai_harness_read_cache_write_barriers, docs_ai_harness_forced_final_round, docs_ai_harness_stop_reasons [EXTRACTED 1.00]
-- **Thread summary compaction safety** — docs_ai_harness_summary_cas_write, docs_ai_harness_transcript_only_summary, docs_ai_harness_token_pressure_compaction, docs_plans_ai_harness_handoff_compaction_failure_backoff, docs_ai_harness_summary_is_data_not_authorization [INFERRED 0.85]
+- **Budgeted Context Assembly and Compaction Pipeline** — docs_ai_harness_build_history, docs_ai_harness_contextpack, docs_ai_harness_maybe_compact, docs_ai_harness_chat_threads_summary_cas, docs_ai_harness_tagged_server_context, docs_ai_harness_summary_provenance_and_transcript_only [EXTRACTED 1.00]
+- **Bounded Runtime Tool Loop Safeguards** — docs_ai_harness_runtime_orchestrator, docs_ai_harness_tool_use_input_error, docs_ai_harness_provider_extra_round_trip, docs_ai_harness_read_cache_and_write_barriers, docs_ai_harness_whole_item_tool_caps, docs_ai_harness_forced_final_round_tool_choice_none [EXTRACTED 1.00]
+- **Token Preflight and 0012 Usage Accounting** — docs_ai_harness_estimate_request_tokens, docs_ai_harness_contexttoolarge, docs_ai_harness_usage, docs_ai_harness_llm_calls_0012_columns, docs_ai_harness_migration_0012 [EXTRACTED 1.00]
+- **Pre-Commitment Safety Gates (P0 Protections)** — docs_deployment_readiness_idempotent_mail_reconciliation, docs_deployment_readiness_optimistic_order_review_locking, docs_deployment_readiness_draft_revision_bound_send_approval, docs_deployment_readiness_production_startup_isolation, docs_deployment_readiness_durable_storage_and_recovery_drill [EXTRACTED 1.00]
+- **Multi-Layer Local Deployment Rehearsal Suite** — docs_local_test_report_electron_and_desktop_test_runs, docs_local_test_report_live_po_extraction_rehearsal, docs_local_test_report_three_concurrent_orders_rehearsal, docs_local_test_report_five_day_stress_rehearsal, docs_local_test_report_failure_and_recovery_drills [EXTRACTED 1.00]
+- **OpenPLC Runtime v4 Modbus TCP Telemetry Pipeline** — plc_demo_floor_readme_eight_machine_demo, plc_demo_floor_readme_modbus_v2_register_map, plc_demo_floor_readme_setup_cli_workflow, docker_compose_plc_demo_plc_demo_setup, docker_compose_plc_demo_plc_adapter, readme_isometric_floor [EXTRACTED 1.00]
+- **Release Hardening and Performance Overhaul (a583ddc)** — docs_release_review_audit_password_hash_cleanup, docs_release_review_request_bounds_and_rate_limiter, docs_release_review_streamed_audit_export, docs_release_review_short_window_planner_optimization, docs_release_review_reliability_and_input_hardening [EXTRACTED 1.00]
+- **Single-Process Embedded Worker Deployment Pattern** — render_factory_commit_api, deploy_oci_readme_oci_container_instance, docker_compose_workers_service, github_workflows_deploy_oci_regression_job [INFERRED 0.85]
+- **Deterministic Demo-Mode Seeding for Isolated Testing & Evals** — docker_compose_simulator_service, backend_evals_readme_simulator_reset, e2e_readme_offline_scenario_check [INFERRED 0.85]
+- **End-to-End Order Lifecycle & Human-Gated Release** — docs_contract_order_workflow_states, docs_orchestrator_order_state_machine, docs_po_release_human_in_loop_handoff, docs_google_mail_at_most_once_delivery [INFERRED 0.85]
+- **Production Deployment, Backup & Cutover Readiness** — docs_runbook_backup_snapshot_lifecycle, docs_runbook_health_readiness_probes, docs_cloud_deployment_production_guardrails, docs_po_release_acceptance_checklist [INFERRED 0.85]
 
-## Communities (225 total, 51 thin omitted)
+## Communities (264 total, 56 thin omitted)
 
-### Community 0 - "Frontend API Data Types"
+### Community 0 - "Assistant Feed & Chat Markdown"
 Cohesion: 0.04
-Nodes (125): apiFetch(), AssignableRole, CustomerOut, DeliveryConfidence, ExtractedFieldOut, FieldCorrection, HuddleOut, OrderState (+117 more)
+Nodes (109): useLiveEvents(), AiImpactOut, ChatPanel(), markVisible(), ChatProposalCard, chatTimeline(), ConversationEntry(), LiveReply() (+101 more)
 
-### Community 1 - "API Contract Types"
+### Community 1 - "Materials Pages"
+Cohesion: 0.04
+Nodes (121): apiFetch(), retryLiveSync(), CustomerOut, MaterialOut, MaterialSupplyOut, OrderSummary, Page, PurchaseRequestOut (+113 more)
+
+### Community 2 - "Core Models & Permission Tests Setup"
+Cohesion: 0.04
+Nodes (27): Base, TableBase, QcRecord, AgentMessage, ProcessedMessage, do_run_migrations(), run_migrations_online(), upgrade() (+19 more)
+
+### Community 3 - "Desktop API Client & Live Events"
 Cohesion: 0.03
-Nodes (115): ApiError, ActionCode, ActionOut, ApprovalDecisionIn, BlockerCode, BlockerOut, BomLineOut, ChartSeries (+107 more)
+Nodes (88): API_BASE_URL, queryClient, USE_MOCKS, Role, TokenResponse, App(), useCapabilitiesSync(), Hint (+80 more)
 
-### Community 2 - "Desktop API Client & Live Events"
+### Community 4 - "API Contract Types"
+Cohesion: 0.02
+Nodes (131): ApiError, ActionCode, ApprovalDecisionIn, ApprovalPack, ApprovalSummary, AttentionItem, BlockerCode, BomLineOut (+123 more)
+
+### Community 5 - "Production Planning Service"
+Cohesion: 0.08
+Nodes (58): overlaps(), Window, as_dict(), slot_snapshot(), _as_requested_option(), cached_task(), clear_proposals(), explanation_parts() (+50 more)
+
+### Community 6 - "Frontend API Data Types"
+Cohesion: 0.04
+Nodes (111): start.sh script, ActionOut, BlockerOut, ExtractedFieldOut, FieldCorrection, HuddleOut, OrderDetail, PermissionsOut (+103 more)
+
+### Community 7 - "Energy Use & Tariff Planning"
+Cohesion: 0.08
+Nodes (21): calendar(), cut(), in_shift(), merge(), utc(), energy_use(), EnergyUse, heavy_peak_blocks() (+13 more)
+
+### Community 8 - "Machine Monitoring Sources"
+Cohesion: 0.07
+Nodes (28): apply_reading(), close_breakdowns(), expected_end(), MachineDataSource, ManualSource, minutes_behind(), OpcUaSource, recent_running_cycle_seconds() (+20 more)
+
+### Community 9 - "Core Models & Permissions Tests"
+Cohesion: 0.07
+Nodes (27): BomLine, Approval, WorkflowRun, lost_recheck_step(), approved_pair(), test_drawing_change_after_confirmation(), test_sales_cancel_while_store_orders_material(), test_po_chat_notices_reuse_records_and_respect_order_recipient_and_approval_state() (+19 more)
+
+### Community 10 - "AI Client & Cost Limits"
+Cohesion: 0.05
+Nodes (55): AiResult, call_ai(), check_daily_limit(), _content_part(), ContextTooLarge, daily_limit_usd(), DailyCostLimitReached, document_block() (+47 more)
+
+### Community 11 - "Delivery Confidence Estimation"
+Cohesion: 0.09
+Nodes (45): add_samples(), Calendar, Confidence, confidence_for(), confidence_for_option(), count_matches(), date_at(), finished_jobs() (+37 more)
+
+### Community 12 - "Approvals Page & Mocks"
 Cohesion: 0.03
-Nodes (101): answerFromMock(), API_BASE_URL, ApiFetchOptions, connectionListeners, connectSocket(), disconnectLiveEvents(), dispatchLiveEvent(), fileUrl() (+93 more)
+Nodes (110): answerFromMock(), __answerFromMockForTests, ApiFetchOptions, connectionListeners, connectSocket(), disconnectLiveEvents(), dispatchLiveEvent(), emitMockEvent() (+102 more)
 
-### Community 3 - "AI Client & Cost Limits"
+### Community 13 - "Order Events & Orders API"
+Cohesion: 0.06
+Nodes (76): stage_event(), preview_send_reply(), apply_corrections(), cancel_order(), CancelIn, complete_design_reuse(), confirm_field_review(), confirm_fields() (+68 more)
+
+### Community 14 - "Chat Reply Generation"
+Cohesion: 0.07
+Nodes (34): respond(), _flush_tokens(), _on_token(), serialize_tool_result(), load_capabilities(), set_broker(), ChatRequest, check_budget() (+26 more)
+
+### Community 15 - "Isometric Figure Options"
 Cohesion: 0.05
-Nodes (87): Agent, AiResult, call_ai(), check_daily_limit(), _content_part(), ContextTooLarge, daily_limit_usd(), DailyCostLimitReached (+79 more)
+Nodes (78): along(), Camera, ExtrudeOptions, Faded, FadeLineStyle, at(), ease(), hashOf() (+70 more)
 
-### Community 4 - "Notifications & Agent Badges"
-Cohesion: 0.05
-Nodes (66): AttentionItem, KpiTile, LocalizedMessage, NoticeTemplates, NotificationOut, StageKey, TimelineEntry, AGENT_LABELS (+58 more)
+### Community 16 - "Chat Threads API"
+Cohesion: 0.08
+Nodes (42): can_review(), describe_proposal(), draft_proactive(), _is_pure_read_block(), clear_history(), create_thread(), delete_private_threads(), delete_thread() (+34 more)
 
-### Community 5 - "Assistant Feed & Chat Markdown"
-Cohesion: 0.05
-Nodes (73): LiveEvent, MachineStatus, ActionableNotification, isActionableNotification(), useAssistantNotifications(), Block, ChatMarkdown(), MACHINE_STATUSES (+65 more)
+### Community 17 - "Auth & Health Endpoints"
+Cohesion: 0.03
+Nodes (72): attention(), read_tool(), handle_reply(), list_replies(), audit_query(), csv_lines(), csv_value(), Echo (+64 more)
 
-### Community 6 - "Attention & Customer Replies API"
+### Community 18 - "Email Intake & PDF Text"
+Cohesion: 0.07
+Nodes (36): address_of(), Attachment, EmailMetadata, known_sender(), next_order_number(), sender_customer_ids(), store_documents(), demo_data() (+28 more)
+
+### Community 19 - "Master Data Management"
+Cohesion: 0.07
+Nodes (67): changed_values(), commit_or_conflict(), create_customer(), create_holiday(), create_machine(), create_part(), create_row(), create_shift() (+59 more)
+
+### Community 20 - "Mailbox & History Pages"
 Cohesion: 0.04
-Nodes (75): alias, attention(), AsyncSession, get, The "needs attention" list shown on the dashboard. Read-only, no AI calls., handle_reply(), list_replies(), AsyncSession (+67 more)
+Nodes (82): downloadFile(), AuditEntryOut, LocalizedMessage, OrderState, TimelineEntry, AGENT_LABELS, AgentBadge(), isAgentName() (+74 more)
 
-### Community 7 - "Message Broker & Usage Monitoring"
-Cohesion: 0.05
-Nodes (61): UsageTotals, Delivery, InMemoryBroker, RabbitBroker, Brokers: RabbitBroker (aio-pika) for real use, InMemoryBroker for tests.…, Consume forever. prefetch=1 gives one-at-a-time processing (used by the…, Test broker. Records every publish; delivers to registered consumers when…, A received message, independent of the broker. (+53 more)
-
-### Community 8 - "Isometric Figure Options"
-Cohesion: 0.05
-Nodes (76): strip(), Camera, ExtrudeOptions, Faded, FadeLineStyle, FigureOptions, FitOptions, LineStyle (+68 more)
-
-### Community 9 - "Map Scene Motion"
-Cohesion: 0.07
-Nodes (56): activateOnKey(), kindFor(), compareDepth(), useFigureFrames(), useMotionVisibility(), depthOf(), clearParcel(), MapArt (+48 more)
-
-### Community 10 - "Master Data Management"
-Cohesion: 0.09
-Nodes (72): changed_values(), commit_or_conflict(), create_customer(), create_holiday(), create_machine(), create_part(), create_row(), create_shift() (+64 more)
-
-### Community 11 - "Auth & Health Endpoints"
-Cohesion: 0.06
-Nodes (69): health(), login(), me(), AsyncSession, get, post, Request, recent_failures() (+61 more)
-
-### Community 12 - "Database Base & Catalog Models"
-Cohesion: 0.08
-Nodes (55): The order agent's side of a huddle: who the customer is and what the order is…, Base, Declarative base with the columns every table shares., Abstract base: UUID primary key plus created/updated timestamps (UTC)., TableBase, BomLine, Material, Part (+47 more)
-
-### Community 13 - "Simulator & Demo POs"
-Cohesion: 0.06
-Nodes (56): main(), Simulator commands. python -m app.simulator seed [--reset] [--scenarios] create…, One event loop for both steps: the database engine is tied to the loop that…, seed_command(), _classic_table(), _compact(), demo_extraction(), DemoPurchaseOrder (+48 more)
-
-### Community 14 - "LLM Call Tracking & Evals"
-Cohesion: 0.07
-Nodes (50): For workers: commit on success, roll back on error., session_scope(), LlmCall, One row per AI call, for cost tracking and the daily limit., Per-task isolated ChatThread and fixture cleanup in finally, run_eval refuses live factory database, app.simulator reset (APP_MODE=demo re-seed), canonical_args() (+42 more)
-
-### Community 15 - "Email Intake & PDF Text"
-Cohesion: 0.07
-Nodes (55): pdf_text(), The PDF's own text layer, keeping the column layout. Empty for scans or…, address_of(), Attachment, EmailMetadata, known_sender(), Path, Share document storage and received-event delivery between IMAP and upload. (+47 more)
-
-### Community 16 - "Floor Layout API"
-Cohesion: 0.07
-Nodes (54): async_sessionmaker, get_layout(), get, put, One atomic, revision-checked write boundary for the complete floor draft., save_layout(), get_session_factory(), AsyncSession (+46 more)
-
-### Community 17 - "Delivery Confidence Estimation"
+### Community 21 - "Demo Scenarios Seeding"
 Cohesion: 0.10
-Nodes (57): add_samples(), Calendar, Confidence, confidence_for(), count_matches(), date_at(), finished_jobs(), general_hours() (+49 more)
+Nodes (29): ExtractionModel, field_rows(), FieldValue, PurchaseLine, PurchaseOrder, write_attachment(), add_scenarios(), _approvals() (+21 more)
 
-### Community 18 - "Isometric Drawing Kit"
-Cohesion: 0.06
-Nodes (55): attrs(), axesAt(), axisVector(), AZIMUTH, cameraOf(), circleRing(), convexHull(), cylinder() (+47 more)
-
-### Community 19 - "Lathe Geometry Rendering"
-Cohesion: 0.10
-Nodes (55): add3(), angleToward(), arcPoints(), bandOf(), BANDS, chains(), circleOf(), cross3() (+47 more)
-
-### Community 20 - "Machine Energy Monitoring"
-Cohesion: 0.09
-Nodes (55): add_span(), continuous(), daily_energy(), DayEnergy, energy_alerts(), idle_alert(), kwh(), money() (+47 more)
-
-### Community 21 - "Peak Tariff Planning"
-Cohesion: 0.08
-Nodes (38): heavy_peak_blocks(), placements_in_peak(), date, Machine, Peak windows for each heavy machine, used as extra blocked time for the…, Moving work out of peak only helps when peak exists and costs more., Tariff, Candidate (+30 more)
-
-### Community 22 - "Chat Panel State Store"
-Cohesion: 0.06
-Nodes (36): ASSISTANT_MIN_HEIGHT, ASSISTANT_MIN_WIDTH, AssistantBounds, AssistantMode, AssistantPreset, ChatPanelState, clampBounds(), clampDockWidth() (+28 more)
-
-### Community 23 - "Chat Actions Tests"
-Cohesion: 0.06
-Nodes (45): project_event(), `capabilities` is the viewer's current grant set; None means the department…, Machine, AsyncSession, wipe_all_tables(), auth_headers(), ask(), decide() (+37 more)
-
-### Community 24 - "Agent Huddle Views"
-Cohesion: 0.10
-Nodes (45): facts_text(), give_view(), order_numbers(), UUID, Shared by the agents that take part in a huddle: turn their facts into a short…, expire_periodically(), handle(), huddle_view() (+37 more)
-
-### Community 25 - "Document Field Extraction"
-Cohesion: 0.08
-Nodes (51): cached_extraction(), check_against_document(), check_email_conflicts(), compact(), demo_data_path(), earlier_extraction(), extract_document(), ExtractionModel (+43 more)
-
-### Community 26 - "PLC Demo Setup & Modbus"
-Cohesion: 0.08
-Nodes (38): configure(), probe(), Path, Prepare and switch only the eight seeded demo machines to PLC telemetry., SavedMachine, advance_counter(), Mutate a locked slot baseline; return (changed, warning). Undercount beats…, main() (+30 more)
-
-### Community 27 - "Demo Floor Events"
-Cohesion: 0.08
-Nodes (44): emitMockEvent(), FloorMachine, FloorOut, LiveEventDataMap, MachineOverview, useRole(), actions, active (+36 more)
-
-### Community 28 - "Machine Replans & Notifications"
+### Community 22 - "LLM Call Tracking & Evals"
 Cohesion: 0.11
-Nodes (49): Active users who have the capability. Notification fan-out passes…, users_with(), AsyncSession, datetime, release_order_resources(), advance(), apply_options(), enqueue() (+41 more)
+Nodes (19): session_scope(), canonical_args(), count_duplicate_calls(), FakeEvalProvider, fetch_new_llm_calls(), FixtureManager, _fmt_usage(), grade_turn() (+11 more)
 
-### Community 29 - "Agent Messages & Figure UI"
-Cohesion: 0.07
-Nodes (37): AgentMessageOut, AgentSummary, JobRef, messageSentence(), Inspector(), Select, MapAgent, Drawer() (+29 more)
-
-### Community 30 - "Order Events & Orders API"
-Cohesion: 0.11
-Nodes (49): flush_events(), AsyncSession, UUID, Persist order events with the originating mutation and deliver after commit., stage_event(), cancel_order(), CancelIn, confirm_fields() (+41 more)
-
-### Community 31 - "Chat Reply Generation"
+### Community 23 - "Schedule Calendar View"
 Cohesion: 0.08
-Nodes (45): can_review(), Who may draft, see, or decide a proposal of this kind., _bound_oversized_item(), _canonical_tool_args(), _fit_whole_items(), generate_reply(), _next_and_hint(), Validate tool arguments against a JSON-schema subset (types, required, bounds,… (+37 more)
+Nodes (38): MachineOut, ScheduleOut, DatePicker(), moveMonth(), navigate(), show(), valid(), DatePickerProps (+30 more)
 
-### Community 32 - "Agent Map Geometry"
-Cohesion: 0.10
-Nodes (45): BaySpec, createMapArt(), bin(), desk(), ducts(), screen(), segment(), spurArt() (+37 more)
+### Community 24 - "Agent Map View"
+Cohesion: 0.03
+Nodes (120): AgentMessageEventData, AgentMessageOut, AgentName, AgentSummary, FloorCatalogItem, FloorLayout, FloorMachine, FloorOut (+112 more)
 
-### Community 33 - "Machine Monitoring Sources"
-Cohesion: 0.09
-Nodes (42): apply_reading(), close_breakdowns(), expected_end(), jobs_for(), MachineDataSource, ManualSource, minutes_behind(), OpcUaSource (+34 more)
+### Community 25 - "Isometric Drawing Kit"
+Cohesion: 0.06
+Nodes (63): attrs(), axesAt(), axisVector(), AZIMUTH, cameraOf(), circleRing(), coil(), convexHull() (+55 more)
 
-### Community 34 - "Approvals Page & Mocks"
-Cohesion: 0.08
-Nodes (31): registerMock(), ApprovalPack, ApprovalSummary, ChartOut, machines, ApprovalsPage(), sortApprovals(), ChatProposals() (+23 more)
-
-### Community 35 - "Demo Scenarios Seeding"
-Cohesion: 0.11
-Nodes (41): Material reservation and purchasing agent., write_attachment(), Order, add_scenarios(), _approvals(), _approve_and_reply(), Context, _decide() (+33 more)
-
-### Community 36 - "Architecture Contracts & Guides"
-Cohesion: 0.04
-Nodes (47): Auto-discovered desktop routes, Auto-discovered global panels, One approval commitment workflow, Role-based business access, Shared repository contract, Shared REST and event contracts, Temporary inventory holds, Validated idempotent messaging (+39 more)
-
-### Community 37 - "Material Holds & Purchasing"
-Cohesion: 0.15
-Nodes (42): active_holds(), balances(), check_and_hold(), confirm_holds(), create_purchase_requests(), expire_holds(), Forecast, huddle_facts() (+34 more)
-
-### Community 38 - "Agent Messages API"
-Cohesion: 0.09
-Nodes (39): agent(), agent_catalog(), agent_messages(), agents(), message_page(), messages_for(), order_messages(), get (+31 more)
-
-### Community 39 - "Performance & Dashboard Audit"
-Cohesion: 0.09
-Nodes (38): Agent Summary Aggregate Queries, Performance Benchmarks and Repeat Checks, Shared Floor/Agent Camera Motion Geometry, Performance Verification, Fast-Anything Profiling Observations, floor-editor.md Reference, React.lazy On-Demand Page Loading, Dashboard Recharts Suite (GET /dashboard/charts/{name}) (+30 more)
-
-### Community 40 - "Agent Map View"
-Cohesion: 0.09
-Nodes (37): AgentMessageEventData, AgentName, HealthOut, AgentMap(), seek(), clockLabel(), emptyMessages, emptySummaries (+29 more)
-
-### Community 41 - "Chat Threads API"
-Cohesion: 0.11
-Nodes (41): describe_proposal(), queue_turn(), create_thread(), EntryOut, list_threads(), MessagePage, messages(), BaseModel (+33 more)
-
-### Community 42 - "Core Models & Permissions Tests"
-Cohesion: 0.10
-Nodes (36): AsyncEngine, get_engine(), Approval, PlanOption, AuditLog, WorkflowRun, OrderFacts, MaterialStatusOut (+28 more)
-
-### Community 43 - "PLC Adapter Persistence"
-Cohesion: 0.15
-Nodes (35): handle(), Adapter, alert(), PLC poll persistence, using monitoring job selection and the shared…, stage(), telemetry(), PlcSettings, BaseSettings (+27 more)
-
-### Community 44 - "Floor Editor Model"
+### Community 26 - "Material Holds & Purchasing"
 Cohesion: 0.13
-Nodes (33): FloorCatalogItem, FloorDocument, FloorLayout, GridPlacement, LayoutDecor, LayoutMachine, Action, cellSize (+25 more)
+Nodes (40): handle(), active_holds(), balances(), check_and_hold(), confirm_holds(), create_purchase_requests(), expire_holds(), forecast() (+32 more)
 
-### Community 45 - "Orchestrator & Real Data Tests"
-Cohesion: 0.10
-Nodes (30): confidence_for_option(), Confidence for one plan option of an order, against the customer's due date., main(), Durable factory workflow coordination., booked_jobs(), build_factory(), calibration(), load_stream() (+22 more)
+### Community 27 - "Huddle Orchestration"
+Cohesion: 0.06
+Nodes (36): scan(), expected_end(), typical_repair_hours(), approval_policy(), effective_settings(), read_approval_policy(), read_preferences(), read_settings() (+28 more)
 
-### Community 46 - "Planning Service"
-Cohesion: 0.16
-Nodes (35): overlaps(), handle(), cached_task(), clear_proposals(), explanation_parts(), explanation_text(), late_job_needs_decision(), load_scenario() (+27 more)
+### Community 28 - "Agent Map Geometry"
+Cohesion: 0.11
+Nodes (33): createMapArt(), bin(), frontArt(), labelPlate(), screen(), segment(), spurArt(), floorArt() (+25 more)
 
-### Community 47 - "Chat Context Compaction"
-Cohesion: 0.10
-Nodes (34): _bound_str_list(), build_history(), build_server_context_block(), _compact_thread(), ContextPack, format_summary_messages(), is_valid_summary(), maybe_compact() (+26 more)
-
-### Community 48 - "App Settings & Policies"
-Cohesion: 0.12
-Nodes (30): approval_policy(), effective_settings(), AsyncSession, get, patch, post, Wipes every table and loads the demo data again, like `python -m app.simulator…, Env defaults, overridden by rows in app_settings. Agents should read thresholds… (+22 more)
-
-### Community 49 - "Line Simulator API"
-Cohesion: 0.12
-Nodes (31): read_tool(), create_line(), delete_line(), design_json(), get_line(), list_lines(), _pick(), prepare_scenario() (+23 more)
-
-### Community 50 - "Dialogs & Line Simulator Page"
+### Community 29 - "Orchestrator Runtime & Workers"
 Cohesion: 0.08
-Nodes (22): Dialog(), Drawer(), useEscapeAndFocus(), Confirm, Dot, PALETTE, SPEEDS, Tab (+14 more)
+Nodes (22): main(), expire_periodically(), main(), poll_periodically(), main(), start_embedded_workers(), _supervised(), add_bad_input_handlers() (+14 more)
 
-### Community 51 - "Action Proposals"
-Cohesion: 0.13
-Nodes (28): apply_proposal(), by_code(), check_kind(), decide(), draft(), get_proposal(), list_proposals(), machine_baseline() (+20 more)
+### Community 30 - "Line Simulator Panels"
+Cohesion: 0.17
+Nodes (14): DesignProblem, formatDuration(), formatSimTime(), MACHINE_TYPES, MachineTypeInfo, SimulationResult, Selection, updateBlock() (+6 more)
 
-### Community 52 - "Chat Turns & App Bootstrap"
-Cohesion: 0.12
-Nodes (29): chat(), chat_frame(), process_chat_turn(), post, Request, A locked queued turn is reclaimed automatically if its worker stops before…, replay_turn(), REST routers. Add a module with a `router = APIRouter(...)`; app.main picks it… (+21 more)
-
-### Community 53 - "Schedule Calendar View"
-Cohesion: 0.15
-Nodes (25): MachineOut, ScheduleOut, addDays(), Booking, bookingLabels, calendarDayFormatter(), collectBookings(), dayInZone() (+17 more)
-
-### Community 54 - "Materials Inventory API"
-Cohesion: 0.16
-Nodes (29): add_movement(), consume_holds(), cycle_count(), get_material(), list_holds(), list_materials(), lock_material(), material_rows() (+21 more)
-
-### Community 55 - "TypeScript Config"
-Cohesion: 0.07
-Nodes (29): compilerOptions, allowJs, checkJs, esModuleInterop, isolatedModules, jsx, lib, module (+21 more)
-
-### Community 56 - "Planning Energy Costs"
-Cohesion: 0.16
-Nodes (27): energy_use(), EnergyUse, UUID, ZoneInfo, Electricity cost of planned machine time, using the peak and off-peak tariff…, kWh and cost of running these (machine id, start, end) slots. None when energy…, at(), energy_settings() (+19 more)
-
-### Community 57 - "Outbound Email Delivery"
-Cohesion: 0.15
-Nodes (25): signature_ok(), address(), body_for(), draft_email(), linked_inbound(), At-most-once automatic delivery: an uncertain outcome is reconciled, never…, reconcile_unknown(), validate_email() (+17 more)
-
-### Community 58 - "Order Workflow Tests"
-Cohesion: 0.27
-Nodes (28): handle(), tick(), QC is a physical department outside the app (migration 0009): finishing the…, test_order_completes_without_qc(), answer(), decision(), event(), extraction() (+20 more)
-
-### Community 59 - "Line Simulation Engine"
-Cohesion: 0.12
-Nodes (24): addWorkingTime(), BlockKind, canLink(), EventQueue, fillPeriods(), hasLoop(), JobResult, LineLink (+16 more)
-
-### Community 60 - "Approvals Inbox"
-Cohesion: 0.15
-Nodes (26): ApprovalDecisionIn, material_statuses(), Fresh page-sized inventory projection: a fixed number of queries, including…, as_dict(), allowed(), approval_query(), compare_quote(), decide() (+18 more)
-
-### Community 61 - "AI Harness Budget Design"
-Cohesion: 0.08
-Nodes (27): --budget-usd spend cap, 20 eval tasks across 10 categories, AI_CHAT_INPUT_BUDGET setting (24000 default), Application-managed summaries (no native compaction in Grafilab), Budget context mode (newest complete turns within AI_CHAT_INPUT_BUDGET), AI_CHAT_CONTEXT_MODE=legacy rollback, gemini/gemini-3.8-flash via Grafilab, llm_calls 0012 accounting columns (+19 more)
-
-### Community 62 - "Working Calendar Windows"
+### Community 31 - "Machine Replans & Notifications"
 Cohesion: 0.14
-Nodes (18): calendar(), cut(), in_shift(), merge(), date, datetime, time, Window (+10 more)
+Nodes (32): apply_options(), queue_late_order(), advance_po_review(), apply_decision(), apply_result(), block_schedule(), cancel(), cancel_approval() (+24 more)
 
-### Community 63 - "Gmail OAuth & Mail Models"
-Cohesion: 0.17
-Nodes (20): complete(), disconnect(), lock_mailbox(), Backend-held PKCE, with an Electron-owned IPv4 loopback callback., MailConnection, MailOAuthState, Shared Gmail mailbox, durable OAuth state and mail delivery records., connection() (+12 more)
+### Community 32 - "Agent Huddle Views"
+Cohesion: 0.12
+Nodes (28): handle(), ApprovalCreated, ChatProposalChanged, ChatThreadChanged, Contract, CreatePurchaseRequestsResult, CreateQcPlanResult, DraftCustomerReplyPayload (+20 more)
 
-### Community 64 - "Worker Entrypoints & Outbox"
-Cohesion: 0.15
-Nodes (17): main(), chat_worker(), setup_logging(), lifespan(), FastAPI app. Every module in app/api/ that defines `router` is included…, main(), poll(), drain_events() (+9 more)
+### Community 33 - "Attention & Customer Replies API"
+Cohesion: 0.27
+Nodes (7): CapabilityOut, current_grants(), GrantsIn, PermissionsOut, read_permissions(), update_permissions(), DepartmentPermission
 
-### Community 65 - "Compaction Acceptance Checks"
-Cohesion: 0.18
-Nodes (23): Tests use this to install an InMemoryBroker., set_broker(), check_budget(), check_survival(), cleanup_acceptance_order(), ensure_acceptance_db(), main(), Any (+15 more)
+### Community 34 - "Message Broker & Usage Monitoring"
+Cohesion: 0.07
+Nodes (32): UsageTotals, Delivery, InMemoryBroker, topic_matches(), match(), agent_queue(), _already_processed(), ContractError (+24 more)
 
-### Community 66 - "Planning Tests"
-Cohesion: 0.24
-Nodes (23): ScheduleSlot, ReplanForMachinePayload, capacity(), make_order(), fixture, test_plan_options_get_a_confidence(), at(), late_job_setup() (+15 more)
+### Community 35 - "Action Proposals"
+Cohesion: 0.07
+Nodes (47): flush_events(), _apply_decision_on_locked_proposal(), apply_proposal(), check_kind(), decide(), decide_bundle(), decide_reply(), get_proposal() (+39 more)
 
-### Community 67 - "Desktop E2E Test Helpers"
+### Community 36 - "Map Scene Motion"
+Cohesion: 0.07
+Nodes (44): CameraControls(), activateOnKey(), kindFor(), MachineKind, machineKinds, compareDepth(), useFigureFrames(), useMotionVisibility() (+36 more)
+
+### Community 37 - "Page Text & Settings Helpers"
+Cohesion: 0.04
+Nodes (66): AssignableRole, DesignMatch, DesignPlan, MovementType, OrderLineOut, PlcAdminMachine, PlcAdminOut, PlcProbeOut (+58 more)
+
+### Community 38 - "Floor Editor Model"
+Cohesion: 0.10
+Nodes (43): FloorDocument, GridPlacement, LayoutDecor, LayoutMachine, Projection, Action, cellSize, documentOf() (+35 more)
+
+### Community 39 - "Demo Purchase Order Files"
 Cohesion: 0.20
-Nodes (20): api(), API_BASE_URL, apiToken(), ApprovalSummary, bringOrderToApproval(), launchDesktop(), logIn(), logInAsManager() (+12 more)
+Nodes (11): _classic_table(), _compact(), demo_extraction(), DemoPurchaseOrder, _faxed(), _letter(), make_purchase_order(), _money() (+3 more)
 
-### Community 68 - "Backend Service Stack"
-Cohesion: 0.15
-Nodes (23): SQLAlchemy Async, asyncpg and Alembic Database Stack, Maintenance Agent Worker Service, Monitoring Agent Worker Service, Order Agent Worker Service, FastAPI Backend API Service, Scheduled Postgres and Documents Backup Service, GreenMail Standalone Test Mail Server, Alembic Migrate Tool Service (+15 more)
+### Community 40 - "Lathe Geometry Rendering"
+Cohesion: 0.12
+Nodes (47): angleToward(), arcOf(), arcPoints(), bandOf(), bandOfProfile(), BANDS, bandsOf(), chains() (+39 more)
 
-### Community 69 - "Gmail API Endpoints"
-Cohesion: 0.21
-Nodes (21): connection_json(), create_draft(), email_attachment(), email_detail(), emails(), google_complete(), google_disconnect(), google_start() (+13 more)
+### Community 41 - "Document Field Extraction"
+Cohesion: 0.08
+Nodes (32): add_customer_for_review(), cached_extraction(), check_table(), customer_from_sender(), demo_data_path(), earlier_extraction(), extract_fields(), request() (+24 more)
 
-### Community 70 - "Test PO Generation"
-Cohesion: 0.17
-Nodes (22): build_test_files(), _demo(), _lathe_only_parts(), Line, date, Decimal, Part, Path (+14 more)
-
-### Community 71 - "Customer Replies Tests"
-Cohesion: 0.25
-Nodes (18): count(), handle(), Mailbox, poll(), Customer replies to counter-offers become replies, not new orders. Fake AI only., Serves the same email under two UIDs, like test_order.Mailbox., reply_email(), test_ai_failure_leaves_the_reply_unread() (+10 more)
-
-### Community 72 - "Isometric Tube Geometry"
-Cohesion: 0.16
-Nodes (19): coil(), depthOf(), dotGrid(), fitProjection(), iso(), pathOf(), pointsAt(), sideRing() (+11 more)
-
-### Community 73 - "Line Simulator Model"
-Cohesion: 0.17
-Nodes (20): LineBlock, machineTypeInfo, normalizeMachineType(), onPointerMove(), BLOCK_HEIGHT, BLOCK_WIDTH, CANVAS_HEIGHT, CANVAS_WIDTH (+12 more)
-
-### Community 74 - "Line Canvas Interactions"
-Cohesion: 0.13
-Nodes (19): MachineState, Gesture, LineCanvas(), deleteItem(), onKeyDown(), onPointerUp(), targetAt(), linkPath() (+11 more)
-
-### Community 75 - "Inbox Digest & Urgent Alerts"
-Cohesion: 0.18
-Nodes (19): clean_snippet(), notify_urgent_order(), notify_urgent_unlinked_email(), AsyncSession, date, datetime, Token-efficient email digest and zero-token urgent PO detection. Design: -…, Zero-token alert for urgent inbox emails that did not create an order. (+11 more)
-
-### Community 76 - "Google OAuth & Encryption"
-Cohesion: 0.21
-Nodes (18): authenticated(), cipher(), decrypt(), encrypt(), GoogleError, http_client(), mailbox_problem(), oauth_configured() (+10 more)
-
-### Community 77 - "OpenPLC Demo Channels"
-Cohesion: 0.16
-Nodes (21): PLC demo setup service, BRAKE-01 demo channel, Connect OpenPLC to Factory Commit, Editable OpenPLC Editor project, Eight Machine Demo, PLC telemetry enable command, LASER-01 demo channel, LATHE-01 demo channel (+13 more)
-
-### Community 78 - "Isometric Figure Drawing"
-Cohesion: 0.13
-Nodes (15): Flat, KeyMark, LegendKey, LineTone, SolidPaths, Tone, Dots(), IsoFigureProps (+7 more)
-
-### Community 79 - "Customer Drafts & Replies"
-Cohesion: 0.16
-Nodes (18): close_order(), draft_customer_reply(), AsyncSession, UUID, Draft customer wording around facts computed from the selected option., capture(), mentions(), Decimal (+10 more)
-
-### Community 80 - "Desktop UI Features"
+### Community 42 - "Peak Tariff Planning"
 Cohesion: 0.11
-Nodes (20): Demo Simulator Runner Service, Dashboards and chart table views, Desktop page workflows, Global chat notifications and refresh, Keyboard and reduced-motion support, Role-filtered navigation, Shared UI building blocks, Transient delivery cart (+12 more)
+Nodes (18): Assignment, Job, machine_time(), MachineTime, Operation, ScheduleModel, Segment, solve_schedule() (+10 more)
 
-### Community 81 - "Dashboard KPIs & Charts"
-Cohesion: 0.26
-Nodes (19): average(), chart(), completed(), corrections(), decision_times(), group_points(), kpi_tiles(), kpis() (+11 more)
+### Community 43 - "Materials Inventory API"
+Cohesion: 0.13
+Nodes (34): add_movement(), audit_request(), cancel_purchase_request(), consume_holds(), create_purchase_request(), cycle_count(), expected_date(), get_material() (+26 more)
 
-### Community 82 - "Quotations API"
-Cohesion: 0.22
-Nodes (18): flush_or_conflict(), check_date(), create_quotation(), edit_quotation(), get_quotation(), list_quotations(), AsyncSession, get (+10 more)
+### Community 44 - "Agent Messages API"
+Cohesion: 0.09
+Nodes (30): agent(), agent_catalog(), agent_messages(), agents(), message_page(), messages_for(), order_messages(), queue_counts() (+22 more)
 
-### Community 83 - "Desktop Dev Dependencies"
-Cohesion: 0.11
-Nodes (19): devDependencies, electron, electron-builder, @playwright/test, @testing-library/jest-dom, @testing-library/react, @types/react, @types/react-dom (+11 more)
+### Community 45 - "Chat Approval & Ping Guide Tests"
+Cohesion: 0.14
+Nodes (37): by_code(), draft(), give_recipe(), test_add_part_card_adds_a_new_revision_of_a_known_part(), test_add_part_card_copies_a_named_part(), test_add_part_card_copies_the_most_similar_part(), test_add_part_card_goes_stale_if_part_added_elsewhere(), test_add_part_card_needs_the_customer() (+29 more)
 
-### Community 84 - "Attention List & Briefing"
-Cohesion: 0.22
-Nodes (16): digest_notification_body(), attention_items(), briefing_text(), item(), local_day(), The "needs attention" list and the morning briefing. Built from database…, Once a day, from BRIEFING_HOUR local time, tell managers and planners what…, send_morning_briefing() (+8 more)
+### Community 46 - "Release Hardening & Stock Reservations"
+Cohesion: 0.06
+Nodes (21): is_transient(), next_stamp(), test_bad_provider_reply_is_retryable(), FakeConnection, fresh_login_limits(), login(), test_a_blocked_client_cannot_fill_memory_with_new_emails(), test_a_deadlock_is_retried_but_bad_data_is_not() (+13 more)
 
-### Community 85 - "Huddle Orchestration"
-Cohesion: 0.20
-Nodes (17): Huddle, A short meeting of the agents about one problem that hits several orders…, ask_agents(), decide(), localize_views(), matching_translation(), maybe_start(), option_line() (+9 more)
+### Community 47 - "Desktop Package Config"
+Cohesion: 0.06
+Nodes (45): dependencies, electron-updater@6.8.11, react@18.3.1, react-dom@18.3.1, react-is@18.3.1, react-router-dom@7.18.6, recharts@3.11.1, @tanstack/react-query@5.108.4 (+37 more)
 
-### Community 86 - "Agent Map Mocks"
-Cohesion: 0.17
-Nodes (13): __answerFromMockForTests, demoAgents, demoInProgress(), demoMessageLog(), agentMapInitialView, demoHuddle(), installAgentMocks(), parents (+5 more)
+### Community 48 - "Deployment Readiness & Release Review"
+Cohesion: 0.07
+Nodes (31): CI-Gated Deployment and Disposable Test Database, Three-Minute Competition Demo Sequence, Factory Commit Deployment Review and Delivery Plan, Durable Document Storage and Recovery Drill, Separate Liveness and Readiness Health Probes, Mailbox Delivery State Separation and Server Search, My Work Operator Workflow Redesign, Orders Server Search and Concurrent Pagination (+23 more)
 
-### Community 87 - "Time Picker Component"
+### Community 49 - "Desktop Release Workflow"
+Cohesion: 0.04
+Nodes (44): default, description, required, defaults, runs-on, steps, timeout-minutes, run (+36 more)
+
+### Community 50 - "Live Ping Reactions"
+Cohesion: 0.08
+Nodes (35): ADDED, Flying, IDLE_ACTS, Key, KEYS, PingEngine, pingEngine(), Settings (+27 more)
+
+### Community 51 - "Chat Context Compaction"
+Cohesion: 0.07
+Nodes (30): _bound_str_list(), build_history(), build_server_context_block(), _compact_thread(), ContextPack, format_summary_messages(), is_valid_summary(), maybe_compact() (+22 more)
+
+### Community 52 - "Floor Layout API"
+Cohesion: 0.12
+Nodes (27): get_layout(), save_layout(), initial_decor(), machine_size(), read_layout(), read_layout_with_machines(), snap(), validate_layout() (+19 more)
+
+### Community 53 - "PLC Compose Setup"
+Cohesion: 0.05
+Nodes (42): openplc, postgres, rabbitmq, path, required, PLC_HEARTBEAT_SECONDS, PLC_HOST, PLC_MAPPING_FILE (+34 more)
+
+### Community 54 - "Login & Security"
+Cohesion: 0.08
+Nodes (23): forget_attempt(), health(), login(), me(), recent_failures(), record_attempt(), expose_desktop_url(), websocket() (+15 more)
+
+### Community 55 - "PLC Demo Compose Setup"
+Cohesion: 0.06
+Nodes (39): condition, condition, condition, environment, volumes, agent-maintenance, agent-monitoring, api (+31 more)
+
+### Community 56 - "Outbound Reply Tests"
 Cohesion: 0.16
-Nodes (13): isTime(), numbers, pad(), Part, TimePicker(), choosePart(), close(), commit() (+5 more)
+Nodes (20): CustomerMessage, test_order_permissions_and_upload(), test_edit_creates_new_reviewable_revision(), test_unknown_delivery_blocks_edit(), ask_ping_to_send(), drafted(), reviewed_post(), sent_mail() (+12 more)
 
-### Community 88 - "Order Intake & Gmail Sync"
-Cohesion: 0.26
-Nodes (15): AsyncClient, Purchase order intake, field extraction, and customer drafts., poll_once(), client(), install_inbound(), message(), pdf(), test_bad_signature_skipped_once() (+7 more)
+### Community 57 - "AI Harness Design"
+Cohesion: 0.06
+Nodes (27): AiResult Dataclass, build_history, call_ai Interface, ContextPack Dataclass, ContextTooLarge Preflight Error, estimate_request_tokens, gemini/gemini-3.8-flash via Grafilab, Limits Dataclass (+19 more)
 
-### Community 89 - "Settings & Scenario Checks"
+### Community 58 - "Performance & Dashboard Audit"
 Cohesion: 0.20
-Nodes (15): get_settings(), Lets code write `settings.x` while keeping construction lazy (so tests can set…, _SettingsProxy, test_unpriced_model_is_refused(), test_demo_reset_endpoint_is_admin_only_and_reseeds(), check_decisions_replan_and_field_check(), check_every_scenario_reaches_its_state(), check_materials_machines_quality_and_quotes() (+7 more)
+Nodes (17): PLC Candidate Compose Overlay, Service Override: plc-adapter (maf-backend:plc-candidate), Service: agent-maintenance, Service: agent-monitoring, Service: api (alembic + uvicorn), Disposable PLC E2E Compose Stack, Service: plc-adapter, Service: postgres (postgres:16) (+9 more)
+
+### Community 59 - "Order Intake & Gmail Sync"
+Cohesion: 0.09
+Nodes (25): project_event(), plain_html(), PlainText, poll_once(), InboundMessage, test_assistant_cannot_take_recipient_from_untrusted_text(), test_assistant_drafts_and_proposes_but_never_sends(), test_imap_and_gmail_ingress_are_exclusive() (+17 more)
+
+### Community 60 - "PLC Adapter Persistence"
+Cohesion: 0.19
+Nodes (23): handle(), Adapter, PlcSettings, Reading, PlcJobCounter, test_migration_roundtrip_preserves_existing_machine(), test_list_machines_and_overview_expose_plc_telemetry(), machine() (+15 more)
+
+### Community 61 - "PLC Admin API"
+Cohesion: 0.13
+Nodes (15): fault_code_from_note(), fault_label(), bulk_update_machine_source(), BulkSourcePatch, get_admin_plc(), MachineSourcePatch, probe_admin_plc(), _run_probe() (+7 more)
+
+### Community 62 - "Mailbox API & Outbound Email"
+Cohesion: 0.11
+Nodes (18): conversation_page(), mailbox_sync(), mailbox_thread(), mailbox_threads(), names(), order_card(), orders_by_message(), snippet() (+10 more)
+
+### Community 63 - "Line Simulator API"
+Cohesion: 0.12
+Nodes (17): create_line(), delete_line(), design_json(), get_line(), list_lines(), _pick(), prepare_scenario(), read_line() (+9 more)
+
+### Community 64 - "AI Evaluation Runner"
+Cohesion: 0.12
+Nodes (15): LlmCall, ensure_safe_database(), extract_provider_usage(), ObservedCall, sum_optional_usage(), sum_required_usage(), usage_for_llm_rows(), test_database_safety_guard() (+7 more)
+
+### Community 65 - "Order Workflow Tests"
+Cohesion: 0.11
+Nodes (46): _drain_soon(), publish_event(), advance(), machine_back(), handle(), drain_events(), tick(), test_plan_waiting_guide_offers_ping_approval() (+38 more)
+
+### Community 66 - "Isometric Figure Drawing"
+Cohesion: 0.09
+Nodes (27): FigureCard(), Flat, KeyMark, LegendKey, LineTone, SolidPaths, Tone, Dots() (+19 more)
+
+### Community 67 - "Tube & Lathe Geometry"
+Cohesion: 0.17
+Nodes (31): add3(), cross3(), cut(), dot3(), fillet(), frameAlong(), len3(), lerp3() (+23 more)
+
+### Community 68 - "Machine Energy Monitoring"
+Cohesion: 0.09
+Nodes (41): add_span(), continuous(), daily_energy(), DayEnergy, energy_alerts(), idle_alert(), kwh(), money() (+33 more)
+
+### Community 69 - "PLC Demo Setup & Modbus"
+Cohesion: 0.13
+Nodes (18): advance_counter(), telemetry(), main(), publish(), decode(), ModbusReader, ReadError, test_config_bounds() (+10 more)
+
+### Community 70 - "Gmail OAuth & Mail Models"
+Cohesion: 0.07
+Nodes (43): legacy_original(), report_skipped(), alert(), users_with(), html_body(), notify_urgent_unlinked_email(), authenticated(), cipher() (+35 more)
+
+### Community 71 - "UI Screenshot Capture"
+Cohesion: 0.07
+Nodes (17): output, results, errors, output, errors, output, api(), cell() (+9 more)
+
+### Community 72 - "Inbox Digest & Urgent Alerts"
+Cohesion: 0.18
+Nodes (10): clean_snippet(), digest_notification_body(), notify_urgent_order(), summarize_inbox(), urgent_order_reason(), send_morning_briefing(), test_clean_snippet_strips_quotes_and_truncates(), test_morning_briefing_sends_daily_email_digest() (+2 more)
+
+### Community 73 - "Guide API & Stuck Orders"
+Cohesion: 0.16
+Nodes (14): can_fix(), field_check_guide(), Guide, guide_for_machine(), guide_for_order(), guides_for(), _machine_plc_guide(), open_orders() (+6 more)
+
+### Community 74 - "Desktop Installer Config"
+Cohesion: 0.07
+Nodes (28): appId, artifactName, directories, buildResources, output, files, linux, category (+20 more)
+
+### Community 75 - "Backend Test Fixtures"
+Cohesion: 0.10
+Nodes (16): get_session_factory(), clean_tables(), client(), db_session(), disposable_database(), fake_ai(), fake_broker(), FakeAi (+8 more)
+
+### Community 76 - "Factory Floor Camera"
+Cohesion: 0.14
+Nodes (26): clamp(), floorCentre, FloorView, floorViewport, initialView, orbit(), Pair, wrap() (+18 more)
+
+### Community 77 - "Line Simulation Engine"
+Cohesion: 0.08
+Nodes (30): addWorkingTime(), BlockKind, canLink(), EventQueue, fillPeriods(), hasLoop(), visit(), JobResult (+22 more)
+
+### Community 78 - "Dashboard KPIs & Charts"
+Cohesion: 0.15
+Nodes (23): ai_impact(), average(), chart(), completed(), corrections(), decision_times(), group_points(), kpi_tiles() (+15 more)
+
+### Community 79 - "Chat Turns & App Bootstrap"
+Cohesion: 0.13
+Nodes (28): link_previous(), page_context(), queue_turn(), _wake_chat_worker(), create_app(), ChatEntry, ChatReadState, lock_po_identity() (+20 more)
+
+### Community 80 - "RabbitMQ Broker"
+Cohesion: 0.15
+Nodes (4): RabbitBroker, on_message(), rabbitmq_reachable(), test_task_round_trip_through_rabbitmq()
+
+### Community 81 - "Desktop E2E Test Helpers"
+Cohesion: 0.20
+Nodes (22): api(), API_BASE_URL, apiToken(), ApprovalSummary, bringOrderToApproval(), launchDesktop(), logIn(), logInAsManager() (+14 more)
+
+### Community 82 - "Purchase Order Extraction Tests"
+Cohesion: 0.17
+Nodes (24): check_against_document(), check_email_conflicts(), compact(), delivery_problem(), extract_document(), input_blocks(), numbers_in(), pdf_text() (+16 more)
+
+### Community 83 - "Customer Replies Tests"
+Cohesion: 0.23
+Nodes (16): count(), handle(), Mailbox, poll(), reply_email(), test_ai_failure_leaves_the_reply_unread(), test_ignore_leaves_the_order_waiting(), test_reject_cancels_the_order() (+8 more)
+
+### Community 84 - "Durian Mascot Animation"
+Cohesion: 0.14
+Nodes (6): Drag, Gaze, sendNodDuration, sprites, pingHeight, nod()
+
+### Community 85 - "Action Proposals & Audit Log"
+Cohesion: 0.08
+Nodes (29): alert_users(), can(), ActionProposal, AuditLog, Notification, advance(), attention_items(), briefing_text() (+21 more)
+
+### Community 86 - "Gmail API Endpoints"
+Cohesion: 0.21
+Nodes (17): connection_json(), create_draft(), email_attachment(), email_detail(), emails(), google_complete(), google_disconnect(), google_start() (+9 more)
+
+### Community 87 - "Orders & Domain Test Setup"
+Cohesion: 0.19
+Nodes (14): Material, Part, Quotation, StockMovement, database_has_data(), money(), seed(), wipe_all_tables() (+6 more)
+
+### Community 88 - "Email Drafting & Sending"
+Cohesion: 0.10
+Nodes (17): address(), body_for(), customer_reply_text(), delay_body_still_true(), draft_email(), linked_inbound(), validate_email(), wire_message() (+9 more)
 
 ### Community 90 - "Backend Libraries & Gmail Setup"
-Cohesion: 0.16
-Nodes (16): aio-pika Async RabbitMQ Client, PyJWT, Passlib and Bcrypt Authentication Libraries, Cryptography Library (Fernet Encryption), Document and Report Processing Libraries, FastAPI and Uvicorn Web Stack, Backend Python Requirements Manifest, Google OR-Tools Optimization Library, PyModbus Industrial Protocol Client (+8 more)
+Cohesion: 0.09
+Nodes (23): aio-pika Async RabbitMQ Client, PyJWT, Passlib and Bcrypt Authentication Libraries, Cryptography Library (Fernet Encryption), Document and Report Processing Libraries, FastAPI and Uvicorn Web Stack, Backend Python Requirements Manifest, Google OR-Tools Optimization Library, PyModbus Industrial Protocol Client (+15 more)
 
-### Community 91 - "Floor Layout Editing"
+### Community 91 - "Ownership Script Tests"
 Cohesion: 0.20
-Nodes (16): Admin-only layout editing, Floor and machine API compatibility, Floor layout PostgreSQL acceptance checks, Floor editor browser acceptance checks, Saved floor decor catalog, Derived initial floor layout, Floor-edit draft lifecycle, Validated floor resizing (+8 more)
+Nodes (15): commit_file(), git(), make_repo(), run_checker(), test_check_fails_for_file_outside_owned_paths(), test_overlap_detects_same_file_in_two_branches(), test_owner_lookup_handles_exceptions(), changed_files() (+7 more)
 
-### Community 92 - "PLC Build & Packaging"
-Cohesion: 0.14
-Nodes (14): dir, modbus, project, result, source, {values}, Demo floor headless build and packaging, Runtime v4 program bundle (+6 more)
+### Community 92 - "Planning Energy Costs"
+Cohesion: 0.23
+Nodes (19): at(), energy_settings(), heavy_machine(), machine(), options(), tariff(), test_cheaper_energy_option_is_offered_and_recommended(), test_cheaper_peak_rate_means_no_saving() (+11 more)
 
-### Community 93 - "Huddle Tests"
-Cohesion: 0.30
-Nodes (16): advance(), answer_views(), breakdown_hitting(), latest_huddle(), pick_reply(), Agent huddle: agents meet when one machine problem hits several orders. Fake AI…, Run the speaking agents on their huddle_view tasks, each with a fake AI view., test_agent_view_falls_back_to_facts_when_ai_fails() (+8 more)
+### Community 93 - "Ping 3D Engine"
+Cohesion: 0.26
+Nodes (18): between(), clamp(), createEngine(), active(), advance(), currentMood(), draw(), feel() (+10 more)
 
-### Community 94 - "Line Simulator Panels"
+### Community 94 - "Ping Guide Overlay"
 Cohesion: 0.17
-Nodes (12): DesignProblem, formatDuration(), formatSimTime(), LineJob, MACHINE_TYPES, SimulationResult, removeBlock(), updateBlock() (+4 more)
+Nodes (20): GlowSpots(), Spot, findSpot(), Gaze, GuideStep, OrderGuide, useGuide, useGuideEffects() (+12 more)
 
-### Community 95 - "Agent Map Burst Benchmark"
+### Community 95 - "Order Document Storage"
+Cohesion: 0.17
+Nodes (14): cache_matches(), ensure_document(), missing_content(), original_bytes(), persist_original(), restore(), document_path(), audit_documents() (+6 more)
+
+### Community 96 - "Order Diagnosis"
+Cohesion: 0.13
+Nodes (13): explain_blocking(), field_title(), preview_confirm_fields(), confirm_blockers(), confirm_blocking_entries(), diagnose_order(), field_check_order(), test_diagnose_needs_order_access() (+5 more)
+
+### Community 97 - "Order Progress Facts"
+Cohesion: 0.10
+Nodes (28): drawing_issue(), actions_for(), add(), failure_reason(), load_facts(), order_progress(), OrderFacts, project() (+20 more)
+
+### Community 98 - "PLC Demo Setup & Modbus Mapping"
+Cohesion: 0.16
+Nodes (10): configure(), main(), run(), probe(), SavedMachine, load_mapping(), MachineMapping, test_demo_setup_maps_and_restores_only_the_eight_demo_machines() (+2 more)
+
+### Community 99 - "Permission & Reconcile Tests"
+Cohesion: 0.09
+Nodes (22): reconcile_unknown(), test_admin_passes_every_formerly_exact_role_guard(), test_agent_message_copies_follow_capabilities(), test_commercial_endpoints_also_need_prices(), test_live_events_follow_capabilities(), test_notify_once_deduplicates_repeated_delivery(), test_reads_follow_department_access(), test_runs_waiting_on_retired_qc_continue() (+14 more)
+
+### Community 100 - "Line Simulator Model"
+Cohesion: 0.18
+Nodes (19): machineTypeInfo(), normalizeMachineType(), validateDesign(), LineSimulatorPage(), addBlock(), changeDesign(), guardUnsaved(), loadDesign() (+11 more)
+
+### Community 101 - "Agent Message Contracts"
+Cohesion: 0.13
+Nodes (23): facts_text(), give_view(), order_numbers(), huddle_view(), close_order(), draft_customer_reply(), huddle_facts(), handle() (+15 more)
+
+### Community 102 - "Product Overview & Ping Assistant"
+Cohesion: 0.14
+Nodes (17): Assistant Chat Evaluation Harness (queue_turn -> process_chat_turn), Electron Builder Packaging Config, Order Decision & Plan Review Panel (Pipeline + Schedule Comparison + Ask Ping), My Work Workspace Concept UI Mockup, My Work Prioritized Action Queue (Mine / Team / Overdue), Windows Installer Build & GitHub Release Job, Eight Machine OpenPLC Demo Program (machines.st), Modbus TCP FC03 v2 Register Map (%QW0..%QW63) (+9 more)
+
+### Community 103 - "TypeScript Config"
+Cohesion: 0.10
+Nodes (19): compilerOptions, allowJs, checkJs, esModuleInterop, isolatedModules, jsx, lib, module (+11 more)
+
+### Community 104 - "Purchase Order Test Lines"
+Cohesion: 0.11
+Nodes (16): build_test_files(), add(), po_number(), table(), _demo(), _lathe_only_parts(), Line, _line() (+8 more)
+
+### Community 105 - "Stress & Failure Drills"
+Cohesion: 0.12
+Nodes (22): advance(), audit(), Clock, intake(), issue(), main(), number(), orders() (+14 more)
+
+### Community 106 - "Backend Services Overview"
+Cohesion: 0.15
+Nodes (15): OCI Container Instance Backend Deployment, OCI Flexible Load Balancer (HTTPS + /ws WebSockets), Distributed Orchestrator & 5 Domain Agent Services, FastAPI Backend Compose Service, Scheduled Backup & Recovery Verification Services, Greenmail Local SMTP/IMAP Service, PLC Modbus Adapter Service (app.agents.plc), PostgreSQL 16 Compose Service (+7 more)
+
+### Community 107 - "Ping 3D Painter"
+Cohesion: 0.16
+Nodes (15): chain(), createPainter(), part(), Matrix, matrix(), move(), Painter, Pose (+7 more)
+
+### Community 108 - "Ping 3D Model"
+Cohesion: 0.16
+Nodes (17): add(), BARK, body, buildModel(), ball(), at(), put(), taper() (+9 more)
+
+### Community 109 - "Desktop UI Features"
+Cohesion: 0.12
+Nodes (11): Desktop page workflows, Transient delivery cart, Isometric agent map, Chronological message replay, Live isometric factory floor, Floor snapshots and event refresh, Isometric figures, Machine readouts and operations drawers (+3 more)
+
+### Community 110 - "App Settings Configuration"
+Cohesion: 0.09
+Nodes (20): Settings, extract_po(), extraction(), field(), machine_event(), po_email(), test_breakdown_closes_when_the_machine_runs_again(), test_logos_are_skipped_and_unreadable_files_reported() (+12 more)
+
+### Community 111 - "Recorded Job Replay"
+Cohesion: 0.12
+Nodes (19): booked_jobs(), build_factory(), calibration(), load_stream(), new_order(), raw(), reality_start(), Replay (+11 more)
+
+### Community 112 - "Line Canvas Interactions"
+Cohesion: 0.12
+Nodes (28): LineBlock, Gesture, LineCanvas(), deleteItem(), onKeyDown(), onPointerMove(), onPointerUp(), targetAt() (+20 more)
+
+### Community 113 - "Map Geometry Types"
+Cohesion: 0.10
+Nodes (27): bayPaths, BaySpec, ducts, HIERARCHY_BAYS, mapCamera, MapNode, OWNERSHIP_LINKS, ownershipPaths (+19 more)
+
+### Community 114 - "Floor Layout Editing"
+Cohesion: 0.18
+Nodes (12): SQLAlchemy Async, asyncpg and Alembic Database Stack, Floor and machine API compatibility, Floor layout PostgreSQL acceptance checks, Floor editor browser acceptance checks, Saved floor decor catalog, Floor-edit draft lifecycle, Validated floor resizing, Grid placement and rotated footprints (+4 more)
+
+### Community 115 - "PLC Build & Packaging"
+Cohesion: 0.08
+Nodes (12): connectGoogleMail(), assert, { createServer }, { randomBytes }, { test, afterEach }, versionFile(), dir, modbus (+4 more)
+
+### Community 116 - "Time Picker Component"
+Cohesion: 0.24
+Nodes (15): isTime(), pad(), TimePicker(), available(), candidate(), choosePart(), close(), commit() (+7 more)
+
+### Community 117 - "Agent Map Burst Benchmark"
 Cohesion: 0.13
 Nodes (12): args, browserVersion, desktopDir, durationMs, percentile(), port, results, runScenario() (+4 more)
 
-### Community 96 - "App Config & Router Discovery"
-Cohesion: 0.14
-Nodes (10): APIRouter, BaseSettings, model_validator, Production refuses to start with the example secrets; demo mode only warns., Settings, discover_routers(), test_production_refuses_placeholder_secrets(), parametrize (+2 more)
-
-### Community 97 - "Desktop Runtime Dependencies"
-Cohesion: 0.13
-Nodes (15): dependencies, react, react-dom, react-is, react-router-dom, recharts, @tanstack/react-query, zustand (+7 more)
-
-### Community 98 - "Stock Movement Form"
-Cohesion: 0.29
-Nodes (11): MaterialOut, MovementType, MOVEMENT_LABELS, MovementDraft, signedQuantity(), toMovementRequest(), validateMovement(), EMPTY_DRAFT (+3 more)
-
-### Community 99 - "Tooltip Layer"
-Cohesion: 0.28
-Nodes (13): Hint, TooltipLayer(), clearTimers(), detachDescription(), hide(), onFocusIn(), onFocusOut(), onKeyDown() (+5 more)
-
-### Community 100 - "Electron TypeScript Config"
-Cohesion: 0.14
-Nodes (13): compilerOptions, esModuleInterop, module, moduleResolution, outDir, rootDir, skipLibCheck, strict (+5 more)
-
-### Community 101 - "Machine Maintenance Repair Estimates"
-Cohesion: 0.27
-Nodes (10): Publish a machine availability change once per maintenance record and window.…, scan(), expected_end(), datetime, How long an open breakdown will probably last, from the machine's own past…, Average length of each machine's finished breakdowns of at least `min_minutes`,…, A whole number of typical repairs after the start, the first one still ahead of…, typical_repair_hours() (+2 more)
-
-### Community 102 - "Quality Inspection Plans"
-Cohesion: 0.33
-Nodes (10): create_plan(), get_plan(), get_records(), huddle_facts(), Create and verify production inspections., Per order: inspections failed on it, and failures on the same parts in the last…, verify(), get (+2 more)
-
-### Community 103 - "WebSocket Live Queue"
-Cohesion: 0.27
-Nodes (10): expose_desktop_url(), subscribe(), websocket(), capabilities_for(), AsyncSession, decode_access_token(), Raises jwt.PyJWTError when the token is invalid or expired., parametrize (+2 more)
-
-### Community 104 - "Line Canvas Camera Controls"
-Cohesion: 0.26
-Nodes (9): clampZoom(), fitView(), useLineCamera(), change(), onKeyDown(), onPointerEnd(), onPointerMove(), zoom() (+1 more)
-
-### Community 105 - "Ownership Script Tests"
-Cohesion: 0.44
-Nodes (10): commit_file(), git(), make_repo(), CompletedProcess, Path, The ownership checker catches files outside a person's paths and files changed…, run_checker(), test_check_fails_for_file_outside_owned_paths() (+2 more)
-
-### Community 106 - "Lathe Geometry Helpers"
-Cohesion: 0.40
-Nodes (11): arcOf(), bandOfProfile(), bandsOf(), disc(), groupsOf(), lathe(), ringBand(), rodOut() (+3 more)
-
-### Community 107 - "Assessment and Handoff Findings"
-Cohesion: 0.39
-Nodes (9): Agent Map Message-Burst Rendering Cost, Multi-AgentFactory Assessment and Handoff Record, GET /api/floor N+1 Query and Advisory Lock Contention, Factory Floor Refresh-Trigger Amplification and Query Key Mismatch, Missing Live-Client and Floor Refetch Regression Coverage, Multi-Agent Path Ownership Model, Disconnected and Stale Data UX Gap, Untracked Literal Tilde Directory Repo Hygiene Issue (+1 more)
-
-### Community 108 - "Email HTML Content Parsing"
-Cohesion: 0.24
-Nodes (5): html_body(), plain_html(), PlainText, MIME is untrusted data. No HTML execution or filename-based type trust., HTMLParser
-
-### Community 109 - "Floor Editor UI Review"
-Cohesion: 0.24
-Nodes (5): cell(), clickCell(), errors, mouseCell(), output
-
-### Community 110 - "Live Animation Hooks"
-Cohesion: 0.31
-Nodes (8): asksForStillness(), follow(), spring, Stage(), useEased(), useInView(), useLoop(), useStillness()
-
-### Community 111 - "Line Simulator Playback"
-Cohesion: 0.27
-Nodes (8): queueAt(), stateAt(), countUpTo(), LineSimulatorPage(), addBlock(), changeDesign(), loadDesign(), stopPlayback()
-
-### Community 112 - "Runtime Agent Services"
+### Community 118 - "Orchestrator Compose Service"
 Cohesion: 0.22
-Nodes (9): Material Agent Worker Service, Planning Agent Worker Service, Demo Mode Data Simulator, Line Simulator (Desktop Engine), Material Agent, Orchestrator Agent, Runtime Agent Hierarchy and Ownership Table, Planning Agent (+1 more)
+Nodes (9): build, command, depends_on, env_file, image, logging, restart, volumes (+1 more)
 
-### Community 113 - "Desktop npm Scripts"
+### Community 119 - "Machine Performance Profiles"
+Cohesion: 0.17
+Nodes (14): _blend(), describe_profile(), EffectivePerformance, is_drifting(), load_profiles(), machine_performance_summary(), _measure_from_events(), record_completed_slot_performance() (+6 more)
+
+### Community 120 - "Simulator Email Tests"
+Cohesion: 0.24
+Nodes (10): _events_for(), _order(), _seeded_machine_with_slot(), test_breakdown_then_recovery(), test_each_mistake_changes_the_right_field(), test_every_layout_renders_a_pdf(), test_locked_slot_waits_for_customer_reply(), test_machine_tick_publishes_running_count_and_idle() (+2 more)
+
+### Community 122 - "Ping Flight"
+Cohesion: 0.14
+Nodes (15): clamp(), Flight, glide(), highest(), join(), Moving, planFlight(), arc() (+7 more)
+
+### Community 123 - "Design Plans & Reuse"
+Cohesion: 0.18
+Nodes (20): preview_reuse(), approved_design(), catalog_inputs(), design_for_order(), design_problems(), DesignMaterial, DesignPlan, DesignStep (+12 more)
+
+### Community 124 - "Operations Runbook & Cloud Deployment"
+Cohesion: 0.17
+Nodes (12): Building the `.exe` Locally (Optional), Free Cloud Deployment & Windows Installer Guide, Step 1 — Create the Free Shared Database (Supabase), Step 2 — Create Free RabbitMQ (CloudAMQP), Step 3 — Deploy the Backend on Render.com (Free, No Credit Card), Step 4 — Build & Share the Windows Installer (`.exe`), Hosted Free-Tier Cloud Topology, Windows Installer Release Configuration (+4 more)
+
+### Community 125 - "Deployment Build Steps"
+Cohesion: 0.12
+Nodes (16): with, build-args, cache, cache-dependency-path, cache-from, cache-to, context, file (+8 more)
+
+### Community 126 - "Render Blueprint"
+Cohesion: 0.12
+Nodes (15): generateValue, key, sync, value, services, autoDeployTrigger, branch, dockerContext (+7 more)
+
+### Community 127 - "WebSocket Live Queue"
+Cohesion: 0.11
+Nodes (12): events_current(), live(), ready(), workers_ready(), subscribe(), deliver(), on_delivery(), on_message() (+4 more)
+
+### Community 128 - "Compose Health Checks"
+Cohesion: 0.19
+Nodes (15): healthcheck, RABBITMQ_DEFAULT_PASS, RABBITMQ_DEFAULT_USER, interval, retries, test, timeout, healthcheck (+7 more)
+
+### Community 129 - "PLC E2E Test Driver"
+Cohesion: 0.22
+Nodes (9): GREENMAIL_OPTS, environment, image, logging, ports, restart, driver, logging (+1 more)
+
+### Community 130 - "Shared Contract & Orchestrator Design"
+Cohesion: 0.07
+Nodes (22): Factory Exception Tests, Cumulative Operator Output, QC Scrap & Split Delivery, Agent Actions & Events Contract, Runtime Effective Business Settings, RabbitMQ Message Envelope & Topic Exchange, Order Workflow States, Backend REST & WebSocket API Contract, Shared Contract (+14 more)
+
+### Community 131 - "Suppliers & Purchase Requests"
+Cohesion: 0.15
+Nodes (15): local_today(), Supplier, SupplierItem, PurchaseRequest, release_order_resources(), sent_purchase(), test_cancel_after_purchasing(), test_wrong_delivery_and_overdelivery() (+7 more)
+
+### Community 132 - "PLC E2E Compose Setup"
+Cohesion: 0.13
+Nodes (14): volumes, plc-pg, x-backend, image, volumes, x-env, ADMIN_EMAIL, ADMIN_INITIAL_PASSWORD (+6 more)
+
+### Community 133 - "Message Envelope & Workflow Steps"
+Cohesion: 0.21
+Nodes (16): advance(), Envelope, utc_now(), answer_views(), breakdown_hitting(), latest_huddle(), pick_reply(), test_agent_view_falls_back_to_facts_when_ai_fails() (+8 more)
+
+### Community 134 - "Tooltip Layer"
+Cohesion: 0.33
+Nodes (13): TooltipLayer(), clearTimers(), detachDescription(), hide(), onFocusIn(), onFocusOut(), onKeyDown(), onPointerDown() (+5 more)
+
+### Community 135 - "Database Engine & Slot Counts"
+Cohesion: 0.16
+Nodes (10): jobs_for(), slot_for(), get_engine(), add_machines(), statements(), test_floor_matches_job_rules(), test_floor_releases_layout_lock_before_job_queries(), test_floor_statement_count_is_independent_of_machine_count() (+2 more)
+
+### Community 136 - "New Customer From Email Tests"
+Cohesion: 0.28
+Nodes (10): new_customer_code(), email(), read_po(), test_confirm_adds_no_customer_when_the_order_already_has_one(), test_confirm_adds_the_customer_for_an_order_read_before_the_update(), test_existing_customer_name_changes_nothing(), test_known_sender_with_a_different_printed_name_is_matched(), test_new_customer_code_is_unique() (+2 more)
+
+### Community 137 - "Chat API & Permissions"
+Cohesion: 0.06
+Nodes (31): _bound_oversized_item(), _canonical_tool_args(), chat(), chat_frame(), chat_worker(), _embedded_workers(), _emit_chat_progress(), _emit_tool_hop() (+23 more)
+
+### Community 138 - "Line Canvas Camera Controls"
+Cohesion: 0.27
+Nodes (10): clampZoom(), fitView(), useLineCamera(), change(), fit(), onKeyDown(), onPointerEnd(), onPointerMove() (+2 more)
+
+### Community 139 - "PLC E2E Compose Environments"
+Cohesion: 0.51
+Nodes (13): environment, environment, environment, ADMIN_EMAIL, ADMIN_INITIAL_PASSWORD, AI_API_KEY, AI_BASE_URL, APP_MODE (+5 more)
+
+### Community 140 - "Recovery Test Script"
+Cohesion: 0.21
+Nodes (12): backup(), BACKUP_KEEP, BACKUP_PATH, DOCUMENTS_PATH, PGDATA, PGDATABASE, PGHOST, PGUSER (+4 more)
+
+### Community 141 - "Demo Purchase Order Sending"
+Cohesion: 0.14
+Nodes (10): main(), seed_command(), build_demo_purchase_order(), run_forever(), purchase_order_loop(), send_one_purchase_order(), test_demo_po_arrives_in_the_orders_mailbox(), test_demo_po_falls_back_to_a_customer_part_without_open_quotations() (+2 more)
+
+### Community 142 - "Electron Main Process"
+Cohesion: 0.23
+Nodes (7): checkSignedReleases(), createWindow(), findServerUiUrl(), readSecureStore(), registerIpc(), RENDERER_DIR, SECURE_STORE_FILE()
+
+### Community 143 - "Line Simulator Schemas"
+Cohesion: 0.13
+Nodes (16): LineDesign, MachineState, PlaybackView, Confirm, countUpTo(), Dot, PALETTE, SPEEDS (+8 more)
+
+### Community 144 - "Electron TypeScript Config"
+Cohesion: 0.17
+Nodes (11): compilerOptions, esModuleInterop, module, moduleResolution, outDir, rootDir, skipLibCheck, strict (+3 more)
+
+### Community 145 - "Non-PO Email Filtering"
+Cohesion: 0.23
+Nodes (14): SourceDocument, body_only(), email(), junk_order(), pdf(), read(), test_ai_finds_no_po_number_and_no_lines_so_not_a_po(), test_cleanup_moves_only_junk_and_treat_as_po_brings_it_back() (+6 more)
+
+### Community 146 - "Deployment Runbook Screens"
+Cohesion: 0.17
+Nodes (12): Customer reply editor ｜ 4.1 编辑客户回复邮件, Delete Ping history ｜ 4.2 删除 Ping 聊天记录, Delivery sequence ｜ 六、开发顺序、比赛演示与工厂试用, Editable communication ｜ 四、怎样让邮件和聊天记录可以修改, Factory Commit | Deployment review and delivery plan ｜ 部署风险评估与改进计划, Fix before trusting a customer commitment ｜ 一、向客户承诺交期前必须解决的五个问题, Fix for the demonstration and first pilot ｜ 二、比赛演示和首轮试用前应改进的六个问题, Follow-up implementation ｜ 后续修复 (+4 more)
+
+### Community 147 - "Local Rehearsal Report"
+Cohesion: 0.17
+Nodes (11): Coverage ｜ 验证范围, Failure and recovery drills ｜ 故障与恢复演练, Five-day stress rehearsal ｜ 五天压力演练, Fixes and replay notes ｜ 修复与复测说明, Live order extraction follow-up ｜ 真实模型采购订单复测, Local deployment rehearsal ｜ 本地部署演练, Remaining checks ｜ 尚需验证, Repeat the regression checks ｜ 重跑回归测试 (+3 more)
+
+### Community 148 - "Floor Machine Overview"
+Cohesion: 0.25
+Nodes (14): breakdown(), find_machine(), floor(), local_start(), output(), overview(), status(), submit() (+6 more)
+
+### Community 151 - "Regression Workflow Services"
+Cohesion: 0.18
+Nodes (11): POSTGRES_PASSWORD, POSTGRES_USER, regression, env, image, options, ports, runs-on (+3 more)
+
+### Community 152 - "App Settings & Capacity"
+Cohesion: 0.19
+Nodes (9): AppSetting, capacity(), catalog(), Catalog, insert_order(), make_order(), create(), make_stock() (+1 more)
+
+### Community 153 - "E2E Test Runner"
+Cohesion: 0.20
+Nodes (6): compile, electronProcess, desktopModules, e2eDirectory, playwrightCli, result
+
+### Community 154 - "Dialogs & Line Simulator Page"
+Cohesion: 0.20
+Nodes (5): browserFallback, FactoryDesktopApi, isElectron, PickedFile, Window
+
+### Community 155 - "Machine Fault Simulation"
+Cohesion: 0.18
+Nodes (7): fault_reason(), fault_repair_hours(), RecordingServer, serving(), test_server_restart_closes_socket_and_new_client_reads_reset(), test_admin_plc_control_panel_api_probe_and_source_switching(), test_modbus_v2_decodes_power_and_structured_fault_codes()
+
+### Community 156 - "Compose Backup & Recovery Settings"
+Cohesion: 0.18
+Nodes (16): environment, BACKUP_CRON, BACKUP_KEEP, BACKUP_PATH, DOCUMENTS_PATH, PGDATABASE, PGHOST, PGPASSWORD (+8 more)
+
+### Community 157 - "Postgres Compose Service"
+Cohesion: 0.20
+Nodes (10): POSTGRES_DB, POSTGRES_PASSWORD, POSTGRES_USER, environment, image, logging, ports, restart (+2 more)
+
+### Community 158 - "Build & Deploy Workflow Job"
+Cohesion: 0.20
+Nodes (9): if, needs, runs-on, concurrency, cancel-in-progress, group, jobs, build-and-deploy (+1 more)
+
+### Community 159 - "Deployment Workflow Variables"
+Cohesion: 0.20
+Nodes (10): EMBED_WORKERS, IMAP_HOST, OCI_CLI_FINGERPRINT, OCI_CLI_REGION, OCI_CLI_TENANCY, OCI_CLI_USER, OCI_CONTAINER_INSTANCE_ID, OCI_PRIVATE_KEY (+2 more)
+
+### Community 160 - "PLC E2E Monitoring Service"
+Cohesion: 0.20
+Nodes (10): command, image, volumes, RABBITMQ_DEFAULT_PASS, RABBITMQ_DEFAULT_USER, environment, image, services (+2 more)
+
+### Community 161 - "PLC E2E API Service"
+Cohesion: 0.20
+Nodes (10): command, depends_on, image, networks, volumes, postgres, rabbitmq, condition (+2 more)
+
+### Community 162 - "Desktop npm Scripts"
 Cohesion: 0.22
 Nodes (9): scripts, build, dev, dev:web, dist, e2e, test, test:watch (+1 more)
 
-### Community 114 - "WebGL Camera Shaders"
+### Community 163 - "WebGL Camera Shaders"
 Cohesion: 0.25
 Nodes (4): burst(), GLSL_ISO, GLSL_TURN, smooth()
 
-### Community 115 - "Shared WebGL Shaders"
+### Community 164 - "Shared WebGL Shaders"
 Cohesion: 0.25
 Nodes (4): burst(), GLSL_ISO, GLSL_TURN, smooth()
 
-### Community 116 - "Path Ownership Checker"
-Cohesion: 0.50
-Nodes (8): changed_files(), command_check(), command_overlap(), command_owner(), entry_matches(), load_rules(), main(), owners_of()
+### Community 165 - "Maintenance Agent Compose Service"
+Cohesion: 0.22
+Nodes (9): build, command, depends_on, env_file, image, logging, restart, volumes (+1 more)
 
-### Community 117 - "Package Manifest Metadata"
+### Community 166 - "Material Agent Compose Service"
+Cohesion: 0.22
+Nodes (9): build, command, depends_on, env_file, image, logging, restart, volumes (+1 more)
+
+### Community 167 - "Compose Service Dependencies"
+Cohesion: 0.15
+Nodes (17): build, command, depends_on, env_file, image, logging, restart, volumes (+9 more)
+
+### Community 168 - "Planning Agent Compose Service"
+Cohesion: 0.22
+Nodes (9): build, command, depends_on, env_file, image, logging, restart, volumes (+1 more)
+
+### Community 169 - "API Compose Service"
+Cohesion: 0.22
+Nodes (9): build, command, env_file, image, logging, ports, restart, volumes (+1 more)
+
+### Community 170 - "Migration Compose Service"
+Cohesion: 0.22
+Nodes (9): build, command, depends_on, env_file, image, profiles, restart, volumes (+1 more)
+
+### Community 171 - "Seed Compose Service"
+Cohesion: 0.22
+Nodes (9): build, command, env_file, image, logging, profiles, restart, volumes (+1 more)
+
+### Community 172 - "Simulator Compose Service"
+Cohesion: 0.22
+Nodes (9): simulator, build, command, depends_on, env_file, image, logging, restart (+1 more)
+
+### Community 173 - "Workers Compose Service"
+Cohesion: 0.22
+Nodes (9): workers, build, command, env_file, image, logging, profiles, restart (+1 more)
+
+### Community 174 - "Workflow Steps"
+Cohesion: 0.36
+Nodes (9): steps, steps, steps, steps, name, run, timeout-minutes, uses (+1 more)
+
+### Community 175 - "Deployment Workflow Triggers"
+Cohesion: 0.22
+Nodes (9): default, description, type, deploy_oci, on, push, workflow_dispatch, branches (+1 more)
+
+### Community 176 - "Standard PO Fixture"
+Cohesion: 0.25
+Nodes (8): 01-standard purchase order, ACME PO-100, 02-landscape purchase order, 03-two-columns purchase order, 04-small-form purchase order, 05-commercial purchase order, 06-supplier-copy purchase order, 07-two-page purchase order
+
+### Community 177 - "Order Agent Compose Service"
+Cohesion: 0.14
+Nodes (13): build, command, env_file, image, logging, restart, volumes, name (+5 more)
+
+### Community 178 - "Backup & Logging Compose Service"
+Cohesion: 0.15
+Nodes (14): command, depends_on, entrypoint, image, logging, restart, volumes, options (+6 more)
+
+### Community 179 - "Shared Backend Compose Settings"
+Cohesion: 0.25
+Nodes (8): x-backend, build, depends_on, env_file, image, logging, restart, volumes
+
+### Community 180 - "Compose Agent Dependencies"
+Cohesion: 0.25
+Nodes (8): command, depends_on, image, volumes, depends_on, condition, api, agent-maintenance
+
+### Community 181 - "PLC Ladder Program Builder"
+Cohesion: 0.27
+Nodes (13): _bool_var(), _build_demo_floor_ld(), _contact_or_coil(), _edge(), _handle(), _num_id(), _rail(), _uid() (+5 more)
+
+### Community 182 - "Dashboard Charts API"
+Cohesion: 0.35
+Nodes (12): Dashboard Recharts Suite (GET /dashboard/charts/{name}), Candidate: Delivery Risk Watchlist, Dashboard Audit (Phase 1), Candidate: Incoming Client Requests & Unhandled Customer Replies, KPI Summary Strip (GET /dashboard/kpis), Candidate: Machine Availability & Telemetry Health Snapshot, Candidate: Material Shortages & Open Purchase Requests, Needs Attention Triage Widget (+4 more)
+
+### Community 183 - "Oracle Cloud Deployment Guide"
 Cohesion: 0.29
-Nodes (6): description, main, name, private, type, version
+Nodes (6): 1. Create an OCIR Repository & Auth Token, 2. Create an OCI API Key (for Auto-Restart from GitHub Actions), 3. Add GitHub Repository Secrets, 4. Create the OCI Container Instance, 5. Expose HTTPS & WebSockets (`/ws`), Deploying Factory Commit Backend to Oracle Cloud (OCI Container Instances)
 
-### Community 118 - "Durian Mascot Animation"
+### Community 184 - "Scenario Walkthrough Checks"
+Cohesion: 0.36
+Nodes (8): check_decisions_replan_and_field_check(), check_every_scenario_reaches_its_state(), check_materials_machines_quality_and_quotes(), check_running_orders_occupy_machines_now(), check_test_po_files_are_written(), check_waiting_approvals_have_options_and_one_is_overdue(), order(), test_scenarios_and_test_pos()
+
+### Community 185 - "Recovery Workflow Job"
+Cohesion: 0.29
+Nodes (7): permissions, recovery, contents, permissions, runs-on, timeout-minutes, permissions
+
+### Community 186 - "Compose Service Health Checks"
+Cohesion: 0.57
+Nodes (7): healthcheck, interval, retries, test, timeout, healthcheck, healthcheck
+
+### Community 187 - "Postgres Environment Settings"
+Cohesion: 0.29
+Nodes (7): POSTGRES_DB, POSTGRES_PASSWORD, POSTGRES_USER, environment, image, volumes, postgres
+
+### Community 188 - "PLC Test Loop"
+Cohesion: 0.22
+Nodes (5): cleanup(), start_loop(), run(), stop_loop(), update_inputs()
+
+### Community 189 - "Replan Clash Handling"
 Cohesion: 0.33
-Nodes (3): DurianPrincess(), move(), resetPose()
+Nodes (5): lock_both(), perform(), test_repeated_clash_stops_and_waits_for_a_manager(), test_retry_rescues_an_order_that_failed_before_this_fix(), test_second_order_gets_a_new_plan_instead_of_failing()
 
-### Community 120 - "Google Mail Loopback Tests"
-Cohesion: 0.29
-Nodes (5): assert, { connectGoogleMail, cancelGoogleMail }, { createServer }, { randomBytes }, { test, afterEach }
-
-### Community 121 - "Chat Stop Reason Handling"
-Cohesion: 0.29
-Nodes (7): Forced final round with tool_choice none on repeated calls / no progress, Production llm_calls evidence (19% answers stopped at length), Recorded stop reasons (stop, truncated, lookup_limit, context_limit, access), CHAT_MAX_TOKENS 1000 -> 4000, W12 No duplicate/no-progress detection or stop reason, W4 Chat length stop unhandled (19% truncated), W7 Final round sends tools; server text as user role
-
-### Community 122 - "Electron Main Process"
-Cohesion: 0.53
-Nodes (4): readSecureStore(), registerIpc(), RENDERER_DIR, SECURE_STORE_FILE()
-
-### Community 123 - "Core Domain Capabilities"
+### Community 192 - "Desktop Test Workflow Job"
 Cohesion: 0.33
-Nodes (6): CP-SAT planning, Domain agent implementation, Material movement ledger, Order intake and extraction, Read-only what-if planning, Transactional schedule locking
+Nodes (6): run, defaults, runs-on, timeout-minutes, desktop, working-directory
 
-### Community 124 - "Team Ownership Areas"
+### Community 193 - "Team Ownership Areas"
 Cohesion: 0.33
 Nodes (6): P1 foundation and integration, P2 domain agent ownership, P3 orchestration and shop-floor ownership, P4 desktop pages ownership, P5 isometric figures ownership, Repository ownership manifest
 
-### Community 125 - "Desktop Theme Tokens"
+### Community 194 - "PLC Adapter Compose Service"
+Cohesion: 0.33
+Nodes (6): condition, agent-monitoring, depends_on, image, volumes, plc-adapter
+
+### Community 195 - "Factory Simulator & Seeder"
+Cohesion: 0.40
+Nodes (6): Deterministic Eval Database Reset (app.simulator reset), PLC Demo Setup Service (app.agents.plc.demo_setup), Factory Simulator & Seeder Service (app.simulator), Electron + Playwright E2E Test Suite, Offline Disposable Scenario Check (seeded.spec.ts), PLC Demo Prepare, Probe, Enable & Restore Workflow
+
+### Community 196 - "Desktop Theme Tokens"
 Cohesion: 0.60
 Nodes (5): Dark theme, Shared desktop design tokens, Layout, spacing and typography tokens, Default light theme, Machine-status theme palettes
 
-### Community 126 - "Line Simulator Mocks"
+### Community 198 - "Runtime Orchestrator"
 Cohesion: 0.40
-Nodes (5): LineDesign, find(), lines, SimLineOut, SimLineSummary
+Nodes (5): Deterministic Workflows, Development Orchestration Role, Runtime Orchestrator, Pre-Merge Finding 3: Legacy Queue Order Visibility Bypass, W11: Incomplete Tool Argument Validation
 
-### Community 127 - "PLC Test Inputs"
+### Community 199 - "Factory Exception Tests Report"
 Cohesion: 0.40
-Nodes (5): cleanup(), init(), Test-only local inputs: presence of /var/run/runtime/fault-N sets %IX0.N. This…, stop_loop(), update_inputs()
+Nodes (4): Factory exception tests ｜ 工厂异常测试, Operational limits ｜ 操作边界, Repeat ｜ 复测, Results ｜ 结果
 
-### Community 129 - "UI Review Script"
-Cohesion: 0.50
-Nodes (4): errors, inspect(), out, shot()
+### Community 201 - "Recovery Script"
+Cohesion: 0.60
+Nodes (3): fail(), recover.sh script, sql()
 
-### Community 130 - "Factory Test Scenarios"
-Cohesion: 0.50
-Nodes (4): Factory test scenarios, Fourteen staged test orders, Generated purchase order layouts, Machine outage scenarios
-
-### Community 132 - "E2E Test Runner"
-Cohesion: 0.40
-Nodes (4): desktopModules, e2eDirectory, playwrightCli, result
-
-### Community 135 - "Desktop Installer Packaging"
-Cohesion: 0.50
-Nodes (4): Build-time server address, DMG and AppImage packaging, Factory Commit installers, NSIS Windows installer
-
-### Community 136 - "Mascot Blink Sprite"
+### Community 203 - "Mascot Blink Sprite"
 Cohesion: 0.67
 Nodes (4): Global Chat Animated Mascot UI Asset, Blinking Closed-Eyes Expression State, Durian Chat Mascot Character, Durian Mascot Blink Sprite (blink.png)
 
-### Community 137 - "Mascot Down Gaze Sprite"
+### Community 204 - "Mascot Down Gaze Sprite"
 Cohesion: 0.67
 Nodes (4): Downward Gaze Pose (Oversized Oval Eyes with Low Pie-Slice Pupils), Spiky Green Durian Mascot (Brown Stem, Mint Blush Cheeks, Smile, Small Feet), Desktop Global Chat Directional Mascot UI Sprite Asset, Durian Mascot Downward-Gaze Sprite (down.png)
 
-### Community 138 - "Mascot Idle Sprite"
+### Community 205 - "Mascot Idle Sprite"
 Cohesion: 0.50
 Nodes (4): Desktop Global Chat Mascot Default UI Asset, Spiky Green Durian Character (Brown Stem, Pie-Cut Oval Eyes, Mint Blush Cheeks, Smile, Stubby Feet), Durian Mascot Idle Sprite (idle.png), Idle Sprite State (Upright, Neutral Resting Smile, Attentive Open Eyes)
 
-### Community 139 - "Mascot Left Gaze Sprite"
+### Community 206 - "Mascot Left Gaze Sprite"
 Cohesion: 0.67
 Nodes (4): Global Chat Mascot UI Sprite Asset, Spiky Green Durian Mascot Character, Leftward Eye-Gaze Pose State, Left-Looking Durian Mascot Sprite (left.png)
 
-### Community 140 - "Mascot Nod Sprite"
+### Community 207 - "Mascot Nod Sprite"
 Cohesion: 0.83
 Nodes (4): Global Chat Acknowledgment Sprite State, Spiky Green Durian Mascot, Smiling Downward-Gazing Nod Pose, Nod Sprite Asset (nod.png)
 
-### Community 141 - "Mascot Right Gaze Sprite"
+### Community 208 - "Mascot Right Gaze Sprite"
 Cohesion: 0.67
 Nodes (4): Global Chat Directional Mascot UI Sprite Asset, Spiky Green Durian Mascot Character (cartoon green spiky fruit body, brown top-left stem, bold dark-green outline, smiling mouth, pale mint blush cheeks, two small feet), Rightward Gaze Pose (large vertical oval eyes with dark pie-cut pupils shifted right, friendly smile), Global Chat Mascot Right-Looking Sprite (right.png)
 
-### Community 142 - "Mascot Up Gaze Sprite"
+### Community 209 - "Mascot Up Gaze Sprite"
 Cohesion: 0.50
 Nodes (4): Global Chat Mascot UI Asset, Durian Mascot Sprite (Up Gaze), Upward Gaze Sprite Pose, Spiky Green Durian Cartoon Character Design
 
-### Community 143 - "Isometric Rendering Kit"
+### Community 212 - "PLC Compose Services"
 Cohesion: 0.50
-Nodes (4): Isometric projection renderer, React drawing components, Vendored Anatomy kit, Visibility-aware live hooks
+Nodes (3): image, services, plc-adapter
 
-### Community 146 - "XLSX to CSV Converter"
-Cohesion: 0.67
-Nodes (3): col_index(), main(), Convert every sheet of an xlsx to CSV using only the standard library.
-
-### Community 148 - "Integration Candidate Script"
-Cohesion: 0.67
-Nodes (3): candidate(), Candidate shared-owner changes, applied ONLY inside a disposable validation…, replace()
-
-### Community 149 - "Database Backup Script"
+### Community 213 - "Database Backup Script"
 Cohesion: 0.83
 Nodes (3): fail(), backup.sh script, take_backup()
 
-### Community 157 - "Desktop HTML Entry"
-Cohesion: 0.67
-Nodes (3): Content Security Policy, Desktop HTML entry point, React root mount
+### Community 214 - "Chat Page Context Tests"
+Cohesion: 0.53
+Nodes (8): add_order(), new_thread(), prepared(), send(), test_each_message_follows_the_page_in_the_same_chat(), test_open_order_page_reaches_ping(), test_order_bound_chat_keeps_its_own_order(), test_page_context_is_dropped_safely()
 
-### Community 159 - "Agent Map Reference"
-Cohesion: 0.67
-Nodes (3): Agent map reference screenshot, Isometric agent control room, Quiet figure framing
+### Community 216 - "Ping Mascot Component"
+Cohesion: 0.36
+Nodes (5): DurianPrincess(), activate(), move(), release(), resetPose()
 
-### Community 160 - "Factory Floor Reference"
-Cohesion: 0.67
-Nodes (3): Factory floor reference screenshot, Isometric production hall, Quiet machine interaction framing
+### Community 223 - "Performance Design Decisions"
+Cohesion: 0.43
+Nodes (7): Agent Summary Aggregate Queries, Performance Benchmarks and Repeat Checks, Shared Floor/Agent Camera Motion Geometry, Performance Verification, Fast-Anything Profiling Observations, floor-editor.md Reference, React.lazy On-Demand Page Loading
 
-### Community 161 - "Desktop Workflow Plan"
-Cohesion: 0.67
-Nodes (3): Auto-discovered typed pages, Dashboard contract names, Desktop workflow implementation plan
-
-### Community 162 - "Isometric Figure Plan"
-Cohesion: 0.67
-Nodes (3): Figure verification matrix, Isometric figure implementation plan, Reusable machine and station geometry
-
-### Community 164 - "Desktop Integration Assumptions"
-Cohesion: 0.67
-Nodes (3): Desktop integration assumptions, Plain-text chat tool protocol, Shared dashboard chart names
-
-### Community 165 - "Figure Integration Requests"
-Cohesion: 0.67
-Nodes (3): Authoritative agent activity gap, Explicit material issue destination, Isometric figure integration requests
-
-### Community 166 - "PLC Channel Mapping"
+### Community 226 - "PLC Channel Mapping"
 Cohesion: 0.67
 Nodes (3): Configured PLC channel 0, Configured PLC channel 1, Configured PLC machine-channel mapping
 
-### Community 184 - "Chat Server Context Separation"
-Cohesion: 0.67
-Nodes (3): Prompt caching is not memory, Tagged <server_context> block separate from user text, W8 Server context mixed into user text / volatile system prompt
+### Community 231 - "Test Settings Helpers"
+Cohesion: 0.13
+Nodes (11): initialize(), get_settings(), _SettingsProxy, test_unpriced_model_is_refused(), _force_imap_source(), utc_factory(), _force_imap_source(), test_explicit_demo_seeds_sample_orders() (+3 more)
 
 ## Knowledge Gaps
-- **484 isolated node(s):** `DataTableProps`, `MiniGanttProps`, `Tab`, `CapabilityRow`, `Tab` (+479 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1272 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **51 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **121 isolated node(s):** `BACKUP_KEEP`, `BACKUP_PATH`, `DOCUMENTS_PATH`, `PGDATA`, `PGDATABASE` (+116 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 2082 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **56 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `User` connect `Master Data Management` to `Attention & Customer Replies API`, `Message Broker & Usage Monitoring`, `Auth & Health Endpoints`, `Database Base & Catalog Models`, `LLM Call Tracking & Evals`, `Email Intake & PDF Text`, `Floor Layout API`, `Chat Actions Tests`, `Machine Replans & Notifications`, `Order Events & Orders API`, `Chat Reply Generation`, `Demo Scenarios Seeding`, `Agent Messages API`, `Chat Threads API`, `App Settings & Policies`, `Line Simulator API`, `Action Proposals`, `Chat Turns & App Bootstrap`, `Materials Inventory API`, `Approvals Inbox`, `Gmail OAuth & Mail Models`, `Compaction Acceptance Checks`, `Quotations API`, `WebSocket Live Queue`?**
-  _High betweenness centrality (0.023) - this node is a cross-community bridge._
-- **Why does `useText()` connect `Frontend API Data Types` to `API Contract Types`, `Desktop API Client & Live Events`, `Notifications & Agent Badges`, `Assistant Feed & Chat Markdown`, `Map Scene Motion`, `Chat Panel State Store`, `Demo Floor Events`, `Agent Messages & Figure UI`, `Approvals Page & Mocks`, `Agent Map View`, `Floor Editor Model`, `Dialogs & Line Simulator Page`, `Schedule Calendar View`, `Line Canvas Interactions`, `Time Picker Component`, `Line Simulator Panels`, `Stock Movement Form`, `Line Simulator Playback`, `Durian Mascot Animation`?**
-  _High betweenness centrality (0.020) - this node is a cross-community bridge._
-- **Why does `Machine` connect `Chat Actions Tests` to `Message Broker & Usage Monitoring`, `Master Data Management`, `Database Base & Catalog Models`, `Simulator & Demo POs`, `LLM Call Tracking & Evals`, `Email Intake & PDF Text`, `Floor Layout API`, `Machine Energy Monitoring`, `Peak Tariff Planning`, `PLC Demo Setup & Modbus`, `Machine Replans & Notifications`, `Chat Reply Generation`, `Machine Monitoring Sources`, `Demo Scenarios Seeding`, `Material Holds & Purchasing`, `Agent Messages API`, `Core Models & Permissions Tests`, `PLC Adapter Persistence`, `Orchestrator & Real Data Tests`, `Planning Service`, `Action Proposals`, `Planning Energy Costs`, `Order Workflow Tests`, `Planning Tests`, `Dashboard KPIs & Charts`, `Attention List & Briefing`, `Huddle Orchestration`, `Settings & Scenario Checks`, `Huddle Tests`?**
-  _High betweenness centrality (0.015) - this node is a cross-community bridge._
-- **Are the 101 inferred relationships involving `auth_headers()` (e.g. with `test_material_and_quotation_permissions()` and `test_order_permissions_and_upload()`) actually correct?**
-  _`auth_headers()` has 101 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `DataTableProps`, `MiniGanttProps`, `Tab` to the rest of the system?**
-  _484 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `Frontend API Data Types` be split into smaller, more focused modules?**
-  _Cohesion score 0.0428928485043941 - nodes in this community are weakly interconnected._
-- **Should `API Contract Types` be split into smaller, more focused modules?**
-  _Cohesion score 0.02679011129715355 - nodes in this community are weakly interconnected._
+- **Why does `react` connect `Desktop API Client & Live Events` to `Assistant Feed & Chat Markdown`, `Materials Pages`, `Frontend API Data Types`, `Approvals Page & Mocks`, `Line Simulator Schemas`, `Mailbox & History Pages`, `Schedule Calendar View`, `Agent Map View`, `Line Simulator Panels`, `Map Scene Motion`, `Page Text & Settings Helpers`, `Desktop Package Config`, `Live Ping Reactions`, `Isometric Figure Drawing`, `Factory Floor Camera`, `Durian Mascot Animation`, `Ping Guide Overlay`, `Line Canvas Interactions`, `Ping Flight`?**
+  _High betweenness centrality (0.059) - this node is a cross-community bridge._
+- **Are the 2 inferred relationships involving `apiFetch()` (e.g. with `mailbox.test.tsx` and `schedule.test.tsx`) actually correct?**
+  _`apiFetch()` has 2 INFERRED edges - model-reasoned connections that need verification._
+- **What connects `BACKUP_KEEP`, `BACKUP_PATH`, `DOCUMENTS_PATH` to the rest of the system?**
+  _121 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `Assistant Feed & Chat Markdown` be split into smaller, more focused modules?**
+  _Cohesion score 0.0365237815619495 - nodes in this community are weakly interconnected._
+- **Why does `useText()` connect `Frontend API Data Types` to `Assistant Feed & Chat Markdown`, `Materials Pages`, `Desktop API Client & Live Events`, `Map Scene Motion`, `Line Simulator Model`, `Floor Editor Model`, `Page Text & Settings Helpers`, `Approvals Page & Mocks`, `Line Simulator Schemas`, `Line Canvas Interactions`, `Mailbox & History Pages`, `Time Picker Component`, `Durian Mascot Animation`, `Schedule Calendar View`, `Agent Map View`, `Line Simulator Panels`, `Ping Guide Overlay`, `Ping Mascot Component`?**
+  _High betweenness centrality (0.041) - this node is a cross-community bridge._
+- **Should `Materials Pages` be split into smaller, more focused modules?**
+  _Cohesion score 0.03812893081761006 - nodes in this community are weakly interconnected._
+- **Why does `Factory Commit Multi-Agent Operations & Scheduling Platform` connect `Product Overview & Ping Assistant` to `Shared Contract & Orchestrator Design`, `Backend Services Overview`, `Floor Layout Editing`, `Backend Libraries & Gmail Setup`, `Operations Runbook & Cloud Deployment`?**
+  _High betweenness centrality (0.029) - this node is a cross-community bridge._

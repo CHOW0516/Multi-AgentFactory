@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ACTS, controlReaction, frameGap, pageReaction } from "../../src/global/chat/ping3d/life";
+import { planFlight } from "../../src/global/chat/ping3d/flight";
+import { ACTS, controlReaction, dropReaction, frameGap, heldMood, pageReaction, pokeReaction } from "../../src/global/chat/ping3d/life";
 import { buildModel } from "../../src/global/chat/ping3d/model";
 
 function control(html: string) {
@@ -36,6 +37,29 @@ describe("Ping's reactions", () => {
       expect(Math.sin(end.yaw ?? 0), name).toBeCloseTo(0, 5);
       expect(end.stretch ?? 0, name).toBeCloseTo(0, 5);
     }
+  });
+
+  it("tires of being clicked, and of being shaken", () => {
+    expect([1, 2, 4, 9].map((count) => pokeReaction(count).mood)).toEqual(["happy", "delighted", "annoyed", "grumpy"]);
+    expect([0, 3, 8].map((turns) => heldMood(turns, 1))).toEqual(["excited", "annoyed", "queasy"]);
+    expect(dropReaction(0, 100).first.mood).toBe("proud");
+    expect(dropReaction(0, 2000).first.mood).toBe("surprised");
+    expect(dropReaction(8, 100).then?.mood).toBe("annoyed");
+  });
+
+  it("flies in an arc that stays in the window and carries on when sent elsewhere", () => {
+    const from = { x: 16, y: 812, vx: 0, vy: 0, ax: 0, ay: 0 }, to = { x: 1225, y: 40 };
+    const flight = planFlight(from, to, false);
+    const end = flight.at(flight.seconds);
+    expect([end.x, end.y]).toEqual([expect.closeTo(to.x, 3), expect.closeTo(to.y, 3)]);
+    for (let i = 0; i <= 20; i++) expect(flight.at(flight.seconds * i / 20).y).toBeGreaterThan(-6);
+
+    const middle = flight.at(flight.seconds / 2);
+    const redirected = planFlight(middle, { x: 300, y: 500 }, true);
+    const start = redirected.at(0), stop = redirected.at(redirected.seconds);
+    expect([start.x, start.y, start.vx, start.vy]).toEqual([middle.x, middle.y, middle.vx, middle.vy]);
+    expect([stop.x, stop.y]).toEqual([expect.closeTo(300, 3), expect.closeTo(500, 3)]);
+    expect(planFlight(from, { x: 60, y: 812 }, false).seconds).toBeLessThan(flight.seconds);
   });
 
   it("builds a small model with no broken numbers", () => {

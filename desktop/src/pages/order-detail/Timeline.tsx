@@ -1,7 +1,13 @@
+import { useState } from "react";
 import type { LocalizedMessage, StageKey, TimelineEntry } from "../../api/types";
 import { AgentBadge, AGENT_LABELS, isAgentName, messageText } from "../../components/AgentBadge";
 import { formatDateTime } from "../../components/format";
+import { Icon } from "../../shell/icons";
+import { StatusChange, hasStatusChange } from "../../components/StatusChange";
 import { useText } from "../../i18n/locale";
+
+// A long order has close to 100 entries; the newest ones matter most.
+const RECENT_GROUPS = 6;
 
 export interface TimelineGroup {
   key: string;
@@ -67,6 +73,16 @@ export function groupTimelineEntries(
   return groups;
 }
 
+type Values = Record<string, unknown> | null | undefined;
+const valuesBefore = (entry: TimelineEntry) => entry.detail?.before as Values;
+const valuesAfter = (entry: TimelineEntry) => entry.detail?.after as Values;
+
+function EntryText({ entry }: { entry: TimelineEntry }) {
+  const t = useText();
+  return entry.kind === "state_change" && hasStatusChange(valuesBefore(entry), valuesAfter(entry))
+    ? <StatusChange before={valuesBefore(entry)} after={valuesAfter(entry)} /> : <>{entryTitle(entry, t)}</>;
+}
+
 function ActorLabel({ actor }: { actor: string | null }) {
   if (!actor) return null;
   return isAgentName(actor) ? <> · <AgentBadge agent={actor} /></> : <> · {actor}</>;
@@ -82,6 +98,7 @@ export function Timeline({
   historyAvailable?: boolean;
 }) {
   const t = useText();
+  const [showAll, setShowAll] = useState(false);
   const visible = stageFilter ? entries.filter((entry) => entry.stage === stageFilter) : entries;
   if (visible.length === 0) {
     if (!historyAvailable) {
@@ -90,15 +107,21 @@ export function Timeline({
     return <p className="empty-state">{stageFilter ? t("No activity recorded for this stage.") : t("No history yet.")}</p>;
   }
   const groups = groupTimelineEntries(visible, t);
-  return (
+  const hiddenCount = showAll ? 0 : Math.max(0, groups.length - RECENT_GROUPS);
+  return (<>
+    {groups.length > RECENT_GROUPS ? (
+      <button type="button" className="button button-small timeline-earlier" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+        <Icon name={showAll ? "chevron-down" : "chevron-up"} size={14} />{showAll ? t("Show fewer") : t("Show {count} earlier", { count: hiddenCount })}
+      </button>
+    ) : null}
     <ol className="timeline">
-      {groups.map((group) => {
+      {groups.slice(hiddenCount).map((group) => {
         if (!group.summary) {
           const entry = group.entries[0];
           return (
             <li key={group.key} className={`kind-${entry.kind}`}>
               <div className="timeline-time">{formatDateTime(entry.at)}<ActorLabel actor={entry.actor} /></div>
-              <div>{entryTitle(entry, t)}</div>
+              <div><EntryText entry={entry} /></div>
             </li>
           );
         }
@@ -110,14 +133,15 @@ export function Timeline({
               {formatDateTime(first.at)} – {formatDateTime(last.at)}
               <ActorLabel actor={first.actor} />
             </div>
-            <div className="timeline-group-summary">{group.summary}</div>
+            <div className="timeline-group-summary">{group.summary}
+              {first.kind === "state_change" ? <> <StatusChange before={valuesBefore(first)} after={valuesAfter(last)} /></> : null}</div>
             <details className="timeline-details">
               <summary className="small">{t("Details")} ({group.entries.length})</summary>
               <ol className="timeline-sublist">
                 {group.entries.map((entry, idx) => (
                   <li key={`${entry.at}-${idx}`}>
                     <span className="timeline-time">{formatDateTime(entry.at)}<ActorLabel actor={entry.actor} /></span>
-                    <span>{entryTitle(entry, t)}</span>
+                    <span><EntryText entry={entry} /></span>
                   </li>
                 ))}
               </ol>
@@ -126,5 +150,5 @@ export function Timeline({
         );
       })}
     </ol>
-  );
+  </>);
 }

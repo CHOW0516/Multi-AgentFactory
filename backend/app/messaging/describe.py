@@ -334,7 +334,9 @@ def message_template(message, orders, machines, *, redact=False):
             "event.notification": "Sent a notification",
             "event.factory_action.applied": "Applied a manager-approved change",
         }.get(action, "Event: {action}")
-        if action == "event.machine.status_changed":
+        if action == "event.factory_action.applied" and raw.get("kind") == "auto_ripple_shift":
+            key = "Moved later jobs to absorb a delay"
+        elif action == "event.machine.status_changed":
             key = "{machine} status changed"
             if payload.get("status"):
                 key = "{machine} is now {status}"

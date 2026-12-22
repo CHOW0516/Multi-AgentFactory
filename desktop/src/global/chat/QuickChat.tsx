@@ -2,6 +2,7 @@ import { Icon } from "../../shell/icons";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useGuide } from "../guide/guide-store";
+import { usePingFlight } from "./ping3d/usePingFlight";
 import { useCan } from "../../components/roles";
 import { useChatPanel } from "../../components/chat-store";
 import { useText } from "../../i18n/locale";
@@ -78,7 +79,9 @@ function PingScreen({ launcher, onOpen, open, setOpen, requestedThread, since, s
   const [position, setPosition] = useState(readPingPosition);
   const [composerHeight, setComposerHeight] = useState(180);
   const panel = useRef<HTMLElement>(null);
+  const area = useRef<HTMLDivElement>(null);
   const guideAt = useGuide((state) => state.mascotAt);
+  const guideStep = useGuide((state) => state.index);
   const [movedFromGuide, setMovedFromGuide] = useState<Point | null>(null);
   const guideGaze = useGuide((state) => state.gaze);
   const pingPrompt = useGuide((state) => state.pingPrompt);
@@ -86,6 +89,7 @@ function PingScreen({ launcher, onOpen, open, setOpen, requestedThread, since, s
   const stopGuide = useGuide((state) => state.stop);
   const followingGuide = guideAt !== null && guideAt !== movedFromGuide;
   const ping = pingPosition(followingGuide ? guideAt : position, viewport);
+  const land = usePingFlight(area, ping, followingGuide ? `step ${guideStep}` : guideAt ? null : "home");
   const placement = placeComposer(ping, viewport, composerHeight);
   const openOrder = orderId ? inbox.data?.find((thread) => thread.order_id === orderId) : undefined;
   const openStage = openPage?.stage && STAGE_NAMES[openPage.stage];
@@ -152,6 +156,7 @@ function PingScreen({ launcher, onOpen, open, setOpen, requestedThread, since, s
   }, [onOpen, pingPrompt, setOpen, takePingPrompt]);
 
   function movePing(point: Point, dropped: boolean) {
+    land();
     const next = pingPosition(point, viewportSize());
     if (followingGuide) setMovedFromGuide(guideAt);
     setPosition(next);
@@ -239,8 +244,7 @@ function PingScreen({ launcher, onOpen, open, setOpen, requestedThread, since, s
     setRetry((value) => value + 1);
   }
 
-  return <div className={`ping-launcher-area${guideAt ? " ping-guiding" : ""}`} style={{ left: ping.x, top: ping.y }}
-    data-follow-guide={followingGuide || undefined}
+  return <div ref={area} className={`ping-launcher-area${guideAt ? " ping-guiding" : ""}`} style={{ left: ping.x, top: ping.y }}
     data-tooltip-side={ping.y < 42 ? "below" : "above"}
     data-tooltip-align={ping.x < 32 ? "left" : viewport.width - ping.x < pingWidth + 32 ? "right" : undefined}>
     <DurianPrincess launcher={launcher} expanded={open}

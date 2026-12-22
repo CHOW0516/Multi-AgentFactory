@@ -14,6 +14,11 @@ from app.agents.planning.solver import Job, Placement, Solution, solve_schedule
 from app.models import Machine, Order, ScheduleSlot, Shift
 
 HOUR = Decimal(3600)
+# Reasons for having no plan. orchestrator/no_plan.py turns them into a cause and a fix for people.
+NO_LEAD_TIME = "a material shortage has no supplier lead time"
+NO_WORK_LEFT = "no unstarted locked work remains to reschedule"
+STEP_INTERRUPTED = "an interrupted operation requires a production count before replanning"
+OUT_OF_TIME = "the solver reached its time limit"
 
 
 @dataclass
@@ -278,11 +283,11 @@ def propose(
     scenario: Scenario, *, what_if: bool = False, allow_moves: bool = True
 ) -> tuple[list[Candidate], dict[str, str]]:
     if scenario.ready_date == date.max:
-        return [], {"all": "a material shortage has no supplier lead time"}
+        return [], {"all": NO_LEAD_TIME}
     if scenario.blocked_reason:
         return [], {"all": scenario.blocked_reason}
     if scenario.remaining == []:
-        return [], {"all": "no unstarted locked work remains to reschedule"}
+        return [], {"all": NO_WORK_LEFT}
     if scenario.remaining is None and (not scenario.jobs or any(not job.steps for job in scenario.jobs)):
         return [], {"all": "one or more parts have no routing"}
     time_limit = scenario.config["planning_solver_time_limit_seconds"]
@@ -309,7 +314,7 @@ def propose(
             blocked[machine_id] = blocked.get(machine_id, []) + windows
         available_time = min(end_at - monotonic(), limit)
         if available_time <= 0:
-            reasons[kind] = "the solver reached its time limit"
+            reasons[kind] = OUT_OF_TIME
             return None
         adaptive_profiles = (
             scenario.performance_profiles
@@ -338,7 +343,7 @@ def propose(
             reasons[kind] = (
                 "no feasible schedule was found in the planning window"
                 if complete
-                else "the solver reached its time limit before establishing feasibility"
+                else f"{OUT_OF_TIME} before establishing feasibility"
             )
             return None
         reasons.pop(kind, None)

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ButtonPointerEvent, type RefObject } from "react";
 import { useText } from "../../i18n/locale";
-import { useLivePing } from "./ping3d/useLivePing";
+import { pokePing, useLivePing } from "./ping3d/useLivePing";
 import { pingHeight, pingWidth, type Point } from "./ping-placement";
 import idle from "./sprites/idle.png";
 import blink from "./sprites/blink.png";
@@ -40,7 +40,7 @@ export function DurianPrincess({ launcher, expanded, listenDirection, sending, g
   const gesture = useRef<Drag | null>(null);
   const suppressPointerClick = useRef(false);
   const stage = useRef<HTMLSpanElement>(null);
-  const { engine, tip } = useLivePing({ stage, dragging, expanded, sending, gaze: listenDirection, guideAt, notice });
+  const { engine, tip } = useLivePing({ stage, dragging, expanded, sending, gaze: listenDirection, notice });
   const drawn = !engine;
 
   useEffect(() => {
@@ -154,6 +154,7 @@ export function DurianPrincess({ launcher, expanded, listenDirection, sending, g
 
   function activate() {
     resetPose();
+    pokePing();
     onActivate();
   }
 

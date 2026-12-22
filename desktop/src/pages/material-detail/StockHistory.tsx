@@ -23,13 +23,14 @@ export function StockHistory({ material, movements }: { material: MaterialOut; m
   const t = useText();
   const points = stockLevels(Number(material.stock), movements);
   if (points.length < 3) return null;
-  const from = points[0].at;
   const to = Date.now();
+  // Start a little early, so the level before the first movement shows as a line and not only a spike.
+  const from = points[0].at - (to - points[0].at) * 0.04;
   const minimum = Number(material.min_stock);
   const top = Math.max(...points.map((point) => point.level), minimum) * 1.1 || 1;
   const x = (at: number) => ((at - from) / Math.max(1, to - from)) * WIDTH;
   const y = (level: number) => HEIGHT - (Math.max(0, level) / top) * HEIGHT;
-  const line = points.map((point, index) => (index === 0 ? `M${x(point.at)},${y(point.level)}` : `H${x(point.at)}V${y(point.level)}`)).join("") + `H${WIDTH}`;
+  const line = points.map((point, index) => (index === 0 ? `M0,${y(point.level)}` : `H${x(point.at)}V${y(point.level)}`)).join("") + `H${WIDTH}`;
   return (
     <figure className="card compact stock-history">
       <figcaption>
@@ -43,7 +44,7 @@ export function StockHistory({ material, movements }: { material: MaterialOut; m
         {minimum > 0 ? <line className="stock-history-minimum" x1="0" x2={WIDTH} y1={y(minimum)} y2={y(minimum)} /> : null}
       </svg>
       <div className="stock-history-axis small muted">
-        <span>{formatDate(new Date(from).toISOString())}</span>
+        <span>{formatDate(new Date(points[0].at).toISOString())}</span>
         {minimum > 0 ? <span className="stock-history-key"><i />{t("Minimum")} {formatNumber(minimum)}</span> : null}
         <span>{t("Today")}</span>
       </div>

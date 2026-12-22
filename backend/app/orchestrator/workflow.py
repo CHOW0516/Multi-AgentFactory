@@ -160,7 +160,7 @@ async def verify_reuse_candidates(session, order, run, now):
 async def plan_schedule(session, order, run, ready_date):
     from .chat_threads import record_po_update
 
-    update(run, schedule_blockers=[])
+    update(run, schedule_blockers=[], planned_twice=False)
     await transition(session, order, run, "MATERIAL_CHECKED" if run.state == "VERIFIED" else "REPLAN_NEEDED")
     await record_po_update(session, order, "materials_ready")
     order_task(run, "planning", "plan_order", material_ready_date=ready_date)
@@ -372,6 +372,9 @@ async def apply_result(session, order, run, action, data):
         else:
             update(run, material_ready_date=data["material_ready_date"])
             order_task(run, "material", "confirm_holds")
+    elif action == "plan_order" and data["timed_out"] and not meta.get("planned_twice"):
+        update(run, planned_twice=True)
+        order_task(run, "planning", "plan_order", material_ready_date=meta["material_ready_date"], extra_time=True)
     elif action == "plan_order":
         await transition(session, order, run, "PLANNED")
         await create_approval(
