@@ -5,7 +5,7 @@ import { formatDate } from "./format";
 
 const DAY = 86_400_000;
 
-interface Comparison { key: string; name: string; late: boolean; beforeLabel: string; before: string; after: string }
+interface Comparison { key: string; name: string; late: boolean; passed: boolean; beforeLabel: string; before: string; after: string }
 
 function dayNumber(date: string): number {
   return Date.parse(`${date.slice(0, 10)}T00:00:00Z`) / DAY;
@@ -15,20 +15,20 @@ export function PlanComparison({ orderNumber, promisedDate, dueDate, option }: {
   orderNumber: string; promisedDate: string | null; dueDate: string | null; option: PlanOptionOut;
 }) {
   const t = useText();
+  const now = new Date();
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / DAY;
   const before = promisedDate ?? dueDate;
   const comparisons: Comparison[] = [
     ...(before ? [{
-      key: orderNumber, name: orderNumber, late: Boolean(dueDate && option.finish_date > dueDate), before, after: option.finish_date,
+      key: orderNumber, name: orderNumber, late: Boolean(dueDate && option.finish_date > dueDate), passed: dayNumber(option.finish_date) < today, before, after: option.finish_date,
       beforeLabel: promisedDate ? "Promised now" : "Customer asked",
     }] : []),
     ...option.impacted_orders.flatMap((moved) => (moved.old_finish && moved.new_finish ? [{
-      key: moved.order_id, name: moved.order_number, late: !moved.still_meets_due_date, before: moved.old_finish, after: moved.new_finish, beforeLabel: "Planned now",
+      key: moved.order_id, name: moved.order_number, late: !moved.still_meets_due_date, passed: false, before: moved.old_finish, after: moved.new_finish, beforeLabel: "Planned now",
     }] : [])),
   ];
   if (comparisons.length === 0) return null;
 
-  const now = new Date();
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / DAY;
   const days = comparisons.flatMap((row) => [dayNumber(row.before), dayNumber(row.after)]);
   const start = Math.min(today, ...days) - 1;
   const span = Math.max(...days) - start;
@@ -49,6 +49,7 @@ export function PlanComparison({ orderNumber, promisedDate, dueDate, option }: {
                   : t(count === 1 ? `1 day ${tone}` : `{count} days ${tone}`, { count })}
               </span>
               {row.late ? <span className="badge badge-problem">{t("Late")}</span> : null}
+              {row.passed ? <span className="badge badge-problem">{t("This date has passed. Re-plan first.")}</span> : null}
             </header>
             <dl>
               <dt>{t(row.beforeLabel)}</dt>

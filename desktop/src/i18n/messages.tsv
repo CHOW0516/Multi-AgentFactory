@@ -1400,3 +1400,16 @@ Need	需要	Perlu
 Have	现有	Ada
 Drafted, not sent	已起草，未发送	Didraf, belum dihantar
 Total value	总金额	Jumlah nilai
+Show {count} earlier	显示更早的 {count} 条	Tunjuk {count} yang lebih awal
+This date has passed. Re-plan first.	这个日期已过，请先重新排程	Tarikh ini sudah lepas. Rancang semula dahulu.
+Should have arrived {date}	应在 {date} 到货	Sepatutnya tiba {date}
+App update	应用更新	Kemas kini aplikasi
+App update not sent	应用更新未送出	Kemas kini aplikasi tidak dihantar
+Factory action applied	已执行工厂操作	Tindakan kilang dilaksanakan
+Plan order	订单排程	Rancang pesanan
+Lock plan	锁定计划	Kunci pelan
+Release plan	释放计划	Lepas pelan
+Recheck plan	重新检查计划	Semak semula pelan
+Replan for machine	因机器重新排程	Rancang semula untuk mesin
+Auto ripple shift	自动顺延	Anjakan automatik
+State changed	状态变更	Status berubah

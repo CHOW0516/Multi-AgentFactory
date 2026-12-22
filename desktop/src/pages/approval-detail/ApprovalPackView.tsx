@@ -67,7 +67,7 @@ export function RecommendedPlanSummary({
           {option.energy_cost != null ? (
             <div><dt>{t("Electricity")}</dt><dd>{formatNumber(option.energy_kwh, 0)} {t("kWh,")} <Money value={option.energy_cost} /></dd></div>
           ) : null}
-          {option.margin !== null ? <div><dt>{t("Margin")}</dt><dd>{formatNumber(Number(option.margin) * 100, 1)}%</dd></div> : null}
+          {option.margin !== null ? <div><dt>{t("Margin")}</dt><dd><span className={Number(option.margin) < 0 ? "mismatch" : undefined}><Money value={option.margin} /></span></dd></div> : null}
           <div><dt>{t("Other orders")}</dt><dd>{option.impacted_orders.length === 0 ? t("None move") : t("{count} move", { count: option.impacted_orders.length })}</dd></div>
         </dl>
       </div>

@@ -283,7 +283,7 @@ button { font: inherit; }
   background: var(--color-danger);
 }
 
-.shell-content { grid-area: 2 / 2; overflow: auto; padding: var(--space-5); min-width: 0; }
+.shell-content { position: relative; grid-area: 2 / 2; overflow: auto; padding: var(--space-5); min-width: 0; }
 .shell[data-floor] .shell-content { display: flex; flex-direction: column; padding: 0; }
 .shell[data-floor] .shell-content > :not(.back-button) { flex: 1; min-height: 0; }
 .shell[data-floor] .back-button { align-self: flex-start; margin: 10px var(--space-5); }
