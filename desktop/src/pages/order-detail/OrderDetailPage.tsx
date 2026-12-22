@@ -162,6 +162,7 @@ export function OrderDetailPage() {
                   <SchedulePlanReview
                     approvalId={planReviewApprovalId}
                     orderId={order.id}
+                    promisedDate={order.promised_date}
                     actions={order.progress.actions}
                     huddle={huddle}
                     onClose={() => setPlanReviewApprovalId(null)}

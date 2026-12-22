@@ -12,6 +12,8 @@ import { itemsOf } from "../../components/api-helpers";
 import { addDays, formatDate, formatNumber, stateLabel, timeSince, todayIso } from "../../components/format";
 import { ErrorState, LoadingSkeleton, QueryState } from "../../components/QueryState";
 import { useCan } from "../../components/roles";
+import { DaysLeft } from "../../components/DaysLeft";
+import { StageTrack } from "../../components/StageTrack";
 import { OrderStatusBadge } from "../../components/StatusBadge";
 import { useText } from "../../i18n/locale";
 import { Icon } from "../../shell/icons";
@@ -185,9 +187,10 @@ function DeliveryRiskCard({ ordersQuery }: { ordersQuery: ReturnType<typeof useO
                     </span>
                     <span className="ops-row-main">
                       <Link className="ops-row-link mono" to={`/orders/${order.id}`}><strong>{order.order_number}</strong></Link>
-                      <small>{order.customer_name ?? t("Customer")} — {t("Due")} {formatDate(target)}</small>
+                      <small>{order.customer_name ?? t("Customer")}</small>
+                      {order.stage?.current_stage ? <StageTrack stage={order.stage} status={order.status} /> : null}
                     </span>
-                    <OrderStatusBadge state={order.status} />
+                    <DaysLeft date={target} />
                   </li>
                 );
               })}
@@ -351,6 +354,8 @@ function PendingApprovalsCard({ canSeeApprovals, canSeeProposals }: { canSeeAppr
   const isPending = (canSeeApprovals && approvalsQuery.isPending) || (canSeeProposals && proposalsQuery.isPending);
   const error = (canSeeApprovals ? approvalsQuery.error : null) ?? (canSeeProposals ? proposalsQuery.error : null);
   const approvals = canSeeApprovals ? sortApprovals(itemsOf(approvalsQuery.data)) : [];
+  const waitedHours = (item: ApprovalSummary) => (Date.now() - Date.parse(item.waiting_since)) / 3_600_000;
+  const longestWait = Math.max(1, ...approvals.map(waitedHours));
   const proposals = canSeeProposals ? (proposalsQuery.data ?? []).filter((p) => p.status === "pending") : [];
 
   return (
@@ -382,6 +387,9 @@ function PendingApprovalsCard({ canSeeApprovals, canSeeProposals }: { canSeeAppr
                   {item.customer_name ?? t("Customer")} — {t("Waiting")} {timeSince(item.waiting_since)}
                   {item.reminded ? ` (${t("Overdue reminder")})` : ""}
                 </small>
+                <span className="wait-bar" data-late={item.reminded || undefined} aria-hidden="true">
+                  <i style={{ width: `${Math.max(3, (waitedHours(item) / longestWait) * 100)}%` }} />
+                </span>
               </span>
             </li>
           ))}

@@ -5,12 +5,17 @@ import { useState, type FormEvent } from "react";
 import { apiFetch } from "../../api/client";
 import type { CustomerOut, Page, PartOut, QuotationIn, QuotationOut } from "../../api/types";
 import { itemsOf } from "../../components/api-helpers";
+import { Avatar } from "../../components/Avatar";
 import { DataTable, type Column } from "../../components/DataTable";
+import { DaysLeft } from "../../components/DaysLeft";
 import { Drawer } from "../../components/Dialog";
 import { formatDate, formatNumber, nameLabel } from "../../components/format";
 import { Money } from "../../components/Money";
 import { PageHeader } from "../../components/PageHeader";
+import { useCanSeePrices } from "../../components/roles";
 import { useText } from "../../i18n/locale";
+
+const STATUS_FILTERS = [["open", "Open"], ["accepted", "Accepted"], ["expired", "Expired"], ["cancelled", "Cancelled"], ["", "All"]];
 
 export function QuotationsPage() {
   const t = useText();
@@ -23,16 +28,25 @@ export function QuotationsPage() {
   const parts = itemsOf(partsQuery.data);
   const customerName = (customerId: string) => customers.find((customer) => customer.id === customerId)?.name ?? "—";
   const partLabel = (partId: string) => { const part = parts.find((candidate) => candidate.id === partId); return part ? `${part.part_number} rev ${part.revision}` : "—"; };
-  const rows = itemsOf(quotationsQuery.data).filter((quotation) => !statusFilter || quotation.status === statusFilter);
+  const quotations = itemsOf(quotationsQuery.data);
+  const canSeePrices = useCanSeePrices();
+  const valueOf = (quotation: QuotationOut) => Number(quotation.quantity) * Number(quotation.unit_price);
+  const rows = quotations.filter((quotation) => !statusFilter || quotation.status === statusFilter);
+
+  const largestValue = Math.max(1, ...rows.map(valueOf));
 
   const columns: Column<QuotationOut>[] = [
-    { key: "number", header: "Quote", render: (quotation) => <strong>{quotation.quote_number}</strong>, sortValue: (quotation) => quotation.quote_number },
-    { key: "customer", header: "Customer", render: (quotation) => customerName(quotation.customer_id), sortValue: (quotation) => customerName(quotation.customer_id) },
-    { key: "part", header: "Part", render: (quotation) => partLabel(quotation.part_id) },
+    { key: "number", header: "Quote", render: (quotation) => <strong className="nowrap">{quotation.quote_number}</strong>, sortValue: (quotation) => quotation.quote_number },
+    { key: "customer", header: "Customer", render: (quotation) => <span className="person"><Avatar name={customerName(quotation.customer_id)} />{customerName(quotation.customer_id)}</span>, sortValue: (quotation) => customerName(quotation.customer_id) },
+    { key: "part", header: "Part", render: (quotation) => <span className="nowrap">{partLabel(quotation.part_id)}</span> },
     { key: "quantity", header: "Quantity", align: "right", render: (quotation) => formatNumber(quotation.quantity) },
-    { key: "price", header: "Unit price", align: "right", render: (quotation) => <Money value={quotation.unit_price} /> },
-    { key: "date", header: "Quoted date", render: (quotation) => formatDate(quotation.quoted_due_date), sortValue: (quotation) => quotation.quoted_due_date ?? "9999" },
-    { key: "status", header: "Status", render: (quotation) => <span className={`badge${quotation.status === "open" ? " badge-action" : ""}`}>{t(nameLabel(quotation.status))}</span> },
+    { key: "price", header: "Unit price", align: "right", render: (quotation) => <span className="nowrap"><Money value={quotation.unit_price} /></span> },
+    { key: "value", header: "Total value", hidden: !canSeePrices, render: (quotation) => (
+      <span className="value-bar"><Money value={valueOf(quotation)} />
+        <span aria-hidden="true"><i style={{ width: `${(valueOf(quotation) / largestValue) * 100}%` }} /></span></span>
+    ), sortValue: valueOf },
+    { key: "date", header: "Quoted date", render: (quotation) => quotation.status === "open" ? <DaysLeft date={quotation.quoted_due_date} /> : formatDate(quotation.quoted_due_date), sortValue: (quotation) => quotation.quoted_due_date ?? "9999" },
+    { key: "status", header: "Status", hidden: Boolean(statusFilter), render: (quotation) => <span className={`badge${quotation.status === "open" ? " badge-action" : ""}`}>{t(nameLabel(quotation.status))}</span> },
     { key: "actions", header: "", render: (quotation) => (
       quotation.status === "open"
         ? <button type="button" className="link-button small" onClick={(event) => { event.stopPropagation(); setEditing(quotation); }}>{t("Edit")}</button>
@@ -44,14 +58,12 @@ export function QuotationsPage() {
     <div>
       <PageHeader title={t("Quotations")} subtitle={t("Prices and dates promised to customers. A PO is checked against its quotation.")}
         actions={<button type="button" className="button button-primary" onClick={() => setEditing("new")}>{t("New quotation")}</button>} />
-      <div className="filter-bar">
-        <div className="field">
-          <label htmlFor="quote-status">{t("Status")}</label>
-          <Select id="quote-status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-            <option value="">{t("All")}</option><option value="open">{t("Open")}</option><option value="accepted">{t("Accepted")}</option>
-            <option value="expired">{t("Expired")}</option><option value="cancelled">{t("Cancelled")}</option>
-          </Select>
-        </div>
+      <div className="segment-bar" role="group" aria-label={t("Status")}>
+        {STATUS_FILTERS.map(([status, label]) => (
+          <button key={status} type="button" className="segment-pill" aria-pressed={statusFilter === status} onClick={() => setStatusFilter(status)}>
+            {t(label)} <span className="segment-pill-count">{quotations.filter((quotation) => !status || quotation.status === status).length}</span>
+          </button>
+        ))}
       </div>
       <DataTable columns={columns} rows={rows} rowKey={(quotation) => quotation.id} isLoading={quotationsQuery.isPending}
         error={quotationsQuery.error} onRetry={() => void quotationsQuery.refetch()} emptyText={t("No quotations.")} caption={t("Quotations")} />
