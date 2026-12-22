@@ -1414,3 +1414,4 @@ Replan for machine	因机器重新排程	Rancang semula untuk mesin
 Auto ripple shift	自动顺延	Anjakan automatik
 State changed	状态变更	Status berubah
 Moved later jobs to absorb a delay	已顺延后续工序以吸收延误	Kerja seterusnya dianjak untuk menampung kelewatan
+Makes a new plan. You still approve it before anything is booked.	生成新计划。在您批准之前不会预订任何机器时间。	Membuat pelan baharu. Anda masih perlu meluluskannya sebelum apa-apa ditempah.

@@ -19,6 +19,7 @@ from app.core.permissions import has
 from app.core.security import current_user
 from app.models import CLOSED_ORDER_STATES, Machine, MaintenanceEvent, Order, User
 from app.models.factory import MachineTelemetryHealth
+from app.orchestrator.no_plan import no_plan_cause
 
 router = APIRouter(tags=["guide"])
 
@@ -82,7 +83,7 @@ FIXES = {
     ),
     "no_plan_options": (
         "No plan could be made",
-        "The planner could not build a schedule. Often a part has no machine steps. Ask Ping why, then press Re-plan.",
+        "{message}",  # the exact cause and fix, from orchestrator/no_plan.py
         "approvals.decide", "schedule", "action:replan",
     ),
     "schedule_prerequisite": (
@@ -213,13 +214,20 @@ async def order_guide(session: AsyncSession, order: Order, progress) -> Guide | 
         message = " ".join(item.message for item in progress.blockers if item.code == "material_shortage")
     else:
         message = blocker.message
+    cause = await no_plan_cause(session, order) if code == "no_plan_options" else None
+    if cause:
+        message = f"{cause.reason} {cause.fix}"
     fix = fix.format(message=message.rstrip(".") + ".")
     stage = stage or blocker.stage
     path = "/materials" if code == "material_shortage" else order_page(order, stage)
     ping = f"Approve the recommended plan for {order.order_number}" if code == "plan_review_waiting" else None
-    if code in ("no_plan_options", "workflow_inconsistent"):
+    if code == "workflow_inconsistent":
         ping = f"Why is {order.order_number} stuck?"
     steps = [Step(path, fix, target, ping)]
+    if cause:
+        if not cause.replan_helps:  # something must be fixed first: Re-plan would only fail again
+            target = cause.target
+        steps = [Step(cause.path or path, fix, target, cause.ping_prompt)]
     return Guide(
         str(order.id), order.order_number, code, title, fix, capability,
         owner="system" if code in SYSTEM_CODES else "person", steps=steps, glow=[target] if target else [],

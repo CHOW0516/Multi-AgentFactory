@@ -670,14 +670,20 @@ async def retry_schedule(
     session: AsyncSession = Depends(get_session),
     user: User = Depends(require("approvals.decide")),
 ):
+    order = await replan_blocked(session, order_id, user)
+    await session.commit()
+    return summary(order, None, False)
+
+
+async def replan_blocked(session: AsyncSession, order_id: UUID, user: User) -> Order:
+    """Plan a blocked order again, without committing (used by the order page and by Ping's Re-plan card)."""
     order, run = await locked_run(session, order_id)
     if order.status != "SCHEDULE_BLOCKED" or run.state != "SCHEDULE_BLOCKED":
         raise HTTPException(409, "This order does not have a blocked schedule.")
     workflow.update(run, changes=(run.attempts or {}).get("schedule_blockers"), schedule_blockers=[])
     await workflow.release(session, order, run, "replan")
     await write_audit(session, user, "replan", "orders", order.id)
-    await session.commit()
-    return summary(order, None, False)
+    return order
 
 
 @router.get("/orders/{order_id}/plan-options", response_model=list[PlanOptionOut])

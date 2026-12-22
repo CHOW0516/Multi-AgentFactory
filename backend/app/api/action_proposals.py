@@ -24,6 +24,7 @@ from app.api.orders import (
     field_revision,
     latest_message,
     locked_run,
+    replan_blocked,
     send_reply_by_gmail,
 )
 from app.core.audit import write_audit
@@ -47,6 +48,7 @@ from app.orchestrator.chat_schedule import apply_schedule, preview_schedule
 from app.orchestrator.design import (
     DesignPlan, drawing_issue, find_reusable_designs, order_lines, record_design_handoff, reusable_plan,
 )
+from app.orchestrator.no_plan import no_plan_cause
 from app.orchestrator.outbox import emit
 from app.orchestrator.workflow import find_run
 from app.schemas.actions import ACTION_INPUTS, BundleDecision, ProposalDecision, ProposalOut, ScheduleConflict
@@ -154,6 +156,7 @@ KIND_CAPABILITY = {
     "add_part": "master_data.manage",
     "calibrate_routing": "master_data.manage",
     "send_reply": "email.send",
+    "replan": "approvals.decide",
 }
 
 
@@ -237,7 +240,7 @@ async def draft(
         change = {"outbound_id": str(email.id), "recipient": email.recipient, "subject": email.subject,
                   "body": email.body, "document_ids": email.document_ids,
                   "delivery_policy": "At-most-once automatically. Unknown delivery is reconciled, never automatically resent."}
-    elif kind in ("confirm_fields", "approve_plan", "add_part", "reuse_design", "send_reply"):
+    elif kind in ("confirm_fields", "approve_plan", "add_part", "reuse_design", "send_reply", "replan"):
         order = (
             await by_code(session, Order, Order.order_number, request.order_number)
             if request.order_number
@@ -256,6 +259,8 @@ async def draft(
             baseline, change = await preview_confirm_fields(session, order)
         elif kind == "send_reply":
             baseline, change = await preview_send_reply(session, order)
+        elif kind == "replan":
+            baseline, change = await preview_replan(session, user, order)
         elif kind == "add_part":
             baseline, change = await preview_add_part(session, order, request)
         else:
@@ -503,6 +508,25 @@ async def preview_approve_plan(session, user, order, option_type):
     return baseline, change
 
 
+async def preview_replan(session, user, order):
+    run = await find_run(session, order.id)
+    if order.status == "SCHEDULE_BLOCKED":
+        reason = " ".join((run.attempts or {}).get("schedule_blockers") or []) if run else ""
+        return {"status": order.status, "approval_id": None}, {"reason": reason or "The schedule is blocked."}
+    approval = await waiting_approval(session, order.id)
+    if order.status != "WAITING_APPROVAL" or approval is None:
+        raise ValueError(f"{order.order_number} has no blocked or waiting plan to make again (it is {order.status}).")
+    if not await approval_allowed(session, user, approval):
+        raise HTTPException(403, "Your department cannot decide approvals")
+    reason = "Replaces the plan that is waiting for approval."
+    if not any(option.status == "proposed" for option in await options_for(session, approval, run)):
+        cause = await no_plan_cause(session, order)
+        if not cause.replan_helps:
+            raise ValueError(f"Re-plan would fail again. {cause.reason} {cause.fix}")
+        reason = cause.reason
+    return {"status": order.status, "approval_id": str(approval.id)}, {"reason": reason}
+
+
 async def apply_proposal(session, proposal, user):
     if proposal.kind == "reuse_design":
         order, run = await locked_run(session, proposal.target_id)
@@ -524,6 +548,20 @@ async def apply_proposal(session, proposal, user):
             raise ValueError("Fields changed after the preview. Ask Ping for a fresh review.")
         await confirm_field_review(session, order.id, user)
         return {"order_id": str(order.id)}
+    if proposal.kind == "replan":
+        order = await session.get(Order, proposal.target_id, populate_existing=True)
+        if order is None or order.status != proposal.baseline["status"]:
+            raise ValueError("The order changed after the preview.")
+        if proposal.baseline["approval_id"] is None:
+            await replan_blocked(session, order.id, user)
+            return {"order_id": str(order.id)}
+        approval = await waiting_approval(session, order.id)
+        if approval is None or str(approval.id) != proposal.baseline["approval_id"]:
+            raise ValueError("The plan approval changed after the preview.")
+        return jsonable_encoder(await decide_approval(
+            session, approval.id,
+            ApprovalDecisionIn(decision="reject", reject_reason="replan", comment=proposal.change["reason"]), user,
+        ))
     if proposal.kind == "add_part":
         return await apply_add_part(session, proposal, user)
     if proposal.kind == "calibrate_routing":

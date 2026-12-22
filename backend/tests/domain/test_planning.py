@@ -411,6 +411,30 @@ async def test_late_job_pushes_the_late_orders_own_next_steps(capacity, make_ord
     assert all(slot.start_at >= at(MONDAY, 12) for slot in slots if slot.order_id == late.id)
 
 
+@pytest.mark.parametrize("hours_late", [1, 6])  # 1 hour is shifted automatically, 6 hours is replanned
+async def test_late_job_keeps_the_plan_of_an_order_waiting_for_approval(capacity, make_order, db_session, hours_late):
+    """Regression: the waiting order lost its options ("no plan options") or was booked without approval."""
+    late, _, payload = await late_job_setup(capacity, make_order, db_session, late_due=TUESDAY)
+    waiting = await make_order(quantity=2, due_date=TUESDAY + timedelta(days=7), status="WAITING_APPROVAL")
+    plan = await service.plan_order(db_session, waiting.id, MONDAY)
+    await db_session.commit()
+    slot = await db_session.scalar(select(ScheduleSlot).where(ScheduleSlot.plan_option_id == plan.recommended_option_id))
+    late_job = payload.model_copy(update={
+        "unavailable_from": slot.start_at, "unavailable_to": slot.start_at + timedelta(hours=hours_late),
+    })
+    result = await service.replan_for_machine(db_session, late_job)
+    assert waiting.id not in result.affected_order_ids
+    kept = set(await db_session.scalars(
+        select(PlanOption.id).where(PlanOption.order_id == waiting.id, PlanOption.status == "proposed")
+    ))
+    assert plan.plan_option_ids and kept == set(plan.plan_option_ids)
+    booked = await db_session.scalar(
+        select(func.count()).select_from(ScheduleSlot)
+        .where(ScheduleSlot.order_id == waiting.id, ScheduleSlot.status == "locked")
+    )
+    assert booked == 0
+
+
 async def test_past_due_order_is_offered_a_sooner_finish(capacity, make_order, db_session):
     await capacity(cycle_seconds=1800)
     order = await make_order(quantity=10, due_date=date(2027, 1, 1))  # due before planning starts

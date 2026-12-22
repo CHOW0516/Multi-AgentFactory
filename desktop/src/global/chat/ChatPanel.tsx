@@ -77,7 +77,8 @@ export function ProposalCard({ proposal, onNavigate }: { proposal: ActionProposa
       : <Link className="button button-small" to={`/approvals?proposal=${proposal.id}`} onClick={onNavigate}>{t("Review proposal")}</Link>}>
     {proposal.source === "proactive" && <span className="badge">{t("Proactive")}</span>}
     <ProposalConflicts proposal={proposal} />
-    {(proposal.kind === "add_part" || proposal.kind === "reuse_design" || proposal.kind === "calibrate_routing" || proposal.kind === "send_reply") && proposal.status === "pending" && (
+    {(proposal.kind === "add_part" || proposal.kind === "reuse_design" || proposal.kind === "calibrate_routing" || proposal.kind === "send_reply"
+      || proposal.kind === "replan" || proposal.kind === "machine_status") && proposal.status === "pending" && (
       <ProposalChanges proposal={proposal} />
     )}
     {proposal.kind === "reuse_design" && proposal.status === "applied" &&

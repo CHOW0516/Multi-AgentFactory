@@ -19,6 +19,7 @@ ActionKind = Literal[
     "add_part",
     "calibrate_routing",
     "send_reply",
+    "replan",
 ]
 
 
@@ -95,6 +96,10 @@ class SendReplyInput(ActionInput):
     order_number: str | None = Field(default=None, min_length=1, max_length=80)
 
 
+class ReplanInput(ActionInput):
+    order_number: str | None = Field(default=None, min_length=1, max_length=80)
+
+
 ACTION_INPUTS = {
     "send_email": SendEmailInput,
     "schedule": ScheduleInput,
@@ -107,6 +112,7 @@ ACTION_INPUTS = {
     "add_part": AddPartInput,
     "calibrate_routing": CalibrateRoutingInput,
     "send_reply": SendReplyInput,
+    "replan": ReplanInput,
 }
 
 

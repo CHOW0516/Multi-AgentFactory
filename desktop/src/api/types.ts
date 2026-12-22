@@ -180,7 +180,7 @@ export interface LiveEventDataMap {
   order_state_changed: { order_id: Uuid; from_state: OrderState | null; to_state: OrderState };
   approval_created: { approval_id: Uuid; order_id: Uuid; approval_type: "order" | "replan" };
   machine_status_changed: { machine_id: Uuid; status: MachineStatus };
-  factory_action_applied: { kind: "schedule" | "machine_status" | "breakdown" | "stock_count" | "confirm_fields" | "reuse_design" | "approve_plan" | "add_part" | "calibrate_routing" | "auto_ripple_shift" };
+  factory_action_applied: { kind: "schedule" | "machine_status" | "breakdown" | "stock_count" | "confirm_fields" | "reuse_design" | "approve_plan" | "add_part" | "calibrate_routing" | "replan" | "auto_ripple_shift" };
   chat_thread_changed: { thread_id: Uuid; deleted?: boolean };
   chat_proposal_changed: { proposal_id: Uuid };
   chat_progress: {
