@@ -1,8 +1,8 @@
 import type { DesignMatch, DesignPlan } from "../../api/types";
 
-export type ProposalKind = "schedule" | "machine_status" | "breakdown" | "stock_count" | "send_email" | "confirm_fields" | "reuse_design" | "approve_plan" | "add_part" | "calibrate_routing" | "send_reply";
+export type ProposalKind = "schedule" | "machine_status" | "breakdown" | "stock_count" | "send_email" | "confirm_fields" | "reuse_design" | "approve_plan" | "add_part" | "calibrate_routing" | "send_reply" | "replan";
 /** Kinds that Ping's chat card can apply with one tap. */
-export const oneTapKinds: ProposalKind[] = ["confirm_fields", "reuse_design", "approve_plan", "add_part", "calibrate_routing", "send_reply"];
+export const oneTapKinds: ProposalKind[] = ["confirm_fields", "reuse_design", "approve_plan", "add_part", "calibrate_routing", "send_reply", "replan", "machine_status"];
 export type ProposalStatus = "pending" | "applied" | "rejected" | "stale" | "superseded";
 export type EmailDeliveryStatus = "draft" | "approved" | "sending" | "sent" | "failed" | "unknown";
 
@@ -60,6 +60,7 @@ interface ChangeByKind {
     overtime_hours: string;
     other_options: { option_type: string; finish_date: string }[];
   };
+  replan: { reason: string };
   send_email: {
     outbound_id: string;
     recipient: string;
@@ -117,6 +118,7 @@ export const proposalLabels: Record<ProposalKind, string> = {
   add_part: "Add part",
   calibrate_routing: "Calibrate routing",
   send_reply: "Send customer reply",
+  replan: "Re-plan",
 };
 
 export const proposalStatuses: Record<ProposalStatus, string> = {

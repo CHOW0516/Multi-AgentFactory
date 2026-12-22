@@ -16,7 +16,15 @@ from app.agents.material.service import UNKNOWN_READY_DATE, forecast, order_requ
 from app.agents.monitoring.performance import load_profiles
 from app.agents.planning.calendar import Window, calendar, overlaps
 from app.agents.planning.confidence import SimJob, as_dict, confidence_for, promise_date
-from app.agents.planning.options import HOUR, Candidate, Scenario, propose, slot_snapshot
+from app.agents.planning.options import (
+    HOUR,
+    OUT_OF_TIME,
+    STEP_INTERRUPTED,
+    Candidate,
+    Scenario,
+    propose,
+    slot_snapshot,
+)
 from app.agents.planning.solver import Job
 from app.api.settings import effective_settings
 from app.core.audit import write_audit
@@ -180,7 +188,7 @@ async def load_scenario(
                     )
                     for slot in locked
                 ):
-                    blocked_reason = "an interrupted operation requires a production count before replanning"
+                    blocked_reason = STEP_INTERRUPTED
     other_ids = {slot.order_id for slot in locked}
     other_orders = {
         row.id: row for row in await session.scalars(select(Order).where(Order.id.in_(other_ids)))
@@ -309,6 +317,7 @@ async def plan_order(
     *,
     outage: ReplanForMachinePayload | None = None,
     extra_blocked: dict[UUID, list[Window]] | None = None,
+    extra_time: bool = False,
 ) -> PlanOrderResult:
     await serialize_writes(session)
     if task_id is not None:
@@ -342,6 +351,9 @@ async def plan_order(
         outage=outage,
         extra_blocked=extra_blocked,
     )
+    if extra_time:
+        limit = scenario.config["planning_solver_time_limit_seconds"]
+        scenario.config = scenario.config | {"planning_solver_time_limit_seconds": limit * 2}
     candidates, reasons = await asyncio.to_thread(propose, scenario)
 
     needed = await order_requirements(session, order_id)
@@ -403,6 +415,7 @@ async def plan_order(
         can_meet_due_date=any(
             order.due_date and candidate.finish_date <= order.due_date for candidate in candidates
         ),
+        timed_out=not candidates and any(OUT_OF_TIME in reason for reason in reasons.values()),
     )
     await write_audit(
         session,

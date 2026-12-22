@@ -208,6 +208,24 @@ async def test_invalid_recheck_replans_by_itself_then_waits_for_a_manager(db_ses
     assert response.status_code == 200, response.text
 
 
+async def test_planner_out_of_time_is_tried_once_more_by_itself(db_session, fake_broker):
+    order = await make_order(db_session)
+    await receive(order)
+    await answer(fake_broker, "extract_document", extraction(order))
+    await db_session.refresh(order)
+    await workflow.check_material(db_session, order, await workflow.find_run(db_session, order.id))
+    await db_session.commit()
+    await answer(fake_broker, "check_and_hold", material_result())
+    await answer(fake_broker, "confirm_holds", {})
+    nothing = {"plan_option_ids": [], "recommended_option_id": None, "can_meet_due_date": False, "timed_out": True}
+    await answer(fake_broker, "plan_order", nothing)
+    assert await state(db_session, order) != "WAITING_APPROVAL"
+    await answer(fake_broker, "plan_order", nothing)
+    sent = tasks(fake_broker, "plan_order")
+    assert [task.payload["extra_time"] for task in sent] == [False, True]
+    assert await state(db_session, order) == "WAITING_APPROVAL"
+
+
 async def test_revision_releases_resources_before_new_extraction(db_session, fake_broker):
     old_order = await make_order(db_session)
     await receive(old_order)

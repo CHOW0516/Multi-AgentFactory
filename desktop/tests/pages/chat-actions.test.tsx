@@ -108,6 +108,28 @@ it("applies a Ping approve-plan card with one tap in the chat", async () => {
   expect(screen.queryByTestId("chat-proposal-apply")).not.toBeInTheDocument();
 });
 
+for (const [name, card, text] of [
+  ["re-plan", { ...base, id: "replan-1", kind: "replan", target_label: "SO-2026-0096",
+    change: { reason: "The planner ran out of time." } }, "The planner ran out of time."],
+  ["machine status", { ...base, id: "status-1", kind: "machine_status", target_label: "QC-01",
+    change: { before: "maintenance", after: "idle", bookings: [] } }, "Affected bookings"],
+] as [string, ActionProposal, string][]) {
+  const applied = vi.fn(() => ({ ...card, status: "applied" }));
+  registerMock("GET", `/chat/threads/${card.id}-thread/messages`, () => ({ entries: [{
+    id: `${card.id}-turn`, kind: "turn", status: "complete", position: 1, reply_position: 2,
+    created_at: base.created_at, finished_at: base.created_at, author: "Manager", author_id: base.requester_id,
+    order_id: null, content: "fix it", answer: "Tap Apply.", details: null, proposal: card,
+  }], before: null }));
+  registerMock("POST", `/action-proposals/${card.id}/decision`, applied);
+  it(`shows what a Ping ${name} card changes and applies it with one tap`, async () => {
+    logInAs("manager");
+    renderPage(<ChatPanel threadId={`${card.id}-thread`} />);
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("chat-proposal-apply"));
+    expect(applied).toHaveBeenCalledWith(expect.objectContaining({ body: { decision: "approve" } }));
+  });
+}
+
 {
   let card: ActionProposal = {
     ...base, id: "dfm-1", kind: "reuse_design", target_label: "SO-2026-0075",

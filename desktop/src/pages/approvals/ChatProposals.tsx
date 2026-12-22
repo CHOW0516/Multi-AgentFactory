@@ -120,6 +120,12 @@ export function ProposalChanges({ proposal }: { proposal: ActionProposal }) {
       <div><dt>{t("Overtime")}</dt><dd>{formatNumber(change.overtime_hours, 2)} h</dd></div>
     </dl>;
   }
+  if (proposal.kind === "replan") {
+    return <div className="stack">
+      <p>{proposal.change.reason}</p>
+      <p className="small muted">{t("Makes a new plan. You still approve it before anything is booked.")}</p>
+    </div>;
+  }
   if (proposal.kind === "calibrate_routing") {
     const { change } = proposal;
     return <div className="stack">

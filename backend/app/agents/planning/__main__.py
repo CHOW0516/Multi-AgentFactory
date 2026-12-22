@@ -20,7 +20,7 @@ async def handle(task: Envelope) -> None:
         if task.action == "plan_order":
             payload = PlanOrderPayload.model_validate(task.payload)
             result = await service.plan_order(
-                session, payload.order_id, payload.material_ready_date, task.message_id
+                session, payload.order_id, payload.material_ready_date, task.message_id, extra_time=payload.extra_time
             )
         elif task.action == "recheck_plan":
             payload = PlanOptionRef.model_validate(task.payload)

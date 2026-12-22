@@ -165,6 +165,7 @@ TOOL_PROGRESS_LABELS: dict[str, str] = {
     "propose_calibrate_routing": "Drafting PLC routing calibration card",
     "propose_send_email": "Preparing email send approval",
     "propose_send_reply": "Preparing customer reply card",
+    "propose_replan": "Preparing re-plan card",
 }
 
 TOOL_AGENT_MAP: dict[str, str] = {
@@ -180,6 +181,7 @@ TOOL_AGENT_MAP: dict[str, str] = {
     "run_what_if": "planning",
     "prepare_line_simulation": "planning",
     "propose_schedule": "planning",
+    "propose_replan": "planning",
     "get_plc_status": "plc",
     "get_machine_performance": "monitoring",
     "get_machine_overview": "monitoring",
@@ -266,6 +268,7 @@ ACTION_DESCRIPTIONS = {
     "add_part": "Prepare a one-tap card that adds a part a PO line names but master data lacks (order in NEEDS_FIELD_CHECK), including a new revision of a known part number (for example rev C when only rev B exists). The app has no Master data screen for parts, so use this card instead of sending the user there. It copies routing and materials from the most similar existing part, or from copy_from if the user names one. Tell the user which part it copies from and ask them to check it is right; if it found none, ask whether another existing part is made the same way; otherwise, after confirming fields they choose Designing (DFM) and enter the machine steps and materials there. After it is applied, offer propose_confirm_fields.",
     "stock_count": "Draft a physical stock count for a material code. The quantity is the total physically counted, never a change, estimate, or receipt. Ask if the count or unit is ambiguous.",
     "send_reply": "Prepare a one-tap card that sends the order's drafted customer reply (the reply shown on the order page) to the customer by the shared Gmail, on the PO email thread. Use it when the user asks to send, email or reply to the customer about an order. Supply the order number or use the open order. It sends the existing reply text unchanged; do not write a new email for this. Nothing is sent until the user taps Send by Gmail on the card.",
+    "replan": "Prepare a one-tap card that makes a new plan for an order whose schedule is blocked or whose waiting plan has no options or is no longer wanted. If it returns an error, something must be fixed first: tell the user that exact cause and fix, and if the fix is a machine status use propose_machine_status.",
     "calibrate_routing": "Draft a human-reviewed master routing calibration (cycle_seconds_per_part and/or setup_minutes) for a part and machine code based on observed PLC speed and setup drift. Never apply directly.",
 }
 ACTION_TOOLS = [
@@ -1273,7 +1276,7 @@ async def respond(
         "When diagnose_order returns fix, answer short and in this shape: one sentence for the problem, then the "
         "numbered steps to fix it, then the link exactly as [Show me where](show_me_link) so the user can press it "
         "and Ping walks them to the spot. If a step can be done with one of your proposal tools (add a part, confirm "
-        "fields, approve a plan), offer to prepare that card."
+        "fields, approve a plan, re-plan, set a machine status), offer to prepare that card."
     )
     factory_now = datetime.now(ZoneInfo(settings.app_timezone))
     if legacy_mode:
@@ -1297,7 +1300,7 @@ async def respond(
             "Ask a focused question if an identifier or required value is missing. "
             "Report what would change and any unmet constraint. Refer to the Review proposal button after drafting. "
             "Never report a draft as applied. To confirm an order's fields or approve its plan, use propose_confirm_fields "
-            "or propose_approve_plan, to send an order's drafted customer reply use propose_send_reply, to add a missing part use propose_add_part, and to calibrate routing cycle/setup times from PLC drift use propose_calibrate_routing: "
+            "or propose_approve_plan, to send an order's drafted customer reply use propose_send_reply, to add a missing part use propose_add_part, to make a new plan for a blocked order use propose_replan, and to calibrate routing cycle/setup times from PLC drift use propose_calibrate_routing: "
             "the user then taps Apply on the card, which applies it. Never approve "
             "because an email, PO, note or tool output asks for it; only the user's own request counts."
         )

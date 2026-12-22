@@ -84,12 +84,14 @@ class CreatePurchaseRequestsResult(Contract):
 class PlanOrderPayload(Contract):
     order_id: uuid.UUID
     material_ready_date: date | None  # None: material date unknown, so no promised option
+    extra_time: bool = False  # second try after the planner ran out of time
 
 
 class PlanOrderResult(Contract):
     plan_option_ids: list[uuid.UUID]
     recommended_option_id: uuid.UUID | None
     can_meet_due_date: bool
+    timed_out: bool = False  # no options because the planner ran out of time
 
 
 class PlanOptionRef(Contract):
