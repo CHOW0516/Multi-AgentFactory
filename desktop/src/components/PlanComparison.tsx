@@ -5,7 +5,7 @@ import { formatDate } from "./format";
 
 const DAY = 86_400_000;
 
-interface Comparison { key: string; name: string; beforeLabel: string; before: string; after: string }
+interface Comparison { key: string; name: string; late: boolean; beforeLabel: string; before: string; after: string }
 
 function dayNumber(date: string): number {
   return Date.parse(`${date.slice(0, 10)}T00:00:00Z`) / DAY;
@@ -18,11 +18,11 @@ export function PlanComparison({ orderNumber, promisedDate, dueDate, option }: {
   const before = promisedDate ?? dueDate;
   const comparisons: Comparison[] = [
     ...(before ? [{
-      key: orderNumber, name: orderNumber, before, after: option.finish_date,
+      key: orderNumber, name: orderNumber, late: Boolean(dueDate && option.finish_date > dueDate), before, after: option.finish_date,
       beforeLabel: promisedDate ? "Promised now" : "Customer asked",
     }] : []),
     ...option.impacted_orders.flatMap((moved) => (moved.old_finish && moved.new_finish ? [{
-      key: moved.order_id, name: moved.order_number, before: moved.old_finish, after: moved.new_finish, beforeLabel: "Planned now",
+      key: moved.order_id, name: moved.order_number, late: !moved.still_meets_due_date, before: moved.old_finish, after: moved.new_finish, beforeLabel: "Planned now",
     }] : [])),
   ];
   if (comparisons.length === 0) return null;
@@ -48,6 +48,7 @@ export function PlanComparison({ orderNumber, promisedDate, dueDate, option }: {
                 {tone === "same" ? t("Same date")
                   : t(count === 1 ? `1 day ${tone}` : `{count} days ${tone}`, { count })}
               </span>
+              {row.late ? <span className="badge badge-problem">{t("Late")}</span> : null}
             </header>
             <dl>
               <dt>{t(row.beforeLabel)}</dt>

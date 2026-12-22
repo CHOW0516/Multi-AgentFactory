@@ -12,6 +12,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { useChangedRows } from "../../components/use-changed-rows";
 import { MasterSheet } from "./MasterSheet";
 import { useCan } from "../../components/roles";
+import { StageTrack } from "../../components/StageTrack";
 import { OrderStatusBadge, orderGroup, orderLabel, orderTone } from "../../components/StatusBadge";
 import { Icon } from "../../shell/icons";
 import { STAGE_LABELS, STAGE_STATE_ICONS, STAGE_STATE_LABELS } from "../order-detail/OrderProgress";
@@ -68,15 +69,18 @@ export function CompactStageCell({ order }: { order: OrderSummary }) {
     ? t(STAGE_LABELS[stage.current_stage])
     : (stage.label ? t(stage.label) : stateText);
   const secondaryLabel = stage.current_stage !== null && stage.label ? stage.label : null;
+  const finishedBadly = stage.current_stage === null && orderTone(order.status) === "problem";
+  const why = [secondaryLabel === primary ? null : secondaryLabel, stage.blocker].filter(Boolean).join(". ");
   return (
-    <div className="orders-stage-cell" data-stage-state={stage.state} data-testid={`order-stage-${order.id}`}>
+    <div className="orders-stage-cell" data-tooltip={why || undefined} data-stage-state={stage.state} data-testid={`order-stage-${order.id}`}>
       <span className="stage-state-pill">
         <Icon name={STAGE_STATE_ICONS[stage.state]} size={14} />
         <strong>{primary}</strong>
         {stage.current_stage !== null ? <>{" "}<span className="muted">· {stateText}</span></> : null}
       </span>
-      {secondaryLabel ? <small className="orders-stage-label">{secondaryLabel}</small> : null}
-      {stage.blocker ? <small className="orders-stage-blocker">{stage.blocker}</small> : null}
+      {finishedBadly ? null : <StageTrack stage={stage} />}
+      {secondaryLabel ? <small className="orders-stage-label sr-only">{secondaryLabel}</small> : null}
+      {stage.blocker ? <small className="orders-stage-blocker sr-only">{stage.blocker}</small> : null}
     </div>
   );
 }

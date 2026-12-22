@@ -7,6 +7,7 @@ import type { ActionOut, ApprovalDecisionIn, ApprovalPack, HuddleOut, MachineOut
 import { HuddleCard } from "../../components/AgentHuddle";
 import { useChatPanel } from "../../components/chat-store";
 import { formatDate, formatDateTime, formatNumber, nameLabel, timeSince } from "../../components/format";
+import { MaterialBars } from "../../components/MaterialBars";
 import { MiniGantt } from "../../components/MiniGantt";
 import { PlanComparison } from "../../components/PlanComparison";
 import { QueryState } from "../../components/QueryState";
@@ -134,6 +135,9 @@ export function SchedulePlanReview({
                       <Icon name="warning" size={13} /><span>{warning}</span>
                     </p>
                   ))}
+                  <MaterialBars needs={pack.material.needs} />
+                  <details>
+                    <summary className="small">{t("Show the numbers")}</summary>
                   <table className="field-table">
                     <thead>
                       <tr>
@@ -160,6 +164,7 @@ export function SchedulePlanReview({
                       ))}
                     </tbody>
                   </table>
+                  </details>
                   {pack.material.hold_expires_at ? (
                     <p className="small muted">{t("Temporary holds expire")} {formatDateTime(pack.material.hold_expires_at)}.</p>
                   ) : null}

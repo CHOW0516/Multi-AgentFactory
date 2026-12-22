@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PlanOptionOut } from "../../src/api/types";
 import { orders } from "../../src/components/mock-data";
 import { PlanComparison } from "../../src/components/PlanComparison";
+import { MaterialBars } from "../../src/components/MaterialBars";
+import { StageTrack } from "../../src/components/StageTrack";
 import { HIGHLIGHT_MS, useChangedRows } from "../../src/components/use-changed-rows";
 import { OrdersPage } from "../../src/pages/orders/OrdersPage";
 import { logInAs, renderPage } from "./helpers";
@@ -67,5 +69,19 @@ describe("orders search", () => {
     await userEvent.click(screen.getAllByRole("button", { name: "Clear filters" })[0]);
     await waitFor(() => expect(screen.getAllByRole("row")).toHaveLength(orders.length + 1));
     expect(screen.getByRole("searchbox")).toHaveValue("");
+  });
+});
+
+describe("diagrams", () => {
+  it("fills the steps before the current stage and marks the current one", () => {
+    const view = render(<StageTrack stage={{ current_stage: "schedule", state: "waiting", label: "", blocker: null }} />);
+    expect([...view.container.querySelectorAll("i")].map((step) => step.dataset.stageState)).toEqual(["done", "done", "done", "waiting", "pending"]);
+  });
+  it("shows how much material is short and when it arrives", () => {
+    const need = { material_id: "m", material_code: "SS-1", material_name: "Steel", unit: "sheet", needed: "14", available: "4", held: "4", short: "10", arrives: "2026-12-28", last_counted_at: null };
+    const view = render(<MaterialBars needs={[need, { ...need, material_id: "n", short: "0", needed: "0" }]} />);
+    expect(view.container).toHaveTextContent("Short 10 of 14 sheet");
+    expect(view.container).toHaveTextContent("28 Dec 2026");
+    expect(view.container.querySelectorAll("li")[1].dataset.short).toBeUndefined();
   });
 });
