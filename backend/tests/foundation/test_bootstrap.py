@@ -18,8 +18,9 @@ async def test_initialization_is_admin_only_and_idempotent(db_session, monkeypat
     assert await db_session.scalar(select(Machine.id)) is None
 
 
-async def test_explicit_demo_seeds_sample_orders(db_session, monkeypatch):
+async def test_explicit_demo_seeds_sample_orders(db_session, monkeypatch, tmp_path):
     settings = get_settings()
+    monkeypatch.setattr(settings, "document_storage_path", str(tmp_path / "documents"))
     monkeypatch.setattr(settings, "app_mode", "demo")
     monkeypatch.setattr(settings, "seed_demo_on_start", True)
     await initialize()
