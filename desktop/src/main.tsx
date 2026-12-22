@@ -4,6 +4,7 @@ import ReactDOM from "react-dom/client";
 import { createHashRouter, RouterProvider } from "react-router-dom";
 // First, so component and page styles can override the base classes.
 import "./theme/global.css";
+import "./theme/touch.css";
 import { queryClient } from "./api/client";
 import { App } from "./App";
 import { TooltipLayer } from "./components/TooltipLayer";
@@ -11,9 +12,11 @@ import { ErrorState } from "./components/QueryState";
 import { initTheme } from "./theme/theme-store";
 import { useLocale } from "./i18n/locale";
 import { startUiUpdateChecks } from "./shell/ui-updates";
+import { startPressFeedback } from "./shell/press-feedback";
 
 initTheme();
 startUiUpdateChecks();
+startPressFeedback();
 document.documentElement.lang = useLocale.getState().language;
 const router = createHashRouter([{
   path: "*", element: <App />,

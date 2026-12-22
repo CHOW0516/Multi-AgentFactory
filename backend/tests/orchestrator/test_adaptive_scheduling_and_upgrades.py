@@ -7,6 +7,7 @@ import json
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 
 from sqlalchemy import func, select
 
@@ -19,6 +20,8 @@ from app.agents.planning.solver import Job
 from app.api import chat
 from app.api.ws import project_event
 from app.main import create_app
+from app.messaging.core import validate_event_data
+from app.messaging.describe import message_template
 from app.models import (
     ActionProposal,
     Approval,
@@ -293,6 +296,10 @@ async def test_tier1_auto_ripple_shifts_downstream_slot_without_approval(db_sess
     audit = await db_session.scalar(select(AuditLog).where(AuditLog.action == "auto_ripple_shift"))
     assert audit is not None and "SO-RIP-B" in audit.after["orders"]
 
+    # Open screens refresh only if the live event is accepted and sent, not set aside.
+    event = await db_session.scalar(select(AuditLog).where(AuditLog.action == "event.factory_action.applied"))
+    assert validate_event_data(event.action, event.after)["kind"] == "auto_ripple_shift"
+
 
 async def test_verified_huddle_detects_slot_conflict_and_resolves_in_round_2(db_session, fake_broker, fake_ai, users):
     customer, _, _, _, machines = await _seed_basic_factory(db_session, machine_count=2)
@@ -443,3 +450,13 @@ async def test_ws_chat_progress_acl_and_ai_impact_and_mark_all_read(db_session, 
     assert impact_mgr.status_code == 200
     assert impact_mgr.json()["factory_memories_count"] == 1
     assert impact_mgr.json()["total_cost_usd"] is not None
+
+
+def test_automatic_shift_is_not_described_as_manager_approved():
+    def text_for(kind):
+        message = SimpleNamespace(message_type="event", action="event.factory_action.applied", status=None,
+                                  payload={"kind": kind}, order_id=None)
+        return str(message_template(message, {}, {}))
+
+    assert "absorb a delay" in text_for("auto_ripple_shift")
+    assert "manager-approved" in text_for("schedule")

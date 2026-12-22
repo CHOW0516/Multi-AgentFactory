@@ -6,9 +6,10 @@ import { USE_MOCKS, apiFetch, downloadFile } from "../../api/client";
 import type { AuditEntryOut, Page, UserOut } from "../../api/types";
 import { itemsOf } from "../../components/api-helpers";
 import { Avatar } from "../../components/Avatar";
-import { nameLabel, stateLabel } from "../../components/format";
+import { nameLabel } from "../../components/format";
 import { PageHeader } from "../../components/PageHeader";
 import { EmptyState, ErrorState, LoadingSkeleton } from "../../components/QueryState";
+import { StatusChange } from "../../components/StatusChange";
 import { formatLocale, useLocale, useText } from "../../i18n/locale";
 import { Icon } from "../../shell/icons";
 
@@ -53,20 +54,19 @@ function DiffView({ entry }: { entry: AuditEntryOut }) {
 }
 
 const ACTION_ICONS: Record<string, string> = {
-  state_change: "arrow-right", update: "refresh", create: "plus", decision: "approvals", approve: "approvals", stock_movement: "materials",
+  state_changed: "arrow-right", status_changed: "arrow-right", update: "refresh", create: "plus", receive: "mail", extract_document: "orders",
+  plan_order: "schedule", lock_plan: "schedule", release_plan: "schedule", recheck_plan: "schedule", replan: "schedule",
+  replan_for_machine: "schedule", auto_ripple_shift: "schedule", move_locked_order: "schedule",
+  check_and_hold: "materials", confirm_hold: "materials", release_hold: "materials", expire_hold: "materials", recheck_holds: "materials",
+  decide_action: "approvals", draft_customer_reply: "mail", send_reply: "mail", send_email: "mail",
+  machine_unavailable: "warning", close_breakdown: "check", login: "agents",
 };
 
-/** The status before and after, when that is what changed. Everything else is under "Changes". */
-function StatusChange({ entry }: { entry: AuditEntryOut }) {
-  const before = entry.before?.status;
-  const after = entry.after?.status;
-  if (typeof after !== "string" || before === after) return null;
-  return (
-    <span className="status-change">
-      {typeof before === "string" ? <><span className="badge">{stateLabel(before)}</span><Icon name="arrow-right" size={13} /></> : null}
-      <span className="badge badge-action">{stateLabel(after)}</span>
-    </span>
-  );
+const RECORD_LABELS: Record<string, string> = { p3_event_outbox: "App update", p3_event_outbox_rejected: "App update not sent" };
+
+/** "event.factory_action.applied" -> "Factory action applied" */
+function actionLabel(action: string): string {
+  return nameLabel(action.replace(/^event\./, "").replaceAll(".", "_"));
 }
 
 export function HistoryPage() {
@@ -143,8 +143,8 @@ export function HistoryPage() {
                         <Avatar name={entry.user_id ? userName(entry.user_id) : t("System")} agent={Boolean(entry.agent)} />
                         {entry.agent ? `${nameLabel(entry.agent)} ${t("agent")}` : entry.user_id ? userName(entry.user_id) : t("System")}
                       </span></td>
-                      <td><span className="history-action"><Icon name={ACTION_ICONS[entry.action] ?? "dot"} size={15} />{t(nameLabel(entry.action))}<StatusChange entry={entry} /></span></td>
-                      <td>{t(nameLabel(entry.entity))}{entry.entity_id ? <span className="muted small mono"> {entry.entity_id.slice(0, 8)}</span> : null}</td>
+                      <td><span className="history-action"><Icon name={ACTION_ICONS[entry.action] ?? "dot"} size={15} />{t(actionLabel(entry.action))}<StatusChange before={entry.before} after={entry.after} /></span></td>
+                      <td>{t(RECORD_LABELS[entry.entity] ?? nameLabel(entry.entity))}{entry.entity_id ? <span className="muted small mono"> {entry.entity_id.slice(0, 8)}</span> : null}</td>
                       <td className="align-right">
                         {entry.before || entry.after ? (
                           <button type="button" className="link-button small" aria-expanded={expanded === entry.id}
@@ -160,7 +160,7 @@ export function HistoryPage() {
           </div>
         )}
       {total > 50 ? (
-        <div className="row" style={{ justifyContent: "flex-end", marginTop: 12 }}>
+        <div className="row history-pages">
           <button type="button" className="button button-small" disabled={page === 1} onClick={() => setPage(page - 1)}>{t("Previous")}</button>
           <span className="small muted">{t("Page")} {page} {t("of")} {Math.ceil(total / 50)}</span>
           <button type="button" className="button button-small" disabled={page * 50 >= total} onClick={() => setPage(page + 1)}>{t("Next")}</button>

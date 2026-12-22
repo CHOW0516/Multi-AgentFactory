@@ -82,7 +82,9 @@ export function SupplySummary({ material, supply }: { material: MaterialOut; sup
         <p className="small muted">
           {Number(supply.suggested_quantity) > 0
             ? t("Suggest ordering {quantity} {unit}", { quantity: amount(supply.suggested_quantity), unit }) : t("No need to order")}
-          {supply.next_arrival ? <> · {t("Next arrives {date}", { date: formatDate(supply.next_arrival) })}</> : null}
+          {supply.next_arrival ? <> · {supply.next_arrival < todayIso()
+            ? <span className="mismatch">{t("Should have arrived {date}", { date: formatDate(supply.next_arrival) })}</span>
+            : t("Next arrives {date}", { date: formatDate(supply.next_arrival) })}</> : null}
         </p>
       </div>
       {supply.orders.length > 0 ? (
@@ -284,7 +286,7 @@ export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetr
         ? <span className={request.made_by === "Ping" ? "badge badge-action" : "small muted"} style={{ marginLeft: 6 }}>
             {request.made_by === "Ping" ? t("by Ping") : t("by {name}", { name: request.made_by })}</span> : null}</span>
     ), sortValue: (request) => request.created_at ?? "" },
-    { key: "material", header: "Material", hidden: !showMaterial, render: (request) => request.material_code ?? "—", sortValue: (request) => request.material_code ?? "" },
+    { key: "material", header: "Material", hidden: !showMaterial, render: (request) => <span className="nowrap">{request.material_code ?? "—"}</span>, sortValue: (request) => request.material_code ?? "" },
     { key: "supplier", header: "Supplier", render: (request) => request.supplier_name ?? <span className="muted">{t("No supplier")}</span> },
     { key: "quantity", header: "Quantity", align: "right", render: (request) => (
       <span>{amount(request.quantity)} {request.material_unit ?? ""}
@@ -292,7 +294,7 @@ export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetr
           ? <span className="small muted"> ({t("got")} {amount(request.received_quantity)})</span> : null}</span>
     ), sortValue: (request) => Number(request.quantity) },
     { key: "order", header: "For order", render: (request) => !request.order_number ? "—"
-      : canSeeOrders ? <Link to={`/orders/${request.order_id}`}>{request.order_number}</Link> : request.order_number },
+      : canSeeOrders ? <Link className="nowrap" to={`/orders/${request.order_id}`}>{request.order_number}</Link> : request.order_number },
     { key: "needed", header: "Needed by", render: (request) => formatDate(request.needed_by), sortValue: (request) => request.needed_by ?? "9999" },
     { key: "status", header: "Status", render: (request) => (
       <><span className={request.status === "draft" ? "badge badge-warn" : request.is_late ? "badge badge-problem" : "badge"}>

@@ -816,7 +816,7 @@ async def replan_for_machine(
             emit(
                 session,
                 "event.factory_action.applied",
-                {"kind": "auto_ripple_shift", "machine_id": str(machine_id), "orders": auto_shifted},
+                {"kind": "auto_ripple_shift"},
                 actor="planning",
             )
             notify(

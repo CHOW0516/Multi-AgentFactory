@@ -283,7 +283,7 @@ button { font: inherit; }
   background: var(--color-danger);
 }
 
-.shell-content { grid-area: 2 / 2; overflow: auto; padding: var(--space-5); min-width: 0; }
+.shell-content { position: relative; grid-area: 2 / 2; overflow: auto; padding: var(--space-5); min-width: 0; }
 .shell[data-floor] .shell-content { display: flex; flex-direction: column; padding: 0; }
 .shell[data-floor] .shell-content > :not(.back-button) { flex: 1; min-height: 0; }
 .shell[data-floor] .back-button { align-self: flex-start; margin: 10px var(--space-5); }
@@ -589,10 +589,6 @@ input[type="checkbox"].switch:active:not(:disabled)::before { width: 21px; }
 input[type="checkbox"].switch:checked:active:not(:disabled)::before { transform: translateX(11px); }
 @media (forced-colors: active) { input:is([type="checkbox"], [type="radio"]) { appearance: auto; } }
 input[type="time"] { color-scheme: inherit; }
-:where(.button, .icon-button, .tab, .triage-tab, .segment-pill, .assistant-pill, .floor-legend-chip) { transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast), transform var(--spring); }
-:where(.button, .icon-button, .tab, .triage-tab, .segment-pill, .assistant-pill, .floor-legend-chip):not(:disabled):active { transform: scale(0.96); transition-duration: 60ms; }
-/* A press this wide must barely move. */
-:where(.kpi-tile-link, .dashboard-disclosure, .cmd-item, .shell-nav a):not(:disabled):active { transform: scale(0.99); }
 
 /* Floating layer: arrives from where it lives, as one material */
 @keyframes float-in { from { opacity: 0; transform: scale(0.96) translateY(6px); } }
@@ -602,7 +598,6 @@ input[type="time"] { color-scheme: inherit; }
 :where(.dialog, .cmd-dialog) { animation: float-in var(--spring); }
 :where(.drawer) { animation: drawer-in var(--spring); }
 @media (prefers-reduced-motion: reduce) {
-  :where(.button, .icon-button, .tab, .triage-tab, .segment-pill, .assistant-pill, .floor-legend-chip, .kpi-tile-link, .dashboard-disclosure, .cmd-item, .shell-nav a):not(:disabled):active { transform: none; opacity: 0.8; }
   :where(.dialog, .cmd-dialog, .drawer) { animation-name: scrim-in; animation-duration: 160ms !important; }
 }
 html[lang="zh-Hans"] {
