@@ -52,7 +52,7 @@
 .schedule-calendar {
   --time-gutter: 72px;
   --machine-width: 176px;
-  --schedule-header: 57px;
+  --schedule-header: 66px;
   --schedule-rule: var(--color-border);
   flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain;
   border-top: 1px solid var(--schedule-rule); background: var(--color-surface);
@@ -80,6 +80,10 @@
 }
 .schedule-machine strong, .schedule-machine small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .schedule-machine strong { font: 690 11px var(--font-mono); }
+.schedule-machine > span:last-child { flex: 1; }
+.schedule-day-strip { position: relative; display: block; height: 6px; margin-top: 5px; overflow: hidden; border-radius: 3px; background: var(--color-border); }
+.schedule-day-strip i { position: absolute; inset-block: 0; background: var(--booking-accent); }
+.schedule-day-strip b { position: absolute; inset-block: 0; width: 2px; background: var(--color-text); }
 .schedule-machine small { margin-top: 2px; color: var(--color-text-muted); font-size: var(--text-caption); }
 .schedule-grid-body {
   position: relative; min-height: var(--schedule-height);

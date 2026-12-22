@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { apiFetch } from "../../api/client";
 import type { AssignableRole, HolidayOut, MachineOut, SettingsOut, ShiftOut, UserOut } from "../../api/types";
+import { Avatar } from "../../components/Avatar";
 import { ConfirmDialog } from "../../components/Dialog";
 import { DataTable, type Column } from "../../components/DataTable";
 import { formatDate, nameLabel } from "../../components/format";
@@ -23,6 +24,10 @@ import { PlcTab } from "./PlcTab";
 
 type Tab = "preferences" | "approvals" | "factory" | "users" | "permissions" | "machines" | "plc" | "calendar" | "thresholds" | "energy" | "demo" | "mailbox";
 const ALL_TABS = new Set<Tab>(["preferences", "approvals", "factory", "users", "permissions", "machines", "plc", "calendar", "thresholds", "energy", "demo", "mailbox"]);
+const TAB_ICONS: Record<Tab, string> = {
+  preferences: "settings", approvals: "approvals", factory: "factory", machines: "factory", plc: "line", calendar: "schedule",
+  energy: "bolt", users: "agents", permissions: "quality", thresholds: "filter", mailbox: "mail", demo: "play",
+};
 const ROLES: AssignableRole[] = ["manager", "sales", "planner", "store", "admin"];
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -65,21 +70,21 @@ export function SettingsPage() {
         <nav className="settings-rail" role="tablist" aria-label={t("Settings sections")} aria-orientation="vertical">
           <div className="settings-rail-group">
             <span className="settings-rail-heading">{t("Account")}</span>
-            <button type="button" role="tab" className="tab" aria-selected={tab === "preferences"} onClick={() => setTab("preferences")}>{t("My preferences")}</button>
-            {canDecide && <button type="button" role="tab" className="tab" aria-selected={tab === "approvals"} onClick={() => setTab("approvals")}>{t("Team approvals")}</button>}
+            <button type="button" role="tab" className="tab" aria-selected={tab === "preferences"} onClick={() => setTab("preferences")}><Icon name="settings" size={16} />{t("My preferences")}</button>
+            {canDecide && <button type="button" role="tab" className="tab" aria-selected={tab === "approvals"} onClick={() => setTab("approvals")}><Icon name="approvals" size={16} />{t("Team approvals")}</button>}
           </div>
           {role === "admin" && (
             <>
               <div className="settings-rail-group">
                 <span className="settings-rail-heading">{t("Shop floor & hardware")}</span>
                 {floorTabs.map(([key, label]) => (
-                  <button key={key} type="button" role="tab" className="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{t(label)}</button>
+                  <button key={key} type="button" role="tab" className="tab" aria-selected={tab === key} onClick={() => setTab(key)}><Icon name={TAB_ICONS[key]} size={16} />{t(label)}</button>
                 ))}
               </div>
               <div className="settings-rail-group">
                 <span className="settings-rail-heading">{t("Governance & integrations")}</span>
                 {governanceTabs.map(([key, label]) => (
-                  <button key={key} type="button" role="tab" className="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{t(label)}</button>
+                  <button key={key} type="button" role="tab" className="tab" aria-selected={tab === key} onClick={() => setTab(key)}><Icon name={TAB_ICONS[key]} size={16} />{t(label)}</button>
                 ))}
               </div>
             </>
@@ -130,7 +135,7 @@ function UsersTab() {
   }
 
   const columns: Column<UserOut>[] = [
-    { key: "name", header: "Name", render: (user) => user.name, sortValue: (user) => user.name },
+    { key: "name", header: "Name", render: (user) => <span className="person"><Avatar name={user.name} />{user.name}</span>, sortValue: (user) => user.name },
     { key: "email", header: "Email", render: (user) => user.email },
     { key: "role", header: "Role", render: (user) => (
       <Select aria-label={t("Role of {user}", { user: user.name })} className="inline-input" value={user.role}

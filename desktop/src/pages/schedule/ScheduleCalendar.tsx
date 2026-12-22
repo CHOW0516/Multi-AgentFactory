@@ -75,7 +75,13 @@ export function ScheduleCalendar({ machines, bookings, start, end, now, timeZone
         <div className="schedule-time-heading"><Icon name="clock" size={15} /><span>{t("Time")}</span></div>
         {machines.map((machine) => <div className="schedule-machine" key={machine.id}>
           <span className="schedule-machine-icon"><Icon name="factory" size={16} /></span>
-          <span><strong>{machine.code}</strong><small>{machine.name}</small></span>
+          <span><strong>{machine.code}</strong><small>{machine.name}</small>
+            <span className="schedule-day-strip" aria-hidden="true">
+              {placements.get(machine.id)?.map((block) => <i key={block.booking.id} data-tone={block.booking.tone}
+                style={{ left: `${(block.start - start) / (end - start) * 100}%`, width: `${(block.end - block.start) / (end - start) * 100}%` }} />)}
+              {isToday && <b style={{ left: `${(now - start) / (end - start) * 100}%` }} />}
+            </span>
+          </span>
         </div>)}
       </div>
       <div className="schedule-grid-body">

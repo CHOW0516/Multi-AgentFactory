@@ -1,12 +1,13 @@
 // Everything the manager needs for one decision, on one screen.
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import type { ApprovalPack, HuddleOut, MachineOut, PlanOptionOut } from "../../api/types";
 import { HuddleCard } from "../../components/AgentHuddle";
-import { ConfidenceText } from "../../components/DeliveryConfidence";
+import { confidenceLevel, ConfidenceText } from "../../components/DeliveryConfidence";
 import { formatDate, formatDateTime, formatNumber, nameLabel, timeSince } from "../../components/format";
 import { MiniGantt, type GanttBar } from "../../components/MiniGantt";
 import { Money } from "../../components/Money";
+import { PlanComparison } from "../../components/PlanComparison";
 import { PdfViewer } from "../../components/PdfViewer";
 import { useText } from "../../i18n/locale";
 import { Icon } from "../../shell/icons";
@@ -39,6 +40,8 @@ export function RecommendedPlanSummary({
 }) {
   const t = useText();
   if (!option) return <p className="empty-state">{t("No recommended plan.")}</p>;
+  const chance = option.confidence?.chance_on_time ?? null;
+  const level = confidenceLevel(chance);
   return (
     <div className="option-card selected" style={{ cursor: "default" }} data-testid="recommended-plan-summary">
       <div className="row" style={{ gap: 8 }}>
@@ -47,27 +50,34 @@ export function RecommendedPlanSummary({
       </div>
       {huddlePick?.option_id === option.id && huddlePick.reason ? <p className="huddle-reason">{huddlePick.reason}</p> : null}
       <h3>{t(OPTION_TITLES[option.option_type] ?? nameLabel(option.option_type))}</h3>
-      <dl>
-        <dt>{t("Finish")}</dt><dd>{formatDate(option.finish_date)}</dd>
-        {option.confidence ? <><dt>{t("Confidence")}</dt><dd><ConfidenceText confidence={option.confidence} /></dd></> : null}
-        {option.split_quantity_first ? (
-          <><dt>{t("First part")}</dt><dd>{formatNumber(option.split_quantity_first)} {t("pcs by")} {formatDate(option.split_finish_date_first)}</dd></>
-        ) : null}
-        <dt>{t("Overtime")}</dt><dd>{Number(option.overtime_hours) > 0 ? `${formatNumber(option.overtime_hours, 1)} h` : t("None")}</dd>
-        <dt>{t("Extra cost")}</dt><dd>{Number(option.extra_cost) > 0 ? <Money value={option.extra_cost} /> : t("None")}</dd>
-        {option.energy_cost != null ? (
-          <><dt>{t("Electricity")}</dt><dd>{formatNumber(option.energy_kwh, 0)} {t("kWh,")} <Money value={option.energy_cost} /></dd></>
-        ) : null}
-        {option.margin !== null ? <><dt>{t("Margin")}</dt><dd>{formatNumber(Number(option.margin) * 100, 1)}%</dd></> : null}
-        <dt>{t("Other orders")}</dt>
-        <dd>{option.impacted_orders.length === 0 ? t("None move") : option.impacted_orders.map((impacted) => (
-          <div key={impacted.order_id}>
-            {impacted.order_number}: {formatDate(impacted.old_finish)} → {formatDate(impacted.new_finish)}
-            {impacted.still_meets_due_date ? "" : <span className="mismatch"> {t("(late)")}</span>}
+      <div className="plan-facts">
+        {chance !== null && level ? (
+          <div className="chance-ring" data-level={level} role="img" aria-label={`${chance}${t("% on time")}`}
+            style={{ "--chance": `${chance}%` } as CSSProperties}>
+            <strong>{chance}%</strong><small>{t("on time")}</small>
           </div>
-        ))}</dd>
-      </dl>
-      {option.explanation ? <p className="explanation">{option.explanation}</p> : null}
+        ) : null}
+        <dl className="plan-tiles">
+          <div><dt>{t("Finish")}</dt><dd>{formatDate(option.finish_date)}</dd></div>
+          {option.split_quantity_first ? (
+            <div><dt>{t("First part")}</dt><dd>{formatNumber(option.split_quantity_first)} {t("pcs by")} {formatDate(option.split_finish_date_first)}</dd></div>
+          ) : null}
+          <div><dt>{t("Overtime")}</dt><dd>{Number(option.overtime_hours) > 0 ? `${formatNumber(option.overtime_hours, 1)} h` : t("None")}</dd></div>
+          <div><dt>{t("Extra cost")}</dt><dd>{Number(option.extra_cost) > 0 ? <Money value={option.extra_cost} /> : t("None")}</dd></div>
+          {option.energy_cost != null ? (
+            <div><dt>{t("Electricity")}</dt><dd>{formatNumber(option.energy_kwh, 0)} {t("kWh,")} <Money value={option.energy_cost} /></dd></div>
+          ) : null}
+          {option.margin !== null ? <div><dt>{t("Margin")}</dt><dd>{formatNumber(Number(option.margin) * 100, 1)}%</dd></div> : null}
+          <div><dt>{t("Other orders")}</dt><dd>{option.impacted_orders.length === 0 ? t("None move") : t("{count} move", { count: option.impacted_orders.length })}</dd></div>
+        </dl>
+      </div>
+      {option.explanation || option.confidence ? (
+        <details className="plan-why">
+          <summary className="small">{t("Why this plan")}</summary>
+          {option.explanation ? <p className="explanation">{option.explanation}</p> : null}
+          {option.confidence ? <p className="explanation"><ConfidenceText confidence={option.confidence} /></p> : null}
+        </details>
+      ) : null}
     </div>
   );
 }
@@ -172,6 +182,9 @@ export function ApprovalPackView({ pack, machines, userName, handlers, huddle }:
 
       <section className="card compact" aria-label={t("Recommended plan")}>
         <h2 className="section-title">{t("Recommended plan")}</h2>
+        {recommended ? (
+          <PlanComparison orderNumber={pack.order_number} promisedDate={null} dueDate={pack.due_date} option={recommended} />
+        ) : null}
         <RecommendedPlanSummary option={recommended} huddlePick={huddle?.picks[pack.order_id]} />
       </section>
 

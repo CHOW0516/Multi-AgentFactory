@@ -7,7 +7,9 @@ import type { ActionOut, ApprovalDecisionIn, ApprovalPack, HuddleOut, MachineOut
 import { HuddleCard } from "../../components/AgentHuddle";
 import { useChatPanel } from "../../components/chat-store";
 import { formatDate, formatDateTime, formatNumber, nameLabel, timeSince } from "../../components/format";
+import { MaterialBars } from "../../components/MaterialBars";
 import { MiniGantt } from "../../components/MiniGantt";
+import { PlanComparison } from "../../components/PlanComparison";
 import { QueryState } from "../../components/QueryState";
 import { useText } from "../../i18n/locale";
 import { Icon } from "../../shell/icons";
@@ -17,12 +19,14 @@ import { RejectDialog, type RejectReason } from "../approval-detail/RejectDialog
 export function SchedulePlanReview({
   approvalId,
   orderId,
+  promisedDate = null,
   actions,
   huddle,
   onClose,
 }: {
   approvalId: string;
   orderId: string;
+  promisedDate?: string | null;
   actions: ActionOut[];
   huddle?: HuddleOut;
   onClose: () => void;
@@ -131,6 +135,9 @@ export function SchedulePlanReview({
                       <Icon name="warning" size={13} /><span>{warning}</span>
                     </p>
                   ))}
+                  <MaterialBars needs={pack.material.needs} />
+                  <details>
+                    <summary className="small">{t("Show the numbers")}</summary>
                   <table className="field-table">
                     <thead>
                       <tr>
@@ -157,6 +164,7 @@ export function SchedulePlanReview({
                       ))}
                     </tbody>
                   </table>
+                  </details>
                   {pack.material.hold_expires_at ? (
                     <p className="small muted">{t("Temporary holds expire")} {formatDateTime(pack.material.hold_expires_at)}.</p>
                   ) : null}
@@ -165,6 +173,9 @@ export function SchedulePlanReview({
 
               <section className="flat-well" aria-label={t("Recommended plan")}>
                 <h5 className="section-title">{t("Recommended plan")}</h5>
+                {recommended ? (
+                  <PlanComparison orderNumber={pack.order_number} promisedDate={promisedDate} dueDate={pack.due_date} option={recommended} />
+                ) : null}
                 <RecommendedPlanSummary option={recommended} huddlePick={huddle?.picks[pack.order_id]} />
               </section>
 

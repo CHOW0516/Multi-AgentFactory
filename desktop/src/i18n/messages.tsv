@@ -1365,3 +1365,38 @@ Try any idea here. The real floor does not change.	可以在这里尝试任何�
 These are my teammates. Click one to see its work.	这些是我的队友。点击一个查看它的工作。	Ini rakan sepasukan saya. Klik satu untuk lihat kerjanya.
 Everything people and agents did is written down here.	人员和智能体做过的一切都记录在这里。	Semua yang dibuat oleh orang dan ejen dicatat di sini.
 You can turn me off under My preferences.	你可以在“我的偏好”中关闭我。	Anda boleh matikan saya di Keutamaan saya.
+Filters	筛选	Penapis
+Clear filters	清除筛选	Kosongkan penapis
+AI working	AI 处理中	AI sedang bekerja
+Promised now	目前承诺	Dijanjikan kini
+Customer asked	客户要求	Diminta pelanggan
+Planned now	目前计划	Dirancang kini
+New plan	新计划	Pelan baharu
+Same date	日期不变	Tarikh sama
+1 day later	推迟 1 天	1 hari lewat
+1 day earlier	提前 1 天	1 hari awal
+{count} days later	推迟 {count} 天	{count} hari lewat
+{count} days earlier	提前 {count} 天	{count} hari awal
+Short {short} of {needed} {unit}	缺 {short}，共需 {needed} {unit}	Kurang {short} daripada {needed} {unit}
+on time	准时	tepat masa
+{count} move	{count} 个移动	{count} bergerak
+Why this plan	为什么选这个计划	Mengapa pelan ini
+Show the numbers	显示数字	Tunjuk angka
+free	可用	bebas
+held	已预留	ditahan
+min	最低	min
+{count} d late	迟 {count} 天	lewat {count} hari
+{count} d left	剩 {count} 天	{count} hari lagi
+Stock over time	库存变化	Stok mengikut masa
+Now	现在	Sekarang
+Stock went from {start} to {end} {unit}	库存从 {start} 变为 {end} {unit}	Stok berubah dari {start} ke {end} {unit}
+Minimum	最低库存	Minimum
+Enough	充足	Cukup
+Getting low	偏低	Semakin rendah
+Below minimum	低于最低库存	Bawah minimum
+Stock health	库存健康	Kesihatan stok
+Need against supply	需求与供应	Keperluan berbanding bekalan
+Need	需要	Perlu
+Have	现有	Ada
+Drafted, not sent	已起草，未发送	Didraf, belum dihantar
+Total value	总金额	Jumlah nilai

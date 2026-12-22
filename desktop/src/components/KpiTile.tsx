@@ -1,8 +1,12 @@
+import type { CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import type { KpiTile as KpiTileData } from "../api/types";
 import { formatNumber } from "./format";
 import { Icon } from "../shell/icons";
 import { useText } from "../i18n/locale";
+
+// Small counts are drawn as dots; larger ones are easier to read as a number alone.
+const MAX_DOTS = 12;
 
 export interface KpiTileEnhancement {
   to?: string;
@@ -37,7 +41,11 @@ export function KpiTile({ tile, meta }: { tile: KpiTileData; meta?: KpiTileEnhan
             <div className="kpi-sub">{meta.subtitle}</div>
           ) : null}
         </div>
-        {meta?.to ? <Icon name="chevron-right" size={15} /> : null}
+        {tile.unit === "%" ? (
+          <span className="kpi-ring" style={{ "--share": `${Math.min(100, Math.max(0, tile.value))}%` } as CSSProperties} aria-hidden="true" />
+        ) : meta?.to && tile.value > 0 && tile.value <= MAX_DOTS && Number.isInteger(tile.value) ? (
+          <span className="kpi-dots" aria-hidden="true">{Array.from({ length: tile.value }, (_, index) => <i key={index} />)}</span>
+        ) : meta?.to ? <Icon name="chevron-right" size={15} /> : null}
       </div>
     </>
   );

@@ -149,6 +149,25 @@
   animation: stage-state-flash 700ms ease-out 1;
 }
 
+/* A light runs round the current stage only while an agent is working on it */
+@property --glow-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes stage-glow { to { --glow-angle: 360deg; } }
+.stage-tab[data-agent-working]::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  padding: 3px;
+  border-radius: calc(var(--radius-small) + 2px);
+  background: conic-gradient(from var(--glow-angle), var(--color-agent-soft) 0 45%, var(--color-agent) 72%, var(--color-accent) 92%, var(--color-agent-soft));
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+  animation: stage-glow 3.2s linear infinite;
+}
+.stage-tab[data-agent-working] { border-color: transparent; box-shadow: 0 0 0 1px var(--color-agent-border), 0 0 16px var(--color-agent-border); }
+.stage-tab[data-agent-working]::before { opacity: 0; }
+.stage-tab[data-agent-working] .stage-current-tag { background: var(--color-agent-soft); color: var(--color-agent); }
+@media (prefers-reduced-motion: reduce) { .stage-tab[data-agent-working]::after { animation: none; } }
+
 /* Stage details panel */
 .stage-panel {
   border-top: 1px solid var(--color-border);
@@ -375,9 +394,14 @@
 }
 
 .orders-stage-cell .stage-state-pill {
+  white-space: nowrap;
   margin-top: 0;
   font-size: var(--text-footnote);
 }
+
+.stage-track { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; width: 150px; margin-top: 5px; }
+.stage-track i { height: 6px; border-radius: var(--radius-full); background: var(--stage-tone); }
+.stage-track i[data-stage-state="pending"] { background: var(--color-border); }
 
 .orders-stage-label {
   color: var(--color-text);

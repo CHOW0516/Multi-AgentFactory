@@ -5,10 +5,12 @@ import { Fragment, useState } from "react";
 import { USE_MOCKS, apiFetch, downloadFile } from "../../api/client";
 import type { AuditEntryOut, Page, UserOut } from "../../api/types";
 import { itemsOf } from "../../components/api-helpers";
-import { formatDateTime, nameLabel } from "../../components/format";
+import { Avatar } from "../../components/Avatar";
+import { nameLabel, stateLabel } from "../../components/format";
 import { PageHeader } from "../../components/PageHeader";
 import { EmptyState, ErrorState, LoadingSkeleton } from "../../components/QueryState";
-import { useText } from "../../i18n/locale";
+import { formatLocale, useLocale, useText } from "../../i18n/locale";
+import { Icon } from "../../shell/icons";
 
 interface HistoryFilters { actor: string; entity: string; from: string; to: string; text: string }
 
@@ -50,6 +52,23 @@ function DiffView({ entry }: { entry: AuditEntryOut }) {
   );
 }
 
+const ACTION_ICONS: Record<string, string> = {
+  state_change: "arrow-right", update: "refresh", create: "plus", decision: "approvals", approve: "approvals", stock_movement: "materials",
+};
+
+/** The status before and after, when that is what changed. Everything else is under "Changes". */
+function StatusChange({ entry }: { entry: AuditEntryOut }) {
+  const before = entry.before?.status;
+  const after = entry.after?.status;
+  if (typeof after !== "string" || before === after) return null;
+  return (
+    <span className="status-change">
+      {typeof before === "string" ? <><span className="badge">{stateLabel(before)}</span><Icon name="arrow-right" size={13} /></> : null}
+      <span className="badge badge-action">{stateLabel(after)}</span>
+    </span>
+  );
+}
+
 export function HistoryPage() {
   const t = useText();
   const [filters, setFilters] = useState<HistoryFilters>({ actor: "", entity: "", from: "", to: "", text: "" });
@@ -62,6 +81,12 @@ export function HistoryPage() {
   const userName = (userId: string | null) => usersQuery.data?.find((user) => user.id === userId)?.name ?? "Person";
   const entries = itemsOf(historyQuery.data);
   const total = historyQuery.data?.total ?? 0;
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const activeFilters = [filters.actor.trim(), filters.entity, filters.from, filters.to].filter(Boolean).length;
+  const timeZone = useLocale((state) => state.timezone);
+  const dayFormat = new Intl.DateTimeFormat(formatLocale(), { timeZone, weekday: "long", day: "numeric", month: "long" });
+  const timeFormat = new Intl.DateTimeFormat(formatLocale(), { timeZone, hour: "2-digit", minute: "2-digit" });
+  const dayOf = (entry: AuditEntryOut) => dayFormat.format(new Date(entry.created_at));
   const update = (change: Partial<HistoryFilters>) => { setFilters((current) => ({ ...current, ...change })); setPage(1); };
 
   function exportCsv() {
@@ -83,9 +108,14 @@ export function HistoryPage() {
       <PageHeader title={t("History")} subtitle={t("Every action by people and agents, with before and after values.")}
         actions={<button type="button" className="button" onClick={exportCsv} disabled={entries.length === 0}>{t("Export CSV")}</button>} />
       {exportError ? <p className="error-text" role="alert">{t("Could not load this.")}</p> : null}
-      <div className="filter-bar" role="search">
-        <div className="field"><label htmlFor="history-text">{t("Text")}</label>
-          <input id="history-text" placeholder={t("Order number, value…")} value={filters.text} onChange={(event) => update({ text: event.target.value })} /></div>
+      <div className="orders-search-row" role="search">
+        <input id="history-text" type="search" aria-label={t("Text")} placeholder={t("Order number, value…")} value={filters.text} onChange={(event) => update({ text: event.target.value })} />
+        <button type="button" className="button" aria-expanded={filtersOpen} aria-controls="history-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
+          <Icon name="filter" size={15} />{t("Filters")}
+          {activeFilters > 0 ? <span className="segment-pill-count">{activeFilters}</span> : null}
+        </button>
+      </div>
+      <div className="filter-bar" id="history-filters" hidden={!filtersOpen}>
         <div className="field"><label htmlFor="history-actor">{t("User or agent")}</label>
           <input id="history-actor" placeholder={t("e.g. planning")} value={filters.actor} onChange={(event) => update({ actor: event.target.value })} /></div>
         <div className="field"><label htmlFor="history-entity">{t("Record type")}</label>
@@ -104,12 +134,16 @@ export function HistoryPage() {
               <caption className="visually-hidden">{t("Audit log")}</caption>
               <thead><tr><th>{t("When")}</th><th>{t("Who")}</th><th>{t("Action")}</th><th>{t("Record")}</th><th /></tr></thead>
               <tbody>
-                {entries.map((entry) => (
+                {entries.map((entry, index) => (
                   <Fragment key={entry.id}>
+                    {index === 0 || dayOf(entries[index - 1]) !== dayOf(entry) ? <tr className="history-day"><th colSpan={5} scope="rowgroup">{dayOf(entry)}</th></tr> : null}
                     <tr>
-                      <td>{formatDateTime(entry.created_at)}</td>
-                      <td>{entry.agent ? <span className="badge">{nameLabel(entry.agent)} {t("agent")}</span> : entry.user_id ? userName(entry.user_id) : t("System")}</td>
-                      <td>{t(nameLabel(entry.action))}</td>
+                      <td className="tabular muted">{timeFormat.format(new Date(entry.created_at))}</td>
+                      <td><span className="person">
+                        <Avatar name={entry.user_id ? userName(entry.user_id) : t("System")} agent={Boolean(entry.agent)} />
+                        {entry.agent ? `${nameLabel(entry.agent)} ${t("agent")}` : entry.user_id ? userName(entry.user_id) : t("System")}
+                      </span></td>
+                      <td><span className="history-action"><Icon name={ACTION_ICONS[entry.action] ?? "dot"} size={15} />{t(nameLabel(entry.action))}<StatusChange entry={entry} /></span></td>
                       <td>{t(nameLabel(entry.entity))}{entry.entity_id ? <span className="muted small mono"> {entry.entity_id.slice(0, 8)}</span> : null}</td>
                       <td className="align-right">
                         {entry.before || entry.after ? (
