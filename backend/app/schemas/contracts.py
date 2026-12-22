@@ -230,7 +230,7 @@ class NotificationEvent(Contract):
 
 
 class FactoryActionApplied(Contract):
-    kind: ActionKind
+    kind: ActionKind | Literal["auto_ripple_shift"]  # the planner also moves jobs by itself
 
 
 class ChatThreadChanged(Contract):
