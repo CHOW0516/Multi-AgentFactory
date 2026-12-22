@@ -61,7 +61,7 @@ export function QuotationsPage() {
       <div className="segment-bar" role="group" aria-label={t("Status")}>
         {STATUS_FILTERS.map(([status, label]) => (
           <button key={status} type="button" className="segment-pill" aria-pressed={statusFilter === status} onClick={() => setStatusFilter(status)}>
-            {t(label)} <span className="segment-pill-count">{quotations.filter((quotation) => !status || quotation.status === status).length}</span>
+            {t(label)} <span className="segment-pill-count">{quotationsQuery.data ? quotations.filter((quotation) => !status || quotation.status === status).length : "…"}</span>
           </button>
         ))}
       </div>

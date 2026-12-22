@@ -1,7 +1,7 @@
 // App frame: grouped sidebar, connection status, Ctrl+K quick jump, and global overlays.
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
+import { NavLink, useLocation, useNavigationType } from "react-router-dom";
 import { useThemeStore } from "../theme/theme-store";
 import { useCan } from "../components/roles";
 import { apiFetch, queryClient } from "../api/client";
@@ -68,6 +68,12 @@ export function Layout({ routes, children }: { routes: PageRoute[]; children: Re
   const [paletteOpen, setPaletteOpen] = useState(false);
   const visibleRoutes = sidebarRoutes(routes, user?.role);
   const location = useLocation();
+  const navigationType = useNavigationType();
+  const content = useRef<HTMLElement>(null);
+  // A new page starts at the top. Back and Forward keep their own place.
+  useLayoutEffect(() => {
+    if (navigationType !== "POP" && content.current) content.current.scrollTop = 0;
+  }, [location.pathname, navigationType]);
   const dock = useAssistantDock();
   const [normalSidebar, setNormalSidebar] = useState(() => !(window.matchMedia?.("(max-width: 760px)")?.matches));
   const [splitSidebar, setSplitSidebar] = useState(false);
@@ -237,7 +243,7 @@ export function Layout({ routes, children }: { routes: PageRoute[]; children: Re
       </aside>
 
       <div id="assistant-dock-slot" className="shell-assistant-dock" hidden={!dock.side} />
-      <main className="shell-content"><BackButton />{children}</main>
+      <main className="shell-content" ref={content}><BackButton />{children}</main>
       <CommandPalette open={paletteOpen} routes={visibleRoutes} onClose={() => setPaletteOpen(false)} />
     </div>
   );
