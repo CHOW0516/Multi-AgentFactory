@@ -37,6 +37,7 @@ ALERT_AGENTS = {
     "final_check": "monitoring",
     "ready_to_deliver": "order",
     "material_use": "material",
+    "material_lost": "material",
     # needs attention
     "machine_down": "maintenance",
     "order_at_risk": "planning",
@@ -67,7 +68,7 @@ NOTICE_TITLES = (
     "PO email from an unknown sender: {sender}", "Agents met: {reason}",
     "Purchase order received for {order}", "Purchase requests drafted for {order}",
     "Final check needed for {order}", "{order} is ready to deliver", "Record material used for {order}",
-    "Check material used for {order}",
+    "Check material used for {order}", "{order} lost material it needs", "Purchase drafted for low stock",
     "{machine}: telemetry {state}",
     "{order} needs you: {problem}", "New plan coming for {order}", "{order}: {step}", "{machine} is {status}",
 )
@@ -78,6 +79,10 @@ NOTICE_DETAILS = (
     "Planned to finish on {finish}, but {status} on {date}.",
     "Estimated delay is {minutes} minutes. The planner is checking whether any due date is at risk.",
     "Stock was lower than the plan for {materials}. Enter what was really used.",
+    "Short: {materials}. Ping drafted the purchase for approval. The new finish date is not known yet.",
+    "Short: {materials}. Ping drafted the purchase for approval. Planning expects it to finish on {finish}, later than the agreed {target}.",
+    "Short: {materials}. Ping drafted the purchase for approval. Planning expects it to finish on {finish}, still on time.",
+    "Short: {materials}.", "Below minimum: {materials}.",
 )
 
 
@@ -146,6 +151,7 @@ TASKS = {
     "recheck_plan": "Re-checking the chosen plan for {order}",
     "lock_plan": "Locking the plan for {order}",
     "release_plan": "Releasing the plan for {order}",
+    "estimate_finish": "Checking the finish date of {order} after a stock loss",
     "replan_for_machine": "Re-planning work after {machine} stopped",
     "create_qc_plan": "Making the inspection plan for {order}",
     "verify_completion": "Checking inspections are done for {order}",
@@ -199,6 +205,10 @@ def result_sentence(action, payload, order, machine) -> str:
                 ": due date can be met" if payload["can_meet_due_date"] else ": due date cannot be met"
             )
         return sentence
+    if action == "estimate_finish":
+        if "plan_holds" not in payload:
+            return f"Finish date checked for {order}"
+        return f"The plan for {order} still holds" if payload["plan_holds"] else f"New finish date estimated for {order}"
     if action == "lock_plan" and payload.get("changes"):
         return f"Plan for {order} is out of date"
     if action == "replan_for_machine":
@@ -324,6 +334,8 @@ def message_template(message, orders, machines, *, redact=False):
         elif action == "plan_order" and "plan_option_ids" in payload:
             values["count"] = len(payload["plan_option_ids"] or [])
             key = "Made {count} plan options for {order}"
+        elif action == "estimate_finish" and "plan_holds" in payload:
+            key = "The plan for {order} still holds" if payload["plan_holds"] else "New finish date estimated for {order}"
         elif action == "verify_completion" and "complete" in payload:
             key = "All inspections passed for {order}" if payload["complete"] else "Inspections still open for {order}"
     else:

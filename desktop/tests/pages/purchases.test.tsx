@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { materials, purchaseRequests } from "../../src/components/mock-data";
 import { MaterialDetailPage } from "../../src/pages/material-detail/MaterialDetailPage";
+import { PurchaseTable } from "../../src/pages/materials/Purchases";
 import { logInAs, renderPage } from "./helpers";
 
 vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-api")).mockedClient(importOriginal));
@@ -43,4 +44,18 @@ describe("ordering material from a supplier", () => {
     expect(screen.queryByRole("button", { name: "Order more" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mark received" })).not.toBeInTheDocument();
   });
+});
+
+it("explains a purchase drafted by Ping with the numbers behind it", async () => {
+  logInAs("store");
+  const reason = { kind: "order" as const, needed: "30.9", stock: "7", usable: "2", already_ordered: "0", lead_time_days: 7 };
+  renderPage(<PurchaseTable showMaterial requests={[{
+    id: "why-1", material_id: "m", supplier_id: "s", order_id: "o", quantity: "28.9", needed_by: null, status: "draft", made_by: "Ping",
+    material_code: "AL6061", material_unit: "m", supplier_name: "Metal Co", order_number: "SO-1", reason,
+  }]} />);
+  await userEvent.click(await screen.findByRole("button", { name: "Needs 30.9, has 2" }));
+  const why = await screen.findByTestId("purchase-why");
+  expect(why).toHaveTextContent("Why Ping wants to order 28.9 m of AL6061");
+  expect(why).toHaveTextContent("7 m · 5 m reserved for other orders");
+  expect(why).toHaveTextContent("Metal Co · fastest, 7 days");
 });

@@ -117,6 +117,16 @@ class ReplanForMachineResult(Contract):
     plan_option_ids_by_order: dict[str, list[uuid.UUID]]
 
 
+class EstimateFinishPayload(Contract):
+    order_id: uuid.UUID
+    material_ready_date: date
+
+
+class EstimateFinishResult(Contract):
+    finish_date: date | None  # None: no estimate could be made
+    plan_holds: bool  # the material arrives before the booked work starts
+
+
 # ---- quality agent ----
 class CreateQcPlanResult(Contract):
     qc_plan_id: uuid.UUID
@@ -152,6 +162,7 @@ ACTIONS: dict[tuple[str, str], tuple[type[Contract], type[Contract]]] = {
     ("planning", "recheck_plan"): (PlanOptionRef, RecheckResult),
     ("planning", "lock_plan"): (LockOrReleasePlanPayload, LockPlanResult),
     ("planning", "release_plan"): (LockOrReleasePlanPayload, Empty),
+    ("planning", "estimate_finish"): (EstimateFinishPayload, EstimateFinishResult),
     ("planning", "replan_for_machine"): (ReplanForMachinePayload, ReplanForMachineResult),
     ("quality", "create_qc_plan"): (OrderRef, CreateQcPlanResult),
     ("quality", "verify_completion"): (OrderRef, VerifyCompletionResult),

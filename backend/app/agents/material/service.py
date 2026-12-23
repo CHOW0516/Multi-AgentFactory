@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.settings import effective_settings
 from app.core.audit import write_audit
 from app.core.config import settings
+from app.core.permissions import alert_users
 from app.models import (
     CLOSED_ORDER_STATES,
     AuditLog,
@@ -27,15 +28,48 @@ from app.models import (
     WorkflowRun,
 )
 from app.orchestrator.design import approved_design, design_for_order, design_requirements
-from app.schemas.api import MaterialNeed, MaterialStatusOut
+from app.orchestrator.outbox import notify_once
+from app.schemas.api import MaterialNeed, MaterialStatusOut, PurchaseReason
 from app.schemas.contracts import CheckAndHoldResult, CreatePurchaseRequestsResult, RecheckResult, Shortage
 
 ZERO = Decimal(0)
 UNKNOWN_READY_DATE = date.max
+CANCELLED_REORDER_PAUSE = timedelta(days=7)
 
 
 def active_holds(now: datetime):
     return or_(StockHold.hold_type == "firm", StockHold.expires_at > now)
+
+
+def place_in_line(order: Order) -> tuple:
+    """Who gets stock first when there is not enough for every reservation."""
+    return (order.status != "IN_PRODUCTION", order.priority, order.due_date or date.max, str(order.id))
+
+
+async def holds_behind(session: AsyncSession, holds: list[StockHold], stock: dict[UUID, Decimal]):
+    """(order, material) -> reserved quantity that must wait behind that order.
+
+    Only when stock fell below the reservations, e.g. after a count. Then the orders first in line keep
+    their material, so one loss is not reported as short on every order that reserved it."""
+    reserved: dict[UUID, list[StockHold]] = defaultdict(list)
+    for hold in holds:
+        reserved[hold.material_id].append(hold)
+    oversold = {
+        material_id: rows for material_id, rows in reserved.items()
+        if stock.get(material_id, ZERO) < sum(row.quantity for row in rows)
+    }
+    if not oversold:
+        return {}
+    order_ids = {row.order_id for rows in oversold.values() for row in rows}
+    line = {order.id: place_in_line(order)
+            for order in await session.scalars(select(Order).where(Order.id.in_(order_ids)))}
+    behind: dict[tuple[UUID, UUID], Decimal] = {}
+    for material_id, rows in oversold.items():
+        for own in {row.order_id for row in rows if row.hold_type == "firm"}:
+            behind[own, material_id] = sum(
+                (row.quantity for row in rows
+                 if row.order_id != own and (row.hold_type != "firm" or line[row.order_id] > line[own])), ZERO)
+    return behind
 
 
 async def load_materials(session: AsyncSession, ids, *, lock: bool = False) -> list[Material]:
@@ -249,10 +283,15 @@ async def forecast(
     for row in rows:
         suppliers.setdefault(row.material_id, row)
     incoming = await incoming_purchases(session, needed, today)
+    behind = {}
+    if any(firm.values()):
+        active = await session.scalars(select(StockHold).where(StockHold.material_id.in_(needed), active_holds(now)))
+        behind = await holds_behind(session, list(active), stock)
 
     needs, warnings = [], []
     for material in sorted(materials, key=lambda row: row.code):
-        available = max(stock.get(material.id, ZERO) - held.get(material.id, ZERO) + firm[material.id], ZERO)
+        available = max(stock.get(material.id, ZERO) - held.get(material.id, ZERO) + firm[material.id]
+                        + behind.get((order_id, material.id), ZERO), ZERO)
         need, messages = material_need(material, needed[material.id], stock.get(material.id, ZERO), available,
                                        own[material.id], suppliers.get(material.id), now, config['stock_count_warning_days'],
                                        incoming=incoming[material.id], order_id=order_id)
@@ -451,38 +490,105 @@ async def expire_holds(session: AsyncSession) -> int:
 async def create_purchase_requests(session: AsyncSession, order_id: UUID) -> CreatePurchaseRequestsResult:
     order = await lock_order(session, order_id, open_only=True)
     report = await forecast(session, await order_requirements(session, order_id), order_id=order_id)
-    existing = {
-        row.material_id: row
-        for row in await session.scalars(
+    requests = list(
+        await session.scalars(
             select(PurchaseRequest)
             .where(PurchaseRequest.order_id == order_id, PurchaseRequest.status.in_(("draft", "sent")))
             .order_by(PurchaseRequest.created_at, PurchaseRequest.id)
         )
-    }
-    for shortage in report.shortages:
-        if shortage.material_id not in existing:
-            supplier = report.suppliers.get(shortage.material_id)
-            row = PurchaseRequest(
-                order_id=order_id,
-                material_id=shortage.material_id,
-                supplier_id=supplier.supplier_id if supplier else None,
-                quantity=shortage.short_qty,
-                needed_by=order.due_date,
-                status="draft",
-            )
-            session.add(row)
-            await session.flush()
-            await write_audit(
-                session,
-                "material",
-                "create",
-                "purchase_requests",
-                row.id,
-                None,
-                {"order_id": str(order_id), "quantity": str(row.quantity)},
-            )
-            existing[shortage.material_id] = row
-    return CreatePurchaseRequestsResult(purchase_request_ids=[row.id for row in existing.values()])
+    )
+    short = [need for need in report.needs if need.short > 0]
+    stock, _ = await balances(session, [need.material_id for need in short], datetime.now(UTC))
+    for need in short:
+        ordered = sum((row.quantity for row in requests if row.material_id == need.material_id), ZERO)
+        if ordered >= need.short:
+            continue
+        supplier = report.suppliers.get(need.material_id)
+        requests.append(await draft_purchase(
+            session, need.material_id, need.short - ordered, supplier, order=order,
+            reason=PurchaseReason(
+                kind="order", needed=need.needed, stock=stock.get(need.material_id, ZERO),
+                usable=need.needed - need.short, already_ordered=ordered,
+                lead_time_days=supplier.lead_time_days if supplier else None,
+            ),
+        ))
+    return CreatePurchaseRequestsResult(purchase_request_ids=[row.id for row in requests])
+
+
+async def draft_purchase(session: AsyncSession, material_id: UUID, quantity: Decimal, supplier: SupplierItem | None, *,
+                         reason: PurchaseReason, order: Order | None = None) -> PurchaseRequest:
+    """A purchase for a person to approve. The numbers behind it are kept with it, as they were at this moment."""
+    row = PurchaseRequest(
+        order_id=order.id if order else None,
+        material_id=material_id,
+        supplier_id=supplier.supplier_id if supplier else None,
+        quantity=quantity,
+        needed_by=order.due_date if order else None,
+        status="draft",
+    )
+    session.add(row)
+    await session.flush()
+    await write_audit(
+        session,
+        "material",
+        "create",
+        "purchase_requests",
+        row.id,
+        None,
+        {"order_id": str(order.id) if order else None, "quantity": str(quantity),
+         "reason": reason.model_dump(mode="json")},
+    )
+    return row
+
+
+async def reorder_low_stock(session: AsyncSession) -> list[PurchaseRequest]:
+    """Draft a purchase for each material whose free stock is below its minimum. A person still approves it.
+
+    One open stock purchase per material at a time, and none for a week after a person cancelled one."""
+    now = datetime.now(UTC)
+    waiting = select(PurchaseRequest.material_id).where(
+        PurchaseRequest.order_id.is_(None),
+        or_(PurchaseRequest.status.in_(("draft", "sent")),
+            (PurchaseRequest.status == "cancelled") & (PurchaseRequest.updated_at > now - CANCELLED_REORDER_PAUSE)),
+    )
+    watched = list(await session.scalars(
+        select(Material).where(Material.min_stock > 0, Material.id.not_in(waiting)).order_by(Material.code)))
+    stock, held = await balances(session, [material.id for material in watched], now)
+    materials = [material for material in watched
+                 if stock.get(material.id, ZERO) - held.get(material.id, ZERO) < material.min_stock]
+    if not materials:
+        return []
+    suppliers: dict[UUID, SupplierItem] = {}
+    for item in await session.scalars(
+        select(SupplierItem)
+        .where(SupplierItem.material_id.in_([material.id for material in materials]), SupplierItem.lead_time_days >= 0)
+        .order_by(SupplierItem.lead_time_days, SupplierItem.supplier_id)
+    ):
+        suppliers.setdefault(item.material_id, item)
+    drafts = []
+    for material in materials:
+        on_hand = stock.get(material.id, ZERO)
+        # Reservations above the stock are the orders' own shortage; they get their own purchase.
+        free = max(on_hand - held.get(material.id, ZERO), ZERO)
+        supplier = suppliers.get(material.id)
+        drafts.append(await draft_purchase(
+            session, material.id, material.min_stock - free, supplier,
+            reason=PurchaseReason(kind="low_stock", needed=material.min_stock, stock=on_hand, usable=free,
+                                  lead_time_days=supplier.lead_time_days if supplier else None),
+        ))
+    await notify_once(
+        session,
+        await alert_users(session, "materials.view"),
+        "purchase_drafted",
+        "Purchase drafted for low stock",
+        "Below minimum: " + "; ".join(
+            f"{material.code} has {max(stock.get(material.id, ZERO) - held.get(material.id, ZERO), ZERO).normalize():f} "
+            f"free, minimum {material.min_stock.normalize():f} {material.unit}" for material in materials) + ".",
+        "/materials?tab=shortages",
+        dedupe_key=f"low_stock:{drafts[0].id}",
+        actionable=True,
+    )
+    return drafts
 
 
 async def material_status(session: AsyncSession, order_id: UUID) -> MaterialStatusOut:
@@ -582,6 +688,7 @@ async def material_statuses(session, order_ids, now=None):
         own[hold.order_id, hold.material_id] += hold.quantity
         if hold.hold_type != 'firm' and hold.expires_at:
             expires[hold.order_id].append(hold.expires_at)
+    behind = await holds_behind(session, holds, stock)
     result = {}
     for order_id in order_ids:
         needs, warnings = [], []
@@ -590,7 +697,7 @@ async def material_statuses(session, order_ids, now=None):
             if needed is None:
                 continue
             available = max(stock.get(material.id, Decimal(0)) - total[material.id]
-                            + own[order_id, material.id], Decimal(0))
+                            + own[order_id, material.id] + behind.get((order_id, material.id), ZERO), Decimal(0))
             need, messages = material_need(material, needed, stock.get(material.id, ZERO), available,
                 own[order_id, material.id], suppliers.get(material.id), now, config['stock_count_warning_days'],
                 incoming=incoming[material.id], order_id=order_id)
