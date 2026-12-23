@@ -40,6 +40,10 @@ MIN_AREA = 12  # square metres
 MAX_WAY_POINTS = 2000  # the limit of OpenStreetMap itself, so a longer one is broken
 CACHE_SIZE, CACHE_SECONDS = 32, 3600
 
+BUSY = {429, 502, 503, 504}  # what the public map service answers when it is full, often for a few seconds only
+PAUSES = (2, 4, 8)  # seconds before each new try
+ONE_TRY = 20  # seconds
+
 NO_ANSWER = "The map service did not answer. Try again in a minute."
 BAD_ANSWER = "The map service sent an answer we cannot read. Try again in a minute."
 
@@ -69,6 +73,7 @@ GROUND_KINDS = {
 INDUSTRIAL = {"industrial", "warehouse", "factory", "manufacture", "hangar", "depot"}
 HOUSES = {"house", "detached", "semidetached_house", "terrace", "bungalow", "residential", "cabin", "hut"}
 
+logger = logging.getLogger(__name__)
 _cache: OrderedDict[tuple, tuple[float, Any]] = OrderedDict()
 _turn = asyncio.Lock()
 _next_request = 0.0
@@ -91,25 +96,40 @@ def _client() -> httpx.AsyncClient:
 
 
 async def _ask(seconds: float, method: str, url: str, **request: Any) -> Any:
+    """Asks again while the service is busy, for `seconds` in all."""
+    try:
+        async with asyncio.timeout(seconds):
+            for pause in (*PAUSES, None):
+                try:
+                    return await _ask_once(method, url, **request)
+                except httpx.HTTPError as error:
+                    # The address may hold the place somebody looked for, so only the host is logged.
+                    reason = getattr(getattr(error, "response", None), "status_code", type(error).__name__)
+                    logger.warning("map service %s failed: %s", httpx.URL(url).host, reason)
+                    if pause is None or (isinstance(reason, int) and reason not in BUSY):
+                        break
+                await asyncio.sleep(pause)
+    except TimeoutError:
+        logger.warning("map service %s failed: no answer in %s seconds", httpx.URL(url).host, seconds)
+    except (ValueError, RecursionError):
+        raise HTTPException(502, BAD_ANSWER) from None
+    raise HTTPException(503, NO_ANSWER)
+
+
+async def _ask_once(method: str, url: str, **request: Any) -> Any:
     global _next_request
     async with _turn:  # the map services allow one request per second
         await asyncio.sleep(max(0.0, _next_request - time.monotonic()))
         _next_request = time.monotonic() + 1
     body = bytearray()
-    try:
-        async with asyncio.timeout(seconds), _client() as client:
-            async with client.stream(method, url, timeout=seconds, **request) as response:
-                if response.status_code != 200:
-                    raise HTTPException(503, NO_ANSWER)
-                async for chunk in response.aiter_bytes():
-                    body += chunk
-                    if len(body) > MAX_BYTES:
-                        raise HTTPException(502, "There is too much on the map around this place. Try a point nearby.")
-        return await asyncio.to_thread(json.loads, body)
-    except (httpx.HTTPError, TimeoutError):
-        raise HTTPException(503, NO_ANSWER) from None
-    except (ValueError, RecursionError):
-        raise HTTPException(502, BAD_ANSWER) from None
+    async with _client() as client, client.stream(method, url, timeout=ONE_TRY, **request) as response:
+        if response.status_code != 200:
+            raise httpx.HTTPStatusError("refused", request=response.request, response=response)
+        async for chunk in response.aiter_bytes():
+            body += chunk
+            if len(body) > MAX_BYTES:
+                raise HTTPException(502, "There is too much on the map around this place. Try a point nearby.")
+    return await asyncio.to_thread(json.loads, body)
 
 
 def _remembered(key: tuple) -> Any:
@@ -137,7 +157,7 @@ async def search_places(query: str) -> list[SitePlace]:
     key = ("search", query.casefold())
     places = _remembered(key)
     if places is None:
-        found = await _ask(8, "GET", settings.map_search_url, params={"q": query, "format": "jsonv2", "limit": 6})
+        found = await _ask(12, "GET", settings.map_search_url, params={"q": query, "format": "jsonv2", "limit": 6})
         if not isinstance(found, list):
             raise HTTPException(502, BAD_ANSWER)
         places = []
@@ -162,10 +182,10 @@ async def load_area(latitude: float, longitude: float) -> SiteArea:
         ways = ['["building"]', f'["highway"~"^({"|".join(ROAD_KINDS)})$"]',
                 f'["railway"~"^({"|".join(sorted(RAILWAYS))})$"]', *grounds]
         # Overpass leaves out the member shapes of a relation unless it is asked for its whole body.
-        query = (f"[out:json][timeout:22];({''.join(f'way{tags}{near};' for tags in ways)});out tags geom;("
+        query = (f"[out:json][timeout:18];({''.join(f'way{tags}{near};' for tags in ways)});out tags geom;("
                  + "".join(f'relation["type"="multipolygon"]{tags}{near};' for tags in ['["building"]', *grounds])
                  + ");out body geom;")
-        answer = await _ask(25, "POST", settings.map_area_url, data={"data": query})
+        answer = await _ask(45, "POST", settings.map_area_url, data={"data": query})
         if not isinstance(answer, dict) or not isinstance(answer.get("elements"), list):
             raise HTTPException(502, BAD_ANSWER)
         if "error" in str(answer.get("remark", "")):  # it ran out of time and sent only a part

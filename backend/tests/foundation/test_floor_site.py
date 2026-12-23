@@ -40,6 +40,7 @@ def map_service(monkeypatch):
 
     monkeypatch.setattr(floor_map, "_client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(handle)))
     monkeypatch.setattr(floor_map, "_next_request", 0.0)
+    monkeypatch.setattr(floor_map, "PAUSES", (0, 0))
     floor_map._cache.clear()
     yield service
     floor_map._cache.clear()
@@ -200,8 +201,24 @@ async def test_bad_answers_become_a_clear_message(client, auth_headers, map_serv
     response = await client.post("/api/floor/site/area", json=POINT, headers=auth_headers("admin"))
     assert response.status_code == status
     assert response.json()["detail"].startswith("The map service ")
-    assert len(map_service.requests) == 1  # a redirect is not followed
+    busy = isinstance(answer, httpx.Response) and answer.status_code == 429
+    assert len(map_service.requests) == (3 if busy else 1)  # a redirect is not followed
     assert not floor_map._cache
+
+
+async def test_a_busy_map_service_is_asked_again(client, auth_headers, map_service, caplog):
+    answers = [httpx.Response(502, text="at capacity"), httpx.ConnectError("no route to 3.0555"), REAL]
+
+    async def busy_then_ready(request):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    map_service.answer = busy_then_ready
+    response = await client.post("/api/floor/site/area", json=POINT, headers=auth_headers("admin"))
+    assert response.status_code == 200 and response.json()["buildings"]
+    assert "overpass-api.de failed: 502" in caplog.text and "3.0555" not in caplog.text
 
 
 async def test_slow_broken_and_oversized_answers(client, auth_headers, map_service, monkeypatch):
