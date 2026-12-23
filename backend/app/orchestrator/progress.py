@@ -9,7 +9,6 @@ from sqlalchemy.orm import aliased
 
 from app.core.config import settings
 from app.models import (
-    FINISHING_STATES,
     AgentMessage,
     Approval,
     AuditLog,
@@ -28,9 +27,9 @@ from app.schemas.api import BlockerOut, MaterialStatusOut, OrderProgress, StageO
 
 from .read_models import material_statuses
 
-STAGES = ("po_review", "designing", "materials", "schedule", "simulation", "production")
-AGENTS = ("order", "planning", "material", "planning", "simulator", "plc")
-LABELS = dict(zip(STAGES, ("PO review", "Designing (DFM)", "Materials", "Schedule", "Simulation", "Production"), strict=True))
+STAGES = ("po_review", "designing", "materials", "schedule", "production")
+AGENTS = ("order", "planning", "material", "planning", "plc")
+LABELS = dict(zip(STAGES, ("PO review", "Designing (DFM)", "Materials", "Schedule", "Production"), strict=True))
 STATE_STAGE = {
     "RECEIVED": "po_review",
     "EXTRACTED": "po_review",
@@ -51,7 +50,7 @@ STATE_STAGE = {
     "REPLY_DRAFTED": "schedule",
     "CUSTOMER_REPLIED": "production",
     "IN_PRODUCTION": "production",
-    "FINAL_CHECK": "production",
+    "FINAL_CHECK": "production",  # old steps, still in the history of some orders
     "READY_TO_DELIVER": "production",
     "COMPLETED": "production",
 }
@@ -317,7 +316,6 @@ def project(fact, now=None):
         key: StageOut(key=key, agent=agent, state="pending", summary="Not started", visits=0, updated_at=None)
         for key, agent in zip(STAGES, AGENTS, strict=True)
     }
-    stages["simulation"].state, stages["simulation"].summary = "not_required", "Optional · not run"
     history = [entry for entry in fact.audits if entry.action == "state_changed"]
     previous_stage = None
     for entry in history:
@@ -331,8 +329,6 @@ def project(fact, now=None):
                 previous_stage = key
     reached = STAGES.index(current) if current else -1
     for index, key in enumerate(STAGES):
-        if key == "simulation":
-            continue
         if index < reached or outcome == "completed":
             stages[key].state, stages[key].summary = "done", "Completed"
             stages[key].visits = max(stages[key].visits, 1)
@@ -449,15 +445,6 @@ def project(fact, now=None):
         if order.status == "SCHEDULE_BLOCKED":
             block("schedule_prerequisite", "schedule",
                   " ".join(meta.get("schedule_blockers") or ["Review the schedule prerequisites."]))
-        if order.status == "FINAL_CHECK":
-            block("final_check_waiting", "production",
-                  "Machines are finished. Count the good and rejected parts.", state="waiting")
-        if order.status == "READY_TO_DELIVER" and not meta.get("fully_delivered"):
-            block("delivery_waiting", "production", "Checked. Record each delivery to the customer.", state="waiting")
-        if order.status in FINISHING_STATES and any(need.needed > 0 for need in fact.material.needs):
-            block("material_use_unrecorded", "production",
-                  "The store has not recorded the material used. The order cannot complete without it.",
-                  state="waiting")
         if order.status == "WAITING_CUSTOMER":
             block("customer_answer_waiting", "schedule", "Waiting for the customer answer.", state="waiting")
         if fact.replies:
@@ -769,19 +756,8 @@ async def actions_for(session, fact, user, progress):
             and has(user, "orders.manage")
         ):
             add("retry", "Retry the failed step", base + "/retry")
-        if has(user, "orders.manage") or has(user, "orders.cancel") and order.status not in (
-            "IN_PRODUCTION", *FINISHING_STATES
-        ):
+        if has(user, "orders.manage") or has(user, "orders.cancel") and order.status != "IN_PRODUCTION":
             add("cancel", "Cancel order", base + "/cancel", reason=True)
-        if stage == "schedule" and has(user, "simulator.use"):
-            add(
-                "open_simulator",
-                "Open optional simulator",
-                "/sim-lines",
-                key="simulation",
-                method="GET",
-                link="/line-simulator",
-            )
     if fact.message and fact.message.status == "draft" and has(user, "orders.review"):
         from app.mail.outbound import gmail_ready
 

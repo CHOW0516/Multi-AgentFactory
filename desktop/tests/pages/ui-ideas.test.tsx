@@ -74,16 +74,8 @@ describe("orders search", () => {
 
 describe("diagrams", () => {
   it("fills the steps before the current stage and marks the current one", () => {
-    const view = render(<StageTrack status="WAITING_APPROVAL" stage={{ current_stage: "schedule", state: "waiting", label: "", blocker: null }} />);
-    expect([...view.container.querySelectorAll("i")].map((step) => step.dataset.stageState)).toEqual(["done", "done", "done", "waiting", "pending", "pending", "pending"]);
-  });
-  it("shows the final check and the delivery as steps after production", () => {
-    const stage = { current_stage: "production" as const, state: "waiting" as const, label: "", blocker: null };
-    const states = (status: "IN_PRODUCTION" | "FINAL_CHECK" | "READY_TO_DELIVER") =>
-      [...render(<StageTrack status={status} stage={stage} />).container.querySelectorAll("i")].slice(4).map((step) => step.dataset.stageState);
-    expect(states("IN_PRODUCTION")).toEqual(["waiting", "pending", "pending"]);
-    expect(states("FINAL_CHECK")).toEqual(["done", "waiting", "pending"]);
-    expect(states("READY_TO_DELIVER")).toEqual(["done", "done", "waiting"]);
+    const view = render(<StageTrack stage={{ current_stage: "schedule", state: "waiting", label: "", blocker: null }} />);
+    expect([...view.container.querySelectorAll("i")].map((step) => step.dataset.stageState)).toEqual(["done", "done", "done", "waiting", "pending"]);
   });
   it("shows how much material is short and when it arrives", () => {
     const need = { material_id: "m", material_code: "SS-1", material_name: "Steel", unit: "sheet", needed: "14", available: "4", held: "4", short: "10", arrives: "2026-12-28", last_counted_at: null };

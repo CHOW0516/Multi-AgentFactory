@@ -17,14 +17,13 @@ import { Timeline } from "./Timeline";
 import { DesignReview } from "./DesignReview";
 import { MaterialSummary } from "./MaterialSummary";
 
-export const STAGE_KEYS: StageKey[] = ["po_review", "designing", "materials", "schedule", "simulation", "production"];
+export const STAGE_KEYS: StageKey[] = ["po_review", "designing", "materials", "schedule", "production"];
 
 export const STAGE_LABELS: Record<StageKey, string> = {
   po_review: "PO review",
   designing: "Designing (DFM)",
   materials: "Materials",
   schedule: "Schedule",
-  simulation: "Simulation",
   production: "Production",
 };
 
@@ -32,7 +31,6 @@ export const STAGE_AGENT_NAMES: Record<StageAgent, string> = {
   order: "Order",
   material: "Material",
   planning: "Planning",
-  simulator: "Simulator",
   plc: "PLC",
 };
 
@@ -43,13 +41,11 @@ export const STAGE_STATE_LABELS: Record<StageState, string> = {
   waiting: "Needs a person",
   blocked: "Blocked",
   failed: "Failed",
-  not_required: "Optional · not run",
+  not_required: "Not needed",
 };
 
 function stageStateLabel(stage: StageOut): string {
-  return stage.key === "designing" && stage.state === "not_required"
-    ? stage.summary
-    : STAGE_STATE_LABELS[stage.state];
+  return stage.state === "not_required" && stage.summary ? stage.summary : STAGE_STATE_LABELS[stage.state];
 }
 
 export const STAGE_STATE_ICONS: Record<StageState, string> = {
@@ -87,7 +83,7 @@ export function defaultSelectedStage(progress: OrderProgressModel): StageKey {
 
 function defaultStageExplanation(stage: StageOut, historyAvailable: boolean, t: (k: string) => string): string {
   if (stage.summary) return stage.summary;
-  if (stage.state === "not_required") return t("Optional · not run");
+  if (stage.state === "not_required") return t("Not needed");
   if (stage.state === "pending") return historyAvailable ? t("Not started yet.") : t("No recorded history for this stage.");
   if (stage.state === "done") return t("Completed.");
   if (stage.state === "active") return t("In progress.");

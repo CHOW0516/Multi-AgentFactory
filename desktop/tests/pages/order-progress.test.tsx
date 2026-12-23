@@ -58,7 +58,7 @@ afterEach(() => {
 describe("OrderProgress across all 7 contract fixtures", () => {
   const names = Object.keys(PROGRESS_FIXTURES) as ProgressFixtureName[];
 
-  it.each(names)("renders fixture %s strictly from server progress without inferring simulation", (name) => {
+  it.each(names)("renders fixture %s strictly from server progress", (name) => {
     logInAs("manager");
     const order = makeOrder(name);
     const fixture = PROGRESS_FIXTURES[name];
@@ -66,16 +66,10 @@ describe("OrderProgress across all 7 contract fixtures", () => {
 
     // All stages appear in workflow order.
     const tabs = screen.getAllByRole("tab");
-    expect(tabs).toHaveLength(6);
+    expect(tabs).toHaveLength(5);
     expect(tabs.map((tab) => tab.getAttribute("data-stage-key"))).toEqual([
-      "po_review", "designing", "materials", "schedule", "simulation", "production",
+      "po_review", "designing", "materials", "schedule", "production",
     ]);
-
-    // Simulation is strictly "Optional · not run" for not_required (never Done/Skipped)
-    const simTab = screen.getByTestId("stage-tab-simulation");
-    expect(simTab).toHaveAttribute("data-stage-state", "not_required");
-    expect(simTab).toHaveTextContent("Optional · not run");
-    expect(simTab).not.toHaveTextContent(/Done|Skipped/i);
 
     // Freshness timestamp is displayed
     expect(screen.getByTestId("order-progress-freshness")).toHaveTextContent(/Data as of/);
@@ -128,17 +122,17 @@ describe("OrderProgress across all 7 contract fixtures", () => {
     const scheduleTab = screen.getByTestId("stage-tab-schedule");
     scheduleTab.focus();
     fireEvent.keyDown(scheduleTab, { key: "ArrowRight" });
-    expect(screen.getByTestId("stage-tab-simulation")).toHaveFocus();
-    expect(screen.getByTestId("stage-tab-simulation")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("stage-tab-production")).toHaveFocus();
+    expect(screen.getByTestId("stage-tab-production")).toHaveAttribute("aria-selected", "true");
 
-    fireEvent.keyDown(screen.getByTestId("stage-tab-simulation"), { key: "Home" });
+    fireEvent.keyDown(screen.getByTestId("stage-tab-production"), { key: "Home" });
     expect(screen.getByTestId("stage-tab-po_review")).toHaveFocus();
 
     fireEvent.keyDown(screen.getByTestId("stage-tab-po_review"), { key: "End" });
     expect(screen.getByTestId("stage-tab-production")).toHaveFocus();
 
     fireEvent.keyDown(screen.getByTestId("stage-tab-production"), { key: "ArrowLeft" });
-    expect(screen.getByTestId("stage-tab-simulation")).toHaveFocus();
+    expect(screen.getByTestId("stage-tab-schedule")).toHaveFocus();
   });
 
   it("uses vertical orientation below 760px", () => {

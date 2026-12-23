@@ -188,7 +188,7 @@ function DeliveryRiskCard({ ordersQuery }: { ordersQuery: ReturnType<typeof useO
                     <span className="ops-row-main">
                       <Link className="ops-row-link mono" to={`/orders/${order.id}`}><strong>{order.order_number}</strong></Link>
                       <small>{order.customer_name ?? t("Customer")}</small>
-                      {order.stage?.current_stage ? <StageTrack stage={order.stage} status={order.status} /> : null}
+                      {order.stage?.current_stage ? <StageTrack stage={order.stage} /> : null}
                     </span>
                     <DaysLeft date={target} />
                   </li>

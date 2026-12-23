@@ -274,7 +274,6 @@ export function mockProgressForOrder(order: OrderDetail): { progress: OrderProgr
           { key: "designing", agent: "planning", state: "pending", summary: "", visits: 0, updated_at: null },
           { key: "materials", agent: "material", state: "pending", summary: "", visits: 0, updated_at: null },
           { key: "schedule", agent: "planning", state: "pending", summary: "", visits: 0, updated_at: null },
-          { key: "simulation", agent: "simulator", state: "not_required", summary: "Optional · not run", visits: 0, updated_at: null },
           { key: "production", agent: "plc", state: "pending", summary: "", visits: 0, updated_at: null },
         ],
         blockers: [{ code: "fields_need_review", stage: "po_review", message: "2 extracted fields need a check.", owner: "person", evidence: { flagged: 2 } }],
@@ -296,7 +295,6 @@ export function mockProgressForOrder(order: OrderDetail): { progress: OrderProgr
           { key: "designing", agent: "planning", state: "not_required", summary: "No DFM record for this order.", visits: 0, updated_at: null },
           { key: "materials", agent: "material", state: "done", summary: "Material held", visits: 1, updated_at: order.created_at },
           { key: "schedule", agent: "planning", state: "waiting", summary: "Counter-offer sent to customer", visits: 1, updated_at: order.created_at },
-          { key: "simulation", agent: "simulator", state: "not_required", summary: "Optional · not run", visits: 0, updated_at: null },
           { key: "production", agent: "plc", state: "pending", summary: "", visits: 0, updated_at: null },
         ],
         blockers: [{ code: "customer_answer_waiting", stage: "schedule", message: "Waiting for customer answer on the counter-offer.", owner: "person", evidence: {} }],
@@ -324,7 +322,6 @@ export function mockProgressForOrder(order: OrderDetail): { progress: OrderProgr
           { key: "designing", agent: "planning", state: "pending", summary: "", visits: 0, updated_at: null },
           { key: "materials", agent: "material", state: "pending", summary: "", visits: 0, updated_at: null },
           { key: "schedule", agent: "planning", state: "pending", summary: "", visits: 0, updated_at: null },
-          { key: "simulation", agent: "simulator", state: "not_required", summary: "Optional · not run", visits: 0, updated_at: null },
           { key: "production", agent: "plc", state: "pending", summary: "", visits: 0, updated_at: null },
         ],
         blockers: [],
@@ -345,7 +342,6 @@ export function mockProgressForOrder(order: OrderDetail): { progress: OrderProgr
           { key: "designing", agent: "planning", state: "not_required", summary: "No DFM record for this order.", visits: 0, updated_at: null },
           { key: "materials", agent: "material", state: order.status === "VERIFIED" ? "active" : "done", summary: "", visits: 1, updated_at: order.created_at },
           { key: "schedule", agent: "planning", state: order.status === "MATERIAL_CHECKED" ? "active" : "pending", summary: "", visits: order.status === "MATERIAL_CHECKED" ? 1 : 0, updated_at: order.status === "MATERIAL_CHECKED" ? order.created_at : null },
-          { key: "simulation", agent: "simulator", state: "not_required", summary: "Optional · not run", visits: 0, updated_at: null },
           { key: "production", agent: "plc", state: "pending", summary: "", visits: 0, updated_at: null },
         ],
         blockers: [],
@@ -390,7 +386,7 @@ export function mockFixtureOrder(name: ProgressFixtureName): OrderDetail {
 function mockStageForState(state: OrderState): StageKey {
   if (["RECEIVED", "EXTRACTED", "NEEDS_FIELD_CHECK", "SENDER_REVIEW"].includes(state)) return "po_review";
   if (["VERIFIED", "MATERIAL_CHECKED"].includes(state)) return "materials";
-  if (["IN_PRODUCTION", "FINAL_CHECK", "READY_TO_DELIVER", "COMPLETED"].includes(state)) return "production";
+  if (["IN_PRODUCTION", "COMPLETED"].includes(state)) return "production";
   return "schedule";
 }
 

@@ -41,14 +41,6 @@
     "updated_at": null
    },
    {
-    "key": "simulation",
-    "agent": "simulator",
-    "state": "not_required",
-    "summary": "",
-    "visits": 0,
-    "updated_at": null
-   },
-   {
     "key": "production",
     "agent": "plc",
     "state": "pending",

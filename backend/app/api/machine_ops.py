@@ -105,7 +105,7 @@ async def output(
 ):
     machine = await find_machine(session, machine_id)
     if machine.data_source == "plc":
-        raise HTTPException(409, "The PLC counts this machine. Record rejected parts in the order's final check.")
+        raise HTTPException(409, "The PLC counts this machine.")
     now = datetime.now(UTC)
     slot = await slot_for(session, machine_id, now)
     if slot is None or (body.order_id and slot.order_id != body.order_id):

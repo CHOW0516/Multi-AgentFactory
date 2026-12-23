@@ -27,11 +27,7 @@ stateDiagram-v2
     CONFIRMED --> REPLY_DRAFTED: Draft customer reply
     REPLY_DRAFTED --> CUSTOMER_REPLIED: Sales approves and Gmail confirms send
     CUSTOMER_REPLIED --> IN_PRODUCTION: Positive machine output or completed slot
-    IN_PRODUCTION --> FINAL_CHECK: Every slot has its full count
-    FINAL_CHECK --> READY_TO_DELIVER: Good parts cover every order line
-    READY_TO_DELIVER --> FINAL_CHECK: A check is taken back
-    READY_TO_DELIVER --> COMPLETED: Everything delivered and material recorded
-    FINAL_CHECK --> COMPLETED: Manager closes with fewer parts
+    IN_PRODUCTION --> COMPLETED: Every slot has its full count
 ```
 
 ## Workflow recovery and decisions
@@ -39,7 +35,7 @@ stateDiagram-v2
 - A row lock on the order serializes decisions, result application, retries, and state changes for that order. The workflow persists the next action and attempt metadata before dispatch. On restart it recovers a logged task ID when necessary and retains the task deadline. Results must match the current attempt and the task they reply to.
 - An unanswered or failed task is retried up to `TASK_MAX_ATTEMPTS`, then the workflow records `FAILED` and notifies managers and administrators. Agent actions must be idempotent because a timeout can occur after an agent has already performed its work. The audit log retains state changes and decisions. Live events are staged in the same transaction and delivered at least once.
 - Each active approval accepts one decision. Questions leave the approval open. The manager's configured backup can decide once escalation has been sent. Rechecking collects changes from both Material and Planning. A follow-up pack displays those changes. A revised order waits for the previous order's release tasks. A machine outage requests new options for the orders Planning reports as affected.
-- Dates used for approval reminders and escalation come from the effective business settings. After all locked slots have a full output count or are marked done, the order moves to `FINAL_CHECK` and its machine time is freed. People then record good and rejected parts, the material really used, and each delivery (`orchestrator/fulfilment.py`). A PLC counter includes bad parts, so a machine count never completes an order. Material not recorded blocks completion, never a delivery.
+- Dates used for approval reminders and escalation come from the effective business settings. After all locked slots have a full output count or are marked done, the planned material is taken out of stock and the order is completed (`orchestrator/finish.py`). The store can correct the amount afterwards. Quality checks and delivery happen outside the app. `FINAL_CHECK` and `READY_TO_DELIVER` were removed in migration 0021; an order still in one of them is completed on the next tick.
 
 ## API and reporting
 
