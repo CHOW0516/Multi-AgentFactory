@@ -11,6 +11,7 @@ export type Language = keyof typeof languages;
 export type ChatLanguage = Language | "auto";
 const locales: Record<Language, string> = { en: "en-GB", "zh-Hans": "zh-Hans-MY", ms: "ms-MY" };
 const storageKey = "factory-language";
+const loginChoiceKey = "factory-language-chosen-at-login";
 const messages = new Map(translations.trim().split("\n").map((line) => {
   const [key, chinese, malay] = line.trimEnd().split("\t");
   return [key, { "zh-Hans": chinese, ms: malay }] as const;
@@ -36,6 +37,21 @@ export const useLocale = create<{
     set({ language });
   },
 }));
+
+/** The account is not known yet on the login page, so remember that this choice still has to be saved to it. */
+export function chooseLanguageAtLogin(language: Language) {
+  useLocale.getState().select(language);
+  try { localStorage.setItem(loginChoiceKey, language); } catch { /* storage blocked */ }
+}
+
+/** The language chosen on the login page, returned once. Null when nobody touched the choice. */
+export function takeLanguageChosenAtLogin(): Language | null {
+  try {
+    const chosen = localStorage.getItem(loginChoiceKey);
+    localStorage.removeItem(loginChoiceKey);
+    return chosen && chosen in languages ? chosen as Language : null;
+  } catch { return null; }
+}
 
 export function formatLocale(language = useLocale.getState().language) {
   return locales[language];

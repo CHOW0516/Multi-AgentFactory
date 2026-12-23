@@ -5,7 +5,7 @@ import { ApiError, apiFetch } from "../../api/client";
 import type { TokenResponse } from "../../api/types";
 import { useAuthStore } from "../../shell/auth-store";
 import logo from "../../shell/logo.svg";
-import { formatLocale, languages, useLocale, useText, type Language } from "../../i18n/locale";
+import { chooseLanguageAtLogin, formatLocale, languages, useLocale, useText, type Language } from "../../i18n/locale";
 import { WalkingPing } from "./WalkingPing";
 import "./login.css";
 
@@ -23,7 +23,7 @@ function PanelClock() {
 
 function LanguageKnob() {
   const t = useText();
-  const { language, select } = useLocale();
+  const language = useLocale((state) => state.language);
   const nextLanguage = languageCodes[(languageCodes.indexOf(language) + 1) % languageCodes.length];
   return (
     <div className="login-knob" role="radiogroup" aria-labelledby="login-language" data-language={language}>
@@ -31,12 +31,12 @@ function LanguageKnob() {
       {languageCodes.map((code) => (
         <label key={code} data-mark={code} lang={code}>
           <input type="radio" name="app-language" className="sr-only" aria-label={languages[code]} value={code}
-            checked={language === code} onChange={() => select(code)} />
+            checked={language === code} onChange={() => chooseLanguageAtLogin(code)} />
           <span aria-hidden="true">{knobMarks[code]}</span>
         </label>
       ))}
       {/* A mouse shortcut only: the radio buttons above already serve the keyboard and screen readers. */}
-      <div className="login-knob-dial" aria-hidden="true" onClick={() => select(nextLanguage)} />
+      <div className="login-knob-dial" aria-hidden="true" onClick={() => chooseLanguageAtLogin(nextLanguage)} />
     </div>
   );
 }
