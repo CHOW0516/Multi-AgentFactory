@@ -226,7 +226,9 @@ async def load_facts(session, orders, now=None):
     by_entity = {str(key): value for key, value in facts.items()}
     for audit in await session.scalars(
         select(AuditLog)
-        .where(AuditLog.entity.in_(("order", "orders")), AuditLog.entity_id.in_(by_entity))
+        .where(AuditLog.entity.in_(("order", "orders")), AuditLog.entity_id.in_(by_entity),
+               # The only history used below. Plan entries are large and would dominate the page's data transfer.
+               AuditLog.action.in_(("state_changed", "check_and_hold")))
         .order_by(AuditLog.created_at, AuditLog.id)
     ):
         fact = by_entity[audit.entity_id]

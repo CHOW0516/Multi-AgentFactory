@@ -7,7 +7,7 @@
 
 /* A step: the 3D object on the left, what to decide on the right. */
 .order-step { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
-.order-step > .stage-panel:only-child { grid-column: 1 / -1; }
+.order-step > .stage-panel:only-child, .order-step > .dfm-stage-panel { grid-column: 1 / -1; }
 .order-step > .solid-picture, .step-side { position: sticky; top: 0; }
 .step-side { display: grid; justify-items: center; gap: var(--space-2); }
 .step-side > * { width: 100%; }
@@ -366,21 +366,26 @@
 .dfm-match-choice { display: flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer; }
 .dfm-match-text { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .dfm-match > .button { flex: none; }
-.dfm-drawing h4 { margin: 0; }
+.dfm-layout { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.dfm-drawing { min-width: 0; padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); }
+.dfm-drawing h4, .dfm-drawing-empty, .dfm-section h3 { margin: 0; }
 .dfm-drawing input[type="file"] { max-width: 100%; }
 .dfm-drawing-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.dfm-drawing-controls > .themed-select { flex: 1 1 190px; }
-.dfm-drawing summary { width: fit-content; margin-bottom: 4px; color: var(--color-accent); cursor: pointer; }
-.dfm-review-fields { display: grid; grid-template-columns: minmax(110px, 190px) minmax(0, 1fr); align-items: end; gap: 5px 16px; }
-.dfm-review-fields > .dfm-check { min-height: 36px; align-self: end; }
-.dfm-revision-hint { grid-column: 1 / -1; }
+.dfm-drawing-controls > .themed-select { flex: 1 1 190px; min-width: 0; }
+.dfm-drawing .pdf-viewer { display: block; height: clamp(300px, 56vh, 600px); }
+.dfm-review-fields { display: grid; gap: 5px; }
+.dfm-review-fields > .field { max-width: 190px; }
+.dfm-details { min-width: 0; }
+.dfm-section { border-top: 1px solid var(--color-border); padding-top: var(--space-4); }
 .dfm-note { display: grid; align-content: start; gap: 5px; }
 .dfm-table-scroll { max-width: 100%; overflow-x: auto; }
 .dfm-check { display: flex; align-items: center; gap: 8px; }
 .dfm-check > input { flex: none; }
 .dfm-problems { margin: 0; padding-inline-start: 20px; }
 
-@media (max-width: 480px) {
-  .dfm-review-fields { grid-template-columns: minmax(0, 1fr); }
-  .dfm-revision-hint { grid-row: 2; }
+@media (max-width: 1050px) {
+  .dfm-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 850px) {
+  .dfm-layout { grid-template-columns: minmax(0, 1fr); }
 }

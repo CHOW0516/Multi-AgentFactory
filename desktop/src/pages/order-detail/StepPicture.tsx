@@ -5,7 +5,7 @@ import { SolidPicture } from "../../solid/SolidPicture";
 import type { OrderFacts } from "../../solid/step-objects";
 import { STAGE_LABELS } from "./OrderProgress";
 
-export function StepPicture({ stage, facts }: { stage: StageKey; facts: OrderFacts }) {
+export function StepPicture({ stage, facts }: { stage: Exclude<StageKey, "designing">; facts: OrderFacts }) {
   const t = useText();
   return (
     <SolidPicture label={t("{stage} in 3D", { stage: t(STAGE_LABELS[stage]) })} contents={`${stage} ${JSON.stringify(facts)}`}
