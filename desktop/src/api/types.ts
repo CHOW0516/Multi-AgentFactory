@@ -69,7 +69,12 @@ export interface PurchaseRequestOut {
   created_at?: IsoDateTime | null; sent_at?: IsoDateTime | null; expected_on?: IsoDate | null; received_at?: IsoDateTime | null; received_quantity?: DecimalString | null;
   material_code?: string | null; material_unit?: string | null; supplier_name?: string | null; order_number?: string | null;
   expected_arrival?: IsoDate | null; arrival_is_estimate?: boolean; is_late?: boolean;
-  arrival_if_sent_today?: IsoDate | null; made_by?: string | null;
+  arrival_if_sent_today?: IsoDate | null; made_by?: string | null; reason?: PurchaseReason | null;
+}
+/** The numbers the material agent saw when it drafted a purchase. */
+export interface PurchaseReason {
+  kind: "order" | "low_stock"; needed: DecimalString; stock: DecimalString; usable: DecimalString;
+  already_ordered: DecimalString; lead_time_days: number | null;
 }
 export interface PurchaseRequestIn { material_id: Uuid; supplier_id?: Uuid | null; order_id?: Uuid | null; quantity: DecimalString | number; needed_by?: IsoDate | null; send?: boolean; expected_on?: IsoDate | null }
 export interface SupplierChoice { supplier_id: Uuid; supplier_name: string; lead_time_days: number; unit_price: DecimalString | null }
@@ -240,6 +245,8 @@ export interface AiImpactOut {
   verified_huddles: number;
   huddles_resolved_conflicts: number;
   plc_profiles_learned: number;
+  /** [right, total] in the last 90 days */
+  track_record?: Record<"finish_dates" | "plans_followed" | "po_fields", [number, number]>;
   plc_drift_alerts: number;
   factory_memories_count: number;
 }

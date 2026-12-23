@@ -3,7 +3,7 @@ from statistics import mean
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 
 from app.agents.monitoring.energy import daily_energy
@@ -19,6 +19,7 @@ from app.models import (
     LlmCall,
     Machine,
     Order,
+    PlanOption,
     PurchaseRequest,
     ScheduleSlot,
     WorkflowRun,
@@ -253,6 +254,30 @@ async def machines_chart(session, name, start, end, now):
     ]
 
 
+TRACK_RECORD_DAYS = 90
+
+
+async def track_record(session, now) -> dict:
+    """How often the agents were right in the last 90 days: [right, total] per kind, from what really happened."""
+    since = now - timedelta(days=TRACK_RECORD_DAYS)
+    finished = await session.execute(
+        select(Order.completed_at, PlanOption.finish_date)
+        .join(PlanOption, PlanOption.order_id == Order.id)
+        .where(Order.status == "COMPLETED", Order.completed_at >= since, PlanOption.status == "chosen")
+    )
+    dates = [local_date(done) <= planned for done, planned in finished]
+    followed = list(await session.scalars(
+        select(and_(Approval.decision.in_(("approve", "choose_option")), PlanOption.is_recommended.is_(True)))
+        .select_from(Approval).outerjoin(PlanOption, PlanOption.id == Approval.chosen_option_id)
+        .where(Approval.status == "decided", Approval.decided_at >= since)
+    ))
+    fields = [unchanged for _, unchanged in await corrections(session, since, now)]
+    return {
+        name: [sum(map(bool, results)), len(results)]
+        for name, results in (("finish_dates", dates), ("plans_followed", followed), ("po_fields", fields))
+    }
+
+
 @router.get("/dashboard/ai-impact")
 async def ai_impact(
     session=Depends(get_session),
@@ -313,6 +338,7 @@ async def ai_impact(
         "plc_profiles_learned": len(profiles),
         "plc_drift_alerts": drifting,
         "factory_memories_count": int(memories),
+        "track_record": await track_record(session, datetime.now(UTC)),
     }
 
 

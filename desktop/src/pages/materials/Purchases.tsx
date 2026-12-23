@@ -4,9 +4,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../../api/client";
-import type { MaterialOut, MaterialSupplyOut, OrderNeed, PurchaseRequestIn, PurchaseRequestOut } from "../../api/types";
+import type { MaterialOut, MaterialSupplyOut, OrderNeed, PurchaseReason, PurchaseRequestIn, PurchaseRequestOut } from "../../api/types";
 import { DataTable, type Column } from "../../components/DataTable";
 import { DatePicker } from "../../components/DatePicker";
+import { Dialog } from "../../components/Dialog";
 import { addDays, formatDate, formatMoney, todayIso } from "../../components/format";
 import { Select } from "../../components/Select";
 import { useCan } from "../../components/roles";
@@ -186,6 +187,41 @@ export function OrderMoreForm({ material, supply, onDone }: { material: Material
   );
 }
 
+/** Why Ping wants to buy this: the need against what was usable, with the numbers it saw when it drafted the purchase. */
+function PurchaseWhy({ request, onClose }: { request: PurchaseRequestOut & { reason: PurchaseReason }; onClose: () => void }) {
+  const t = useText();
+  const { reason } = request;
+  const unit = request.material_unit ?? "";
+  const needed = Number(reason.needed);
+  const forOthers = Math.max(Number(reason.stock) - Number(reason.usable), 0);
+  const isOrder = reason.kind === "order";
+  return (
+    <Dialog open title={t("Why Ping wants to order {quantity} {unit} of {code}", { quantity: amount(request.quantity), unit, code: request.material_code ?? "" })}
+      onClose={onClose} testId="purchase-why" footer={<button type="button" className="button" onClick={onClose}>{t("Close")}</button>}>
+      <div className="stack">
+        <SupplyRow label={t("Need")} scale={needed} unit={unit} parts={[
+          isOrder ? { kind: "orders", label: t("Needed by {order}", { order: request.order_number ?? "" }), value: needed }
+            : { kind: "minimum", label: t("Minimum"), value: needed },
+        ]} />
+        <SupplyRow label={t("Have")} scale={needed} unit={unit} parts={[
+          { kind: "free", label: t("Usable"), value: Number(reason.usable) },
+          { kind: "coming", label: t("Already ordered"), value: Number(reason.already_ordered) },
+          { kind: "short", label: t("To order"), value: Number(request.quantity) },
+        ]} />
+        <dl className="purchase-why-facts">
+          <dt>{t("In stock")}</dt>
+          <dd>{amount(reason.stock)} {unit}{forOthers > 0 ? ` · ${t("{quantity} {unit} reserved for other orders", { quantity: amount(forOthers), unit })}` : ""}</dd>
+          {request.needed_by ? <><dt>{t("Needed by")}</dt><dd>{formatDate(request.needed_by)}</dd></> : null}
+          <dt>{t("Supplier")}</dt>
+          <dd>{request.supplier_name ?? t("No supplier")}{request.supplier_name && reason.lead_time_days !== null
+            ? ` · ${t("fastest, {days} days", { days: reason.lead_time_days })}` : ""}</dd>
+        </dl>
+        <p className="small muted">{t("Numbers from {date}, when Ping drafted this. Nothing is ordered until a person approves it.", { date: formatDate(request.created_at) })}</p>
+      </div>
+    </Dialog>
+  );
+}
+
 type Editing = { id: string; kind: "date" | "receive" | "cancel"; value: string; supplierId?: string } | null;
 
 export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetry }: {
@@ -196,6 +232,7 @@ export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetr
   const canEdit = useCan("materials.manage");
   const canSeeOrders = useCan("orders.view");
   const [editing, setEditing] = useState<Editing>(null);
+  const [explained, setExplained] = useState<(PurchaseRequestOut & { reason: PurchaseReason }) | null>(null);
   const draft = editing?.kind === "date" ? requests.find(row => row.id === editing.id && row.status === "draft") : undefined;
   const missingSupplier = draft && !draft.supplier_id ? draft.material_id : undefined;
   const supply = useQuery({
@@ -293,6 +330,15 @@ export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetr
         {request.received_quantity && Number(request.received_quantity) !== Number(request.quantity)
           ? <span className="small muted"> ({t("got")} {amount(request.received_quantity)})</span> : null}</span>
     ), sortValue: (request) => Number(request.quantity) },
+    { key: "why", header: "Why", hidden: !requests.some((request) => request.reason), render: (request) => {
+      const { reason } = request;
+      return reason ? (
+        <button type="button" className="link-button" onClick={() => setExplained({ ...request, reason })}>
+          {t(reason.kind === "order" ? "Needs {needed}, has {usable}" : "Minimum {needed}, has {usable}",
+            { needed: amount(reason.needed), usable: amount(reason.usable) })}
+        </button>
+      ) : "—";
+    } },
     { key: "order", header: "For order", render: (request) => !request.order_number ? "—"
       : canSeeOrders ? <Link className="nowrap" to={`/orders/${request.order_id}`}>{request.order_number}</Link> : request.order_number },
     { key: "needed", header: "Needed by", render: (request) => formatDate(request.needed_by), sortValue: (request) => request.needed_by ?? "9999" },
@@ -313,6 +359,7 @@ export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetr
     <>
       <DataTable columns={columns} rows={requests} rowKey={(request) => request.id} isLoading={isLoading} error={error}
         onRetry={onRetry} emptyText={t("No purchases yet. Ping drafts one here when an order is short, or press Order more.")} caption={t("Purchase history")} />
+      {explained ? <PurchaseWhy request={explained} onClose={() => setExplained(null)} /> : null}
       {act.isError ? <p className="error-text" role="alert">{t("Could not save:")} {act.error.message}</p> : null}
     </>
   );

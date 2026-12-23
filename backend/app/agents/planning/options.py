@@ -17,6 +17,8 @@ HOUR = Decimal(3600)
 # Reasons for having no plan. orchestrator/no_plan.py turns them into a cause and a fix for people.
 NO_LEAD_TIME = "a material shortage has no supplier lead time"
 NO_WORK_LEFT = "no unstarted locked work remains to reschedule"
+# Giving up more spare time than this for cheaper electricity is a choice for a person, so it is never recommended.
+MAX_DAYS_LATER_TO_SAVE = 1
 OUT_OF_TIME = "the solver reached its time limit"
 
 
@@ -156,6 +158,7 @@ class Candidate:
     recommended: bool = False
     energy_kwh: Decimal | None = None
     energy_cost: Decimal | None = None
+    days_later: int = 0  # cheaper_energy only: finishes this many days after the normal plan
     energy_saving: Decimal | None = None  # cheaper_energy only: saved compared with the normal plan
     adaptive_notes: list[str] | None = None
 
@@ -448,9 +451,13 @@ def propose(
             reasons["cheaper_energy"] = "keeping heavy machines out of peak hours does not save money here"
         elif cheaper is not None:
             cheaper.energy_saving = normal_cost - cheaper.energy_cost
+            cheaper.days_later = (cheaper.finish_date - delay.finish_date).days
         elif reasons.get("cheaper_energy") == "no feasible schedule was found in the planning window":
             reasons["cheaper_energy"] = "there is not enough off-peak shift time before the due date"
-    meets = [option for option in options if scenario.due_date and option.finish_date <= scenario.due_date]
+    meets = [
+        option for option in options
+        if scenario.due_date and option.finish_date <= scenario.due_date and option.days_later <= MAX_DAYS_LATER_TO_SAVE
+    ]
     if meets:
         winner = min(
             meets, key=lambda option: (option.total_cost, option.finish, option.kind != "as_requested")

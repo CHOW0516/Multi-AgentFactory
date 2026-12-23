@@ -1,6 +1,6 @@
 """Energy cost on plan options and the cheaper-energy option."""
 
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -124,6 +124,18 @@ async def test_cheaper_energy_option_is_offered_and_recommended(capacity, make_o
         assert tariff().peak_seconds(slot.start_at, slot.end_at) == 0
     # Energy is a real cost, so it lowers the margin.
     assert cheaper.margin - normal.margin == Decimal("20.00")
+
+
+async def test_cheaper_energy_days_later_is_offered_but_not_recommended(capacity, make_order, db_session):
+    await heavy_machine(db_session, capacity)
+    await energy_settings(db_session)
+    order = await make_order(quantity=8, due_date=MONDAY + timedelta(days=11))
+    result = await service.plan_order(db_session, order.id, MONDAY)
+    proposed = await options(db_session, result)
+    normal, cheaper = proposed["as_requested"], proposed["cheaper_energy"]
+    assert (cheaper.finish_date - normal.finish_date).days > 1
+    assert result.recommended_option_id == normal.id
+    assert "day(s) later than the normal plan, so it is offered but not recommended." in cheaper.explanation
 
 
 async def test_no_cheaper_energy_option_without_a_due_date(capacity, make_order, db_session):

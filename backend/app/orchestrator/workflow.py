@@ -1,7 +1,8 @@
 """State transitions are persisted before the worker dispatches the next task."""
 
+import logging
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import func, select
@@ -27,9 +28,12 @@ from app.models import (
 )
 from app.schemas.contracts import ACTIONS, EVENTS
 
+from . import stock_watch
 from .cleanup import release_order_resources
 from .finish import finish_order
 from .outbox import emit, notify, notify_once
+
+logger = logging.getLogger(__name__)
 
 # Orders that are being made or are finished. A revised or duplicate PO never releases these
 # automatically; sales and the manager decide.
@@ -239,6 +243,12 @@ async def release(session, order, run, purpose):
 
 
 async def fail(session, order, run, error):
+    if (run.attempts or {}).get("lost_material"):
+        # A side check on a confirmed order. Report what is known; the order itself did not fail.
+        logger.warning("Lost material check for %s stopped: %s", order.order_number, error)
+        clear(run)
+        await stock_watch.announce(session, order, run, None)
+        return
     # Keep the failed task so a manager can retry it. Holds and slots stay until a retry or cancel.
     update(run, failed_task=run.attempts.get("task"), failed_from=run.state)
     clear(run)
@@ -414,6 +424,11 @@ async def apply_result(session, order, run, action, data):
         else:
             # Finish the existing procurement handoff for orders already on legacy plans.
             order_task(run, "material", "create_purchase_requests")
+    elif action == "create_purchase_requests" and meta.get("lost_material"):
+        await stock_watch.purchases_made(session, order, run)
+    elif action == "estimate_finish":
+        await stock_watch.announce(session, order, run, date.fromisoformat(data["finish_date"])
+                                   if data["finish_date"] else None)
     elif action == "create_purchase_requests":
         if data["purchase_request_ids"]:
             # Retries reuse the same IDs. A short delivery can generate a new batch.
