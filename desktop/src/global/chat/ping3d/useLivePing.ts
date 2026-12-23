@@ -11,7 +11,7 @@ const TIPS: Record<string, string> = {
   dashboards: "Start with the urgent ones at the top.",
   orders: "Click an order to see which stage it is at.",
   mailbox: "Purchase orders that arrive by email show up here.",
-  schedule: "The orange line is now. Red blocks are breakdowns.",
+  schedule: "The blue line is now. Red blocks are breakdowns.",
   materials: "Red bars are low stock.",
   quotations: "I check every PO against its quotation.",
   "line-simulator": "Try any idea here. The real floor does not change.",

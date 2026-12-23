@@ -45,7 +45,7 @@ export function orderTitle(order: Pick<OrderSummary, "customer_name" | "po_numbe
 
 export const ORDER_STATES: OrderState[] = [
   "RECEIVED", "EXTRACTED", "NEEDS_FIELD_CHECK", "DESIGNING", "VERIFIED", "PLANNED", "WAITING_APPROVAL",
-  "RECHECKING", "CONFIRMED", "REPLY_DRAFTED", "IN_PRODUCTION", "FINAL_CHECK", "READY_TO_DELIVER", "COMPLETED",
+  "RECHECKING", "CONFIRMED", "REPLY_DRAFTED", "IN_PRODUCTION", "COMPLETED",
   "DECLINED", "REPLAN_NEEDED", "SCHEDULE_BLOCKED", "FAILED", "WAITING_CUSTOMER", "CANCELLED", "SENDER_REVIEW", "NOT_PO",
 ];
 
@@ -78,7 +78,7 @@ export function CompactStageCell({ order }: { order: OrderSummary }) {
         <strong>{primary}</strong>
         {stage.current_stage !== null ? <>{" "}<span className="muted">· {stateText}</span></> : null}
       </span>
-      {finishedBadly ? null : <StageTrack stage={stage} status={order.status} />}
+      {finishedBadly ? null : <StageTrack stage={stage} />}
       {secondaryLabel ? <small className="orders-stage-label sr-only">{secondaryLabel}</small> : null}
       {stage.blocker ? <small className="orders-stage-blocker sr-only">{stage.blocker}</small> : null}
     </div>

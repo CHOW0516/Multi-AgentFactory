@@ -209,8 +209,8 @@ async def test_kpis_match_database_rows(db_session, users, client, auth_headers)
     ).status_code == 403
 
 
-async def test_finished_machines_ask_for_a_final_check(db_session, fake_broker, client, auth_headers):
-    """The machine count includes bad parts, so reaching the quantity never completes an order by itself."""
+async def test_finished_machines_complete_the_order(db_session, fake_broker, client, auth_headers):
+    """QC is a physical department outside the app (migration 0009): finishing the quantity completes it."""
     order = await make_order(db_session, status="IN_PRODUCTION")
     machine = Machine(code="QC-1", machine_type="mill", name="Mill")
     db_session.add(machine)
@@ -236,7 +236,7 @@ async def test_finished_machines_ask_for_a_final_check(db_session, fake_broker, 
     assert not tasks(fake_broker, "verify_completion")
     assert not tasks(fake_broker, "close_order")
     await db_session.refresh(order)
-    assert order.status == "FINAL_CHECK" and order.completed_at is None
+    assert order.status == "COMPLETED" and order.completed_at is not None
     response = await client.post(
         "/api/qc/records", headers=auth_headers("admin"), json={"order_id": str(order.id), "check_name": "x", "result": "pass"}
     )

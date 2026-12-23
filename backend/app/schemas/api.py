@@ -519,6 +519,37 @@ class WhatIfResult(ApiModel):
     confidence: DeliveryConfidence | None = None
 
 
+class MachineStopCheck(BaseModel):
+    kind: Literal["machine_stop"]
+    machine_id: uuid.UUID
+    days: int = Field(ge=1, le=14)
+
+
+class RushOrderCheck(BaseModel):
+    kind: Literal["rush_order"]
+    part_id: uuid.UUID
+    quantity: Decimal = Field(gt=0, lt=Decimal("100000000000"), decimal_places=3)
+
+
+class OvertimeCheck(BaseModel):
+    kind: Literal["overtime"]
+    days_sooner: int = Field(ge=1, le=14)
+
+
+OrderWhatIfRequest = Annotated[
+    MachineStopCheck | RushOrderCheck | OvertimeCheck, Field(discriminator="kind")
+]
+
+
+class OrderWhatIfResult(ApiModel):
+    plan_finish_date: date
+    due_date: date | None
+    new_finish_date: date | None  # null: no plan was found under this change
+    overtime_hours: Decimal | None
+    overtime_cost: Decimal | None  # null: no overtime rate is set in Settings
+    out_of_time: bool = False  # the planner stopped at its time limit, so a plan may still exist
+
+
 class ScheduleSlotOut(ApiModel):
     id: uuid.UUID
     order_id: uuid.UUID
@@ -892,7 +923,7 @@ class CustomerReplyHandleIn(BaseModel):
     action: Literal["accept", "reject", "ignore"]
 
 # Order progress is a read projection of the existing workflow and resource records.
-StageKey = Literal["po_review", "designing", "materials", "schedule", "simulation", "production"]
+StageKey = Literal["po_review", "designing", "materials", "schedule", "production"]
 StageState = Literal["pending", "active", "done", "waiting", "blocked", "failed", "not_required"]
 BlockerCode = Literal[
     "sender_review", "fields_need_review", "material_shortage", "material_arrival_unknown", "hold_expired",
@@ -900,18 +931,18 @@ BlockerCode = Literal[
     "replanning", "customer_answer_waiting", "customer_reply_needs_review", "reply_draft_unsent",
     "background_processing", "worker_timeout", "workflow_failed", "workflow_inconsistent",
     "design_review", "schedule_prerequisite",
-    "design_reuse_review", "final_check_waiting", "delivery_waiting", "material_use_unrecorded",
+    "design_reuse_review",
 ]
 ActionCode = Literal[
     "release_intake", "treat_as_po", "review_fields", "open_plan_review", "approve_plan", "replan", "counter_offer",
     "decline", "ask_question", "customer_accepted", "customer_rejected", "handle_customer_reply",
-    "mark_reply_sent", "send_reply", "retry", "cancel", "open_simulator",
+    "mark_reply_sent", "send_reply", "retry", "cancel",
 ]
 
 
 class StageOut(ApiModel):
     key: StageKey
-    agent: Literal["order", "material", "planning", "simulator", "plc"]
+    agent: Literal["order", "material", "planning", "plc"]
     state: StageState
     summary: str
     visits: int

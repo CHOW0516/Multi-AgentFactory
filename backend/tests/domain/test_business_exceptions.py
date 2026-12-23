@@ -152,7 +152,7 @@ async def test_rejected_parts_need_rework(db_session, make_order, client, auth_h
         await db_session.flush()
         assert (await db_session.get(MachineEvent, message.id)).order_id == order.id
         await workflow.production_progress(db_session, order, run, raw.at)
-        assert order.status == ("FINAL_CHECK" if count == 10 else "IN_PRODUCTION")
+        assert order.status == ("COMPLETED" if count == 10 else "IN_PRODUCTION")
         await db_session.commit()
 
 

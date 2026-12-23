@@ -41,7 +41,7 @@ input:is([type="checkbox"], [type="radio"]):not(.switch, :disabled):active { sca
 @media (hover: hover) {
   /* Cards come closer. Growing, unlike rising, never slips out from under the pointer. */
   :is(.kpi-tile-link, .fleet-tile, .option-card, .ls-palette-item, .floor-metric-link):not(:disabled, :active):hover { scale: 1.012; box-shadow: var(--shadow-float); }
-  .button-primary:not(:disabled, :active):hover { box-shadow: 0 3px 10px color-mix(in srgb, var(--color-text) 22%, transparent); }
+  .button-primary:not(:disabled, :active):hover { box-shadow: 0 3px 10px color-mix(in srgb, var(--color-accent) 32%, transparent); }
   :is(.icon-button, .button):not(:disabled):hover svg, .shell-nav a:hover svg { scale: 1.1; }
   /* Icons lean the way their button will take you. */
   :is(.icon-button, .button):not(:disabled):hover svg {

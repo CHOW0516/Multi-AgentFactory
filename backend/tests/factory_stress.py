@@ -20,22 +20,18 @@ from app.core.db import session_scope
 from app.mail import reply_status
 from app.models import (
     CustomerMessage,
-    Delivery,
-    DeliveryLine,
-    FinalCheck,
     Machine,
     MachineEvent,
     MaintenanceEvent,
     Material,
     Order,
-    OrderLine,
     Part,
     PurchaseRequest,
     ScheduleSlot,
     StockHold,
     User,
 )
-from app.orchestrator import cleanup, fulfilment, workflow
+from app.orchestrator import cleanup, workflow
 from app.schemas.api import PurchaseReceiveIn, PurchaseSendIn, StockMovementIn
 from app.schemas.contracts import MachineRaw, ReplanForMachinePayload
 from app.simulator import scenarios as demo
@@ -225,20 +221,6 @@ async def issue(ctx, order):
     assert not any(n.needed for n in (await stock.material_status(s, order.id)).needs)
 
 
-async def check_and_deliver(s, order, run, at):
-    """What people do after the machines: check every part, record the material and deliver."""
-    order.material_recorded_at = at
-    delivery = Delivery(order_id=order.id, delivery_number=f"{order.order_number}-D1", delivered_on=at.date())
-    s.add(delivery)
-    await s.flush()
-    for line in await s.scalars(select(OrderLine).where(OrderLine.order_id == order.id)):
-        s.add(FinalCheck(order_id=order.id, order_line_id=line.id, good_quantity=line.quantity, rejected_quantity=0))
-        s.add(DeliveryLine(delivery_id=delivery.id, order_line_id=line.id, quantity=line.quantity))
-    await fulfilment.advance(s, order, run)
-    assert order.status == "COMPLETED"
-    order.completed_at = at
-
-
 async def replay(ctx, until=None, pause=False):
     s = ctx.session
     jobs = {o.id: o for o in await orders(s)}
@@ -276,12 +258,12 @@ async def replay(ctx, until=None, pause=False):
         assert event.order_id == order.id, (number(order), slot.id, event.order_id, at)
         run = await workflow.find_run(s, order.id)
         await workflow.production_progress(s, order, run, at)
-        assert order.status in ("IN_PRODUCTION", "FINAL_CHECK")
+        assert order.status in ("IN_PRODUCTION", "COMPLETED")
         if number(order) == 1:
             await workflow.cancel(s, order, run, "Customer stopped an active run")
-        elif order.status == "FINAL_CHECK":
+        elif order.status == "COMPLETED":
             assert qty == slot.quantity
-            await check_and_deliver(s, order, run, at)
+            order.completed_at = at
         await s.commit()
         if pause and order.status == "IN_PRODUCTION" and qty < slot.quantity:
             print("restart checkpoint", order.order_number, qty, slot.quantity, msg_id)

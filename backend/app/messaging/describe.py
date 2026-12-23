@@ -67,6 +67,7 @@ NOTICE_TITLES = (
     "PO email from an unknown sender: {sender}", "Agents met: {reason}",
     "Purchase order received for {order}", "Purchase requests drafted for {order}",
     "Final check needed for {order}", "{order} is ready to deliver", "Record material used for {order}",
+    "Check material used for {order}",
     "{machine}: telemetry {state}",
     "{order} needs you: {problem}", "New plan coming for {order}", "{order}: {step}", "{machine} is {status}",
 )
@@ -76,6 +77,7 @@ NOTICE_DETAILS = (
     "It was {status} on {date} and is not finished.",
     "Planned to finish on {finish}, but {status} on {date}.",
     "Estimated delay is {minutes} minutes. The planner is checking whether any due date is at risk.",
+    "Stock was lower than the plan for {materials}. Enter what was really used.",
 )
 
 

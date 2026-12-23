@@ -33,7 +33,7 @@ export default function ConnectionStatus() {
     : result === "failed" ? t("Some data could not be refreshed. Try again.") : "";
   return <div className="live-connection" data-state={status}>
     <span role="status" tabIndex={0} aria-live="polite" aria-atomic="true" data-tooltip={t(label)}>
-      <i aria-hidden="true" /><span className="live-connection-label">{t(label)}</span><span className="sr-only">. {t(description)}</span>
+      <i aria-hidden="true" /><span className="sr-only">{t(label)}. {t(description)}</span>
     </span>
     <button type="button" className="icon-button app-refresh" disabled={busy}
       aria-busy={busy} aria-label={action} data-tooltip={feedback || action} data-result={result}

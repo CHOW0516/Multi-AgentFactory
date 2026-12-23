@@ -21,13 +21,13 @@ export function useHasRole(...allowed: Role[]): boolean {
 // Mirror of the server's DEFAULT_GRANTS (backend app/core/permissions.py). Used only until /auth/me
 // answers (and by mock mode); the server's current grants always win once loaded.
 export const DEFAULT_CAPABILITIES: Partial<Record<Role, Capability[]>> = {
-  manager: ["orders.view", "orders.cancel", "orders.manage", "orders.check", "orders.deliver", "approvals.view", "approvals.decide", "quotations.view",
+  manager: ["orders.view", "orders.cancel", "orders.manage", "approvals.view", "approvals.decide", "quotations.view",
     "materials.view", "materials.count", "schedule.view", "schedule.apply", "machines.report", "floor.view",
     "agent_map.view", "history.view", "dashboards.view", "simulator.use", "prices.view", "email.view", "email.draft",
     "email.send", "assistant.use", "assistant.actions"],
-  sales: ["orders.view", "orders.review", "orders.cancel", "orders.deliver", "quotations.view", "quotations.manage", "floor.view",
+  sales: ["orders.view", "orders.review", "orders.cancel", "quotations.view", "quotations.manage", "floor.view",
     "prices.view", "email.view", "email.draft", "email.send", "assistant.use"],
-  planner: ["orders.view", "orders.check", "materials.view", "schedule.view", "machines.report", "master_data.manage", "floor.view",
+  planner: ["orders.view", "materials.view", "schedule.view", "machines.report", "master_data.manage", "floor.view",
     "agent_map.view", "dashboards.view", "simulator.use", "prices.view", "assistant.use"],
   store: ["materials.view", "materials.manage", "materials.count", "floor.view", "assistant.use"],
 };

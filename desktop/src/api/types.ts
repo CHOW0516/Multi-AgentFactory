@@ -15,19 +15,15 @@ export type MachineStatus = "running" | "idle" | "setup" | "down" | "maintenance
 export type OrderState =
   | "RECEIVED" | "EXTRACTED" | "NEEDS_FIELD_CHECK" | "DESIGNING" | "VERIFIED" | "MATERIALS_WAITING" | "MATERIAL_CHECKED" | "PLANNED"
   | "WAITING_APPROVAL" | "RECHECKING" | "CONFIRMED" | "REPLY_DRAFTED" | "CUSTOMER_REPLIED"
-  | "IN_PRODUCTION" | "FINAL_CHECK" | "READY_TO_DELIVER" | "COMPLETED" | "REJECTED" | "DECLINED" | "REPLAN_NEEDED" | "SCHEDULE_BLOCKED" | "FAILED"
+  | "IN_PRODUCTION" | "COMPLETED" | "REJECTED" | "DECLINED" | "REPLAN_NEEDED" | "SCHEDULE_BLOCKED" | "FAILED"
   | "WAITING_CUSTOMER" | "CANCELLED" | "SENDER_REVIEW" | "NOT_PO";
 export type AgentName =
   | "orchestrator" | "order" | "material" | "planning" | "quality" | "plc" | "monitoring" | "maintenance" | "simulator" | "api";
 
 export interface Page<T> { items: T[]; total: number; page: number; page_size: number }
 
-// ---- final check, delivery and material used ----
-export interface FulfilmentLine { order_line_id: Uuid; line_number: number; part_number: string | null; revision: string | null; ordered: DecimalString; good: DecimalString; rejected: DecimalString; delivered: DecimalString }
-export interface CheckOut { id: Uuid; order_line_id: Uuid; good_quantity: DecimalString; rejected_quantity: DecimalString; note: string | null; checked_by: string | null; created_at: IsoDateTime }
-export interface DeliveryOut { id: Uuid; delivery_number: string; delivered_on: IsoDate; note: string | null; created_by: string | null; cancelled_at: IsoDateTime | null; lines: { order_line_id: Uuid; quantity: DecimalString }[] }
-export interface FulfilmentOut { status: OrderState; material_recorded: boolean; lines: FulfilmentLine[]; checks: CheckOut[]; deliveries: DeliveryOut[] }
-export interface OrderMaterialUse { order_id: Uuid; order_number: string; customer_name: string | null; status: OrderState; materials: { material_id: Uuid; material_code: string; material_name: string; unit: string; needed: DecimalString }[] }
+// ---- material used by finished orders ----
+export interface OrderMaterialUse { order_id: Uuid; order_number: string; customer_name: string | null; recorded_at: IsoDateTime; materials: { material_id: Uuid; material_code: string; material_name: string; unit: string; planned: DecimalString; used: DecimalString }[] }
 
 // ---- auth / users / master data (P1) ----
 export interface MeOut extends UserOut { capabilities: Capability[] }
@@ -87,6 +83,11 @@ export interface CycleCountIn { material_id: Uuid; counted_quantity: DecimalStri
 export interface QuotationOut { id: Uuid; quote_number: string; customer_id: Uuid; part_id: Uuid; quantity: DecimalString; unit_price: DecimalString; quoted_due_date: IsoDate | null; status: string }
 export interface QuotationIn { customer_id: Uuid; part_id: Uuid; quantity: DecimalString | number; unit_price: DecimalString | number; quoted_due_date?: IsoDate | null }
 export interface WhatIfRequest { part_id: Uuid; quantity: DecimalString | number; due_date: IsoDate }
+export type OrderWhatIfRequest =
+  | { kind: "machine_stop"; machine_id: Uuid; days: number }
+  | { kind: "rush_order"; part_id: Uuid; quantity: DecimalString }
+  | { kind: "overtime"; days_sooner: number };
+export interface OrderWhatIfResult { plan_finish_date: IsoDate; due_date: IsoDate | null; new_finish_date: IsoDate | null; overtime_hours: DecimalString | null; overtime_cost: DecimalString | null; out_of_time: boolean }
 export interface WhatIfResult { can_meet_due_date: boolean; earliest_finish_date: IsoDate; material_ready_date: IsoDate; explanation: string | null; confidence?: DeliveryConfidence | null }
 export interface ScheduleSlotOut { id: Uuid; order_id: Uuid; order_number: string; machine_id: Uuid; routing_step: number; quantity: DecimalString; start_at: IsoDateTime; end_at: IsoDateTime; status: "tentative" | "locked" | "done"; is_overtime: boolean }
 export interface MaintenanceWindowOut { machine_id: Uuid; start_at: IsoDateTime; end_at: IsoDateTime | null; maintenance_type: "breakdown" | "planned"; note?: string | null }
@@ -269,7 +270,7 @@ export interface GoogleMailDesktop {
 declare global { interface Window { factoryGoogleMail?: GoogleMailDesktop } }
 
 // ---- Order progress (CONTRACT-FU.md) ----
-export type StageKey = "po_review" | "designing" | "materials" | "schedule" | "simulation" | "production";
+export type StageKey = "po_review" | "designing" | "materials" | "schedule" | "production";
 export interface DesignMaterial {
   material_id: Uuid;
   code: string;
@@ -303,10 +304,9 @@ export interface DesignPlan {
   }[];
 }
 export type StageState = "pending" | "active" | "done" | "waiting" | "blocked" | "failed" | "not_required";
-export type StageAgent = "order" | "material" | "planning" | "simulator" | "plc";
+export type StageAgent = "order" | "material" | "planning" | "plc";
 export type BlockerCode =
   | "design_review" | "schedule_prerequisite" | "design_reuse_review"
-  | "final_check_waiting" | "delivery_waiting" | "material_use_unrecorded"
   | "sender_review" | "fields_need_review" | "material_shortage" | "material_arrival_unknown" | "hold_expired"
   | "reservation_incomplete" | "stock_restored_plan_outdated" | "no_plan_options" | "plan_review_waiting"
   | "replanning" | "customer_answer_waiting" | "customer_reply_needs_review" | "reply_draft_unsent"
@@ -314,7 +314,7 @@ export type BlockerCode =
 export type ActionCode =
   | "release_intake" | "review_fields" | "open_plan_review" | "approve_plan" | "replan" | "counter_offer"
   | "decline" | "ask_question" | "customer_accepted" | "customer_rejected" | "handle_customer_reply"
-  | "mark_reply_sent" | "send_reply" | "retry" | "cancel" | "open_simulator" | "treat_as_po";
+  | "mark_reply_sent" | "send_reply" | "retry" | "cancel" | "treat_as_po";
 
 export interface StageOut {
   key: StageKey;

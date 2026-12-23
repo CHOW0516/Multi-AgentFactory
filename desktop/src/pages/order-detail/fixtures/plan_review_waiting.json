@@ -41,14 +41,6 @@
     "updated_at": "2026-12-02T05:00:00Z"
    },
    {
-    "key": "simulation",
-    "agent": "simulator",
-    "state": "not_required",
-    "summary": "Optional \u00b7 not run",
-    "visits": 0,
-    "updated_at": null
-   },
-   {
     "key": "production",
     "agent": "plc",
     "state": "pending",

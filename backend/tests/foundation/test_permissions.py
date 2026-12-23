@@ -17,16 +17,10 @@ MIGRATION = Path(__file__).parents[2] / "migrations" / "versions" / "0009_depart
 
 
 def test_seed_is_frozen_copy_of_defaults_and_never_grants_admin_only():
-    def load(path):
-        spec = importlib.util.spec_from_file_location("migration", path)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module
-
-    seeded = {role: set(caps) for role, caps in load(MIGRATION).SEED.items()}
-    for role, capability in load(MIGRATION.with_name("0020_order_fulfilment.py")).GRANTS:
-        seeded[role].add(capability)
-    assert seeded == {
+    spec = importlib.util.spec_from_file_location("migration_0009", MIGRATION)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert {role: set(caps) for role, caps in module.SEED.items()} == {
         role: set(caps) for role, caps in DEFAULT_GRANTS.items()
     }
     for caps in DEFAULT_GRANTS.values():

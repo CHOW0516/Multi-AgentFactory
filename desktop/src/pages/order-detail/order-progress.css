@@ -33,7 +33,7 @@
 /* Horizontal 5-stage tablist */
 .stage-strip {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-2);
   position: relative;
 }
@@ -83,6 +83,7 @@
 }
 
 .stage-tab-top {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -118,18 +119,17 @@
   margin-top: 2px;
   font-size: var(--text-footnote);
   font-weight: var(--weight-semibold);
-  color: var(--color-text);
+  color: var(--stage-tone, var(--color-text-muted));
 }
 
 .stage-state-pill svg {
   flex: none;
-  color: var(--stage-tone, var(--color-text-muted));
 }
 
 /* State tones (light & dark via design tokens) */
 [data-stage-state="pending"] { --stage-tone: var(--color-text-muted); }
-[data-stage-state="active"] { --stage-tone: var(--accent-dot); }
-[data-stage-state="done"] { --stage-tone: color-mix(in srgb, var(--color-text) 78%, var(--color-surface)); }
+[data-stage-state="active"] { --stage-tone: var(--color-accent); }
+[data-stage-state="done"] { --stage-tone: var(--status-running); }
 [data-stage-state="waiting"] { --stage-tone: var(--status-setup); }
 [data-stage-state="blocked"] { --stage-tone: var(--color-danger); }
 [data-stage-state="failed"] { --stage-tone: var(--color-danger); }
@@ -400,7 +400,7 @@
   font-size: var(--text-footnote);
 }
 
-.stage-track { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; width: 150px; margin-top: 5px; }
+.stage-track { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; width: 150px; margin-top: 5px; }
 .stage-track i { height: 6px; border-radius: var(--radius-full); background: var(--stage-tone); }
 .stage-track i[data-stage-state="pending"] { background: var(--color-border); }
 

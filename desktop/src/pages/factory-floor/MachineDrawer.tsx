@@ -70,17 +70,16 @@ export function MachineDrawer({
   const [note, setNote] = useState("");
   const [hours, setHours] = useState("");
   const [made, setMade] = useState("");
-  const [rejected, setRejected] = useState("");
   const [saved, setSaved] = useState(false);
   const statusId = useId();
   const update = useMutation({
-    mutationFn: (command: { action: "status" | "breakdown" | "output"; status: MachineStatus; note: string; hours: string; made: string; rejected: string }) =>
+    mutationFn: (command: { action: "status" | "breakdown" | "output"; status: MachineStatus; note: string; hours: string; made: string }) =>
       apiFetch(`${path}/${command.action}`, {
         method: "POST",
         body: command.action === "status"
           ? { status: command.status }
           : command.action === "output"
-          ? { count: Number(command.made), rejected_count: Number(command.rejected || 0) }
+          ? { count: Number(command.made) }
           : { note: command.note.trim() || null, expected_hours: command.hours === "" ? null : Number(command.hours) },
       }),
     onSuccess: (_, command) => {
@@ -114,7 +113,7 @@ export function MachineDrawer({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (action && !update.isPending) update.mutate({ action, status, note, hours, made, rejected });
+    if (action && !update.isPending) update.mutate({ action, status, note, hours, made });
   }
 
   return (
@@ -161,7 +160,7 @@ export function MachineDrawer({
             </button>
             {current?.current_job && machine.telemetry?.source !== "plc" ? (
               <button type="button" className="button button-small" disabled={update.isPending}
-                onClick={() => { setMade(""); setRejected(""); setAction(action === "output" ? null : "output"); update.reset(); setSaved(false); }}>
+                onClick={() => { setMade(""); setAction(action === "output" ? null : "output"); update.reset(); setSaved(false); }}>
                 {t("Report output")}
               </button>
             ) : null}
@@ -177,10 +176,7 @@ export function MachineDrawer({
                   </Select>
                 </div>
               ) : action === "output" ? (
-                <>
-                  <label>{t("Total made so far for this job (good and bad)")}<input type="number" min="0" step="1" required value={made} onChange={(event) => setMade(event.target.value)} /></label>
-                  <label>{t("Bad parts so far")}<input type="number" min="0" step="1" placeholder="0" value={rejected} onChange={(event) => setRejected(event.target.value)} /></label>
-                </>
+                <label>{t("Total made so far for this job")}<input type="number" min="0" step="1" required value={made} onChange={(event) => setMade(event.target.value)} /></label>
               ) : (
                 <>
                   <label>{t("Breakdown note")}<textarea value={note} onChange={(event) => setNote(event.target.value)} rows={3} /></label>

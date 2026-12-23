@@ -14,7 +14,7 @@ from app.core.permissions import alert_users, users_with
 from app.messaging import publish_task
 from app.models import (
     CLOSED_ORDER_STATES,
-    FINISHING_STATES,
+    RETIRED_STATES,
     AgentMessage,
     Approval,
     AuditLog,
@@ -28,11 +28,12 @@ from app.models import (
 from app.schemas.contracts import ACTIONS, EVENTS
 
 from .cleanup import release_order_resources
+from .finish import finish_order
 from .outbox import emit, notify, notify_once
 
 # Orders that are being made or are finished. A revised or duplicate PO never releases these
 # automatically; sales and the manager decide.
-PRODUCTION_STATES = ("IN_PRODUCTION", *FINISHING_STATES, "COMPLETED")
+PRODUCTION_STATES = ("IN_PRODUCTION", "COMPLETED")
 
 # How long each task may take before the orchestrator gives up and sends it again.
 # A retry while the first attempt still runs wastes AI calls, so these are generous.
@@ -694,11 +695,9 @@ async def production_progress(session, order, run, now):
         finished &= reported is not None and int(reported) >= slot.quantity
     if started:
         await transition(session, order, run, "IN_PRODUCTION")
-    # The machine count includes bad parts, so people check, record material and deliver before it completes.
+    # Quality checks and delivery happen outside the app: reaching the quantity completes the order.
     if finished:
-        from .fulfilment import finish_production
-
-        await finish_production(session, order, run, now)
+        await finish_order(session, order, run)
 
 
 RECHECK_STEPS = {
@@ -780,7 +779,7 @@ async def tick(now=None):
                     WorkflowRun.attempts["task"].as_string().is_not(None)
                     | WorkflowRun.state.in_(
                         ("MATERIALS_WAITING", "WAITING_APPROVAL", "REPLY_DRAFTED", "CUSTOMER_REPLIED",
-                         "IN_PRODUCTION", "RECHECKING")
+                         "IN_PRODUCTION", "RECHECKING", *RETIRED_STATES)
                     )
                     | ((WorkflowRun.state == "EXTRACTED")
                        & WorkflowRun.attempts["po_review_complete"].as_boolean().is_(True))
@@ -832,3 +831,5 @@ async def tick(now=None):
                     await reminders(session, approval, order, now)
             elif run.state in ("REPLY_DRAFTED", "CUSTOMER_REPLIED", "IN_PRODUCTION"):
                 await production_progress(session, order, run, now)
+            elif run.state in RETIRED_STATES:
+                await finish_order(session, order, run)

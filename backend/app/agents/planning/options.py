@@ -42,6 +42,7 @@ class Scenario:
     late_until: datetime | None = None  # the target's running job is late and ends at this time
     performance_profiles: dict[tuple[UUID, UUID | None], object] | None = None
     extra_blocked: dict[UUID, list[Window]] | None = None
+    solver_workers: int = 1
 
     def finish_date(self, end: datetime) -> date:
         return (end + timedelta(hours=self.config["qc_buffer_hours"])).astimezone(
@@ -280,7 +281,7 @@ def move_candidates(scenario: Scenario) -> list[list[ScheduleSlot]]:
 
 
 def propose(
-    scenario: Scenario, *, what_if: bool = False, allow_moves: bool = True
+    scenario: Scenario, *, what_if: bool = False, allow_moves: bool = True, allow_split: bool = True
 ) -> tuple[list[Candidate], dict[str, str]]:
     if scenario.ready_date == date.max:
         return [], {"all": NO_LEAD_TIME}
@@ -338,6 +339,7 @@ def propose(
             time_limit=available_time,
             performance_profiles=adaptive_profiles,
             human_buffer_enabled=bool(scenario.config.get("human_buffer_enabled", 1) >= 1),
+            workers=scenario.solver_workers,
         )
         if solution is None:
             reasons[kind] = (
@@ -376,7 +378,7 @@ def propose(
         reasons["past_due"] = "the due date has already passed; the other choices aim to finish at least a day sooner"
     if scenario.remaining is not None:
         reasons["split"] = "started orders keep their previously planned batch quantities"
-    elif due is not None and not on_time:
+    elif due is not None and not on_time and allow_split:
         attempt("split", cutoff=due, split=True)
     else:
         reasons["split"] = "a split requires a due date and a remaining quantity that cannot ship together"

@@ -66,9 +66,8 @@ async def test_dfm_stock_gate_and_schedule_reply(
     assert data["current_stage"] == "designing"
     assert data["design_matches"] == []
     assert [row["key"] for row in data["stages"]] == [
-        "po_review", "designing", "materials", "schedule", "simulation", "production",
+        "po_review", "designing", "materials", "schedule", "production",
     ]
-    assert next(row for row in data["stages"] if row["key"] == "simulation")["state"] == "not_required"
     design_path = base + "/design/drawings"
     sample = b"%PDF-1.4\n% sample engineering drawing\n"
     assert (await client.post(design_path, headers=planner, files={"file": ("fake.pdf", b"fake")})).status_code == 422

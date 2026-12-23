@@ -24,7 +24,6 @@ export const STAGE_NAMES: Record<string, string> = {
   designing: "Designing (DFM)",
   materials: "Materials",
   schedule: "Schedule",
-  simulation: "Simulation",
   production: "Production",
 };
 

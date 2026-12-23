@@ -1,92 +1,87 @@
-/* Graphite and orange design tokens: quiet grey panels, one accent.
+/* Precision Industrial Slate & Cobalt design tokens.
  * Light is the default; dark via [data-theme="dark"] on <html>. Use semantic tokens everywhere. */
 :root,
 :root[data-theme="light"] {
-  --card-edge: transparent;
   color-scheme: light;
-  --color-bg: #eff0f3;
-  --color-surface: #fcfcfd;
-  --color-surface-muted: #f0f1f4;
-  --color-surface-hover: #f3f3f5;
-  --color-border: #e4e5e9;
-  --color-border-strong: #cfd1d6;
-  --color-text: #18191b;
-  --color-text-muted: #5d6168;
-  --color-accent: #c43806;
-  --color-accent-soft: #fdf0ea;
-  --color-accent-border: rgba(196, 56, 6, 0.28);
-  --color-overlay: rgba(252, 252, 253, 0.94);
-  --color-success: #1a7a3c;
-  --color-success-soft: #edf7f0;
+  --color-bg: #f4f6f9;
+  --color-surface: #ffffff;
+  --color-surface-muted: #eef2f6;
+  --color-surface-hover: #e5ecf6;
+  --color-border: #e2e8f0;
+  --color-border-strong: #cbd5e1;
+  --color-text: #0f172a;
+  --color-text-muted: #52627a;
+  --color-accent: #1d4ed8;
+  --color-accent-soft: #eff6ff;
+  --color-accent-border: rgba(29, 78, 216, 0.28);
+  --color-overlay: rgba(255, 255, 255, 0.94);
+  --color-success: #15803d;
+  --color-success-soft: #ecfdf3;
   --color-success-border: rgba(21, 128, 61, 0.28);
-  --color-warning: #8a5d00;
-  --color-warning-soft: #fdf6e0;
-  --color-warning-border: rgba(138, 93, 0, 0.28);
-  --color-danger: #b3123c;
-  --color-danger-soft: #fceef1;
-  --color-danger-border: rgba(179, 18, 60, 0.26);
-  --color-agent: #44505c;
-  --color-agent-soft: #eef0f3;
-  --color-agent-border: rgba(68, 80, 92, 0.24);
-  --color-focus: #c43806;
-  --scrollbar-thumb: #b4b7bd;
-  --status-running: #22b455;
-  --status-idle: #8b9098;
-  --status-setup: #e8b20c;
-  --status-down: #d81b4a;
-  --status-maintenance: #5b6b7d;
-  --shadow-card: 0 1px 2px rgba(24, 25, 27, 0.03), 0 6px 20px rgba(24, 25, 27, 0.035);
-  --shadow-float: 0 12px 32px rgba(24, 25, 27, 0.10), 0 2px 6px rgba(24, 25, 27, 0.04);
+  --color-warning: #b45309;
+  --color-warning-soft: #fffbeb;
+  --color-warning-border: rgba(180, 83, 9, 0.30);
+  --color-danger: #dc2626;
+  --color-danger-soft: #fef2f2;
+  --color-danger-border: rgba(220, 38, 38, 0.28);
+  --color-agent: #0f766e;
+  --color-agent-soft: #f0fdfa;
+  --color-agent-border: rgba(15, 118, 110, 0.30);
+  --color-focus: #1d4ed8;
+  --scrollbar-thumb: #94a3b8;
+  --status-running: #16a34a;
+  --status-idle: #64748b;
+  --status-setup: #d97706;
+  --status-down: #dc2626;
+  --status-maintenance: #2563eb;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+  --shadow-float: 0 10px 28px rgba(15, 23, 42, 0.10), 0 2px 6px rgba(15, 23, 42, 0.05);
 }
 
 :root[data-theme="dark"] {
-  --card-edge: var(--color-border);
   color-scheme: dark;
-  --color-bg: #121315;
-  --color-surface: #1c1d20;
-  --color-surface-muted: #26282b;
-  --color-surface-hover: #2b2d31;
-  --color-border: #303236;
-  --color-border-strong: #484b51;
-  --color-text: #f2f2f3;
-  --color-text-muted: #a4a7ad;
-  --color-accent: #ff8a5c;
-  --color-accent-soft: rgba(255, 111, 54, 0.15);
-  --color-accent-border: rgba(255, 138, 92, 0.36);
-  --color-overlay: rgba(28, 29, 32, 0.94);
+  --color-bg: #0b111c;
+  --color-surface: #121b2b;
+  --color-surface-muted: #182336;
+  --color-surface-hover: #1e2c44;
+  --color-border: #223047;
+  --color-border-strong: #334766;
+  --color-text: #f1f5f9;
+  --color-text-muted: #94a3b8;
+  --color-accent: #60a5fa;
+  --color-accent-soft: rgba(59, 130, 246, 0.16);
+  --color-accent-border: rgba(96, 165, 250, 0.34);
+  --color-overlay: rgba(18, 27, 43, 0.94);
   --color-success: #34d399;
   --color-success-soft: rgba(52, 211, 153, 0.14);
   --color-success-border: rgba(52, 211, 153, 0.32);
-  --color-warning: #f0c24b;
+  --color-warning: #fbbf24;
   --color-warning-soft: rgba(251, 191, 36, 0.14);
   --color-warning-border: rgba(251, 191, 36, 0.34);
-  --color-danger: #ff7c98;
-  --color-danger-soft: rgba(255, 92, 128, 0.15);
-  --color-danger-border: rgba(255, 124, 152, 0.36);
-  --color-agent: #b9c3ce;
-  --color-agent-soft: rgba(185, 195, 206, 0.13);
-  --color-agent-border: rgba(185, 195, 206, 0.3);
-  --color-focus: #ff8a5c;
-  --scrollbar-thumb: #55585e;
+  --color-danger: #f87171;
+  --color-danger-soft: rgba(248, 113, 113, 0.15);
+  --color-danger-border: rgba(248, 113, 113, 0.34);
+  --color-agent: #2dd4bf;
+  --color-agent-soft: rgba(45, 212, 191, 0.14);
+  --color-agent-border: rgba(45, 212, 191, 0.34);
+  --color-focus: #60a5fa;
+  --scrollbar-thumb: #475d7d;
   --status-running: #34d399;
-  --status-idle: #8f939a;
-  --status-setup: #f0c24b;
-  --status-down: #ff5c80;
-  --status-maintenance: #93a4b7;
+  --status-idle: #94a3b8;
+  --status-setup: #fbbf24;
+  --status-down: #f87171;
+  --status-maintenance: #60a5fa;
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.55);
 }
 
 :root {
-  /* The accent as a fill, for bars and marks. Text and buttons use --color-accent, which is dark enough to read. */
-  --accent-dot: #f4511e;
-  --accent-bar: linear-gradient(90deg, #f4511e, #ff9a73);
   /* Corner radii. Nested corners stay concentric: inner radius = outer radius - padding. */
-  --radius-xs: 7px;
-  --radius-small: 10px;
-  --radius-medium: 12px;
-  --radius: 16px;
-  --radius-large: 20px;
+  --radius-xs: 6px;
+  --radius-small: 8px;
+  --radius-medium: 10px;
+  --radius: 12px;
+  --radius-large: 16px;
   --radius-full: 999px;
   --space-1: 4px;
   --space-2: 8px;
@@ -102,8 +97,8 @@
   --text-headline: 15px;
   --text-title-3: 17px;
   --text-title-2: 20px;
-  --text-title-1: 30px;
-  --text-large: 38px;
+  --text-title-1: 24px;
+  --text-large: 28px;
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
@@ -117,13 +112,12 @@
   --spring: 380ms linear(0, 0.068, 0.217, 0.387, 0.545, 0.676, 0.777, 0.851, 0.902, 0.937, 0.96, 0.975, 0.985, 0.995, 1);
   --spring-bounce: 560ms linear(0, 0.1, 0.33, 0.58, 0.79, 0.94, 1.03, 1.06, 1.065, 1.05, 1.03, 1.012, 1.002, 0.998, 1);
   --sidebar-width: 224px;
-  --topbar-height: 64px;
+  --topbar-height: 54px;
 }
 
 /* Floating layer only (panels over a scene, popovers, dialogs). Never on cards or lists. */
 :root, :root[data-theme="light"] {
-  --card-edge: transparent;
-  --material: rgba(250, 250, 251, 0.74);
+  --material: rgba(255, 255, 255, 0.78);
   --material-edge: rgba(15, 23, 42, 0.08);
   --material-highlight: inset 0 0.5px 0 rgba(255, 255, 255, 0.9);
   --material-blur: blur(20px) saturate(170%);
@@ -131,16 +125,14 @@
   --on-accent: #fff;
 }
 :root[data-theme="dark"] {
-  --card-edge: var(--color-border);
-  --material: rgba(30, 31, 34, 0.76);
+  --material: rgba(24, 35, 54, 0.76);
   --material-edge: rgba(255, 255, 255, 0.1);
   --material-highlight: inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
   --scrim: rgba(2, 6, 14, 0.55);
-  --on-accent: #1a0d07;
+  --on-accent: #0b111c;
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root, :root[data-theme="light"], :root[data-theme="dark"] {
-  --card-edge: var(--color-border);
     --material: var(--color-surface);
     --material-edge: var(--color-border-strong);
     --material-blur: none;

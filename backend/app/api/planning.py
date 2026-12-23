@@ -9,12 +9,21 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agents.planning.order_what_if import order_what_if
 from app.agents.planning.service import what_if
 from app.core.config import settings
 from app.core.db import get_session
-from app.core.permissions import require
+from app.core.permissions import require, require_all
 from app.models import MaintenanceEvent, Order, ScheduleSlot, User
-from app.schemas.api import MaintenanceWindowOut, ScheduleOut, ScheduleSlotOut, WhatIfRequest, WhatIfResult
+from app.schemas.api import (
+    MaintenanceWindowOut,
+    OrderWhatIfRequest,
+    OrderWhatIfResult,
+    ScheduleOut,
+    ScheduleSlotOut,
+    WhatIfRequest,
+    WhatIfResult,
+)
 
 router = APIRouter(tags=["planning"])
 
@@ -88,5 +97,23 @@ async def plan_what_if(
 ):
     try:
         return await what_if(session, body)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+
+
+@router.post("/orders/{order_id}/what-if", response_model=OrderWhatIfResult)
+async def check_order_what_if(
+    order_id: UUID,
+    body: OrderWhatIfRequest,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require_all("approvals.decide", "prices.view")),
+):
+    order = await session.get(Order, order_id)
+    if order is None:
+        raise HTTPException(404, "Order not found")
+    if order.status != "WAITING_APPROVAL":
+        raise HTTPException(409, "This order has no plan waiting for approval.")
+    try:
+        return await order_what_if(session, order, body)
     except ValueError as error:
         raise HTTPException(422, str(error)) from error

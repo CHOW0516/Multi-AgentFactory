@@ -45,12 +45,12 @@ try {
   await page.getByRole("button", { name: "Rotate right" }).click();
   await page.waitForFunction((angle) => document.querySelector(".floor-model")?.getAttribute("data-azimuth") === String((Number(angle) + 30) % 360), homeAngle);
   await page.getByRole("button", { name: "Zoom in", exact: true }).click();
-  await page.waitForFunction(() => document.querySelector(".floor-model")?.getAttribute("data-zoom") === "1.05");
+  await page.waitForFunction(() => document.querySelector(".floor-model")?.getAttribute("data-zoom") === "1.22");
   await shot(page, "floor-orbit");
   await page.getByRole("button", { name: "Reset camera" }).click();
   await page.waitForFunction((angle) => {
     const scene = document.querySelector(".floor-model");
-    return scene?.getAttribute("data-azimuth") === angle && scene.getAttribute("data-zoom") === "0.86";
+    return scene?.getAttribute("data-azimuth") === angle && scene.getAttribute("data-zoom") === "1.00";
   }, homeAngle);
   const lathe = page.getByRole("button", { name: /^CNC Lathe 1,/ });
   await lathe.focus();
@@ -76,6 +76,7 @@ try {
   await drawer.getByRole("button", { name: "Save" }).click();
   await drawer.getByText("Spindle vibration", { exact: false }).waitFor();
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
   assert(await page.getByRole("navigation", { name: "Main" }).isVisible());
   assert.equal(await page.getByRole("link", { name: "Agent map" }).getAttribute("data-tooltip"), "Agent map");
   await page.getByRole("button", { name: "Expand sidebar" }).click();

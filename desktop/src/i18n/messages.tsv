@@ -1018,6 +1018,34 @@ No recent notifications or proposals.	暂无最近通知或提案。	Tiada pembe
 Start a new chat to ask about orders, machines, stock, or schedule.	开始新对话以询问订单、设备、库存或排产。	Mulakan sembang baharu untuk bertanya tentang pesanan, mesin, stok atau jadual.
 Recommended plan	推荐方案	Pelan disyorkan
 No recommended plan.	暂无推荐方案。	Tiada pelan disyorkan.
+What if?	如果……会怎样？	Bagaimana jika?
+Close What if?	关闭假设检查	Tutup semakan andaian
+Only a test: nothing is changed or booked. Other orders keep their booked machine times.	仅供测试：不会更改或预订任何内容。其他订单保留已预订的机器时间。	Ujian sahaja: tiada apa-apa diubah atau ditempah. Pesanan lain mengekalkan masa mesin yang telah ditempah.
+The dashed line is the due date, {date}.	虚线是交期 {date}。	Garis putus-putus ialah tarikh akhir, {date}.
+A machine stops	机器停机	Sebuah mesin berhenti
+Days stopped	停机天数	Bilangan hari berhenti
+If it stops	如果停机	Jika berhenti
+A rush order goes first	急单先做	Pesanan segera didahulukan
+After the rush order	急单之后	Selepas pesanan segera
+Choose a part	选择零件	Pilih komponen
+Use overtime to finish sooner by	用加班提前完成	Guna kerja lebih masa untuk siap lebih awal
+Days sooner	提前天数	Bilangan hari lebih awal
+With overtime	加班后	Dengan kerja lebih masa
+1 day	1 天	1 hari
+{count} days	{count} 天	{count} hari
+Check	检查	Semak
+No answer in time	未能及时得出结果	Tiada jawapan dalam masa yang ditetapkan
+Not possible	无法做到	Tidak boleh dicapai
+The planner ran out of time. Try again or choose fewer days.	排程器超时。请重试，或选择较少的天数。	Perancang kehabisan masa. Cuba lagi atau pilih bilangan hari yang lebih sedikit.
+Overtime cannot finish it that early.	即使加班也无法这么早完成。	Kerja lebih masa tidak dapat menyiapkannya seawal itu.
+No plan could be found for this case.	这种情况下找不到可行计划。	Tiada pelan ditemui untuk keadaan ini.
+Still on time	仍然准时	Masih tepat pada masa
+1 day late	延迟 1 天	Lewat 1 hari
+{count} days late	延迟 {count} 天	Lewat {count} hari
+Plan now	当前计划	Pelan semasa
+Overtime: {hours} hours.	加班：{hours} 小时。	Kerja lebih masa: {hours} jam.
+Cost: {cost}.	费用：{cost}。	Kos: {cost}.
+Set an overtime rate in Settings to see the cost.	在设置中填写加班费率后可查看费用。	Tetapkan kadar kerja lebih masa dalam Tetapan untuk melihat kos.
 Ask a question	提问	Tanya soalan
 Approve	批准	Luluskan
 One decision per order: approve the recommended plan, counter-offer, or reject with a reason.	每个订单一项决策：批准推荐方案、提出反报价或附原因拒绝。	Satu keputusan bagi setiap pesanan: luluskan pelan disyorkan, buat tawaran balas, atau tolak dengan sebab.
@@ -1025,11 +1053,9 @@ One decision per order: approve the recommended plan, counter-offer, or reject w
 Order progress	订单进度	Kemajuan pesanan
 Order stages	订单阶段	Peringkat pesanan
 PO review	PO 审核	Semakan PO
-Simulation	仿真	Simulasi
 Production	生产	Pengeluaran
 Needs a person	需要人工处理	Perlu tindakan orang
 Blocked	已阻塞	Disekat
-Optional · not run	可选 · 未运行	Pilihan · belum dijalankan
 Current	当前	Semasa
 Data as of	数据截至	Data setakat
 Responsible	负责人	Bertanggungjawab
@@ -1364,59 +1390,26 @@ Click a machine to see what it is doing.	点击一台机器，看看它在做什
 Start with the urgent ones at the top.	先处理最上面的紧急事项。	Mulakan dengan yang segera di bahagian atas.
 Click an order to see which stage it is at.	点击订单，查看它处于哪个阶段。	Klik pesanan untuk lihat peringkat semasanya.
 Purchase orders that arrive by email show up here.	通过邮件收到的采购订单会显示在这里。	Pesanan belian yang diterima melalui e-mel muncul di sini.
-The orange line is now. Red blocks are breakdowns.	橙线表示当前时间。红色块表示故障。	Garis jingga ialah masa sekarang. Blok merah ialah kerosakan.
+The blue line is now. Red blocks are breakdowns.	蓝线表示当前时间。红色块表示故障。	Garis biru ialah masa sekarang. Blok merah ialah kerosakan.
 Red bars are low stock.	红色条表示库存不足。	Bar merah bermaksud stok rendah.
 I check every PO against its quotation.	我会用报价单核对每份采购订单。	Saya semak setiap PO dengan sebut harganya.
 Try any idea here. The real floor does not change.	可以在这里尝试任何想法，真实车间不会改变。	Cuba apa-apa idea di sini. Lantai sebenar tidak berubah.
 These are my teammates. Click one to see its work.	这些是我的队友。点击一个查看它的工作。	Ini rakan sepasukan saya. Klik satu untuk lihat kerjanya.
 Everything people and agents did is written down here.	人员和智能体做过的一切都记录在这里。	Semua yang dibuat oleh orang dan ejen dicatat di sini.
 You can turn me off under My preferences.	你可以在“我的偏好”中关闭我。	Anda boleh matikan saya di Keutamaan saya.
-Check and delivery	检验与交货	Pemeriksaan dan penghantaran
 Ordered	订购	Dipesan
-Bad parts	不合格	Bahagian rosak
 Planned use	计划用量	Kegunaan dirancang
 Holds	预留	Pegangan stok
 Shortages and purchases	缺料与采购	Kekurangan dan pembelian
-Delivered	已交货	Dihantar
-Material used: recorded.	实际用料：已登记。	Bahan digunakan: sudah direkod.
-Material used: not recorded yet. The store records it under Materials, Material used.	实际用料：尚未登记。请仓库在“物料”的“实际用料”中登记。	Bahan digunakan: belum direkod. Stor merekodnya di Bahan, Bahan digunakan.
-Record check	登记检验	Rekod pemeriksaan
-Record delivery	登记交货	Rekod penghantaran
-Close with fewer parts	以较少数量结单	Tutup dengan kuantiti kurang
-Checks	检验记录	Pemeriksaan
-{good} good, {bad} bad	合格 {good}，不合格 {bad}	{good} baik, {bad} rosak
-Deliveries	交货记录	Penghantaran
-Delivery note	送货单	Nota penghantaran
-Cancel delivery	取消交货	Batal penghantaran
-Count the finished parts. Bad parts must be made again and checked again.	清点完工零件。不合格品需要重做并再次检验。	Kira bahagian siap. Bahagian rosak mesti dibuat dan diperiksa semula.
-Note (optional)	备注（可选）	Nota (pilihan)
-Enter what leaves now. You can deliver the rest later. A finished order cannot be changed.	填写本次交货数量，其余可以稍后再交。订单完成后不能再修改。	Masukkan kuantiti yang dihantar sekarang. Baki boleh dihantar kemudian. Pesanan siap tidak boleh diubah.
-{count} ready	可交 {count}	{count} sedia
-Use this only when the customer accepts fewer parts. The order becomes completed.	仅在客户接受较少数量时使用。订单将变为已完成。	Guna hanya apabila pelanggan menerima kuantiti kurang. Pesanan akan menjadi selesai.
-Print	打印	Cetak
-Number	编号	Nombor
 Delivery address	送货地址	Alamat penghantaran
-Delivered by	送货人	Dihantar oleh
-Received by	收货人	Diterima oleh
 Material used	实际用料	Bahan digunakan
-Record what each order really used. It leaves stock, and what is left is free for other orders.	登记每张订单的实际用料。用料从库存扣除，剩余部分可供其他订单使用。	Rekod bahan yang benar-benar digunakan setiap pesanan. Ia ditolak daripada stok dan bakinya bebas untuk pesanan lain.
-No order is waiting for its material record.	没有订单等待登记用料。	Tiada pesanan menunggu rekod bahan.
 Used	实际使用	Digunakan
-Record material used	登记实际用料	Rekod bahan digunakan
 Report output	报告产量	Lapor pengeluaran
-Total made so far for this job (good and bad)	此工作至今的总产量（合格与不合格）	Jumlah dibuat setakat ini untuk kerja ini (baik dan rosak)
-Bad parts so far	至今的不合格数	Bahagian rosak setakat ini
 Final check	最终检验	Pemeriksaan akhir
 Ready to deliver	待交货	Sedia dihantar
-Machines are finished. Count the good and rejected parts.	机器加工已完成。请清点合格与不合格零件。	Mesin sudah selesai. Kira bahagian baik dan rosak.
-Checked. Record each delivery to the customer.	检验完成。请登记每次向客户的交货。	Sudah diperiksa. Rekod setiap penghantaran kepada pelanggan.
-The store has not recorded the material used. The order cannot complete without it.	仓库尚未登记实际用料，登记前订单不能完成。	Stor belum merekod bahan digunakan. Pesanan tidak boleh selesai tanpanya.
-The order is delivered and completed.	订单已交货并完成。	Pesanan sudah dihantar dan selesai.
 Final check needed for {order}	{order} 需要最终检验	Pemeriksaan akhir diperlukan untuk {order}
 {order} is ready to deliver	{order} 可以交货	{order} sedia dihantar
 Record material used for {order}	请登记 {order} 的实际用料	Rekod bahan digunakan untuk {order}
-Record the final check of finished parts	登记完工零件的最终检验	Rekod pemeriksaan akhir bahagian siap
-Record deliveries to customers	登记向客户的交货	Rekod penghantaran kepada pelanggan
 Filters	筛选	Penapis
 Clear filters	清除筛选	Kosongkan penapis
 AI working	AI 处理中	AI sedang bekerja
@@ -1467,8 +1460,10 @@ Auto ripple shift	自动顺延	Anjakan automatik
 State changed	状态变更	Status berubah
 Moved later jobs to absorb a delay	已顺延后续工序以吸收延误	Kerja seterusnya dianjak untuk menampung kelewatan
 Makes a new plan. You still approve it before anything is booked.	生成新计划。在您批准之前不会预订任何机器时间。	Membuat pelan baharu. Anda masih perlu meluluskannya sebelum apa-apa ditempah.
-Active orders	进行中的订单	Pesanan aktif
-All orders	所有订单	Semua pesanan
-on {machine}	在 {machine} 上	pada {machine}
-No machine yet	尚未安排设备	Belum ada mesin
-Filter machines by status	按状态筛选设备	Tapis mesin mengikut status
+Not needed	无需	Tidak diperlukan
+When an order is completed, its planned material leaves stock by itself. If more or less was really used, correct it here.	订单完成时，计划用料会自动从库存扣除。如果实际用量不同，请在这里更正。	Apabila pesanan selesai, bahan yang dirancang ditolak daripada stok secara automatik. Jika kegunaan sebenar berbeza, betulkan di sini.
+No completed order has used material yet.	还没有已完成的订单使用物料。	Belum ada pesanan siap yang menggunakan bahan.
+Save correction	保存更正	Simpan pembetulan
+Total made so far for this job	此工作至今的总产量	Jumlah dibuat setakat ini untuk kerja ini
+Check material used for {order}	请核对 {order} 的实际用料	Semak bahan digunakan untuk {order}
+Stock was lower than the plan for {materials}. Enter what was really used.	{materials} 的库存低于计划用量。请填写实际用量。	Stok lebih rendah daripada rancangan untuk {materials}. Masukkan jumlah sebenar yang digunakan.
