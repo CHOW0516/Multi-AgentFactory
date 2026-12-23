@@ -1,4 +1,4 @@
-/* The log in page drawn as a machine's control panel. The steel follows the theme; the display is always dark. */
+/* The log in page drawn as a machine's control panel. The steel and the display both follow the theme. */
 .login-panel {
   --steel-wall: linear-gradient(160deg, #e8edef, #c9d2d7);
   --steel-plate: linear-gradient(#f8fafb, #dce3e7);
@@ -8,6 +8,16 @@
   --steel-vent: #97a4ac;
   --engraving: #47565f;
   --panel-shadow: rgba(42, 56, 63, 0.32);
+  --display-frame: #93a5af;
+  --display: #dbeae8;
+  --display-text: #12343a;
+  --display-label: #35584f;
+  --display-status: #17614a;
+  --display-error: #a8231c;
+  --display-field: #fbfefd;
+  --display-field-edge: #64898a;
+  --display-focus: #15803d;
+  --dial: radial-gradient(#7d8f99, #55666f);
   position: relative;
   box-sizing: border-box;
   display: flex;
@@ -15,7 +25,7 @@
   align-items: center;
   gap: clamp(16px, 5vh, 50px);
   min-height: 100%;
-  padding: 0 20px 32px;
+  padding: 0 20px 92px; /* the bottom part is Ping's path */
   border-bottom: 20px solid #1d4ed8;
   background: var(--steel-wall);
 }
@@ -28,6 +38,16 @@
   --steel-vent: #38454e;
   --engraving: #b4c2ca;
   --panel-shadow: rgba(0, 0, 0, 0.6);
+  --display-frame: #161d22;
+  --display: #10262c;
+  --display-text: #dff5ec;
+  --display-label: #a5cfc3;
+  --display-status: #8fd5bf;
+  --display-error: #ff9d97;
+  --display-field: #08181c;
+  --display-field-edge: #4a7a7a;
+  --display-focus: #3fe08f;
+  --dial: radial-gradient(#4a575f, #232d33);
 }
 
 /* Cooling slots, where there is room beside the plate */
@@ -85,27 +105,26 @@
 }
 
 .login-display {
-  color-scheme: dark;
   padding: 16px 26px 18px;
-  border: 16px solid #2a343a;
+  border: 16px solid var(--display-frame);
   border-radius: 14px;
-  background: #10262c;
-  color: #dff5ec;
+  background: var(--display);
+  color: var(--display-text);
   box-shadow: 0 2px 0 var(--steel-shine);
 }
-.login-display-bar { display: flex; justify-content: space-between; gap: 12px; color: #8fd5bf; font: var(--weight-semibold) var(--text-footnote) var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; }
-.login-display-bar i { display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: #3fe08f; }
+.login-display-bar { display: flex; justify-content: space-between; gap: 12px; color: var(--display-status); font: var(--weight-semibold) var(--text-footnote) var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; }
+.login-display-bar i { display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: #22b566; }
 .login-panel[data-lamp="amber"] .login-display-bar i { background: #ffb020; }
 .login-panel[data-lamp="red"] .login-display-bar i { background: #ff6b63; }
 .login-display h1 { margin: 14px 0 12px; font-size: var(--text-title-1); letter-spacing: -0.015em; }
 .login-display .field { margin-bottom: 12px; }
-.login-display .field label { color: #a5cfc3; }
-.login-display .field input { min-height: 42px; border-color: #4a7a7a; background: #08181c; color: #eafff6; font-family: var(--font-mono); }
-.login-display .field input:focus-visible { outline: 2px solid #3fe08f; outline-offset: 1px; }
+.login-display .field label { color: var(--display-label); }
+.login-display .field input { min-height: 42px; border-color: var(--display-field-edge); background: var(--display-field); color: var(--display-text); font-family: var(--font-mono); }
+.login-display .field input:focus-visible { outline: 2px solid var(--display-focus); outline-offset: 1px; }
 /* The browser paints saved log ins pale blue unless its own layer is covered. */
-.login-display .field input:-webkit-autofill { -webkit-text-fill-color: #eafff6; box-shadow: inset 0 0 0 60px #08181c; caret-color: #eafff6; }
-.login-display p { min-height: 20px; margin: 14px 0 0; color: #a5cfc3; font-size: var(--text-body); }
-.login-display p.error-text { color: #ff9d97; font-weight: var(--weight-semibold); }
+.login-display .field input:-webkit-autofill { -webkit-text-fill-color: var(--display-text); box-shadow: inset 0 0 0 60px var(--display-field); caret-color: var(--display-text); }
+.login-display p { min-height: 20px; margin: 14px 0 0; color: var(--display-label); font-size: var(--text-body); }
+.login-display p.error-text { color: var(--display-error); font-weight: var(--weight-semibold); }
 
 .login-controls { display: flex; align-items: center; justify-content: space-between; gap: 28px; padding: 24px 70px 0; }
 .login-knob { position: relative; flex: none; width: 176px; height: 134px; }
@@ -126,7 +145,7 @@
   margin-left: -44px;
   border: 5px solid var(--steel-ring);
   border-radius: 50%;
-  background: linear-gradient(#fff, #fff) 50% 0 / 10px 38px no-repeat, radial-gradient(#4a575f, #232d33);
+  background: linear-gradient(#fff, #fff) 50% 0 / 10px 38px no-repeat, var(--dial);
   box-shadow: 0 6px 10px var(--panel-shadow);
   cursor: pointer;
   rotate: -48deg;
@@ -156,7 +175,7 @@
 .login-start:disabled { cursor: default; filter: saturate(0.6); }
 
 /* Ping's path is the blue strip. The moving part is as long as the path, so 100% is always the far end. */
-.login-walkway { position: absolute; inset: auto 24px 0; height: 0; overflow-x: clip; overflow-y: visible; pointer-events: none; }
+.login-walkway { position: absolute; z-index: 2; inset: auto 24px 0; height: 0; overflow-x: clip; overflow-y: visible; pointer-events: none; }
 .login-walk { position: absolute; bottom: 0; left: 0; width: calc(100% - 88px); transition: translate 0s linear; }
 .login-walk[data-side="right"] { translate: 100%; }
 .login-ping { position: relative; width: 88px; height: 72px; transform-origin: 50% 100%; }
@@ -167,8 +186,22 @@
 .login-ping-stage canvas { position: absolute; bottom: 0; left: 0; transform: translateX(-50%); }
 @keyframes login-waddle { 0%, 50%, 100% { transform: none; } 25% { transform: translateY(-4px) rotate(-5deg); } 75% { transform: translateY(-4px) rotate(5deg); } }
 @keyframes login-jump { 0%, 100% { transform: none; } 15% { transform: scaleY(0.88); } 50% { transform: translateY(-34px); } }
-/* Room for Ping to pass under the plate. On shorter windows Ping walks behind it. */
-@media (min-height: 880px) { .login-panel { padding-bottom: 104px; } }
+/* Shorter windows: tighter spacing, then the two fields side by side, so Ping still has room under the plate. */
+@media (max-height: 879px) and (min-width: 721px) {
+  .login-panel { gap: 14px; }
+  .login-lamps { height: 34px; }
+  .login-plate { padding-block: 20px 18px; }
+  .login-plate header { margin-bottom: 12px; }
+  .login-display { padding-block: 12px; border-width: 12px; }
+  .login-display h1 { margin: 8px 0; }
+  .login-display p { margin-top: 8px; }
+  .login-controls { padding-top: 18px; }
+}
+@media (max-height: 719px) and (min-width: 721px) {
+  .login-display { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; }
+  .login-display > :not(.field) { grid-column: 1 / -1; }
+  .login-display .field { margin-bottom: 0; }
+}
 
 @media (max-width: 720px) {
   .login-panel { padding-inline: 12px; }
