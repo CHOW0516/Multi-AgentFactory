@@ -19,6 +19,12 @@
   position: absolute; inset: var(--floor-inset) auto var(--floor-inset) var(--floor-inset); z-index: 2; width: 312px; max-height: 720px;
   display: flex; flex-direction: column; gap: 16px; padding: 22px 0 8px; border-radius: 22px; overflow: hidden;
   background: color-mix(in srgb, var(--color-surface) 90%, transparent); backdrop-filter: blur(18px); box-shadow: var(--shadow-card);
+  transition: translate 420ms cubic-bezier(.3,.7,.2,1), opacity 260ms;
+}
+/* An open machine gets the whole view: the list folds away and comes back when the machine is closed. */
+.floor-workspace[data-inspecting] .floor-side {
+  translate: calc(-100% - var(--floor-inset) * 2); opacity: 0; visibility: hidden;
+  transition: translate 420ms cubic-bezier(.5,0,.7,.4), opacity 320ms, visibility 0s 420ms;
 }
 .floor-side > :not(.floor-machines) { margin-inline: 22px; }
 .floor-side header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -55,17 +61,18 @@
 
 /* Without 3D the drawn floor sits beside the panel. */
 .floor-workspace:not(.floor-editor) .floor-viewport { left: calc(312px + var(--floor-inset)); }
+.floor-workspace[data-inspecting]:not(.floor-editor) .floor-viewport { left: 0; }
 
 @media (max-width: 1080px) {
   .floor-side { width: 264px; }
-  .floor-workspace:not(.floor-editor) .floor-viewport { left: calc(264px + var(--floor-inset)); }
-}
-@media (max-width: 900px) {
-  .floor-workspace[data-inspecting] .floor-side { display: none; }
+  .floor-workspace:not(.floor-editor, [data-inspecting]) .floor-viewport { left: calc(264px + var(--floor-inset)); }
 }
 @media (max-width: 760px) {
   .floor-side { inset: auto var(--floor-inset) var(--floor-inset); width: auto; max-height: 48%; padding-top: 16px; gap: 10px; }
-  .floor-side .floor-filters { display: none; }
+  .floor-side .floor-filters, .floor-workspace[data-inspecting] .floor-side { display: none; }
   .floor-workspace:not(.floor-editor) .floor-viewport { left: 0; bottom: 48%; }
   .campus-controls, .floor-workspace[data-inspecting] .campus-controls { inset: var(--floor-inset) var(--floor-inset) auto auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .floor-side, .floor-workspace[data-inspecting] .floor-side { transition: none; }
 }

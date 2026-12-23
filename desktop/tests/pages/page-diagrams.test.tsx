@@ -36,6 +36,9 @@ describe("stock bars", () => {
     renderPage(<MaterialsPage />);
     const health = await screen.findByRole("region", { name: "Stock health" });
     expect(within(health).getAllByRole("link")).toHaveLength(materials.length);
+    const warned = materials.filter((entry) => entry.warnings.length > 0).length;
+    expect(warned).toBeGreaterThan(0);
+    expect(within(health).getAllByRole("link", { name: /count warning/ })).toHaveLength(warned);
   });
 });
 

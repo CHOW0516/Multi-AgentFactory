@@ -426,7 +426,8 @@ it("shows a single Master Sheet row with the reused drawing revision and source 
   registerMock("GET", "/master-sheet", () => ({
     page: 1, page_size: 25, total: 1, items: [{
       order_id: "current", order_number: "SO-REUSE", po_number: "PO-REUSE", customer: "Sample Customer",
-      status: "VERIFIED", due_date: null, lines: [], design_method: "reused_design", drawing_id: "drawing",
+      status: "VERIFIED", current_stage: "materials", due_date: null, lines: [],
+      stage_states: { po_review: "done", designing: "not_required", materials: "active", schedule: "pending", production: "pending" }, design_method: "reused_design", drawing_id: "drawing",
       drawing_revision: "A", source_order_id: "previous", materials: [], purchase_requests: [],
       plan_count: 0, approval_status: null, reply_status: null, production_slots: 0, production_slots_done: 0, issues: [],
     }],
@@ -437,6 +438,37 @@ it("shows a single Master Sheet row with the reused drawing revision and source 
   expect(within(table).getByText("Existing design reused")).toBeInTheDocument();
   expect(within(table).getByRole("link", { name: "Recorded revision A" })).toHaveAttribute("href", "/orders/current?stage=designing");
   expect(within(table).getByRole("link", { name: "Source order" })).toHaveAttribute("href", "/orders/previous?stage=designing");
+});
+
+it("marks each order's steps on the Master Sheet line", async () => {
+  logInAs("manager");
+  renderPage(<MasterSheet />);
+  const table = await screen.findByRole("table");
+  const cells = within(table).getAllByRole("cell");
+  expect(cells.map((cell) => cell.dataset.stageState)).toEqual(["done", "not_required", "active", "pending", "pending"]);
+  expect(cells[2]).toHaveAttribute("data-current", "true");
+});
+
+it("slides the cards backwards when an earlier step is pressed", async () => {
+  logInAs("manager");
+  mockMatchMedia();
+  const kinds: (string | undefined)[] = [];
+  Object.assign(document, { startViewTransition: (change: () => void) => {
+    kinds.push(document.documentElement.dataset.stepMove);
+    change();
+    return { ready: Promise.resolve(), finished: Promise.resolve() };
+  } });
+  try {
+    const order = makeOrder("plan_review_waiting");
+    renderPage(<OrderProgress order={order} progress={order.progress!} timeline={[]} />);
+    await userEvent.click(screen.getByTestId("stage-tab-po_review"));
+    expect(screen.getByTestId("stage-tab-po_review")).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(screen.getByTestId("stage-tab-materials"));
+    expect(kinds).toEqual(["back", "forward"]);
+    expect(document.documentElement.dataset.stepMove).toBeUndefined();
+  } finally {
+    Reflect.deleteProperty(document, "startViewTransition");
+  }
 });
 
 describe("Orders list compact stage label and Needs decision filter", () => {

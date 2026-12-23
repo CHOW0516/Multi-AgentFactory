@@ -2,7 +2,7 @@
 // drawn at all while the scene is still, so the page stays light on a laptop.
 import {
   Box3, Color, DirectionalLight, Fog, Group, HemisphereLight, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Plane,
-  PMREMGenerator, Raycaster, Scene, Vector2, Vector3, WebGLRenderer,
+  PMREMGenerator, Raycaster, Scene, Vector2, Vector3, WebGLRenderer, type Object3D,
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { FloorCatalogItem, FloorDocument, FloorMachine } from "../../../api/types";
@@ -18,16 +18,23 @@ export type CampusLayout = FloorDocument & { catalog?: FloorCatalogItem[] };
 /** Where a machine is on the screen, in pixels of the picture. */
 export interface Spot { left: number; top: number; width: number; height: number; labelLeft: number; labelTop: number }
 
-interface View { around: number; up: number; distance: number; x: number; z: number }
+/** The camera looks at x, y, z from `distance` away. `lens` is its angle in degrees. */
+interface View { around: number; up: number; distance: number; x: number; y: number; z: number; lens: number }
 
 const RADIANS = Math.PI / 180;
 const LENS = 20; // degrees
 const HOME_ANGLE = { around: 35 * RADIANS, up: 41 * RADIANS };
 const NEAREST = 9;
 const FARTHEST = 60;
-const FOCUS_DISTANCE = 15;
+const NEAREST_TO_MACHINE = 1.8;
+const FRONT_LENS = 38; // wide, like standing there
+const FRONT_ANGLE = { aside: 15 * RADIANS, up: 11 * RADIANS, overLowWall: 30 * RADIANS };
 const OPENING_SECONDS = 2.1;
 const MACHINE_HEIGHT = 1.15;
+const WALL_HEIGHT = 1.75;
+const EYE_HEIGHT = 0.68; // what the camera looks at in front of a machine
+const LOW_WALL_SIGHT = 0.6;
+const ARM_LENGTH = 1.1; // anything nearer than this in front of a machine is in the way
 const CALM_FRAME = 31; // ms between pictures while only machines and vehicles move
 const SLOW_FRAME = 70; // ms, a computer that needs longer gets a lighter picture
 
@@ -40,7 +47,12 @@ export interface CampusView {
   /** Pixels at both sides that are covered by panels; the hall is centred between them. */
   setCovered: (left: number, right: number) => void;
   setRoof: (open: boolean) => void;
-  focus: (machineId: string) => void;
+  /** Fly in from above the neighbours while the roof breaks up. */
+  playOpening: () => void;
+  /** Walk up to the front of a machine. */
+  standBefore: (machineId: string) => void;
+  /** Step back from the machine to the whole hall. */
+  stepBack: () => void;
   deliverTo: (x: number) => void;
   zoom: (ratio: number) => void;
   turn: (degrees: number, tilt?: number) => void;
@@ -96,6 +108,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   let surroundings: Surroundings | null = null;
   let furniture = new Group();
   let furnitureKey = "";
+  let tallFurniture: { object: Object3D; bounds: Box3 }[] = [];
   let aisle: { from: number; to: number; z: number } | null = null;
   interface Standing { group: Group; body: MachineBody; state: Group; bodyKey: string; stateKey: string; bounds: Box3; running: boolean }
   const standing = new Map<string, Standing>();
@@ -104,10 +117,14 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   let [width, height] = [1, 1];
   let covered = { left: 0, right: 0 };
   let shift = 0;
-  let view: View = { ...HOME_ANGLE, distance: 48, x: 5, z: 3.5 };
+  let view: View = { ...HOME_ANGLE, distance: 48, x: 5, y: 0, z: 3.5, lens: LENS };
   let goal: View = { ...view };
   let pace = 7;
-  let homeWanted = true; // stay fitted to the window until the person moves the camera
+  let framed: "hall" | "machine" | null = "hall"; // stays fitted to the window until the person moves the camera
+  let closeTo: string | null = null; // the machine the person stands in front of
+  // Moving the mouse in front of a machine leans the view a little, which shows its depth.
+  let lean = { around: 0, up: 0 };
+  let leanGoal = { ...lean };
   let roofOpen = startOpen ? 1 : 0;
   let roofGoal = 1;
 
@@ -123,21 +140,49 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   let lift = { x: 0, heading: 0, target: null as number | null, waiting: 0, ready: false };
 
   const direction = new Vector3();
-  function placeCamera({ around, up, distance, x, z }: View) {
+  function placeCamera({ distance, x, y, z, lens, ...angle }: View) {
+    const [around, up] = [angle.around + lean.around, angle.up + lean.up];
     direction.set(Math.cos(up) * Math.sin(around), Math.sin(up), Math.cos(up) * Math.cos(around));
-    camera.position.set(x, 0, z).addScaledVector(direction, distance);
-    camera.lookAt(x, 0, z);
+    camera.position.set(x, y, z).addScaledVector(direction, distance);
+    camera.lookAt(x, y, z);
+    camera.fov = lens;
+    camera.near = distance < NEAREST ? 0.2 : 1;
     camera.setViewOffset(width, height, -shift, 0, width, height);
     camera.updateMatrixWorld();
+  }
+
+  const clearShare = () => Math.max(0.35, (width - covered.left - covered.right) / width);
+  /** The same angle, written as the one closest to where the camera is now, so it goes the short way round. */
+  const shortWay = (around: number) => around + Math.round((goal.around - around) / (Math.PI * 2)) * Math.PI * 2;
+
+  /** Eye height in front of a machine, near enough to fill the uncovered part. */
+  function frontOf({ group, bounds }: Standing): View {
+    const centre = bounds.getCenter(new Vector3());
+    const extent = bounds.getSize(new Vector3());
+    const facing = group.rotation.y;
+    const sideways = Math.abs(Math.sin(facing)) > 0.5;
+    const [wide, deep] = sideways ? [extent.z, extent.x] : [extent.x, extent.z];
+    const down = Math.tan((FRONT_LENS / 2) * RADIANS);
+    const distance = deep / 2 + Math.max(0.85 / down, (wide / 2 + 0.3) / (down * (width / height) * clearShare()));
+    const around = facing + FRONT_ANGLE.aside;
+    const [eyeX, eyeZ] = [centre.x + Math.sin(around) * distance, centre.z + Math.cos(around) * distance];
+    // With a wall in between, look over it: the two far walls are tall, the two near ones low.
+    const behindTallWall = size && (eyeX < size.left || eyeZ < size.back);
+    // The low walls are in the way only close to the machine: further off, the line from the eye to its foot passes above them.
+    const wallShare = size ? Math.min(1, ...[(size.right - centre.x) / (eyeX - centre.x), (size.front - centre.z) / (eyeZ - centre.z)].filter((share) => share > 0)) : 1;
+    const behindLowWall = wallShare * (EYE_HEIGHT + Math.sin(FRONT_ANGLE.up) * distance) < LOW_WALL_SIGHT;
+    const up = behindTallWall ? Math.asin(Math.min(0.9, WALL_HEIGHT / distance)) : behindLowWall ? FRONT_ANGLE.overLowWall : FRONT_ANGLE.up;
+    return {
+      around: shortWay(around), up, distance, x: centre.x, y: EYE_HEIGHT, z: centre.z, lens: FRONT_LENS,
+    };
   }
 
   /** The angle people start from, far enough away to see the whole hall in the uncovered part. */
   function home(): View {
     const { left, right, back, front } = size ?? { left: 0, right: 10, back: 0, front: 7 };
-    const start: View = { ...HOME_ANGLE, distance: 0, x: (left + right) / 2, z: (back + front) / 2 };
+    const start: View = { ...HOME_ANGLE, distance: 0, x: (left + right) / 2, y: 0, z: (back + front) / 2, lens: LENS };
     const down = Math.tan((LENS / 2) * RADIANS);
-    const clear = Math.max(0.35, (width - covered.left - covered.right) / width);
-    const aside = down * (width / height) * clear;
+    const aside = down * (width / height) * clearShare();
     const [cosUp, sinUp, cosAround, sinAround] = [Math.cos(start.up), Math.sin(start.up), Math.cos(start.around), Math.sin(start.around)];
     for (const x of [left - 0.2, right + 0.2]) for (const z of [back - 0.2, front + 0.2]) {
       const [dx, dz] = [x - start.x, z - start.z];
@@ -150,12 +195,15 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     return start;
   }
 
+  /** Where the opening flight to a view starts. */
+  const farFrom = (end: View): View => ({ ...end, distance: end.distance * 1.45, up: end.up - 0.12, around: end.around + 0.12 });
+
   function keepOnSite(next: View): View {
     const { left, right, back, front } = size ?? { left: 0, right: 10, back: 0, front: 7 };
     return {
       ...next,
-      up: clamp(next.up, 20 * RADIANS, 74 * RADIANS),
-      distance: clamp(next.distance, NEAREST, FARTHEST),
+      up: clamp(next.up, (closeTo ? 3 : 20) * RADIANS, 74 * RADIANS),
+      distance: closeTo ? clamp(next.distance, NEAREST_TO_MACHINE, NEAREST) : clamp(next.distance, NEAREST, FARTHEST),
       x: clamp(next.x, left - 5, right + 5),
       z: clamp(next.z, back - 5, front + 5),
     };
@@ -168,19 +216,59 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     wake();
   }
 
+  /** Fit the view to the window again, unless the person moved the camera. */
+  function fitAgain() {
+    const machine = closeTo ? standing.get(closeTo) : undefined;
+    if (framed === "hall") goal = home();
+    else if (framed === "machine" && machine) goal = keepOnSite(frontOf(machine));
+  }
+
+  function showHall(speed: number) {
+    framed = "hall";
+    closeTo = null;
+    leanGoal = { around: 0, up: 0 };
+    const start = home();
+    moveTo({ ...start, around: shortWay(start.around) }, speed);
+  }
+
+  /** Hide what stands between the person and the machine they walked up to. */
+  function clearTheView() {
+    const machine = closeTo ? standing.get(closeTo) : undefined;
+    const others = [...[...standing.values()].map(({ group, bounds }) => ({ object: group as Object3D, bounds })), ...tallFurniture];
+    if (!machine) {
+      for (const { object } of others) object.visible = true;
+      return;
+    }
+    const { min, max } = machine.bounds;
+    const middleHeight = (min.y + max.y) / 2;
+    const targets = [machine.bounds.getCenter(new Vector3()),
+      ...[min.x, max.x].flatMap((x) => [min.z, max.z].map((z) => new Vector3(x, middleHeight, z)))];
+    const hit = new Vector3();
+    for (const { object, bounds } of others) {
+      object.visible = object === machine.group || !targets.some((target) => {
+        ray.set(camera.position, direction.subVectors(target, camera.position).normalize());
+        return bounds.distanceToPoint(camera.position) < ARM_LENGTH
+          || Boolean(ray.ray.intersectBox(bounds, hit) && hit.distanceTo(camera.position) < target.distanceTo(camera.position) - 0.3);
+      });
+    }
+  }
+
   function reportSpots() {
     const spots = new Map<string, Spot>();
     const corner = new Vector3();
     for (const [id, { bounds }] of standing) {
+      let behind = false;
       const spot = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
       for (const x of [bounds.min.x, bounds.max.x]) for (const y of [bounds.min.y, bounds.max.y]) for (const z of [bounds.min.z, bounds.max.z]) {
         corner.set(x, y, z).project(camera);
+        behind ||= corner.z > 1;
         const [across, down] = [((corner.x + 1) / 2) * width, ((1 - corner.y) / 2) * height];
         spot.left = Math.min(spot.left, across);
         spot.right = Math.max(spot.right, across);
         spot.top = Math.min(spot.top, down);
         spot.bottom = Math.max(spot.bottom, down);
       }
+      if (behind) continue;
       bounds.getCenter(corner).setY(bounds.max.y).project(camera);
       spots.set(id, {
         left: spot.left, top: spot.top, width: spot.right - spot.left, height: spot.bottom - spot.top,
@@ -223,7 +311,9 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   }
 
   const isMoving = () => Math.abs(goal.around - view.around) + Math.abs(goal.up - view.up) > 0.0008
-    || Math.abs(goal.distance - view.distance) + Math.abs(goal.x - view.x) + Math.abs(goal.z - view.z) > 0.008
+    || Math.abs(goal.distance - view.distance) + Math.abs(goal.x - view.x) + Math.abs(goal.y - view.y) + Math.abs(goal.z - view.z) > 0.008
+    || Math.abs(goal.lens - view.lens) > 0.02
+    || Math.abs(leanGoal.around - lean.around) + Math.abs(leanGoal.up - lean.up) > 0.0008
     || Math.abs(goalShift() - shift) > 0.5;
   const goalShift = () => (covered.left - covered.right) / 2;
 
@@ -241,7 +331,8 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     }
     lastFrame = time;
     const ease = reduced ? 1 : 1 - Math.exp(-passed * pace);
-    for (const key of ["around", "up", "distance", "x", "z"] as const) view[key] += (goal[key] - view[key]) * ease;
+    for (const key of ["around", "up", "distance", "x", "y", "z", "lens"] as const) view[key] += (goal[key] - view[key]) * ease;
+    for (const key of ["around", "up"] as const) lean[key] += (leanGoal[key] - lean[key]) * ease;
     shift += (goalShift() - shift) * ease;
     if (roofMoving) {
       roofOpen = reduced ? roofGoal : clamp(roofOpen + Math.sign(roofGoal - roofOpen) * (passed / OPENING_SECONDS), 0, 1);
@@ -250,7 +341,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     }
     if (lively) animate(passed);
     placeCamera(view);
-    if (changed || moving) reportSpots();
+    if (changed || moving) { clearTheView(); reportSpots(); }
     renderer.render(scene, camera);
     changed = false;
 
@@ -301,10 +392,10 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     return nearest?.id ?? null;
   }
   function zoomBy(ratio: number, at?: { clientX: number; clientY: number }, speed = 12) {
-    const distance = clamp(goal.distance / ratio, NEAREST, FARTHEST);
-    const place = at && aim(at).intersectPlane(ground, new Vector3());
+    const distance = closeTo ? clamp(goal.distance / ratio, NEAREST_TO_MACHINE, NEAREST) : clamp(goal.distance / ratio, NEAREST, FARTHEST);
+    const place = at && !closeTo && aim(at).intersectPlane(ground, new Vector3());
     const share = 1 - distance / goal.distance;
-    homeWanted = false;
+    framed = null;
     moveTo({ ...goal, distance, x: goal.x + (place ? (place.x - goal.x) * share : 0), z: goal.z + (place ? (place.z - goal.z) * share : 0) }, speed);
   }
 
@@ -336,6 +427,14 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
         const machine = machineAt(event);
         canvas.style.cursor = machine ? "pointer" : "";
         handlers.onHover(machine);
+        if (closeTo && !reduced) {
+          const box = canvas.getBoundingClientRect();
+          leanGoal = {
+            around: (0.5 - (event.clientX - box.left) / box.width) * 0.3,
+            up: ((event.clientY - box.top) / box.height - 0.5) * 0.12,
+          };
+          wake();
+        }
       }
       return;
     }
@@ -344,7 +443,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     const [dx, dy] = [now.x - gesture.x, now.y - gesture.y];
     if (!gesture.moved && Math.hypot(dx, dy) < 5) return;
     gesture.moved = true;
-    homeWanted = false;
+    framed = null;
     canvas.style.cursor = "grabbing";
     const from = gesture.view;
     if (!gesture.pan && !gesture.apart) {
@@ -352,7 +451,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
       return;
     }
     const distance = gesture.apart ? clamp((from.distance * gesture.apart) / Math.max(1, now.apart), NEAREST, FARTHEST) : from.distance;
-    const perPixel = (2 * distance * Math.tan((LENS / 2) * RADIANS)) / height;
+    const perPixel = (2 * distance * Math.tan((from.lens / 2) * RADIANS)) / height;
     const [aside, away] = [dx * perPixel, (dy * perPixel) / Math.sin(from.up)];
     const [cosine, sine] = [Math.cos(from.around), Math.sin(from.around)];
     moveTo({ ...from, distance, x: from.x - aside * cosine - away * sine, z: from.z + aside * sine - away * cosine }, 18);
@@ -375,16 +474,10 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     zoomBy(Math.exp(-clamp(amount, -300, 300) * 0.0017), event);
   });
   const turn = (degrees: number, tilt = 0) => {
-    homeWanted = false;
+    framed = null;
     moveTo({ ...goal, around: goal.around + degrees * RADIANS, up: goal.up + tilt * RADIANS }, 7);
   };
-  const reset = () => {
-    homeWanted = true;
-    // Go back the short way round.
-    const start = home();
-    const turns = Math.round((goal.around - start.around) / (Math.PI * 2));
-    moveTo({ ...start, around: start.around + turns * Math.PI * 2 }, 6);
-  };
+  const reset = () => showHall(6);
   listen("keydown", (event) => {
     const actions: Record<string, () => void> = {
       ArrowLeft: () => turn(-15), ArrowRight: () => turn(15), ArrowUp: () => turn(0, 6), ArrowDown: () => turn(0, -6),
@@ -403,11 +496,10 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    if (homeWanted) goal = home();
+    fitAgain();
     if (firstSize || reduced) {
       shift = goalShift();
-      // The first visit flies in from above the neighbours. Later ones start where the work is.
-      view = startOpen || reduced ? { ...goal } : { ...goal, distance: goal.distance * 1.45, up: goal.up - 0.12, around: goal.around + 0.12 };
+      view = startOpen || reduced ? { ...goal } : farFrom(goal);
       pace = 1.7;
       firstSize = false;
     }
@@ -444,7 +536,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
         surroundings = buildSurroundings(size, paints);
         hall.open(roofOpen);
         scene.add(hall.object, surroundings.object);
-        if (homeWanted && !firstSize) goal = home();
+        if (!firstSize) fitAgain();
         renderer.shadowMap.needsUpdate = true;
       }
 
@@ -454,6 +546,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
         removeShapes(furniture);
         furniture = new Group();
         aisle = null;
+        tallFurniture = [];
         lift.ready = false;
         for (const item of layout?.decor ?? []) {
           const [x, z] = [(layout!.origin_x + item.x * 10) / 100, (layout!.origin_y + item.y * 10) / 100];
@@ -461,6 +554,8 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
           const model = decorModel(item, paints);
           place(model, item);
           furniture.add(model);
+          const bounds = new Box3().setFromObject(model);
+          if (bounds.max.y > 0.4) tallFurniture.push({ object: model, bounds });
           // The forklift keeps to the longest aisle that runs along the hall.
           const [columns, rows] = footprint(item, catalog);
           const length = columns / 10 - 1.4;
@@ -529,19 +624,33 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     },
     setCovered(left, right) {
       covered = { left, right };
-      if (homeWanted && !firstSize) goal = home();
+      if (!firstSize) fitAgain();
       wake();
     },
     setRoof(open) {
       roofGoal = open ? 1 : 0;
       wake();
     },
-    focus(machineId) {
+    playOpening() {
+      if (firstSize || reduced) return;
+      [framed, closeTo] = ["hall", null];
+      leanGoal = { around: 0, up: 0 };
+      goal = home();
+      view = farFrom(goal);
+      pace = 1.7;
+      [roofOpen, roofGoal] = [0, 1];
+      hall?.open(0);
+      renderer.shadowMap.needsUpdate = true;
+      redraw();
+    },
+    standBefore(machineId) {
       const machine = standing.get(machineId);
       if (!machine) return;
-      const centre = machine.bounds.getCenter(new Vector3());
-      homeWanted = false;
-      moveTo({ ...goal, x: centre.x, z: centre.z, distance: Math.min(goal.distance, FOCUS_DISTANCE) }, 5);
+      [framed, closeTo] = ["machine", machineId];
+      moveTo(frontOf(machine), 3.2);
+    },
+    stepBack() {
+      if (closeTo) showHall(3.2);
     },
     deliverTo(x) {
       if (aisle) lift = { ...lift, target: clamp(x, aisle.from, aisle.to), waiting: 0 };
