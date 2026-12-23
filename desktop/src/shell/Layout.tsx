@@ -16,6 +16,7 @@ import { useAuthStore } from "./auth-store";
 import { BackButton } from "../global/guide/BackButton";
 import { CommandPalette } from "./CommandPalette";
 import { Icon } from "./icons";
+import { arriveOnPage } from "./page-travel";
 import { sidebarRoutes, type PageRoute } from "./routes";
 
 type GlobalModule = { default: ComponentType };
@@ -75,6 +76,12 @@ export function Layout({ routes, children }: { routes: PageRoute[]; children: Re
   useLayoutEffect(() => {
     if (navigationType !== "POP" && content.current) content.current.scrollTop = 0;
   }, [location.pathname, navigationType]);
+  const previousPath = useRef(location.pathname);
+  useLayoutEffect(() => {
+    if (previousPath.current === location.pathname) return;
+    arriveOnPage(previousPath.current);
+    previousPath.current = location.pathname;
+  }, [location.pathname]);
   const dock = useAssistantDock();
   const [normalSidebar, setNormalSidebar] = useState(() => !(window.matchMedia?.("(max-width: 760px)")?.matches));
   const [splitSidebar, setSplitSidebar] = useState(false);

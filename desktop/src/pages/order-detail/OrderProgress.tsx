@@ -1,21 +1,21 @@
 import "./order-progress.css";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type {
-  ActionOut, BlockerOut, OrderDetail, OrderProgress as OrderProgressModel, StageAgent, StageKey, StageOut, StageState,
+  ActionOut, BlockerOut, OrderDetail, OrderProgress as OrderProgressModel, StageKey, StageOut, StageState,
   TimelineEntry,
 } from "../../api/types";
 import { AgentBadge } from "../../components/AgentBadge";
 import { useChatPanel } from "../../components/chat-store";
 import { Dialog } from "../../components/Dialog";
-import { formatDateTime, nameLabel } from "../../components/format";
+import { formatDate, formatDateTime, nameLabel } from "../../components/format";
 import { useText } from "../../i18n/locale";
-import { Icon } from "../../shell/icons";
 import { Timeline } from "./Timeline";
 import { DesignReview } from "./DesignReview";
 import { MaterialSummary } from "./MaterialSummary";
+import { ProductionCounts, stepCounts } from "./ProductionCounts";
 
 export const STAGE_KEYS: StageKey[] = ["po_review", "designing", "materials", "schedule", "production"];
 
@@ -25,13 +25,6 @@ export const STAGE_LABELS: Record<StageKey, string> = {
   materials: "Materials",
   schedule: "Schedule",
   production: "Production",
-};
-
-export const STAGE_AGENT_NAMES: Record<StageAgent, string> = {
-  order: "Order",
-  material: "Material",
-  planning: "Planning",
-  plc: "PLC",
 };
 
 export const STAGE_STATE_LABELS: Record<StageState, string> = {
@@ -47,16 +40,6 @@ export const STAGE_STATE_LABELS: Record<StageState, string> = {
 function stageStateLabel(stage: StageOut): string {
   return stage.state === "not_required" && stage.summary ? stage.summary : STAGE_STATE_LABELS[stage.state];
 }
-
-export const STAGE_STATE_ICONS: Record<StageState, string> = {
-  pending: "stage-pending",
-  active: "stage-active",
-  done: "stage-done",
-  waiting: "stage-waiting",
-  blocked: "stage-blocked",
-  failed: "stage-failed",
-  not_required: "stage-not-required",
-};
 
 const OUTCOME_LABELS: Record<NonNullable<OrderProgressModel["outcome"]>, string> = {
   completed: "Completed",
@@ -184,6 +167,9 @@ export function OrderProgress({
   onReviewFields,
   onReviewReply,
   scheduleExtra,
+  renderPicture,
+  stageContent,
+  renderDetails,
 }: {
   order: OrderDetail;
   progress: OrderProgressModel;
@@ -191,7 +177,13 @@ export function OrderProgress({
   onOpenPlanReview?: (approvalId: string) => void;
   onReviewFields?: () => void;
   onReviewReply?: () => void;
+  /** Full-width plan review under the step line. */
   scheduleExtra?: ReactNode;
+  renderPicture?: (stage: StageKey) => ReactNode;
+  /** What belongs to one step only, shown inside its card. */
+  stageContent?: Partial<Record<StageKey, ReactNode>>;
+  /** The rest of the order under the step line. Without it, only the history shows there. */
+  renderDetails?: (stage: StageKey, history: ReactNode) => ReactNode;
 }) {
   const t = useText();
   const navigate = useNavigate();
@@ -208,6 +200,20 @@ export function OrderProgress({
   const [reasonText, setReasonText] = useState("");
   const tabRefs = useRef<Partial<Record<StageKey, HTMLButtonElement | null>>>({});
   const previousCurrentStage = useRef(progress.current_stage);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const shownStage = useRef(selected);
+
+  // The steps stand side by side: the next one turns in from the right, an earlier one from the left.
+  useLayoutEffect(() => {
+    if (shownStage.current === selected) return;
+    const order = progress.stages.map((stage) => stage.key);
+    const side = order.indexOf(selected) > order.indexOf(shownStage.current) ? 1 : -1;
+    shownStage.current = selected;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    panelRef.current?.animate?.(
+      [{ opacity: 0, transform: `perspective(1200px) translateX(${side * 70}px) rotateY(${side * 9}deg)` }, { opacity: 1, transform: "perspective(1200px)" }],
+      { duration: 420, easing: "cubic-bezier(0.22, 0.9, 0.28, 1)" });
+  }, [selected, progress.stages]);
 
   // Sync if URL ?stage= changes externally (e.g. redirect or notification click)
   useEffect(() => {
@@ -218,8 +224,8 @@ export function OrderProgress({
 
   useEffect(() => {
     const next = progress.current_stage;
-    if ((previousCurrentStage.current === "po_review" && selected === "po_review" && next === "designing")
-        || (previousCurrentStage.current === "designing" && selected === "designing" && next === "materials")) {
+    // Someone watching the current step moves on with the order. Someone reading another step is left alone.
+    if (next && previousCurrentStage.current === selected && STAGE_KEYS.indexOf(next) > STAGE_KEYS.indexOf(selected)) {
       setSelected(next);
       setSearchParams((params) => {
         const changed = new URLSearchParams(params);
@@ -354,27 +360,40 @@ export function OrderProgress({
   const stageTimelineCount = timeline.filter((entry) => entry.stage === inspected.key).length;
   const showPersonHint = inspected.state !== "waiting" && stageBlockers.some((blocker) => blocker.owner === "person");
 
+  const counts = inspected.key === "production" ? stepCounts(inspected.summary) : null;
+  const history = (
+    <>
+      <div className="stage-history-head">
+        <h4>{showAllHistory ? t("All activity") : t("{stage} history", { stage: t(STAGE_LABELS[inspected.key]) })}</h4>
+        <div className="stage-history-toggle" role="group" aria-label={t("History filter")}>
+          <button
+            type="button"
+            aria-pressed={!showAllHistory}
+            onClick={() => setShowAllHistory(false)}
+          >
+            {t(STAGE_LABELS[inspected.key])} ({stageTimelineCount})
+          </button>
+          <button
+            type="button"
+            aria-pressed={showAllHistory}
+            onClick={() => setShowAllHistory(true)}
+          >
+            {t("All activity")} ({timeline.length})
+          </button>
+        </div>
+      </div>
+      <Timeline
+        entries={timeline}
+        stageFilter={showAllHistory ? null : inspected.key}
+        historyAvailable={progress.history_available}
+      />
+    </>
+  );
+
   return (
-    <section className="card compact order-progress" aria-label={t("Order progress")} data-testid="order-progress">
+    <section className="order-progress" aria-label={t("Order progress")} data-testid="order-progress">
       <div className="sr-only" aria-live="polite" aria-atomic="true" data-testid="order-progress-live">
         {announcement}
-      </div>
-
-      <div className="order-progress-head">
-        <div className="order-progress-title-row">
-          <h2 className="section-title">{t("Order progress")}</h2>
-          {progress.outcome ? (
-            <span
-              className={`badge ${progress.outcome === "completed" ? "badge-done" : "badge-problem"}`}
-              data-testid="order-progress-outcome"
-            >
-              {t(OUTCOME_LABELS[progress.outcome])}
-            </span>
-          ) : null}
-        </div>
-        <span className="order-progress-freshness" data-testid="order-progress-freshness">
-          {t("Data as of")} {formatDateTime(progress.data_as_of)}
-        </span>
       </div>
 
       {!progress.consistent ? (
@@ -382,6 +401,167 @@ export function OrderProgress({
           {t("Order status and workflow records do not match. Refresh or check with an administrator before acting.")}
         </div>
       ) : null}
+
+      <div className="order-step">
+        {renderPicture?.(inspected.key)}
+        <div
+          ref={panelRef}
+          role="tabpanel"
+          id={`stage-panel-${inspected.key}`}
+          aria-labelledby={`stage-tab-${inspected.key}`}
+          className="stage-panel"
+          data-stage-state={inspected.state}
+          data-testid="stage-panel"
+        >
+          <div className="stage-panel-head">
+            <div>
+              <div className="stage-panel-title">
+                <h2>{t(STAGE_LABELS[inspected.key])}</h2>
+                <span className="stage-state-pill" data-stage-state={inspected.state}>{t(stageStateLabel(inspected))}</span>
+                {progress.outcome ? (
+                  <span className={`badge ${progress.outcome === "completed" ? "badge-done" : "badge-problem"}`}
+                    data-testid="order-progress-outcome">{t(OUTCOME_LABELS[progress.outcome])}</span>
+                ) : null}
+              </div>
+              <div className="stage-panel-meta">
+                <span>
+                  {t("Responsible")}: <AgentBadge agent={inspected.agent} />
+                  {showPersonHint ? <> · <strong>{t("Needs a person")}</strong></> : null}
+                </span>
+                {inspected.updated_at ? (
+                  <span>{t("Updated")} {formatDateTime(inspected.updated_at)}</span>
+                ) : null}
+                {inspected.visits > 1 ? (
+                  <span>{t("Visited {count} times", { count: inspected.visits })}</span>
+                ) : null}
+                <span className="order-progress-freshness" data-testid="order-progress-freshness">
+                  {t("Data as of")} {formatDateTime(progress.data_as_of)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {counts ? <ProductionCounts counts={counts} /> : !(inspected.key === "designing" && order.status === "DESIGNING") &&
+            <p className="stage-panel-summary">{defaultStageExplanation(inspected, progress.history_available, t)}</p>}
+
+          {inspected.key === "designing" && (inspected.state !== "not_required" || inspected.summary === "Existing design reused.") ? (
+            <DesignReview orderId={order.id} lines={order.lines} active={order.status === "DESIGNING"}
+              matches={progress.design_matches ?? []} selection={progress.design_selection} />
+          ) : null}
+
+          {inspected.key === "materials" && !["pending", "not_required"].includes(inspected.state) ? (
+            <MaterialSummary orderId={order.id} />
+          ) : null}
+
+          {stageContent?.[inspected.key]}
+
+          {showTask && progress.task ? (
+            <div className="stage-task-box" data-overdue={progress.task.overdue || undefined} data-testid="stage-task">
+              <div className="row">
+                <strong>{progress.task.label}</strong>
+                <span className="badge badge-action">{t("Background step")}</span>
+                {progress.task.overdue ? <span className="badge badge-problem">{t("Overdue")}</span> : null}
+              </div>
+              <div className="small muted">
+                <AgentBadge agent={progress.task.agent} />
+                {" · "}
+                {t("Attempt {attempt} of {max}", { attempt: progress.task.attempt, max: progress.task.max_attempts })}
+                {progress.task.deadline ? ` · ${t("Deadline")} ${formatDateTime(progress.task.deadline)}` : ""}
+                {" · "}
+                {t("No decision needed")}
+              </div>
+            </div>
+          ) : null}
+
+          {stageBlockers.length > 0 ? (
+            <ul className="stage-blockers" aria-label={t("Blockers")}>
+              {stageBlockers.map((blocker) => {
+                const { readable, raw } = describeEvidence(blocker.evidence, t);
+                return (
+                  <li key={`${blocker.code}-${blocker.stage}`} className="stage-blocker" data-owner={blocker.owner} data-testid={`blocker-${blocker.code}`}>
+                    <div className="stage-blocker-head">
+                      <strong>{blocker.message}</strong>
+                      <span className={`badge ${blocker.owner === "person" ? "badge-action" : "badge-problem"}`}>
+                        {t(blocker.owner === "person" ? "Owner: Person" : "Owner: System")}
+                      </span>
+                    </div>
+                    {readable.length > 0 ? <span className="small muted">{readable.join(" · ")}</span> : null}
+                    {raw.length > 0 ? (
+                      <details className="timeline-details">
+                        <summary className="small">{t("Details")}</summary>
+                        <dl className="small muted" style={{ margin: "4px 0 0" }}>
+                          {raw.map(([key, value]) => (
+                            <div key={key} className="row" style={{ gap: "var(--space-2)" }}>
+                              <dt>{key}:</dt>
+                              <dd style={{ margin: 0 }}>{typeof value === "object" ? JSON.stringify(value) : String(value)}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </details>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+
+          {otherBlockers.length > 0 ? (
+            <div className="stage-other-notice">
+              <span>{t("Also noted on another stage:")}</span>
+              {otherBlockers.map((blocker) => (
+                <button
+                  key={`${blocker.code}-${blocker.stage}`}
+                  type="button"
+                  className="link-button small"
+                  onClick={() => selectStage(blocker.stage)}
+                >
+                  {t(STAGE_LABELS[blocker.stage])}: {blocker.message}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          <div className="stage-panel-foot">
+            {stageActions.length > 0 ? (
+              <div className="stage-actions" data-testid="stage-actions">
+                {stageActions.map((action) => {
+                  const primary = action.code === "approve_plan" || action.code === "open_plan_review"
+                    || action.code === "release_intake" || action.code === "review_fields"
+                    || action.code === "send_reply" || action.code === "customer_accepted" || action.code === "treat_as_po"
+                    || action.code === "retry";
+                  const danger = action.code === "cancel" || action.code === "decline";
+                  return (
+                    <button
+                      key={`${action.code}-${action.path}`}
+                      type="button"
+                      className={`button${primary ? " button-primary" : danger ? " button-danger" : ""}`}
+                      data-testid={`progress-action-${action.code}`}
+                      data-guide={`action:${action.code}`}
+                      disabled={runAction.isPending}
+                      onClick={() => triggerAction(action)}
+                    >
+                      {t(action.code === "send_reply" || action.code === "mark_reply_sent" ? "Review customer reply" : action.label)}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : otherActionStages.length > 0 ? (
+              <div className="stage-other-notice">
+                <span>{t("Actions available in:")}</span>
+                {otherActionStages.map((stageKey) => (
+                  <button key={stageKey} type="button" className="link-button small" onClick={() => selectStage(stageKey)}>
+                    {t(STAGE_LABELS[stageKey])}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
+            {runAction.isError ? (
+              <p className="error-text" role="alert">{String(runAction.error.message)}</p>
+            ) : null}
+          </div>
+        </div>
+      </div>
 
       <div
         className="stage-strip"
@@ -413,193 +593,20 @@ export function OrderProgress({
               onClick={() => selectStage(stage.key)}
               onKeyDown={(event) => onTabKeyDown(event, index)}
             >
-              <span className="stage-tab-top">
-                <span className="stage-tab-name">{t(STAGE_LABELS[stage.key])}</span>
-                {isCurrent ? <span className="stage-current-tag">{t(agentWorking ? "AI working" : "Current")}</span> : null}
-              </span>
-              <span className="stage-tab-agent">{t(STAGE_AGENT_NAMES[stage.agent])}</span>
+              <span className="stage-dot" aria-hidden="true" />
+              <span className="stage-tab-name">{t(STAGE_LABELS[stage.key])}</span>
               <span className="stage-state-pill">
-                <Icon name={STAGE_STATE_ICONS[stage.state]} size={14} />
-                <span>{t(stageStateLabel(stage))}</span>
+                {t(isCurrent && agentWorking ? "AI working" : stageStateLabel(stage))}
+                {stage.state === "done" && stage.updated_at ? ` ${formatDate(stage.updated_at)}` : ""}
               </span>
             </button>
           );
         })}
       </div>
 
-      <div
-        role="tabpanel"
-        id={`stage-panel-${inspected.key}`}
-        aria-labelledby={`stage-tab-${inspected.key}`}
-        className="stage-panel"
-        data-stage-state={inspected.state}
-        data-testid="stage-panel"
-      >
-        <div className="stage-panel-head">
-          <div>
-            <h3>{t(STAGE_LABELS[inspected.key])}</h3>
-            <div className="stage-panel-meta">
-              <span className="stage-state-pill" data-stage-state={inspected.state}>
-                <Icon name={STAGE_STATE_ICONS[inspected.state]} size={14} />
-                <span>{t(stageStateLabel(inspected))}</span>
-              </span>
-              <span>
-                {t("Responsible")}: <AgentBadge agent={inspected.agent} />
-                {showPersonHint ? <> · <strong>{t("Needs a person")}</strong></> : null}
-              </span>
-              {inspected.updated_at ? (
-                <span>{t("Updated")} {formatDateTime(inspected.updated_at)}</span>
-              ) : null}
-              {inspected.visits > 1 ? (
-                <span>{t("Visited {count} times", { count: inspected.visits })}</span>
-              ) : null}
-            </div>
-          </div>
-        </div>
+      {inspected.key === "schedule" && scheduleExtra ? <section className="card">{scheduleExtra}</section> : null}
 
-        {!(inspected.key === "designing" && order.status === "DESIGNING") &&
-          <p className="stage-panel-summary">{defaultStageExplanation(inspected, progress.history_available, t)}</p>}
-
-        {inspected.key === "designing" && (inspected.state !== "not_required" || inspected.summary === "Existing design reused.") ? (
-          <DesignReview orderId={order.id} lines={order.lines} active={order.status === "DESIGNING"}
-            matches={progress.design_matches ?? []} selection={progress.design_selection} />
-        ) : null}
-
-        {inspected.key === "materials" && !["pending", "not_required"].includes(inspected.state) ? (
-          <MaterialSummary orderId={order.id} />
-        ) : null}
-
-        {showTask && progress.task ? (
-          <div className="stage-task-box" data-overdue={progress.task.overdue || undefined} data-testid="stage-task">
-            <div className="row">
-              <strong>{progress.task.label}</strong>
-              <span className="badge badge-action">{t("Background step")}</span>
-              {progress.task.overdue ? <span className="badge badge-problem">{t("Overdue")}</span> : null}
-            </div>
-            <div className="small muted">
-              <AgentBadge agent={progress.task.agent} />
-              {" · "}
-              {t("Attempt {attempt} of {max}", { attempt: progress.task.attempt, max: progress.task.max_attempts })}
-              {progress.task.deadline ? ` · ${t("Deadline")} ${formatDateTime(progress.task.deadline)}` : ""}
-              {" · "}
-              {t("No decision needed")}
-            </div>
-          </div>
-        ) : null}
-
-        {stageBlockers.length > 0 ? (
-          <ul className="stage-blockers" aria-label={t("Blockers")}>
-            {stageBlockers.map((blocker) => {
-              const { readable, raw } = describeEvidence(blocker.evidence, t);
-              return (
-                <li key={`${blocker.code}-${blocker.stage}`} className="stage-blocker" data-owner={blocker.owner} data-testid={`blocker-${blocker.code}`}>
-                  <div className="stage-blocker-head">
-                    <strong>{blocker.message}</strong>
-                    <span className={`badge ${blocker.owner === "person" ? "badge-action" : "badge-problem"}`}>
-                      {t(blocker.owner === "person" ? "Owner: Person" : "Owner: System")}
-                    </span>
-                  </div>
-                  {readable.length > 0 ? <span className="small muted">{readable.join(" · ")}</span> : null}
-                  {raw.length > 0 ? (
-                    <details className="timeline-details">
-                      <summary className="small">{t("Details")}</summary>
-                      <dl className="small muted" style={{ margin: "4px 0 0" }}>
-                        {raw.map(([key, value]) => (
-                          <div key={key} className="row" style={{ gap: "var(--space-2)" }}>
-                            <dt>{key}:</dt>
-                            <dd style={{ margin: 0 }}>{typeof value === "object" ? JSON.stringify(value) : String(value)}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                    </details>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        ) : null}
-
-        {otherBlockers.length > 0 ? (
-          <div className="stage-other-notice">
-            <span>{t("Also noted on another stage:")}</span>
-            {otherBlockers.map((blocker) => (
-              <button
-                key={`${blocker.code}-${blocker.stage}`}
-                type="button"
-                className="link-button small"
-                onClick={() => selectStage(blocker.stage)}
-              >
-                {t(STAGE_LABELS[blocker.stage])}: {blocker.message}
-              </button>
-            ))}
-          </div>
-        ) : null}
-
-        {stageActions.length > 0 ? (
-          <div className="stage-actions" data-testid="stage-actions">
-            {stageActions.map((action) => {
-              const primary = action.code === "approve_plan" || action.code === "open_plan_review"
-                || action.code === "release_intake" || action.code === "review_fields"
-                || action.code === "send_reply" || action.code === "customer_accepted" || action.code === "treat_as_po"
-                || action.code === "retry";
-              const danger = action.code === "cancel" || action.code === "decline";
-              return (
-                <button
-                  key={`${action.code}-${action.path}`}
-                  type="button"
-                  className={`button${primary ? " button-primary" : danger ? " button-danger" : ""}`}
-                  data-testid={`progress-action-${action.code}`}
-                  data-guide={`action:${action.code}`}
-                  disabled={runAction.isPending}
-                  onClick={() => triggerAction(action)}
-                >
-                  {t(action.code === "send_reply" || action.code === "mark_reply_sent" ? "Review customer reply" : action.label)}
-                </button>
-              );
-            })}
-          </div>
-        ) : otherActionStages.length > 0 ? (
-          <div className="stage-other-notice">
-            <span>{t("Actions available in:")}</span>
-            {otherActionStages.map((stageKey) => (
-              <button key={stageKey} type="button" className="link-button small" onClick={() => selectStage(stageKey)}>
-                {t(STAGE_LABELS[stageKey])}
-              </button>
-            ))}
-          </div>
-        ) : null}
-
-        {runAction.isError ? (
-          <p className="error-text" role="alert">{String(runAction.error.message)}</p>
-        ) : null}
-
-        {inspected.key === "schedule" && scheduleExtra ? scheduleExtra : null}
-
-        <div className="stage-history-head">
-          <h4>{showAllHistory ? t("All activity") : t("{stage} history", { stage: t(STAGE_LABELS[inspected.key]) })}</h4>
-          <div className="stage-history-toggle" role="group" aria-label={t("History filter")}>
-            <button
-              type="button"
-              aria-pressed={!showAllHistory}
-              onClick={() => setShowAllHistory(false)}
-            >
-              {t(STAGE_LABELS[inspected.key])} ({stageTimelineCount})
-            </button>
-            <button
-              type="button"
-              aria-pressed={showAllHistory}
-              onClick={() => setShowAllHistory(true)}
-            >
-              {t("All activity")} ({timeline.length})
-            </button>
-          </div>
-        </div>
-        <Timeline
-          entries={timeline}
-          stageFilter={showAllHistory ? null : inspected.key}
-          historyAvailable={progress.history_available}
-        />
-      </div>
+      {renderDetails ? renderDetails(inspected.key, history) : <section className="card compact">{history}</section>}
 
       <Dialog
         open={Boolean(reasonAction)}

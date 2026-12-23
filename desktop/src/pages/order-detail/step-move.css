@@ -1,0 +1,63 @@
+/* The order moves to its next step (step-move.tsx). Everything here is a picture taken by the browser. */
+:root[data-step-move] {
+  --step-move: 2300ms cubic-bezier(0.45, 0.05, 0.2, 1) both;
+  .order-page { view-transition-name: order-page; }
+  .shell-sidebar { view-transition-name: shell-sidebar; }
+  .shell-topbar { view-transition-name: shell-topbar; }
+  .ping-launcher-area { view-transition-name: ping; }
+}
+:root[data-step-move]::view-transition-group(shell-sidebar), :root[data-step-move]::view-transition-group(shell-topbar),
+:root[data-step-move]::view-transition-group(ping) { z-index: 20; }
+:root[data-step-move]::view-transition-group(order-page) { z-index: 10; animation-duration: 2300ms; }
+:root[data-step-move]::view-transition-image-pair(order-page) { isolation: auto; }
+:root[data-step-move]::view-transition-old(order-page), :root[data-step-move]::view-transition-new(order-page) {
+  mix-blend-mode: normal;
+  transform-origin: 50% 330px;
+  border-radius: 24px;
+  background: var(--color-bg);
+  outline: 26px solid var(--color-bg);
+}
+:root[data-step-move]::view-transition-old(order-page) { animation: step-leaves var(--step-move); }
+:root[data-step-move]::view-transition-new(order-page) { animation: step-arrives var(--step-move); }
+@keyframes step-leaves {
+  0% { transform: perspective(2300px); box-shadow: none; }
+  32%, 44% { transform: perspective(2300px) translate3d(6%, 0, 0) rotateY(16deg) scale(0.56); opacity: 1; box-shadow: 0 60px 90px 26px rgba(43, 60, 94, 0.3); }
+  70% { transform: perspective(2300px) translate3d(-12%, 0, -160px) rotateY(16deg) scale(0.56); opacity: 1; box-shadow: 0 60px 90px 26px rgba(43, 60, 94, 0.3); }
+  100% { transform: perspective(2300px) translate3d(-60%, 0, -520px) rotateY(16deg) scale(0.56); opacity: 0; }
+}
+@keyframes step-arrives {
+  0% { transform: perspective(2300px) translate3d(80%, 0, -420px) rotateY(16deg) scale(0.56); opacity: 0; }
+  32%, 44% { transform: perspective(2300px) translate3d(38%, 0, -300px) rotateY(16deg) scale(0.56); opacity: 1; box-shadow: 0 60px 90px 26px rgba(43, 60, 94, 0.3); }
+  70% { transform: perspective(2300px) translate3d(6%, 0, 0) rotateY(16deg) scale(0.56); opacity: 1; box-shadow: 0 60px 90px 26px rgba(43, 60, 94, 0.3); }
+  100% { transform: perspective(2300px); box-shadow: none; }
+}
+
+/* The steps finished earlier. They exist only during the movement. */
+.standing-panel {
+  position: fixed;
+  top: calc(var(--topbar-height) + 130px);
+  left: 50%;
+  width: 380px;
+  height: 400px;
+  padding: 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-radius: 22px;
+  background: linear-gradient(160deg, var(--color-surface), var(--color-surface-muted));
+  box-shadow: 0 30px 44px rgba(43, 60, 94, 0.22);
+  color: var(--color-text-muted);
+  strong { color: var(--color-text); font: var(--weight-bold) var(--text-title-1) var(--font-display); }
+}
+:root[data-step-move]::view-transition-group(standing-1) { z-index: 9; }
+:root[data-step-move]::view-transition-group(standing-2) { z-index: 8; }
+:root[data-step-move]::view-transition-group(standing-3) { z-index: 7; }
+:root[data-step-move]::view-transition-new(standing-1) { --stand-x: -330px; --stand-z: -160px; animation: stand-by var(--step-move); }
+:root[data-step-move]::view-transition-new(standing-2) { --stand-x: -450px; --stand-z: -290px; animation: stand-by var(--step-move); }
+:root[data-step-move]::view-transition-new(standing-3) { --stand-x: -570px; --stand-z: -420px; animation: stand-by var(--step-move); }
+@keyframes stand-by {
+  0%, 12% { opacity: 0; transform: perspective(2300px) translate3d(calc(var(--stand-x) - 260px), 0, var(--stand-z)) rotateY(16deg); }
+  32%, 44% { opacity: 1; transform: perspective(2300px) translate3d(var(--stand-x), 0, var(--stand-z)) rotateY(16deg); }
+  70% { opacity: 1; transform: perspective(2300px) translate3d(calc(var(--stand-x) - 130px), 0, calc(var(--stand-z) - 130px)) rotateY(16deg); }
+  88%, 100% { opacity: 0; transform: perspective(2300px) translate3d(calc(var(--stand-x) - 420px), 0, calc(var(--stand-z) - 260px)) rotateY(16deg); }
+}

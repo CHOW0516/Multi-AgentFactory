@@ -77,6 +77,7 @@ button { font: inherit; }
   grid-template-columns: var(--sidebar-rail-width) minmax(0, 1fr);
   grid-template-rows: var(--topbar-height) minmax(0, 1fr);
   height: 100%;
+  background: var(--color-surface);
   transition: grid-template-columns var(--motion-fast);
 }
 .shell[data-sidebar-open] { grid-template-columns: var(--sidebar-width) minmax(0, 1fr); }
@@ -90,7 +91,6 @@ button { font: inherit; }
   min-width: 0;
   overflow: hidden;
   background: var(--color-surface);
-  border-right: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
 }
@@ -118,7 +118,6 @@ button { font: inherit; }
   gap: var(--space-3);
   padding: 0 16px;
   background: var(--color-surface);
-  border-bottom: 1px solid var(--color-border);
   z-index: 25;
 }
 .shell-topbar-left { justify-self: start; display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -283,7 +282,15 @@ button { font: inherit; }
   background: var(--color-danger);
 }
 
-.shell-content { position: relative; grid-area: 2 / 2; overflow: auto; padding: var(--space-5); min-width: 0; }
+.shell-content {
+  position: relative;
+  grid-area: 2 / 2;
+  overflow: auto;
+  padding: 26px 34px 34px;
+  min-width: 0;
+  border-radius: 26px 0 0 0;
+  background: linear-gradient(170deg, color-mix(in srgb, var(--color-bg) 55%, var(--color-surface)), var(--color-bg) 70%);
+}
 .shell[data-floor] .shell-content { display: flex; flex-direction: column; padding: 0; }
 .shell[data-floor] .shell-content > :not(.back-button) { flex: 1; min-height: 0; }
 .shell[data-floor] .back-button { align-self: flex-start; margin: 10px var(--space-5); }
@@ -333,9 +340,10 @@ button { font: inherit; }
   gap: 7px;
   padding: 7px 13px;
   min-height: 34px;
-  border-radius: var(--radius-small);
-  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-medium);
+  border: 1px solid transparent;
   background: var(--color-surface);
+  box-shadow: var(--shadow-button);
   color: var(--color-text);
   font-size: var(--text-body);
   font-weight: var(--weight-medium);
@@ -344,7 +352,6 @@ button { font: inherit; }
   transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
 }
 .button:not(:disabled):hover {
-  border-color: var(--color-border-strong);
   background: var(--color-surface-muted);
 }
 .button-primary {
@@ -365,10 +372,9 @@ button { font: inherit; }
 
 .card {
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
-  padding: var(--space-5);
+  padding: 24px 26px;
 }
 .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: var(--space-4); }
 .field label { font-size: var(--text-body); font-weight: var(--weight-medium); color: var(--color-text-muted); }

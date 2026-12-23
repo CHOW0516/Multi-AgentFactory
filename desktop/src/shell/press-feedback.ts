@@ -4,6 +4,12 @@ export function startPressFeedback() {
   const still = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   document.addEventListener("click", (event) => {
     if (still?.matches || !(event.target instanceof Element)) return;
+    // Where dialogs come from (theme/travel.css). A key press has no pointer place, so use the control's middle.
+    const pressed = event.target.getBoundingClientRect();
+    const [pressX, pressY] = event.detail === 0
+      ? [pressed.left + pressed.width / 2, pressed.top + pressed.height / 2] : [event.clientX, event.clientY];
+    document.documentElement.style.setProperty("--press-x", `${pressX}px`);
+    document.documentElement.style.setProperty("--press-y", `${pressY}px`);
     const control = event.target.closest<HTMLElement>(".button, .icon-button, .tab, .triage-tab, .segment-pill, .assistant-pill, .stage-tab");
     if (!control?.animate || control.matches(":disabled")) return;
     if (event.detail === 0) control.animate({ scale: [1, 0.94, 1.02, 1] }, { duration: 300, easing: "ease-out" });

@@ -1,7 +1,7 @@
 // Real-data operational snapshot cards (docs/plans/dashboard-audit.md).
 // Every card is gated by department capability and reads only existing REST endpoints.
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch, retryLiveSync, useLiveConnectionStatus } from "../../api/client";
 import type {
@@ -46,7 +46,7 @@ function MachineAvailabilityCard() {
   });
 
   return (
-    <section className="card compact ops-card" aria-labelledby="ops-machines-heading" data-testid="ops-machines">
+    <section className="ops-card" aria-labelledby="ops-machines-heading" data-testid="ops-machines">
       <header className="ops-card-head">
         <h3 id="ops-machines-heading">{t("Machine availability & telemetry")}</h3>
         <CardAction to="/" label={t("Open floor")} />
@@ -160,7 +160,7 @@ function DeliveryRiskCard({ ordersQuery }: { ordersQuery: ReturnType<typeof useO
   const today = todayIso();
 
   return (
-    <section className="card compact ops-card" aria-labelledby="ops-delivery-heading" data-testid="ops-delivery-risk">
+    <section className="ops-card" aria-labelledby="ops-delivery-heading" data-testid="ops-delivery-risk">
       <header className="ops-card-head">
         <h3 id="ops-delivery-heading">{t("Delivery risk watchlist")}</h3>
         <CardAction to="/orders" label={t("All orders")} />
@@ -211,7 +211,7 @@ function ClientRequestsCard({ ordersQuery }: { ordersQuery: ReturnType<typeof us
   });
 
   return (
-    <section className="card compact ops-card" aria-labelledby="ops-intake-heading" data-testid="ops-client-requests">
+    <section className="ops-card" aria-labelledby="ops-intake-heading" data-testid="ops-client-requests">
       <header className="ops-card-head">
         <h3 id="ops-intake-heading">{t("Client requests & intake queue")}</h3>
         <CardAction to="/orders" label={t("Review orders")} />
@@ -275,7 +275,7 @@ function MaterialShortagesCard() {
   const openPrs = itemsOf(requestsQuery.data).filter((pr) => pr.status === "draft" || pr.status === "sent");
 
   return (
-    <section className="card compact ops-card" aria-labelledby="ops-materials-heading" data-testid="ops-materials">
+    <section className="ops-card" aria-labelledby="ops-materials-heading" data-testid="ops-materials">
       <header className="ops-card-head">
         <h3 id="ops-materials-heading">{t("Material shortages & purchase requests")}</h3>
         <CardAction to="/materials" label={t("Open materials")} />
@@ -359,7 +359,7 @@ function PendingApprovalsCard({ canSeeApprovals, canSeeProposals }: { canSeeAppr
   const proposals = canSeeProposals ? (proposalsQuery.data ?? []).filter((p) => p.status === "pending") : [];
 
   return (
-    <section className="card compact ops-card" aria-labelledby="ops-approvals-heading" data-testid="ops-approvals">
+    <section className="ops-card" aria-labelledby="ops-approvals-heading" data-testid="ops-approvals">
       <header className="ops-card-head">
         <h3 id="ops-approvals-heading">{t("Pending approvals & proposals")}</h3>
         <CardAction
@@ -464,7 +464,7 @@ function ScheduleBottlenecksCard() {
   const maxHours = Math.max(1, ranked[0]?.hours ?? 1);
 
   return (
-    <section className="card compact ops-card" aria-labelledby="ops-bottlenecks-heading" data-testid="ops-bottlenecks">
+    <section className="ops-card" aria-labelledby="ops-bottlenecks-heading" data-testid="ops-bottlenecks">
       <header className="ops-card-head">
         <h3 id="ops-bottlenecks-heading">{t("Schedule bottlenecks (next 7 days)")}</h3>
         <CardAction to="/schedule" label={t("Open schedule")} />
@@ -512,8 +512,11 @@ function useOrdersSnapshotQuery(enabled: boolean) {
   });
 }
 
+type SnapshotView = "machines" | "late" | "materials" | "load" | "approvals" | "requests";
+
 export function OperationalSnapshot() {
   const t = useText();
+  const [chosen, setChosen] = useState<SnapshotView>("machines");
   const liveStatus = useLiveConnectionStatus();
   const canFloor = useCan("floor.view");
   const canOrders = useCan("orders.view");
@@ -527,30 +530,31 @@ export function OperationalSnapshot() {
   if (!anyVisible) return null;
 
   const isStaleConnection = liveStatus === "disconnected" || liveStatus === "stale" || liveStatus === "reconnecting";
+  const views: { key: SnapshotView; label: string; content: ReactNode }[] = [];
+  if (canFloor) views.push({ key: "machines", label: "Machines", content: <MachineAvailabilityCard /> });
+  if (canOrders) views.push({ key: "late", label: "Late orders", content: <DeliveryRiskCard ordersQuery={ordersQuery} /> });
+  if (canMaterials) views.push({ key: "materials", label: "Short materials", content: <MaterialShortagesCard /> });
+  if (canSchedule) views.push({ key: "load", label: "Machine load", content: <ScheduleBottlenecksCard /> });
+  if (canApprovals || canProposals) {
+    views.push({ key: "approvals", label: "Approvals", content: <PendingApprovalsCard canSeeApprovals={canApprovals} canSeeProposals={canProposals} /> });
+  }
+  if (canOrders) views.push({ key: "requests", label: "New requests", content: <ClientRequestsCard ordersQuery={ordersQuery} /> });
+  const open = views.some((view) => view.key === chosen) ? chosen : views[0].key;
 
   return (
-    <section className="dashboard-section" aria-labelledby="ops-snapshot-heading" data-testid="operational-snapshot">
-      <header className="dashboard-section-heading">
-        <span className="section-symbol"><Icon name="factory" size={17} /></span>
-        <div>
-          <h2 id="ops-snapshot-heading">{t("Live operational snapshot")}</h2>
-          <p>{t("Current shop-floor state, at-risk deliveries, shortages, queues and 7-day load.")}</p>
-        </div>
-      </header>
+    <section className="card tabbed-card" aria-label={t("Live operational snapshot")} data-testid="operational-snapshot">
+      <div className="card-tabs" role="group" aria-label={t("Live operational snapshot")}>
+        {views.map((view) => (
+          <button key={view.key} type="button" aria-pressed={open === view.key} onClick={() => setChosen(view.key)}>{t(view.label)}</button>
+        ))}
+      </div>
       {isStaleConnection && (
         <div className="ops-stale-banner" role="status">
           <span>{t("Live updates are paused — snapshot data may be stale until connection recovers.")}</span>
           <button type="button" className="button button-small" onClick={() => retryLiveSync()}>{t("Retry sync")}</button>
         </div>
       )}
-      <div className="dashboard-ops-grid">
-        {canFloor && <MachineAvailabilityCard />}
-        {canOrders && <DeliveryRiskCard ordersQuery={ordersQuery} />}
-        {canMaterials && <MaterialShortagesCard />}
-        {(canApprovals || canProposals) && <PendingApprovalsCard canSeeApprovals={canApprovals} canSeeProposals={canProposals} />}
-        {canSchedule && <ScheduleBottlenecksCard />}
-        {canOrders && <ClientRequestsCard ordersQuery={ordersQuery} />}
-      </div>
+      {views.map((view) => <div key={view.key} hidden={open !== view.key}>{view.content}</div>)}
     </section>
   );
 }
