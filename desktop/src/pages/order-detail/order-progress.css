@@ -375,6 +375,7 @@
 .dfm-drawing .pdf-viewer { display: block; height: clamp(300px, 56vh, 600px); }
 .dfm-review-fields { display: grid; gap: 5px; }
 .dfm-review-fields > .field { max-width: 190px; }
+.dfm-review-fields input[aria-invalid="true"] { border-color: var(--color-danger); box-shadow: 0 0 0 1px var(--color-danger); }
 .dfm-details { min-width: 0; }
 .dfm-section { border-top: 1px solid var(--color-border); padding-top: var(--space-4); }
 .dfm-note { display: grid; align-content: start; gap: 5px; }

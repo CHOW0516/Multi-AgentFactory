@@ -1307,6 +1307,8 @@ DFM details	DFM 详情	Butiran DFM
 Proposed changes	拟议变更	Cadangan perubahan
 Routing	工艺路线	Haluan proses
 Match PO review revision {revision}.	请与采购订单审核中确认的版本 {revision} 一致。	Padankan semakan {revision} yang disahkan dalam semakan PO.
+PO review confirmed revision {revision}. Check that the drawing shows the same.	采购订单审核确认的版本是 {revision}。请检查图纸上的版本是否相同。	Semakan PO mengesahkan semakan {revision}. Periksa sama ada lukisan menunjukkan semakan yang sama.
+PO review confirmed revision {revision}. Check the drawing, then correct this box or upload the right drawing.	采购订单审核确认的版本是 {revision}。请检查图纸，然后更正此框或上传正确的图纸。	Semakan PO mengesahkan semakan {revision}. Periksa lukisan, kemudian betulkan kotak ini atau muat naik lukisan yang betul.
 Enter the revision shown on the drawing.	输入图纸上标注的版本。	Masukkan semakan yang tertera pada lukisan.
 Back to previous designs	返回以往设计	Kembali ke reka bentuk terdahulu
 Group by customer	按客户分组	Kumpulkan ikut pelanggan

@@ -3,23 +3,27 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
+import pytest
 from sqlalchemy import func, select
 
 from app.agents.material.__main__ import handle as material
 from app.agents.order.__main__ import handle as ordering
 from app.agents.order.intake import document_path
 from app.agents.planning.__main__ import handle as planning
+from app.api.chat import read_tool
 from app.models import (
     AuditLog,
     BomLine,
     ChatEntry,
     CustomerMessage,
+    OrderLine,
     PurchaseRequest,
     SourceDocument,
     StockHold,
     WorkflowRun,
 )
 from app.orchestrator import workflow
+from app.orchestrator.design import normalized_revision
 from app.schemas.envelope import Envelope
 
 
@@ -377,3 +381,48 @@ async def test_replan_that_finds_material_short_stays_in_schedule(db_session, ma
     assert order.status == run.state == "SCHEDULE_BLOCKED"
     assert not run.attempts.get("task")
     assert run.attempts["schedule_blockers"]
+
+
+@pytest.mark.parametrize(("entered", "expected"), [
+    ("Rev B", "b"), ("rev. b", "b"), ("Revision: B", "b"), ("REVB", "b"), ("rev-02", "02"), (" b ", "b"),
+    ("Rev", "rev"), ("Revision", "revision"), ("Reverse", "reverse"), ("", ""), (None, ""),
+])
+def test_revision_wording_is_ignored(entered, expected):
+    assert normalized_revision(entered) == expected
+
+
+async def test_drawing_revision_mismatch_is_explained_and_rev_prefix_is_accepted(
+    client, auth_headers, capacity, catalog, db_session, make_order, users,
+):
+    await capacity(cycle_seconds=60)
+    db_session.add(BomLine(part_id=catalog.part.id, material_id=catalog.material.id, quantity_per_part=1))
+    order = await make_order(status="DESIGNING", po_number="PO-REVISION")
+    line = await db_session.scalar(select(OrderLine).where(OrderLine.order_id == order.id))
+    line.revision_text = "B"
+    db_session.add(WorkflowRun(order_id=order.id, state="DESIGNING", attempts={}))
+    await db_session.commit()
+    planner = auth_headers("planner")
+    base = f"/api/orders/{order.id}"
+    drawing = await client.post(base + "/design/drawings", headers=planner,
+                                files={"file": ("drawing.pdf", b"%PDF-1.4\n% revision test\n")})
+    plan = (await client.get(base + "/design", headers=planner)).json()
+    plan.update(drawings_reviewed=True, drawing_id=drawing.json()["id"], drawing_revision="C")
+    plan["materials"][0].update(grade="A", size="25")
+
+    saved = await client.patch(base + "/design", headers=planner, json=plan | {"complete": False})
+    assert saved.status_code == 200, saved.text
+    refused = await client.patch(base + "/design", headers=planner, json=plan | {"complete": True})
+    reason = ('The Revision box says "C", but PO review confirmed "B". '
+              "Check the drawing, then correct the Revision box or upload the right drawing.")
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == f"Before completing DFM: {reason}"
+    guide = (await client.get(base + "/guide", headers=planner)).json()
+    assert guide["fix"] == f"{reason} Then press Continue to Materials."
+    assert guide["glow"] == ["design-revision"]
+    answer = await read_tool("diagnose_order", {"order_id": str(order.id)}, None, users["planner"], None)
+    assert any(reason in problem for problem in answer["problems"])
+
+    accepted = await client.patch(base + "/design", headers=planner,
+                                  json=plan | {"drawing_revision": "Rev B", "complete": True})
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["drawing_revision"] == "B"

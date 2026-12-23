@@ -10,7 +10,7 @@ from app.agents.order.extraction import customer_from_sender, explain_blocking, 
 from app.api.orders import field_rows, review_audit
 from app.core.db import get_session_factory
 from app.core.permissions import has
-from app.orchestrator.design import drawing_issue
+from app.orchestrator.design import drawing_issue, order_lines, revision_problem
 from app.models import CLOSED_ORDER_STATES, AuditLog, Order, SourceDocument, WorkflowRun
 
 # Confirm works with these left empty. Keep in step with OPTIONAL_FIELDS in the desktop FieldCheck.
@@ -71,11 +71,14 @@ async def diagnose_order(session: AsyncSession, order: Order, user) -> dict:
         meta = run.attempts or {}
         if order.status == "DESIGNING":
             draft = meta.get("design_draft") or {}
+            revision_mismatch = revision_problem(draft.get("drawing_revision"), await order_lines(session, order.id))
             if meta.get("reuse_candidates"):
                 result["previous_designs"] = meta["reuse_candidates"]
                 problems.append("Open Previous DFM to review the matching drawings and revisions. No upload is needed.")
             elif meta.get("reuse_selection"):
                 problems.append("Review the prefilled DFM and continue to Materials.")
+            elif revision_mismatch:
+                problems.append(f"Waiting in Designing (DFM): {revision_mismatch}.")
             elif issue := drawing_issue(meta):
                 problems.append(issue)
             elif draft.get("missing_information") and not draft.get("missing_resolved"):

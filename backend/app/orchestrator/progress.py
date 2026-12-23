@@ -16,13 +16,14 @@ from app.models import (
     CustomerReply,
     MachineEvent,
     Order,
+    OrderLine,
     PlanOption,
     ScheduleSlot,
     StockHold,
     StockMovement,
     WorkflowRun,
 )
-from app.orchestrator.design import drawing_issue
+from app.orchestrator.design import drawing_issue, revision_problem
 from app.schemas.api import BlockerOut, MaterialStatusOut, OrderProgress, StageOut, StageSummary, TaskOut
 
 from .read_models import material_statuses
@@ -146,6 +147,7 @@ class OrderFacts:
     holds: list = field(default_factory=list)
     replies: list = field(default_factory=list)
     message: CustomerMessage | None = None
+    lines: list = field(default_factory=list)  # only loaded while a DFM draft names a drawing revision
 
     @property
     def meta(self):
@@ -175,6 +177,11 @@ async def load_facts(session, orders, now=None):
     facts = {order.id: OrderFacts(order=order, material=materials[order.id]) for order in orders}
     for run in await session.scalars(select(WorkflowRun).where(WorkflowRun.order_id.in_(ids))):
         facts[run.order_id].run = run
+    drafted = [fact.order.id for fact in facts.values() if fact.order.status == "DESIGNING"
+               and (fact.meta.get("design_draft") or {}).get("drawing_revision")]
+    if drafted:
+        for line in await session.scalars(select(OrderLine).where(OrderLine.order_id.in_(drafted))):
+            facts[line.order_id].lines.append(line)
     for approval in await session.scalars(
         select(Approval)
         .where(Approval.order_id.in_(ids), Approval.status == "waiting")
@@ -403,11 +410,14 @@ def project(fact, now=None):
             )
         elif order.status == "DESIGNING":
             draft = meta.get("design_draft") or {}
+            revision_mismatch = revision_problem(draft.get("drawing_revision"), fact.lines)
             message = "Review the drawings and complete the manufacturing plan and material list."
             if meta.get("reuse_candidates"):
                 message = "Review the previous drawings and recorded revisions."
             elif meta.get("reuse_selection"):
                 message = "Review the prefilled DFM to continue to Materials."
+            elif revision_mismatch:
+                message = f"{revision_mismatch}."
             elif issue := drawing_issue(meta):
                 message = issue
             elif meta.get("reuse_unverified"):
@@ -417,7 +427,7 @@ def project(fact, now=None):
             elif draft.get("proposed_changes") and not draft.get("customer_approved"):
                 message = "Record customer approval for the proposed design changes."
             block("design_reuse_review" if meta.get("reuse_candidates") else "design_review",
-                  "designing", message, state="waiting")
+                  "designing", message, state="waiting", evidence={"revision_mismatch": bool(revision_mismatch)})
         if fact.approval and not task:
             if not fact.options:
                 block(
@@ -774,7 +784,7 @@ async def actions_for(session, fact, user, progress):
 async def notify_restored_stock(session, material_id):
     """Notify only; stock recovery never changes a workflow or its approval decision."""
     from app.core.permissions import users_with
-    from app.models import CLOSED_ORDER_STATES, BomLine, OrderLine, User
+    from app.models import CLOSED_ORDER_STATES, BomLine, User
 
     from .outbox import notify_once
 
