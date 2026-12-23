@@ -7,7 +7,7 @@ import type { MaterialOut, OrderSummary, Page, PurchaseRequestOut, StockHoldOut 
 import { itemsOf } from "../../components/api-helpers";
 import { DataTable, type Column } from "../../components/DataTable";
 import { Drawer } from "../../components/Dialog";
-import { formatDateTime, formatNumber, timeSince } from "../../components/format";
+import { formatDateTime, formatNumber, timeSince, serverText } from "../../components/format";
 import { Money } from "../../components/Money";
 import { useListPlace, useUrlSearch } from "../../components/list-place";
 import { PageHeader } from "../../components/PageHeader";
@@ -50,12 +50,12 @@ export function MaterialsPage() {
     { key: "stock", header: "Stock", align: "right", render: (material) => `${formatNumber(material.stock)} ${material.unit}`, sortValue: (material) => Number(material.stock) },
     { key: "available", header: "Available", render: (material) => <StockBar material={material} />, sortValue: (material) => Number(material.available) },
     { key: "cost", header: "Unit cost", align: "right", hidden: !canSeePrices, render: (material) => <Money value={material.unit_cost} /> },
-    { key: "counted", header: "Last counted", render: (material) => (material.last_counted_at ? `${timeSince(material.last_counted_at)} ago` : "Never"),
+    { key: "counted", header: "Last counted", render: (material) => (material.last_counted_at ? t("{time} ago", { time: timeSince(material.last_counted_at) }) : t("Never")),
       sortValue: (material) => material.last_counted_at ?? "" },
     {
       key: "warnings", header: "", render: (material) => (material.warnings.length > 0
         ? (
-          <span className="badge badge-warn inline-icon" data-tooltip={material.warnings.join(". ")} aria-label={material.warnings.join(". ")}>
+          <span className="badge badge-warn inline-icon" data-tooltip={material.warnings.map(serverText).join(" ")} aria-label={material.warnings.map(serverText).join(" ")}>
             <Icon name="warning" size={12} /> {material.warnings.length}
           </span>
         ) : null),
@@ -113,7 +113,7 @@ function StockHealth({ materials }: { materials: MaterialOut[] }) {
         {levels.flatMap((level) => materials.filter((material) => stockLevel(material) === level).map((material) => (
           <Link key={material.id} to={`/materials/${material.id}`} data-level={level}
             aria-label={`${material.code}: ${t(LEVEL_LABELS[level])}${material.warnings.length ? `, ${t("count warning")}` : ""}`}
-            data-tooltip={[`${material.code} · ${material.name}`, ...material.warnings].join(" · ")}>
+            data-tooltip={[`${material.code} · ${material.name}`, ...material.warnings.map(serverText)].join(" · ")}>
             {material.warnings.length ? <Icon name="warning" size={18} /> : null}
           </Link>
         )))}
@@ -233,7 +233,7 @@ function CycleCountTab({ materials }: { materials: MaterialOut[] }) {
         <label htmlFor="count-note">{t("Note")}</label>
         <input id="count-note" value={note} onChange={(event) => setNote(event.target.value)} />
       </div>
-      {problem ? <p className="error-text" role="alert">{problem}</p> : null}
+      {problem ? <p className="error-text" role="alert">{t(problem)}</p> : null}
       {save.isSuccess ? <p className="small inline-icon inline-icon-ok" role="status"><Icon name="check" size={13} /> {t("Count saved.")}</p> : null}
       {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {save.error.message}</p> : null}
       <button type="submit" className="button button-primary" disabled={save.isPending}>{t("Save count")}</button>

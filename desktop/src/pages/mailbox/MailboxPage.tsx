@@ -8,11 +8,11 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { apiFetch, downloadFile } from "../../api/client";
 import type { OrderState } from "../../api/types";
 import { AgentBadge } from "../../components/AgentBadge";
-import { formatDate, formatDateTime, formatMoney, formatNumber } from "../../components/format";
+import { formatDate, formatDateTime, formatMoney, formatNumber, stateLabel } from "../../components/format";
 import { Avatar, avatarColour } from "../../components/Avatar";
 import { useCan } from "../../components/roles";
 import { OrderStatusBadge, orderTone } from "../../components/StatusBadge";
-import { useText } from "../../i18n/locale";
+import { translate, useText } from "../../i18n/locale";
 import { Icon } from "../../shell/icons";
 import { VERDICT_TEXT } from "../order-detail/CustomerReplies";
 
@@ -77,14 +77,13 @@ export function failed(thread: ThreadSummary): boolean {
 
 /** The one coloured tag shown in front of the subject, like a Gmail label. */
 export function threadChip(thread: ThreadSummary): { text: string; tone: "green" | "red" | "amber" | "blue" | "grey" } | null {
-  if (thread.intake_error) return { text: "Couldn't read", tone: "red" };
-  if (thread.send_failed) return { text: "Reply not sent", tone: "red" };
-  if (thread.order?.status === "NOT_PO") return { text: "Not a PO", tone: "grey" };
-  if (thread.reply && thread.reply.status === "open") return { text: `Reply · ${thread.reply.verdict.replace(/_/g, " ")}`, tone: "blue" };
+  if (thread.intake_error) return { text: translate("Couldn't read"), tone: "red" };
+  if (thread.send_failed) return { text: translate("Reply not sent"), tone: "red" };
+  if (thread.order?.status === "NOT_PO") return { text: translate("Not a PO"), tone: "grey" };
+  if (thread.reply && thread.reply.status === "open") return { text: translate(`Reply · ${thread.reply.verdict.replace(/_/g, " ")}`), tone: "blue" };
   if (thread.order) {
     const tone = orderTone(thread.order.status);
-    const label = thread.order.status.charAt(0) + thread.order.status.slice(1).toLowerCase().replace(/_/g, " ");
-    return { text: `${thread.order.order_number} · ${label}`,
+    return { text: `${thread.order.order_number} · ${stateLabel(thread.order.status)}`,
       tone: tone === "action" ? "amber" : tone === "problem" ? "red" : tone === "done" ? "green" : "blue" };
   }
   return null;

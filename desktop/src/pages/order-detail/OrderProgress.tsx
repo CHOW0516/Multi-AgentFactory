@@ -10,7 +10,7 @@ import type {
 import { AgentBadge } from "../../components/AgentBadge";
 import { useChatPanel } from "../../components/chat-store";
 import { Dialog } from "../../components/Dialog";
-import { formatDate, formatDateTime, nameLabel } from "../../components/format";
+import { formatDate, formatDateTime, nameLabel, serverText } from "../../components/format";
 import { useText } from "../../i18n/locale";
 import { Timeline } from "./Timeline";
 import { DesignReview } from "./DesignReview";
@@ -66,7 +66,7 @@ export function defaultSelectedStage(progress: OrderProgressModel): StageKey {
 }
 
 function defaultStageExplanation(stage: StageOut, historyAvailable: boolean, t: (k: string) => string): string {
-  if (stage.summary) return stage.summary;
+  if (stage.summary) return serverText(stage.summary);
   if (stage.state === "not_required") return t("Not needed");
   if (stage.state === "pending") return historyAvailable ? t("Not started yet.") : t("No recorded history for this stage.");
   if (stage.state === "done") return t("Completed.");
@@ -492,7 +492,7 @@ export function OrderProgress({
           {showTask && progress.task ? (
             <div className="stage-task-box" data-overdue={progress.task.overdue || undefined} data-testid="stage-task">
               <div className="row">
-                <strong>{progress.task.label}</strong>
+                <strong>{t(progress.task.label)}</strong>
                 <span className="badge badge-action">{t("Background step")}</span>
                 {progress.task.overdue ? <span className="badge badge-problem">{t("Overdue")}</span> : null}
               </div>
@@ -514,7 +514,7 @@ export function OrderProgress({
                 return (
                   <li key={`${blocker.code}-${blocker.stage}`} className="stage-blocker" data-owner={blocker.owner} data-testid={`blocker-${blocker.code}`}>
                     <div className="stage-blocker-head">
-                      <strong>{blocker.message}</strong>
+                      <strong>{serverText(blocker.message)}</strong>
                       <span className={`badge ${blocker.owner === "person" ? "badge-action" : "badge-problem"}`}>
                         {t(blocker.owner === "person" ? "Owner: Person" : "Owner: System")}
                       </span>
@@ -549,7 +549,7 @@ export function OrderProgress({
                   className="link-button small"
                   onClick={() => slideTo(blocker.stage)}
                 >
-                  {t(STAGE_LABELS[blocker.stage])}: {blocker.message}
+                  {t(STAGE_LABELS[blocker.stage])}: {serverText(blocker.message)}
                 </button>
               ))}
             </div>

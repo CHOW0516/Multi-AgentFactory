@@ -120,7 +120,7 @@ export function HistoryPage() {
           <input id="history-actor" placeholder={t("e.g. planning")} value={filters.actor} onChange={(event) => update({ actor: event.target.value })} /></div>
         <div className="field"><label htmlFor="history-entity">{t("Record type")}</label>
           <Select id="history-entity" value={filters.entity} onChange={(event) => update({ entity: event.target.value })}>
-            <option value="">{t("All")}</option>{["order", "approval", "material", "quotation", "machine", "user", "setting"].map((entity) => <option key={entity} value={entity}>{entity}</option>)}
+            <option value="">{t("All")}</option>{["order", "approval", "material", "quotation", "machine", "user", "setting"].map((entity) => <option key={entity} value={entity}>{nameLabel(entity)}</option>)}
           </Select></div>
         <div className="field"><label htmlFor="history-from">{t("From")}</label>
           <DatePicker id="history-from" value={filters.from} max={filters.to || undefined} onChange={(from) => update({ from })} /></div>

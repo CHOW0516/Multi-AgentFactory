@@ -140,7 +140,7 @@ export function SchedulePage() {
         </div>
       </div>
       <div className="schedule-legend" aria-label={t("Booking statuses")}>
-        {Object.entries(bookingLabels).map(([tone, label]) => <span key={tone} data-tone={tone}><i />{label}</span>)}
+        {Object.entries(bookingLabels).map(([tone, label]) => <span key={tone} data-tone={tone}><i />{t(label)}</span>)}
         {scheduleQuery.data ? (
           <span className="schedule-day-stats">
             <span className="badge">{daySummary.jobs} {t("jobs")}</span>

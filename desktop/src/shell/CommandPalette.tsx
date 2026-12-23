@@ -6,6 +6,7 @@ import type { FloorOut, MaterialOut, OrderSummary, Page } from "../api/types";
 import { itemsOf } from "../components/api-helpers";
 import { useCan } from "../components/roles";
 import { useText } from "../i18n/locale";
+import { stateLabel } from "../components/format";
 import { Icon } from "./icons";
 import type { PageRoute } from "./routes";
 
@@ -105,7 +106,7 @@ export function CommandPalette({
             id: `machine:${machine.id}`,
             group: t("Machines"),
             label: `${machine.code} — ${machine.name}`,
-            sub: machine.status,
+            sub: stateLabel(machine.status),
             icon: "factory",
             to: `/?machine=${encodeURIComponent(machine.code)}`,
           });

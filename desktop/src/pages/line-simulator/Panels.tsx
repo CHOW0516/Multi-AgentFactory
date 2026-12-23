@@ -83,7 +83,7 @@ export function SettingsPanel({ design, selection, onChange, onSelect, problems 
               const info = machineTypeInfo(event.target.value);
               change({ machineType: info.type, cycleSeconds: info.cycleSeconds, setupMinutes: info.setupMinutes });
             }}>
-              {MACHINE_TYPES.map((info) => <option key={info.type} value={info.type}>{info.label}</option>)}
+              {MACHINE_TYPES.map((info) => <option key={info.type} value={info.type}>{t(info.label)}</option>)}
             </Select>
           </Field>
           <div className="ls-field-grid">

@@ -172,12 +172,12 @@ export function FloorEditor({ initial, liveMachines, onClose }: { initial: Floor
     <aside className="floor-editor-palette floor-panel" aria-label={t("Item palette")}>
       <h2>{t("Place items")}</h2><p className="small muted">{t("Drag onto the floor, or select an item then click a cell. Draw a wall with one drag.")}</p>
       {(["Machines", "Structure", "Furniture", "Markings"] as const).map((category) => <section key={category}>
-        <h3>{category}</h3><div className="floor-palette-items">{catalog.filter((entry) => entry.category === category).map((entry) =>
+        <h3>{t(category)}</h3><div className="floor-palette-items">{catalog.filter((entry) => entry.category === category).map((entry) =>
           <button className="floor-palette-item" type="button" key={entry.kind} draggable={!save.isPending} disabled={save.isPending}
-            aria-label={t("Add {name}", { name: entry.label })}
+            aria-label={t("Add {name}", { name: t(entry.label) })}
             aria-pressed={armed?.entry === entry && !armed.existing} onClick={() => arm(entry)}
             onDragStart={(event) => { arm(entry); event.dataTransfer.setData("text/plain", entry.kind); event.dataTransfer.effectAllowed = "copy"; }}>
-            <span>{entry.label}</span><small>{entry.width} × {entry.height}</small>
+            <span>{t(entry.label)}</span><small>{entry.width} × {entry.height}</small>
           </button>)}</div>
       </section>)}
       {allMachines.isError && <p role="alert" className="error-text">{t("Could not load unplaced machines.")} <button type="button" className="button" onClick={() => void allMachines.refetch()}>{t("Retry")}</button></p>}
@@ -215,8 +215,8 @@ export function FloorEditor({ initial, liveMachines, onClose }: { initial: Floor
       <form className="stack floor-resize-form" key={`${doc.columns}/${doc.rows}`} onSubmit={(event) => {
         event.preventDefault(); const fields = new FormData(event.currentTarget);
         const next = { ...doc, columns: Number(fields.get("columns")), rows: Number(fields.get("rows")) };
-        const invalid = layoutProblems(next, catalog).filter((error) => error.startsWith("Outside") || error.startsWith("Floor dimensions"));
-        if (invalid.length) setProblem(`Resize blocked. ${invalid[0]}`); else commit(next);
+        const invalid = layoutProblems(next, catalog).filter((error) => error.startsWith(t("Outside the floor: {name}", { name: "" })) || error === t("Floor dimensions must be 1–10,000 cells."));
+        if (invalid.length) setProblem(t("Resize blocked. {reason}", { reason: invalid[0] })); else commit(next);
       }}>
         <h3>{t("Floor size")}</h3><div className="grid-2">
           <div className="field"><label htmlFor="floor-columns">{t("Width (cells)")}</label><input id="floor-columns" name="columns" type="number" required min={1} max={10000} step={1} defaultValue={doc.columns} disabled={save.isPending} /></div>
@@ -226,8 +226,8 @@ export function FloorEditor({ initial, liveMachines, onClose }: { initial: Floor
     </aside>
     <div className="floor-editor-notice floor-panel" role={problem || save.isError || errors.length ? "alert" : "status"}>
       {save.isError ? <p className="error-text">{t("Save failed: {error} Your draft is still open.", { error: save.error.message })}</p> : problem ? <p className="error-text">{problem}</p> :
-        <p>{armed ? t("Placing {name}. Click a cell or use arrows and Enter.", { name: armed.entry.label }) : t("R rotates · Delete removes · Ctrl/Cmd+Z undoes · Right-drag pans · Alt+arrows orbit")}</p>}
-      {errors.length > 0 && <details><summary>{errors.length} {t("layout issue")}{errors.length === 1 ? "" : "s"} {t("to resolve before Save")}</summary><ul>{errors.slice(0, 12).map((error, i) => <li key={i}>{error}</li>)}</ul></details>}
+        <p>{armed ? t("Placing {name}. Click a cell or use arrows and Enter.", { name: t(armed.entry.label) }) : t("R rotates · Delete removes · Ctrl/Cmd+Z undoes · Right-drag pans · Alt+arrows orbit")}</p>}
+      {errors.length > 0 && <details><summary>{t(errors.length === 1 ? "1 layout issue to resolve before Save" : "{count} layout issues to resolve before Save", { count: errors.length })}</summary><ul>{errors.slice(0, 12).map((error, i) => <li key={i}>{error}</li>)}</ul></details>}
       {ghost && <p>{sceneEditor.valid ? t("Placement valid") : placementProblems(doc, ghost, catalog)[0]}</p>}
     </div>
     <ConfirmDialog open={!save.isPending && (exitRequested || blocker.state === "blocked" || Boolean(leaveAction))}

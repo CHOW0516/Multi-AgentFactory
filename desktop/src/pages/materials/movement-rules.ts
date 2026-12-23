@@ -1,4 +1,5 @@
 // Validation and sign rules for stock movements (store forms).
+import { translate } from "../../i18n/locale";
 import type { MaterialOut, MovementType, StockMovementIn } from "../../api/types";
 
 export interface MovementDraft {
@@ -18,15 +19,15 @@ export const MOVEMENT_LABELS: Record<MovementType, string> = {
 export function validateMovement(draft: MovementDraft, materials: MaterialOut[]): Record<string, string> {
   const problems: Record<string, string> = {};
   const material = materials.find((candidate) => candidate.code.toLowerCase() === draft.materialCode.trim().toLowerCase());
-  if (!draft.materialCode.trim()) problems.materialCode = "Scan or type a material code.";
-  else if (!material) problems.materialCode = "No material with this code.";
+  if (!draft.materialCode.trim()) problems.materialCode = translate("Scan or type a material code.");
+  else if (!material) problems.materialCode = translate("No material with this code.");
   const quantity = Number(draft.quantity);
-  if (!draft.quantity.trim() || Number.isNaN(quantity)) problems.quantity = "Enter a number.";
-  else if (quantity <= 0) problems.quantity = "Quantity must be more than 0.";
+  if (!draft.quantity.trim() || Number.isNaN(quantity)) problems.quantity = translate("Enter a number.");
+  else if (quantity <= 0) problems.quantity = translate("Quantity must be more than 0.");
   else if (material && (draft.movementType === "issue" || draft.movementType === "scrap" || (draft.movementType === "adjust" && draft.adjustDirection === "remove"))
-    && quantity > Number(material.stock)) problems.quantity = `Only ${material.stock} ${material.unit} in stock.`;
-  if ((draft.movementType === "scrap" || draft.movementType === "adjust") && !draft.reason.trim()) problems.reason = "A reason is needed for scrap and adjustments.";
-  if (draft.movementType === "receive" && !draft.reference.trim()) problems.reference = "Enter the delivery note or GRN number.";
+    && quantity > Number(material.stock)) problems.quantity = translate("Only {stock} {unit} in stock.", { stock: material.stock, unit: material.unit });
+  if ((draft.movementType === "scrap" || draft.movementType === "adjust") && !draft.reason.trim()) problems.reason = translate("A reason is needed for scrap and adjustments.");
+  if (draft.movementType === "receive" && !draft.reference.trim()) problems.reference = translate("Enter the delivery note or GRN number.");
   return problems;
 }
 

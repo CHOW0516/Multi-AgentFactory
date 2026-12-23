@@ -9,7 +9,7 @@ import type {
   MaterialOut, OrderState, OrderSummary, Page, PurchaseRequestOut, ScheduleOut,
 } from "../../api/types";
 import { itemsOf } from "../../components/api-helpers";
-import { addDays, formatDate, formatNumber, stateLabel, timeSince, todayIso } from "../../components/format";
+import { addDays, formatDate, formatNumber, serverText, stateLabel, timeSince, todayIso } from "../../components/format";
 import { ErrorState, LoadingSkeleton, QueryState } from "../../components/QueryState";
 import { useCan } from "../../components/roles";
 import { DaysLeft } from "../../components/DaysLeft";
@@ -327,7 +327,7 @@ function MaterialShortagesCard() {
               <span className="badge badge-warn">{t("Stale count")}</span>
               <span className="ops-row-main">
                 <strong className="mono">{mat.code}</strong>
-                <small>{mat.warnings[0]}</small>
+                <small>{serverText(mat.warnings[0])}</small>
               </span>
             </li>
           ))}

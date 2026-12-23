@@ -1,4 +1,5 @@
 import type { FloorCatalogItem, FloorDocument, FloorLayout, GridPlacement, LayoutDecor, LayoutMachine } from "../../api/types";
+import { translate } from "../../i18n/locale";
 import { cameraOf, type Flat, type Projection } from "../../iso/iso-kit";
 
 export const cellSize = 10;
@@ -17,7 +18,7 @@ export function footprint(item: FloorItem, catalog: FloorCatalogItem[]): [number
 
 export function layoutProblems(doc: FloorDocument, catalog: FloorCatalogItem[]): string[] {
   const errors: string[] = [];
-  if (![doc.columns, doc.rows].every((n) => Number.isInteger(n) && n >= 1 && n <= 10000)) errors.push("Floor dimensions must be 1–10,000 cells.");
+  if (![doc.columns, doc.rows].every((n) => Number.isInteger(n) && n >= 1 && n <= 10000)) errors.push(translate("Floor dimensions must be 1–10,000 cells."));
   const solids: { item: FloorItem; w: number; h: number }[] = [];
   const ids = new Set<string>();
   const codes = new Set<string>();
@@ -25,24 +26,24 @@ export function layoutProblems(doc: FloorDocument, catalog: FloorCatalogItem[]):
     const [w, h] = footprint(item, catalog);
     const definition = catalog.find((entry) => entry.kind === (isMachine(item) ? item.machine_type : item.kind) &&
       (entry.category === "Machines") === isMachine(item));
-    if (ids.has(item.id)) errors.push("An item ID occurs more than once.");
+    if (ids.has(item.id)) errors.push(translate("An item ID occurs more than once."));
     ids.add(item.id);
-    if (!item.name.trim() || item.name.trim().length > 120) errors.push("Names need 1–120 characters.");
+    if (!item.name.trim() || item.name.trim().length > 120) errors.push(translate("Names need 1–120 characters."));
     if (isMachine(item)) {
-      if (!item.code.trim() || item.code.trim().length > 30) errors.push("Machine codes need 1–30 characters.");
-      if (!item.machine_type.trim() || item.machine_type.trim().length > 40) errors.push("Machine types need 1–40 characters.");
-      if (codes.has(item.code.trim())) errors.push(`Duplicate machine code: ${item.code}`);
+      if (!item.code.trim() || item.code.trim().length > 30) errors.push(translate("Machine codes need 1–30 characters."));
+      if (!item.machine_type.trim() || item.machine_type.trim().length > 40) errors.push(translate("Machine types need 1–40 characters."));
+      if (codes.has(item.code.trim())) errors.push(translate("Duplicate machine code: {code}", { code: item.code }));
       codes.add(item.code.trim());
     } else {
-      if (!definition) errors.push(`Unknown decor: ${item.kind}`);
-      if (definition && !definition.resizable && (item.width !== definition.width || item.height !== definition.height)) errors.push(`Invalid footprint: ${item.name}`);
-      if (item.kind === "wall" && item.height !== 1) errors.push("Wall runs must be one cell thick.");
+      if (!definition) errors.push(translate("Unknown decor: {kind}", { kind: item.kind }));
+      if (definition && !definition.resizable && (item.width !== definition.width || item.height !== definition.height)) errors.push(translate("Invalid footprint: {name}", { name: item.name }));
+      if (item.kind === "wall" && item.height !== 1) errors.push(translate("Wall runs must be one cell thick."));
     }
     if (![item.x, item.y, w, h].every(Number.isInteger) || item.x < 0 || item.y < 0 || w < 1 || h < 1 ||
-      item.x + w > doc.columns || item.y + h > doc.rows) errors.push(`Outside the floor: ${item.name}`);
+      item.x + w > doc.columns || item.y + h > doc.rows) errors.push(translate("Outside the floor: {name}", { name: item.name }));
     if (isMachine(item) || definition?.solid) {
       for (const other of solids) if (item.x < other.item.x + other.w && item.x + w > other.item.x &&
-        item.y < other.item.y + other.h && item.y + h > other.item.y) errors.push(`Overlap: ${item.name} and ${other.item.name}`);
+        item.y < other.item.y + other.h && item.y + h > other.item.y) errors.push(translate("Overlap: {first} and {second}", { first: item.name, second: other.item.name }));
       solids.push({ item, w, h });
     }
   }
@@ -64,7 +65,7 @@ export function placementProblems(doc: FloorDocument, item: FloorItem, catalog: 
     const [w, h] = footprint(item, catalog);
     for (const other of [...doc.machines, ...doc.decor]) if (other.id !== item.id && solid(other)) {
       const [ow, oh] = footprint(other, catalog);
-      if (item.x < other.x + ow && item.x + w > other.x && item.y < other.y + oh && item.y + h > other.y) errors.push(`Overlap: ${item.name} and ${other.name}`);
+      if (item.x < other.x + ow && item.x + w > other.x && item.y < other.y + oh && item.y + h > other.y) errors.push(translate("Overlap: {first} and {second}", { first: item.name, second: other.name }));
     }
   }
   return errors;

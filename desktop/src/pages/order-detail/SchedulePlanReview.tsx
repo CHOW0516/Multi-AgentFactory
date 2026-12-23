@@ -6,7 +6,7 @@ import { apiFetch } from "../../api/client";
 import type { ActionOut, ApprovalDecisionIn, ApprovalPack, HuddleOut, MachineOut } from "../../api/types";
 import { HuddleCard } from "../../components/AgentHuddle";
 import { useChatPanel } from "../../components/chat-store";
-import { formatDate, formatDateTime, formatNumber, nameLabel, timeSince } from "../../components/format";
+import { formatDate, formatDateTime, formatNumber, nameLabel, serverText, timeSince } from "../../components/format";
 import { MaterialBars } from "../../components/MaterialBars";
 import { MiniGantt } from "../../components/MiniGantt";
 import { PlanComparison } from "../../components/PlanComparison";
@@ -111,7 +111,7 @@ export function SchedulePlanReview({
                       <tbody>
                         {pack.quotation_comparison.map((row) => (
                           <tr key={row.field}>
-                            <td>{row.field}</td>
+                            <td>{t(row.field)}</td>
                             <td className={row.matches ? undefined : "mismatch"}>{row.po_value ?? "—"}</td>
                             <td>
                               <span className="inline-icon">
@@ -134,7 +134,7 @@ export function SchedulePlanReview({
                   </h5>
                   {pack.material.data_warnings.map((warning) => (
                     <p key={warning} className="error-text inline-icon">
-                      <Icon name="warning" size={13} /><span>{warning}</span>
+                      <Icon name="warning" size={13} /><span>{serverText(warning)}</span>
                     </p>
                   ))}
                   <MaterialBars needs={pack.material.needs} />

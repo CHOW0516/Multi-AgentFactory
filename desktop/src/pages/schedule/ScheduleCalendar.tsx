@@ -18,8 +18,8 @@ function BookingCard({ block, start, time, machine, onSelect }: {
 
   return <button type="button" className="schedule-booking" data-tone={booking.tone} data-compact={compact || undefined}
     data-short={height < 32 || undefined}
-    aria-label={t("{title}, {status}, {machine}, {start} to {end}", { title: booking.title, status: label, machine: machine.code, start: from, end: to })}
-    data-tooltip={`${booking.title} · ${label} · ${from} – ${to}`} onClick={onSelect}
+    aria-label={t("{title}, {status}, {machine}, {start} to {end}", { title: t(booking.title), status: label, machine: machine.code, start: from, end: to })}
+    data-tooltip={`${t(booking.title)} · ${label} · ${from} – ${to}`} onClick={onSelect}
     style={{
       top: (block.start - start) / hour * hourHeight,
       height,
@@ -29,9 +29,9 @@ function BookingCard({ block, start, time, machine, onSelect }: {
     <span className="schedule-booking-card">
       <span className="schedule-booking-info">
         <span className="schedule-booking-time">{from} – {to}</span>
-        <strong>{booking.title}</strong>
+        <strong>{t(booking.title)}</strong>
         {!compact && "slot" in booking && <span className="schedule-booking-meta">
-          {label} · {Number(booking.slot.quantity).toLocaleString(formatLocale())} {t("pcs")}{booking.slot.is_overtime ? " · OT" : ""}
+          {label} · {Number(booking.slot.quantity).toLocaleString(formatLocale())} {t("pcs")}{booking.slot.is_overtime ? ` · ${t("OT")}` : ""}
         </span>}
       </span>
     </span>

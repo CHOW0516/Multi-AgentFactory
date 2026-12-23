@@ -262,17 +262,17 @@ export function MachineDrawer({
           </section>
           <section>
             <h3>{t("Next jobs")}</h3>
-            <CompactList items={current.next_jobs} label={t("jobs")} empty="No jobs scheduled."
+            <CompactList items={current.next_jobs} label={t("jobs")} empty={t("No jobs scheduled.")}
               itemKey={(job) => `${job.order_id}-${job.start_at}`} render={(job) => <Job job={job} />} />
           </section>
           <section>
             <h3>{t("Recent events")}</h3>
-            <CompactList items={current.recent_events} label={t("events")} empty="No recent events."
+            <CompactList items={current.recent_events} label={t("events")} empty={t("No recent events.")}
               itemKey={(entry) => entry.id} render={(entry) => <><strong>{entry.event_type.replaceAll("_", " ")}</strong> · {entry.value}<small>{formatDateTime(entry.happened_at)}</small></>} />
           </section>
           <details className="inspector-more inspector-section">
             <summary>{t("Maintenance history")} <span>{current.maintenance_history.length}</span></summary>
-            <CompactList items={current.maintenance_history} label={t("records")} empty="No maintenance recorded."
+            <CompactList items={current.maintenance_history} label={t("records")} empty={t("No maintenance recorded.")}
               itemKey={(entry) => `${entry.start_at}-${entry.maintenance_type}`} render={(entry) => <><strong>{entry.maintenance_type}</strong>{entry.note ? ` · ${entry.note}` : ""}<small>{formatDateTime(entry.start_at)}{entry.end_at ? ` – ${formatDateTime(entry.end_at)}` : " · Ongoing"}</small></>} />
           </details>
         </>

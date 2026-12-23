@@ -6,7 +6,7 @@ import type { CustomerReplyOut, OrderDetail } from "../../api/types";
 import { AgentBadge } from "../../components/AgentBadge";
 import { formatDateTime } from "../../components/format";
 import { useCan } from "../../components/roles";
-import { useText } from "../../i18n/locale";
+import { translate, useText } from "../../i18n/locale";
 
 export const VERDICT_TEXT: Record<CustomerReplyOut["verdict"], string> = {
   accepts: "Customer accepts the new date",
@@ -21,8 +21,8 @@ const HANDLED_TEXT: Record<CustomerReplyOut["status"], string> = {
 };
 
 export function verdictLine(reply: CustomerReplyOut): string {
-  const sure = reply.confidence !== null && reply.verdict !== "unread" ? ` (${Math.round(reply.confidence * 100)}% sure)` : "";
-  return VERDICT_TEXT[reply.verdict] + sure;
+  const sure = reply.confidence !== null && reply.verdict !== "unread" ? ` (${Math.round(reply.confidence * 100)}% ${translate("sure")})` : "";
+  return translate(VERDICT_TEXT[reply.verdict]) + sure;
 }
 
 export function useCustomerReplies(orderId: string, enabled: boolean) {
@@ -50,7 +50,7 @@ export function CustomerReplies({ order, replies }: { order: OrderDetail; replie
           <p className="reply-verdict"><AgentBadge agent="order" /><strong>{verdictLine(reply)}</strong></p>
           {reply.quote ? <blockquote className="reply-quote">"{reply.quote}"</blockquote> : null}
           <details><summary className="small">{t("Full email")}</summary><pre className="message-preview">{reply.body}</pre></details>
-          {reply.status !== "open" ? <p className="small muted">{HANDLED_TEXT[reply.status]} {formatDateTime(reply.handled_at)}</p> : null}
+          {reply.status !== "open" ? <p className="small muted">{t(HANDLED_TEXT[reply.status])} {formatDateTime(reply.handled_at)}</p> : null}
           {reply.status === "open" && isSales ? (
             <div className="dialog-footer">
               {waiting ? (

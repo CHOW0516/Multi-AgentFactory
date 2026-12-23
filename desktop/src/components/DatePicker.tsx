@@ -44,7 +44,7 @@ export function DatePicker({ id, value, onChange, min, max, "aria-label": label,
     const field = input.current;
     if (!field) return;
     const invalid = Boolean(draft && (!readDate(draft) || (min && draft < min) || (max && draft > max)));
-    field.setCustomValidity(invalid ? "Enter a valid date in YYYY-MM-DD format within the allowed range." : "");
+    field.setCustomValidity(invalid ? t("Enter a valid date in YYYY-MM-DD format within the allowed range.") : "");
     // Some application forms do their own validation with noValidate. A typed
     // invalid date must still prevent submitting the previous valid value.
     const form = field.form;

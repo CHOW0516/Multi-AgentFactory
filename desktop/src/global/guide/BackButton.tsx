@@ -54,6 +54,6 @@ export function BackButton() {
   if (!back && !parent) return null;
   return <button type="button" className="button button-small back-button" data-testid="page-back"
     onClick={() => back ? navigate(-back.steps) : navigate(`/${parent}`)}>
-    <Icon name="chevron-left" size={15} />{t("Back to {page}", { page: back ? pageLabel(back.path) : pageLabel(`/${parent}`) })}
+    <Icon name="chevron-left" size={15} />{t("Back to {page}", { page: t(pageLabel(back ? back.path : `/${parent}`)) })}
   </button>;
 }

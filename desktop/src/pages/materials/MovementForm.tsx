@@ -22,7 +22,9 @@ export function MovementForm({ materials, presetCode, onDone }: { materials: Mat
   const save = useMutation({
     mutationFn: () => apiFetch("/stock-movements", { method: "POST", body: toMovementRequest(draft, material as MaterialOut) }),
     onSuccess: () => {
-      setSavedMessage(`Saved: ${MOVEMENT_LABELS[draft.movementType]} ${draft.quantity} ${material?.unit ?? ""} of ${material?.code ?? ""}.`);
+      setSavedMessage(t("Saved: {movement} {quantity} {unit} of {material}.", {
+        movement: t(MOVEMENT_LABELS[draft.movementType]), quantity: draft.quantity, unit: material?.unit ?? "", material: material?.code ?? "",
+      }));
       setDraft({ ...EMPTY_DRAFT, movementType: draft.movementType, materialCode: presetCode ?? "" });
       void queryClient.invalidateQueries({ queryKey: ["materials"] });
       void queryClient.invalidateQueries({ queryKey: ["stock-movements"] });
@@ -58,7 +60,7 @@ export function MovementForm({ materials, presetCode, onDone }: { materials: Mat
         <div className="field">
           <label htmlFor="movement-type">{t("Type")}</label>
           <Select id="movement-type" value={draft.movementType} onChange={(event) => update({ movementType: event.target.value as MovementType })}>
-            {(Object.keys(MOVEMENT_LABELS) as MovementType[]).map((type) => <option key={type} value={type}>{MOVEMENT_LABELS[type]}</option>)}
+            {(Object.keys(MOVEMENT_LABELS) as MovementType[]).map((type) => <option key={type} value={type}>{t(MOVEMENT_LABELS[type])}</option>)}
           </Select>
         </div>
         <div className="field">

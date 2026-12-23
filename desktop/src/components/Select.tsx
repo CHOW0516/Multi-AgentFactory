@@ -146,7 +146,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
     </select>
     <Icon name="chevron-down" size={15} />
     {open && createPortal(<div ref={popup} id={menuId} role="listbox" className="select-menu"
-      aria-label={props["aria-label"] ?? field.current?.labels?.[0]?.textContent ?? "Options"} style={position}>
+      aria-label={props["aria-label"] ?? field.current?.labels?.[0]?.textContent ?? translate("Options")} style={position}>
       {list.length > SEARCH_FROM && <div className="select-search" data-testid="select-search" role="presentation">
         {filter ? translate("Search: {text}", { text: filter }) : translate("Type to search")}
       </div>}

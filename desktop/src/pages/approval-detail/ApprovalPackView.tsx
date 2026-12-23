@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import type { ApprovalPack, HuddleOut, MachineOut, PlanOptionOut } from "../../api/types";
 import { HuddleCard } from "../../components/AgentHuddle";
 import { confidenceLevel, ConfidenceText } from "../../components/DeliveryConfidence";
-import { formatDate, formatDateTime, formatNumber, nameLabel, timeSince } from "../../components/format";
+import { formatDate, formatDateTime, formatNumber, nameLabel, serverText, timeSince } from "../../components/format";
 import { MiniGantt, type GanttBar } from "../../components/MiniGantt";
 import { Money } from "../../components/Money";
 import { PlanComparison } from "../../components/PlanComparison";
@@ -139,7 +139,7 @@ export function ApprovalPackView({ pack, machines, userName, handlers, huddle }:
               <tbody>
                 {pack.quotation_comparison.map((row) => (
                   <tr key={row.field}>
-                    <td>{row.field}</td>
+                    <td>{t(row.field)}</td>
                     <td className={row.matches ? undefined : "mismatch"}>{row.po_value ?? "—"}</td>
                     <td>
                       <span className="inline-icon">
@@ -157,7 +157,7 @@ export function ApprovalPackView({ pack, machines, userName, handlers, huddle }:
           <h2 className="section-title">{t("Material")} {pack.material.material_ready_date ? <span className="muted small">{t("· ready")} {formatDate(pack.material.material_ready_date)}</span> : null}</h2>
           {pack.material.data_warnings.map((warning) => (
             <p key={warning} className="error-text inline-icon">
-              <Icon name="warning" size={13} /><span>{warning}</span>
+              <Icon name="warning" size={13} /><span>{serverText(warning)}</span>
             </p>
           ))}
           <table className="field-table">

@@ -84,16 +84,16 @@ export function AgentDrawer({ selection, live, onClose, onLocate }: { selection:
           <div><dt>{t("Average latency")}</dt><dd>{Math.round(stats.average_latency_ms)} ms</dd></div>
         </dl>
         <section><h3>{t("Now doing")}</h3>
-          <CompactList items={pending} label={t("tasks")} empty={stats.in_progress ? "No corresponding task appears in the recent messages." : "No tasks in progress."}
+          <CompactList items={pending} label={t("tasks")} empty={t(stats.in_progress ? "No corresponding task appears in the recent messages." : "No tasks in progress.")}
             itemKey={(message) => message.message_id} render={(message) => <MessageContent message={message} />} />
         </section>
         <details className="inspector-more inspector-section"><summary>{t("Usage & diagnostics")}</summary>
           <dl className="p5-details">
             {([
-              ["Uses an LLM", stats.uses_llm ? "Yes" : "No"], ["Tokens today", stats.tokens_today.toLocaleString()],
+              ["Uses an LLM", t(stats.uses_llm ? "Yes" : "No")], ["Tokens today", stats.tokens_today.toLocaleString()],
               ["Cost today", new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 4 }).format(stats.cost_today_usd)],
               ["Dead-letter count", stats.dead_letter_count],
-            ] as const).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+            ] as const).map(([label, value]) => <div key={label}><dt>{t(label)}</dt><dd>{value}</dd></div>)}
           </dl>
         </details>
       </>}
@@ -101,7 +101,7 @@ export function AgentDrawer({ selection, live, onClose, onLocate }: { selection:
     <section>
       <h3>{station ? t("Last 50 messages") : t("Recent messages on this link")}</h3>
       <QueryNotice pending={messages.isPending && !recent.length} error={messages.isError} retry={() => void messages.refetch()} />
-      <CompactList items={recent} label={t("messages")} empty="No messages yet." itemKey={(message) => message.message_id}
+      <CompactList items={recent} label={t("messages")} empty={t("No messages yet.")} itemKey={(message) => message.message_id}
         render={(message) => <MessageContent message={message} />} />
     </section>
   </Inspector>;

@@ -58,7 +58,8 @@ export function FieldCheck({ orderId, fields, editable, saving, error, onConfirm
   return (
     <div>
       {editable && flaggedCount > 0 ? (
-        <div className="banner">{flaggedCount} {t("field")}{flaggedCount === 1 ? "" : "s"} {t("need a check. Compare with the PO and correct if needed.")}</div>
+        <div className="banner">{t(flaggedCount === 1 ? "1 field needs a check. Compare with the PO and correct if needed."
+          : "{count} fields need a check. Compare with the PO and correct if needed.", { count: flaggedCount })}</div>
       ) : null}
       <table className="field-table">
         <thead><tr><th>{t("Field")}</th><th>{t("Value")}</th><th>{t("Confidence")}</th></tr></thead>

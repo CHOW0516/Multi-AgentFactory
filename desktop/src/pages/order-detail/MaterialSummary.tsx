@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "../../api/client";
 import type { MaterialStatusOut } from "../../api/types";
-import { formatDate, formatNumber } from "../../components/format";
+import { formatDate, formatNumber, serverText } from "../../components/format";
 import { useText } from "../../i18n/locale";
 import { DelayEmail } from "./DelayEmail";
 
@@ -51,7 +51,7 @@ export function MaterialSummary({ orderId }: { orderId: string }) {
           </tbody>
         </table>
       </div>
-      {warnings.map((warning) => <p key={warning} className="small muted">{warning}</p>)}
+      {warnings.map((warning) => <p key={warning} className="small muted">{serverText(warning)}</p>)}
     </div>
   );
 }
