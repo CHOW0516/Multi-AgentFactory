@@ -1,9 +1,11 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { machines } from "../../src/components/mock-data";
+import { machines, orders } from "../../src/components/mock-data";
+import { registerMock } from "../../src/api/client";
+import { OrderDetailPage } from "../../src/pages/order-detail/OrderDetailPage";
 import { LineSimulatorPage } from "../../src/pages/line-simulator/LineSimulatorPage";
-import { designFromMachines, freeSpot, makeBlock, newDesign } from "../../src/pages/line-simulator/model";
+import { designFromMachines, designFromOrder, freeSpot, makeBlock, newDesign } from "../../src/pages/line-simulator/model";
 import { logInAs, renderPage } from "./helpers";
 
 vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-api")).mockedClient(importOriginal));
@@ -222,5 +224,88 @@ describe("assistant scenario handoff", () => {
     renderPage(<LineSimulatorPage />, { path: `/line-simulator?line=${saved.id}&autorun=1`, route: "/line-simulator" });
     expect(await screen.findByTestId("line-results")).toBeInTheDocument();
     expect(screen.getByText(/Simulated results only/)).toBeInTheDocument();
+  });
+});
+
+describe("order shortcut", () => {
+  const step = (step_number: number, machine_type: string, cycle: string, setup_minutes = 30) =>
+    ({ id: `step-${step_number}`, step_number, machine_type, setup_minutes, cycle_seconds_per_part: cycle });
+  const machine = (code: string, machine_type: string, status: "idle" | "down" = "idle") =>
+    ({ id: code, code, name: code, machine_type, status, floor_x: 0, floor_y: 0 });
+  const line = (id: string, part: string | null, quantity = "50") =>
+    ({ id, line_number: Number(id.slice(-1)), part_id: part, part_number_text: part, revision_text: "A", quantity, unit_price: null });
+  const machinesOf = (design: ReturnType<typeof designFromOrder>) => design.blocks.filter((block) => block.kind === "machine");
+
+  it("follows the route in order and uses the plan's machine", () => {
+    const design = designFromOrder({
+      line: line("line-1", "P-1"), dueHour: 48, plannedCodes: ["MILL-02"],
+      steps: [step(2, "cnc_mill", "120.50"), step(1, "cnc_lathe", "60")],
+      machines: [machine("LATHE-01", "cnc_lathe", "down"), machine("LATHE-02", "cnc_lathe"), machine("MILL-01", "cnc_mill"), machine("MILL-02", "cnc_mill")],
+    });
+    expect(design.blocks.map((block) => block.name)).toEqual(["Material in", "LATHE-02", "MILL-02", "Ship out"]);
+    expect(machinesOf(design)[1]).toMatchObject({ cycleSeconds: 120.5, setupMinutes: 30, machineType: "cnc_mill" });
+    expect(design.links.map((entry) => [entry.from, entry.to])).toEqual([0, 1, 2].map((index) => [design.blocks[index].id, design.blocks[index + 1].id]));
+    expect(design.jobs).toMatchObject([{ name: "P-1", quantity: 50, dueHour: 48 }]);
+  });
+
+  it("names a repeated machine by its step and keeps a step with no machine", () => {
+    const design = designFromOrder({
+      line: line("line-1", "P-1"), dueHour: 0, plannedCodes: [], machines: [machine("MILL-01", "cnc_mill")],
+      steps: [step(1, "cnc_mill", "60"), step(2, "packing", "20"), step(3, "cnc_mill", "60")],
+    });
+    expect(machinesOf(design).map((block) => block.name)).toEqual(["MILL-01", "Packing 1", "MILL-01 (3)"]);
+  });
+
+  const order = { ...orders[0], id: "order-sim", order_number: "SO-SIM-1", lines: [line("line-1", null), line("line-2", "P-2"), line("line-3", "P-3", "20")] };
+  registerMock("GET", "/orders/order-sim", () => order);
+  registerMock("GET", "/orders/order-empty", () => ({ ...order, id: "order-empty", lines: [line("line-1", "P-4")] }));
+  registerMock("GET", "/orders/order-unread", () => ({ ...order, id: "order-unread", lines: [line("line-1", null)] }));
+  registerMock("GET", "/orders/order-sim/plan-options", () => [{ is_recommended: true, status: "proposed", finish_date: "2027-01-06", machine_load: {} }]);
+  registerMock("GET", "/parts/P-2/routing", () => [step(1, "cnc_lathe", "60")]);
+  registerMock("GET", "/parts/P-3/routing", () => [step(1, "cnc_mill", "60"), step(2, "packing", "20", 0)]);
+  registerMock("GET", "/parts/P-4/routing", () => []);
+  const openSimulator = (orderId: string) =>
+    renderPage(<LineSimulatorPage />, { path: `/line-simulator?order=${orderId}`, route: "/line-simulator" });
+
+  it("builds and runs the order's line, and switches to its other part", async () => {
+    logInAs("planner");
+    openSimulator("order-sim");
+    const results = await screen.findByTestId("line-results");
+    expect(within(results).getByText("Good parts").nextSibling).toHaveTextContent("50");
+    expect(screen.getByLabelText("Line name")).toHaveValue("SO-SIM-1 · P-2");
+    expect(screen.getByTestId("line-order")).toHaveTextContent("The order's plan finishes on 06 Jan 2027.");
+    expect(within(results).queryByText("On time")).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Part"), "line-3");
+    await waitFor(() => expect(screen.getByLabelText("Line name")).toHaveValue("SO-SIM-1 · P-3"));
+    expect(blocks()).toHaveLength(4);
+    await waitFor(() => expect(within(screen.getByTestId("line-results")).getByText("Good parts").nextSibling).toHaveTextContent("20"));
+    await userEvent.click(screen.getByRole("button", { name: "New" }));
+    expect(screen.queryByTestId("line-order")).not.toBeInTheDocument();
+  });
+
+  it("says why when the part has no machine steps", async () => {
+    logInAs("planner");
+    openSimulator("order-empty");
+    expect(await screen.findByRole("alert")).toHaveTextContent("This part has no machine steps yet.");
+  });
+
+  const openOrder = (orderId: string) => renderPage(<OrderDetailPage />, { path: `/orders/${orderId}`, route: "/orders/:orderId" });
+
+  it("shows the button on the order to people who can use the simulator", async () => {
+    logInAs("planner");
+    openOrder("order-sim");
+    expect(await screen.findByRole("link", { name: "Try in simulator" })).toHaveAttribute("href", "/line-simulator?order=order-sim");
+  });
+
+  it("hides the button without permission or before a part is known", async () => {
+    logInAs("sales");
+    const { unmount } = openOrder("order-sim");
+    await screen.findByRole("button", { name: "Ask Ping" });
+    expect(screen.queryByTestId("open-simulator")).not.toBeInTheDocument();
+    unmount();
+    logInAs("planner");
+    openOrder("order-unread");
+    await screen.findByRole("button", { name: "Ask Ping" });
+    expect(screen.queryByTestId("open-simulator")).not.toBeInTheDocument();
   });
 });

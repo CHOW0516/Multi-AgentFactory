@@ -1,5 +1,5 @@
 // Building and changing a line design (pure functions, used by the page and tests).
-import type { MachineOut } from "../../api/types";
+import type { MachineOut, OrderLineOut, RoutingStepOut } from "../../api/types";
 import {
   machineTypeInfo, normalizeMachineType, type BlockKind, type LineBlock, type LineDesign, type LineJob,
 } from "./engine";
@@ -97,6 +97,39 @@ export function designFromMachines(machines: MachineOut[]): LineDesign {
     design.blocks.push({ ...block, name: machine.code });
   }
   return design;
+}
+
+/**
+ * One part of an order as a ready-to-run line: Material in, one machine per step of the part's real route, Ship out.
+ * Like the planner, each step uses one machine: one from the order's plan if there is one, else one that is working.
+ */
+export function designFromOrder(order: {
+  line: OrderLineOut; steps: RoutingStepOut[]; machines: MachineOut[]; plannedCodes: string[]; dueHour: number;
+}): LineDesign {
+  const { line, steps, machines, plannedCodes, dueHour } = order;
+  const empty: LineDesign = { blocks: [], links: [], jobs: [] };
+  const blocks: LineBlock[] = [makeBlock(empty, "source", 80, 300)];
+  const usedCodes = new Set<string>();
+  const preference = (machine: MachineOut) =>
+    (usedCodes.has(machine.code) ? 4 : 0) + (["down", "maintenance"].includes(machine.status) ? 2 : 0) + (plannedCodes.includes(machine.code) ? 0 : 1);
+  for (const step of [...steps].sort((first, second) => first.step_number - second.step_number)) {
+    const type = normalizeMachineType(step.machine_type);
+    const machine = machines.filter((candidate) => candidate.machine_type === step.machine_type)
+      .sort((first, second) => preference(first) - preference(second))[0];
+    const block = makeBlock({ ...empty, blocks }, type, 80 + blocks.length * 160, 300);
+    // The same machine can do two steps of one part. Its second block then says which step it is.
+    const name = !machine ? block.name : usedCodes.has(machine.code) ? `${machine.code} (${step.step_number})` : machine.code;
+    if (machine) usedCodes.add(machine.code);
+    blocks.push({ ...block, name, setupMinutes: step.setup_minutes, cycleSeconds: Number(step.cycle_seconds_per_part) });
+  }
+  blocks.push(makeBlock({ ...empty, blocks }, "sink", 80 + blocks.length * 160, 300));
+  return {
+    blocks,
+    links: blocks.slice(1).map((block, index) => ({ id: newId("link"), from: blocks[index].id, to: block.id })),
+    jobs: [{
+      id: newId("job"), name: line.part_number_text ?? `Line ${line.line_number}`, quantity: Math.ceil(Number(line.quantity)), startHour: 0, dueHour,
+    }],
+  };
 }
 
 export function removeBlock(design: LineDesign, blockId: string): LineDesign {

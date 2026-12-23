@@ -40,6 +40,7 @@ export function OrderDetailPage() {
   const canMarkSent = useCan("orders.review");
   const canSeePrices = useCanSeePrices();
   const canReadMail = useCan("email.view");
+  const canUseSimulator = useCan("simulator.use");
   const huddle = useOrderHuddle(useCan("orders.view") ? orderId : undefined);
   const replySectionRef = useRef<HTMLElement>(null);
   const fieldsSectionRef = useRef<HTMLElement>(null);
@@ -331,6 +332,9 @@ export function OrderDetailPage() {
               <div className="page-actions">
                 <OrderStatusBadge state={order.status} testId="order-status" />
                 {!order.progress ? <OrderActions order={order} /> : null}
+                {canUseSimulator && order.lines.some((line) => line.part_id) ? (
+                  <Link className="button" to={`/line-simulator?order=${order.id}`} data-testid="open-simulator">{t("Try in simulator")}</Link>
+                ) : null}
                 <button type="button" className="button" onClick={() => openChat({ id: order.id })}>{t("Ask Ping")}</button>
               </div>
             </header>
