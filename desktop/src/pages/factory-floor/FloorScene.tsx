@@ -96,8 +96,6 @@ const Machine = memo(function Machine({ machine, active, onInspect, onHover, art
 
 export type CartArrival = { id: string; x: number; y: number };
 export type FocusRequest = { id: string };
-/** A fixed spot that the camera travels to. The scene is then a backdrop: it takes no clicks and shows no camera buttons. */
-export type ScenePlace = { point: Point3; zoom: number; offset: [number, number]; label: string | null };
 
 export interface FloorSceneEditing {
   selected: string | null;
@@ -113,10 +111,10 @@ export interface FloorSceneEditing {
   onKeyDown(event: KeyboardEvent<SVGSVGElement>): void;
 }
 
-export function FloorScene({ machines, approvals, active, onInspect, onHover, arrival, focus, inspecting = false, layout, editor, place }: {
+export function FloorScene({ machines, approvals, active, onInspect, onHover, arrival, focus, inspecting = false, layout, editor }: {
   machines: FloorMachine[]; approvals: number; active: string | null; onInspect: (id: string) => void;
   onHover: (id: string | null) => void; arrival: CartArrival | null; focus?: FocusRequest | null; inspecting?: boolean;
-  layout?: FloorDocument & { catalog?: FloorCatalogItem[] }; editor?: FloorSceneEditing; place?: ScenePlace;
+  layout?: FloorDocument & { catalog?: FloorCatalogItem[] }; editor?: FloorSceneEditing;
 }) {
   const t = useText();
   const hint = useId();
@@ -188,19 +186,6 @@ export function FloorScene({ machines, approvals, active, onInspect, onHover, ar
     const offset = inspecting ? inspectorOffset(scene.current) : [0, 18] as [number, number];
     controls.animate(locateInView(view, [machine.floor_x + 55, machine.floor_y + 39, 47], camera, offset));
   }, [focus, camera, controls, inspecting, machines, view]);
-
-  const placeKey = place && JSON.stringify([place.point, place.zoom, place.offset]);
-  const arrived = useRef(false);
-  useEffect(() => {
-    if (!place) return;
-    const [pointX, pointY] = art.floor.at(place.point);
-    controls.animate({ ...view, zoom: place.zoom, x: (floorViewport.x - pointX) * place.zoom + place.offset[0],
-      y: (floorViewport.y - pointY) * place.zoom + place.offset[1] }, arrived.current ? 900 : 0);
-    arrived.current = true;
-    // Only a new place moves the camera, not every frame of the move.
-  }, [placeKey]);
-  const placeWidth = (place?.label?.length ?? 0) * 8.4 + 30;
-  const pin = place?.label ? art.floor.at(place.point) : null;
 
   useEffect(() => {
     const layer = fixtures.current;
@@ -352,12 +337,6 @@ export function FloorScene({ machines, approvals, active, onInspect, onHover, ar
                 interactive={false} onInspect={() => undefined} onHover={() => undefined} art={rotatedArt.get(editor.ghost.rotation)!} position={itemPosition(editor.ghost)} /> : renderDecor(editor.ghost, true)}</g>
             </g>}
           </g>}
-          {pin && place && <g className="floor-place-pin" transform={`translate(${pin.join(" ")}) scale(${1 / view.zoom})`} aria-hidden="true">
-            <path className="floor-place-stem" d="M0-34V-5" />
-            <circle className="floor-place-halo" r="15" /><circle className="floor-place-dot" r="6" />
-            <rect className="floor-place-tag" x={-placeWidth / 2} y="-64" width={placeWidth} height="32" rx="10" />
-            <text className="floor-place-name" y="-43" textAnchor="middle">{place.label}</text>
-          </g>}
           {marker && selected && <g className="floor-marker" transform={`translate(${marker.join(" ")}) scale(${1 / view.zoom})`}
             data-status={selected.status} aria-hidden="true" pointerEvents="none">
             <rect x="-62" y="-27" width="124" height="24" rx="7" />
@@ -369,7 +348,7 @@ export function FloorScene({ machines, approvals, active, onInspect, onHover, ar
         </g>
       </svg>
     </div>
-    {!place && <CameraControls controls={controls} />}
+    <CameraControls controls={controls} />
   </>;
 }
 
