@@ -72,16 +72,14 @@ export function Layout({ routes, children }: { routes: PageRoute[]; children: Re
   const location = useLocation();
   const navigationType = useNavigationType();
   const content = useRef<HTMLElement>(null);
-  // A new page starts at the top. Back and Forward keep their own place.
-  useLayoutEffect(() => {
-    if (navigationType !== "POP" && content.current) content.current.scrollTop = 0;
-  }, [location.pathname, navigationType]);
   const previousPath = useRef(location.pathname);
   useLayoutEffect(() => {
-    if (previousPath.current === location.pathname) return;
+    if (previousPath.current === location.pathname) return; // the same page, such as another step of an order: stay in place
+    // A new page starts at the top. Back and Forward keep their own place.
+    if (navigationType !== "POP" && content.current) content.current.scrollTop = 0;
     arriveOnPage(previousPath.current);
     previousPath.current = location.pathname;
-  }, [location.pathname]);
+  }, [location.pathname, navigationType]);
   const dock = useAssistantDock();
   const [normalSidebar, setNormalSidebar] = useState(() => !(window.matchMedia?.("(max-width: 760px)")?.matches));
   const [splitSidebar, setSplitSidebar] = useState(false);

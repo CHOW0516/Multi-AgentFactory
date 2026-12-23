@@ -1,12 +1,13 @@
 import "./master-sheet.css";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type { MaterialStatusOut, OrderState, Page } from "../../api/types";
 import { formatDate, formatNumber, nameLabel } from "../../components/format";
 import { PageHeader } from "../../components/PageHeader";
 import { QueryState } from "../../components/QueryState";
+import { Select } from "../../components/Select";
 import { orderLabel, orderTone } from "../../components/StatusBadge";
 import { useText } from "../../i18n/locale";
 import { Icon } from "../../shell/icons";
@@ -88,23 +89,55 @@ function MasterRow({ row }: { row: MasterRecord }) {
   </tr>;
 }
 
-const columns: { label: string; note?: string; numeric?: boolean }[] = [
-  { label: "Order" }, { label: "Customer" }, { label: "PO" }, { label: "Part" }, { label: "Quantity", numeric: true }, { label: "Due" }, { label: "Status" },
+// A column with a sort name can be sorted; the server sorts all orders, not only this page.
+const columns: { label: string; sort?: string; note?: string; numeric?: boolean }[] = [
+  { label: "Order", sort: "order" }, { label: "Customer", sort: "customer" }, { label: "PO", sort: "po" }, { label: "Part", sort: "part" },
+  { label: "Quantity", sort: "quantity", numeric: true }, { label: "Due", sort: "due" }, { label: "Status", sort: "status" },
   { label: "Design" }, { label: "Materials", note: "Materials fully held", numeric: true }, { label: "Plan" },
   { label: "Production", note: "Machine steps finished", numeric: true },
+];
+
+/** What "Sort by" offers. The value is the column and its direction; empty is newest first. */
+const sortChoices = [
+  { value: "", label: "Newest first" },
+  { value: "due up", label: "Due date: soonest first" }, { value: "due down", label: "Due date: latest first" },
+  { value: "customer up", label: "Customer: A to Z" }, { value: "customer down", label: "Customer: Z to A" },
+  { value: "status up", label: "Status: first step first" }, { value: "status down", label: "Status: last step first" },
+  { value: "quantity down", label: "Quantity: largest first" }, { value: "quantity up", label: "Quantity: smallest first" },
+  { value: "order up", label: "Order number: low to high" }, { value: "order down", label: "Order number: high to low" },
+  { value: "po up", label: "PO number: A to Z" }, { value: "po down", label: "PO number: Z to A" },
+  { value: "part up", label: "Part: A to Z" }, { value: "part down", label: "Part: Z to A" },
 ];
 
 export function MasterSheet() {
   const t = useText();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
+  const [sorting, setSorting] = useState<{ column: string; descending: boolean } | null>(null); // null: newest first
   const params = new URLSearchParams({ page: String(page), page_size: String(pageSize), search });
+  if (sorting) {
+    params.set("sort", sorting.column);
+    params.set("descending", String(sorting.descending));
+  }
   const query = useQuery({
-    queryKey: ["orders", "master-sheet", page, search],
+    queryKey: ["orders", "master-sheet", page, search, sorting],
     queryFn: () => apiFetch<Page<MasterRecord>>(`/master-sheet?${params}`),
     placeholderData: keepPreviousData,
   });
   const total = query.data?.total ?? 0;
+
+  // A new order of rows, or another page, starts at the top again.
+  const scrollBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (scrollBox.current) scrollBox.current.scrollTop = 0;
+  }, [page, sorting]);
+
+  /** First press sorts up, the second sorts down, the third goes back to newest first. */
+  function pressHeading(column: string) {
+    if (sorting?.column !== column) setSorting({ column, descending: false });
+    else setSorting(sorting.descending ? null : { column, descending: true });
+    setPage(1);
+  }
 
   return <div>
     <PageHeader title={t("Master Sheet")} subtitle={query.data ? t("{count} orders", { count: total }) : undefined}
@@ -114,12 +147,26 @@ export function MasterSheet() {
         setSearch(event.target.value);
         setPage(1);
       }} />
+      <label className="master-sort">{t("Sort by")}
+        <Select value={sorting ? `${sorting.column} ${sorting.descending ? "down" : "up"}` : ""} onChange={(event) => {
+          const [column, direction] = event.target.value.split(" ");
+          setSorting(column ? { column, descending: direction === "down" } : null);
+          setPage(1);
+        }}>
+          {sortChoices.map((choice) => <option key={choice.value} value={choice.value}>{t(choice.label)}</option>)}
+        </Select>
+      </label>
     </div>
     <QueryState query={query}>{(data) => data.items.length ? <>
-      <div className="table-scroll master-scroll">
+      <div className="table-scroll master-scroll" ref={scrollBox}>
         <table className="master-sheet" aria-busy={query.isPlaceholderData || undefined}>
-          <thead><tr>{columns.map(({ label, note, numeric }) => (
-            <th key={label} scope="col" className={numeric ? "numeric" : undefined} title={note && t(note)}>{t(label)}</th>
+          <thead><tr>{columns.map(({ label, sort, note, numeric }) => (
+            <th key={label} scope="col" className={numeric ? "numeric" : undefined} title={note && t(note)}
+              aria-sort={sort && sorting?.column === sort ? (sorting.descending ? "descending" : "ascending") : undefined}>
+              {sort ? <button type="button" className="sort-button" onClick={() => pressHeading(sort)}>
+                {t(label)}{sorting?.column === sort ? <Icon name={sorting.descending ? "chevron-down" : "chevron-up"} size={12} /> : null}
+              </button> : t(label)}
+            </th>
           ))}</tr></thead>
           <tbody>{data.items.map((row) => <MasterRow key={row.order_id} row={row} />)}</tbody>
         </table>
