@@ -2,7 +2,7 @@ import { lineSvg, onTop, type Plane, type Point3, type Projection } from "../iso
 import { buildWith, group, outlineRect, panelScrews, roomCamera, slots, track, type GeometryDetail } from "./geometry";
 
 export const mapCamera = roomCamera(960, 670, 105);
-export const stations = ["order", "material", "planning", "plc", "monitoring", "maintenance", "simulator"] as const;
+export const stations = ["order", "material", "planning", "plc", "monitoring", "maintenance"] as const;
 export type Station = typeof stations[number];
 export type MapAgent = "orchestrator" | Station;
 export type ToolNode = "line_simulator";
@@ -13,7 +13,6 @@ export interface BaySpec {
   label: string;
   members: MapNode[];
   bounds: [number, number, number, number]; // x1, y1, x2, y2
-  external?: boolean;
 }
 
 export const HIERARCHY_BAYS: BaySpec[] = [
@@ -22,7 +21,6 @@ export const HIERARCHY_BAYS: BaySpec[] = [
   { id: "material", label: "Material", members: ["material"], bounds: [48, 224, 218, 354] },
   { id: "planning", label: "Planning", members: ["planning", "line_simulator"], bounds: [596, 36, 924, 184] },
   { id: "plc", label: "PLC", members: ["plc", "monitoring", "maintenance"], bounds: [514, 314, 926, 628] },
-  { id: "demo", label: "Demo data", members: ["simulator"], bounds: [48, 468, 218, 586], external: true },
 ];
 
 export const OWNERSHIP_LINKS: { parent: MapNode; child: MapNode; path: Plane[] }[] = [
@@ -126,10 +124,6 @@ export function createMapArt(camera: Projection = mapCamera, detail: GeometryDet
       '<path class="p5-tool" d="M14 7h4v7h4v4h-4v10h-4V18h-4v-4h4zm23 0h5v18h-5zm18 3h13v6H55zm5 6h3v12h-3zm26-8h4v19h-4z"/>') +
     block(78, 33, 53, 26, 15, 6, "rubber");
 
-  const simulatorArt = desk(108, 58) +
-    block(47, 15, 43, 50, 34, 30, "steel") + frontArt(48, 49, 72, labelPlate(48, 28) + slots(8, 6, 4, 30, 4)) +
-    screen(5, 16, 43, 36, 25, wave) + block(7, 33, 43, 34, 13, 2, "rubber");
-
   const lineSimulatorArt = desk(104, 56, 34, "enamel") +
     screen(8, 12, 39, 44, 24, activity) +
     block(58, 14, 39, 36, 30, 10, "steel") +
@@ -145,7 +139,6 @@ export function createMapArt(camera: Projection = mapCamera, detail: GeometryDet
     plc: { label: "PLC", position: [680, 336], body: plcArt, width: 112, depth: 66, height: 38 },
     monitoring: { label: "Monitoring", position: [756, 514], body: monitoringArt, width: 125, depth: 61, height: 38 },
     maintenance: { label: "Maintenance", position: [542, 518], body: maintenanceArt, width: 116, depth: 62, height: 44 },
-    simulator: { label: "Demo data generator", plateLabel: "Demo data", position: [76, 496], body: simulatorArt, width: 108, depth: 58, height: 38 },
   };
 
   const stationArt = Object.fromEntries(Object.entries(stationInfo).map(([name, station]) => {
@@ -164,7 +157,6 @@ export function createMapArt(camera: Projection = mapCamera, detail: GeometryDet
     plc: [[552, 286], [648, 286], [648, 368], [680, 368]],
     monitoring: [[516, 323], [516, 438], [848, 438], [848, 514]],
     maintenance: [[458, 323], [458, 548], [542, 548]],
-    simulator: [[404, 314], [312, 314], [312, 526], [184, 526]],
   };
 
   function segment(from: Plane, to: Plane) {

@@ -11,7 +11,6 @@ const scopes: Partial<Record<AgentName, string>> = {
   plc: "Reads machine signals from the PLC over Modbus TCP (read-only) and reports them to Monitoring.",
   monitoring: "Follows shop status and escalates production changes.",
   maintenance: "Records downtime and coordinates machine availability.",
-  simulator: "Produces demo purchase orders and machine events (demo mode only; outside the hierarchy).",
 };
 
 const parents: Partial<Record<AgentName, AgentName | null>> = {
@@ -22,7 +21,6 @@ const parents: Partial<Record<AgentName, AgentName | null>> = {
   plc: "orchestrator",
   monitoring: "plc",
   maintenance: "plc",
-  simulator: null,
 };
 
 function summary(name: AgentName): AgentSummary {
