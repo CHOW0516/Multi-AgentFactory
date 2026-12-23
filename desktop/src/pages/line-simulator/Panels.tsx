@@ -150,8 +150,9 @@ export function JobsPanel({ design, onChange }: { design: LineDesign; onChange: 
   );
 }
 
-export function ResultsPanel({ result, design, unreachableNames }: {
-  result: SimulationResult | null; design: LineDesign; unreachableNames: string[];
+/** `showDue` is off for a real order: this line ignores shifts and other orders, so "On time" here could be wrong. */
+export function ResultsPanel({ result, design, unreachableNames, showDue }: {
+  result: SimulationResult | null; design: LineDesign; unreachableNames: string[]; showDue: boolean;
 }) {
   const t = useText();
   if (!result) return <p className="small muted">{t("Press Run to see results.")}</p>;
@@ -178,15 +179,19 @@ export function ResultsPanel({ result, design, unreachableNames }: {
       <div>
         <h3 className="section-title">{t("Jobs")}</h3>
         <div className="ls-table-wrap"><table className="data-table ls-table">
-          <thead><tr><th>{t("Job")}</th><th>{t("Good")}</th><th>{t("Done at")}</th><th>{t("Due")}</th><th /></tr></thead>
+          <thead><tr><th>{t("Job")}</th><th>{t("Good")}</th><th>{t("Done at")}</th>{showDue ? <><th>{t("Due")}</th><th /></> : null}</tr></thead>
           <tbody>
             {result.jobs.map((job) => (
               <tr key={job.jobId}>
                 <td>{job.name}</td>
                 <td>{job.good}/{job.quantity}</td>
                 <td>{job.finishSeconds === null ? t("Not done") : formatSimTime(job.finishSeconds)}</td>
-                <td>{formatSimTime(job.dueSeconds)}</td>
-                <td>{job.late ? <span className="badge badge-problem">{t("Late")}</span> : <span className="badge badge-done">{t("On time")}</span>}</td>
+                {showDue ? (
+                  <>
+                    <td>{formatSimTime(job.dueSeconds)}</td>
+                    <td>{job.late ? <span className="badge badge-problem">{t("Late")}</span> : <span className="badge badge-done">{t("On time")}</span>}</td>
+                  </>
+                ) : null}
               </tr>
             ))}
           </tbody>
