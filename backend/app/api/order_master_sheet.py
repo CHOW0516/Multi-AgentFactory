@@ -14,8 +14,8 @@ from app.core.db import get_session
 from app.core.permissions import has, require
 from app.models import Approval, Customer, Order, OrderLine, PurchaseRequest, User
 from app.orchestrator.design import approved_design
-from app.orchestrator.progress import load_facts, project
-from app.schemas.api import MaterialNeed, Page, StageKey, StageState
+from app.orchestrator.progress import load_facts
+from app.schemas.api import MaterialNeed, Page
 
 router = APIRouter(tags=["orders"])
 
@@ -34,8 +34,6 @@ class MasterRecord(BaseModel):
     po_document_id: UUID | None
     customer: str | None
     status: str
-    current_stage: StageKey | None
-    stage_states: dict[StageKey, StageState]
     due_date: date | None
     lines: list[MasterLine]
     design_method: Literal["new_dfm", "reused_design", "reuse_selected", "new_dfm_pending", "legacy_dfm", "not_recorded"]
@@ -85,7 +83,6 @@ async def master_sheet(
     records = []
     for order, customer in rows:
         fact = facts[order.id]
-        progress = project(fact, now)
         design = approved_design(fact.run) or {}
         record = fact.meta.get("design_record") or {}
         selection = fact.meta.get("reuse_selection") or {}
@@ -111,8 +108,7 @@ async def master_sheet(
         records.append(MasterRecord(
             order_id=order.id, order_number=order.order_number, po_number=order.po_number,
             po_document_id=order.source_document_id if has(user, "prices.view") else None,
-            customer=customer, status=order.status, current_stage=progress.current_stage,
-            stage_states={stage.key: stage.state for stage in progress.stages}, due_date=order.due_date, lines=lines[order.id],
+            customer=customer, status=order.status, due_date=order.due_date, lines=lines[order.id],
             design_method=method, drawing_id=design.get("drawing_id") or selection.get("drawing_id"),
             drawing_revision=design.get("drawing_revision") or selection.get("revision") or None,
             source_order_id=record.get("source_order_id") or selection.get("source_order_id"),

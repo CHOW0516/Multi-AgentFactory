@@ -156,9 +156,6 @@ async def test_cancel_frees_holds_slots_and_purchase_requests(
     sheet = await client.get("/api/master-sheet", headers=auth_headers("manager"))
     (record,) = sheet.json()["items"]
     assert record["production_slots"] == 1 and record["production_slots_done"] == 0
-    detail = (await client.get(f"/api/orders/{order.id}", headers=auth_headers("manager"))).json()["progress"]
-    assert record["current_stage"] == detail["current_stage"]
-    assert record["stage_states"] == {stage["key"]: stage["state"] for stage in detail["stages"]}
     statuses = set(
         await db_session.scalars(select(PurchaseRequest.status).execution_options(populate_existing=True))
     )

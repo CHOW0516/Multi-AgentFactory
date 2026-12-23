@@ -1500,3 +1500,9 @@ of {count} parts made	/ {count} 件已完成	daripada {count} bahagian siap
 PLC Stale	PLC 数据过期	PLC lapuk
 PLC Offline	PLC 离线	PLC luar talian
 count warning	盘点警告	amaran kiraan
+Design	设计	Reka bentuk
+New DFM	新 DFM	DFM baharu
+Reused	复用	Guna semula
+In review	审核中	Dalam semakan
+Materials fully held	已全部预留的物料	Bahan yang dipegang sepenuhnya
+Machine steps finished	已完成的机器工序	Langkah mesin yang selesai
