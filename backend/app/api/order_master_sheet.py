@@ -7,7 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
@@ -18,6 +18,27 @@ from app.orchestrator.progress import load_facts
 from app.schemas.api import MaterialNeed, Page
 
 router = APIRouter(tags=["orders"])
+
+# Sorting by status follows the work from first to last; closed orders come at the end.
+STATUS_ORDER = (
+    "SENDER_REVIEW", "RECEIVED", "EXTRACTED", "NEEDS_FIELD_CHECK", "WAITING_CUSTOMER", "DESIGNING",
+    "VERIFIED", "MATERIALS_WAITING", "MATERIAL_CHECKED", "PLANNED", "SCHEDULE_BLOCKED", "REPLAN_NEEDED",
+    "WAITING_APPROVAL", "RECHECKING", "CONFIRMED", "REPLY_DRAFTED", "CUSTOMER_REPLIED", "IN_PRODUCTION",
+    "FAILED", "COMPLETED", "DECLINED", "REJECTED", "CANCELLED", "NOT_PO",
+)
+SORT_VALUES = {
+    "order": func.lower(Order.order_number),
+    "customer": func.lower(Customer.name),
+    "po": func.lower(Order.po_number),
+    # The sheet shows the first line's part and the quantity of all lines together.
+    "part": select(func.lower(OrderLine.part_number_text)).where(OrderLine.order_id == Order.id)
+    .order_by(OrderLine.line_number, OrderLine.id).limit(1).correlate(Order).scalar_subquery(),
+    "quantity": select(func.sum(OrderLine.quantity)).where(OrderLine.order_id == Order.id)
+    .correlate(Order).scalar_subquery(),
+    "due": Order.due_date,
+    "status": case({status: position for position, status in enumerate(STATUS_ORDER)},
+                   value=Order.status, else_=len(STATUS_ORDER)),
+}
 
 
 class MasterLine(BaseModel):
@@ -58,12 +79,17 @@ async def master_sheet(
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=100),
     search: str = Query("", max_length=120),
+    sort: Literal["order", "customer", "po", "part", "quantity", "due", "status"] | None = None,
+    descending: bool = False,
 ):
     query = select(Order, Customer.name).outerjoin(Customer, Customer.id == Order.customer_id)
     if term := search.strip():
         query = query.where(or_(*(column.icontains(term, autoescape=True)
                                   for column in (Order.order_number, Order.po_number, Customer.name))))
     total = await session.scalar(select(func.count()).select_from(query.subquery()))
+    if sort:
+        value = SORT_VALUES[sort]
+        query = query.order_by((value.desc() if descending else value.asc()).nulls_last())  # empty cells always last
     rows = (await session.execute(query.order_by(Order.created_at.desc(), Order.id)
                                   .offset((page - 1) * page_size).limit(page_size))).all()
     ids = [order.id for order, _ in rows]

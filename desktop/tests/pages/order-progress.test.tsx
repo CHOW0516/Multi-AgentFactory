@@ -423,7 +423,8 @@ describe("OrderProgress across all 7 contract fixtures", () => {
 
 it("shows a single Master Sheet row with the reused drawing revision and source order", async () => {
   logInAs("manager");
-  registerMock("GET", "/master-sheet", () => ({
+  const sorts: string[] = [];
+  registerMock("GET", "/master-sheet", ({ query }) => (sorts.push(`${query.get("sort")} ${query.get("descending")} page ${query.get("page")}`), {
     page: 1, page_size: 25, total: 1, items: [{
       order_id: "current", order_number: "SO-REUSE", po_number: "PO-REUSE", customer: "Sample Customer",
       status: "VERIFIED", due_date: null,
@@ -440,6 +441,16 @@ it("shows a single Master Sheet row with the reused drawing revision and source 
   expect(within(table).getByTitle("Existing design reused")).toBeInTheDocument();
   expect(within(table).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(
     ["Sample Customer", "PO-REUSE", "GRN-1 B +1", "1,200", "—", expect.any(String), "Reused · A", "1 / 2", "—", "—"]);
+
+  // Pressing a heading asks the server to sort: up, then down, then back to newest first.
+  for (const direction of ["ascending", "descending", null]) {
+    await userEvent.click(screen.getByRole("button", { name: "Due" }));
+    const heading = screen.getByRole("columnheader", { name: "Due" });
+    if (direction) expect(heading).toHaveAttribute("aria-sort", direction);
+    else expect(heading).not.toHaveAttribute("aria-sort");
+  }
+  await userEvent.click(screen.getByRole("button", { name: "Status" }));
+  await waitFor(() => expect(sorts).toEqual(["null null page 1", "due false page 1", "due true page 1", "null null page 1", "status false page 1"]));
 });
 
 it("slides the cards backwards when an earlier step is pressed", async () => {

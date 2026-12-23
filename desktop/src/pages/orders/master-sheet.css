@@ -17,6 +17,8 @@
 .master-sheet thead th { position: sticky; top: 0; z-index: 1; background: var(--color-surface-muted); color: var(--color-text-muted); font-weight: var(--weight-semibold); }
 .master-sheet :is(thead th:first-child, tbody th) { position: sticky; left: 0; }
 .master-sheet thead th:first-child { z-index: 2; }
+.master-sheet .sort-button { gap: 2px; }
+.master-sheet .sort-button:hover, .master-sheet [aria-sort] { color: var(--color-text); }
 .master-sheet tbody th { background: var(--color-surface); font-weight: var(--weight-semibold); }
 .master-sheet tbody th a { color: var(--color-text); text-decoration: none; }
 .master-sheet tbody tr:hover :is(th, td) { background: var(--color-surface-muted); }

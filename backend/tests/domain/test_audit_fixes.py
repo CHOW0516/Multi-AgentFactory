@@ -1,7 +1,7 @@
 """Regression tests for the pre-release audit fixes (reviews/pre-release-audit-2026-11-25.md)."""
 
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from email.message import EmailMessage
 from pathlib import Path
@@ -162,6 +162,31 @@ async def test_cancel_frees_holds_slots_and_purchase_requests(
     assert statuses == {"cancelled"}
     with pytest.raises(ValueError, match="CANCELLED"):
         await material.check_and_hold(db_session, order.id)
+
+
+async def test_master_sheet_sorts_all_orders(db_session, make_order, client, auth_headers):
+    """Sorting covers every page, follows the work for status, and keeps empty cells last."""
+    first = await make_order(quantity=1000, status="COMPLETED")
+    second = await make_order(quantity=200, status="DESIGNING")
+    third = await make_order(quantity=30, status="IN_PRODUCTION")
+    first.due_date, second.due_date, third.due_date = date(2027, 3, 1), None, date(2027, 1, 1)
+    await db_session.commit()
+
+    async def sheet(**params):
+        response = await client.get("/api/master-sheet", params=params, headers=auth_headers("manager"))
+        assert response.status_code == 200, response.text
+        return [item["order_id"] for item in response.json()["items"]]
+
+    first_id, second_id, third_id = str(first.id), str(second.id), str(third.id)
+    assert await sheet(sort="quantity") == [third_id, second_id, first_id]
+    assert await sheet(sort="quantity", descending=True, page=2, page_size=1) == [second_id]
+    assert await sheet(sort="status") == [second_id, third_id, first_id]
+    assert await sheet(sort="due") == [third_id, first_id, second_id]
+    assert await sheet(sort="due", descending=True) == [first_id, third_id, second_id]
+    for column in ("order", "customer", "po", "part"):
+        assert set(await sheet(sort=column)) == {first_id, second_id, third_id}
+    response = await client.get("/api/master-sheet", params={"sort": "price"}, headers=auth_headers("manager"))
+    assert response.status_code == 422
 
 
 async def test_failed_order_can_be_retried(db_session, make_order, client, auth_headers):
