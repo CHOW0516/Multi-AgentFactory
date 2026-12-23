@@ -1,6 +1,6 @@
 // Replays an agent huddle at the stations: each agent "speaks" in turn and the camera moves to it.
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { apiFetch } from "../../api/client";
 import type { HuddleOut } from "../../api/types";
 import { AGENT_LABELS } from "../../components/AgentBadge";
@@ -66,6 +66,7 @@ export function HuddlePanel({ onSpeak }: { onSpeak: (agent: MapAgent) => void })
   const [chosen, setChosen] = useState("");
   const [step, setStep] = useState(-1);
   const [playing, setPlaying] = useState(false);
+  const bubbles = useRef<HTMLOListElement>(null);
   const huddle = query.data?.find((entry) => entry.id === chosen) ?? query.data?.[0];
   const lines = useMemo(() => (huddle ? huddleLines(huddle, language) : []), [huddle, language]);
 
@@ -77,7 +78,12 @@ export function HuddlePanel({ onSpeak }: { onSpeak: (agent: MapAgent) => void })
   }, [playing, step, lines.length]);
   useEffect(() => {
     const line = lines[step];
-    if (line) onSpeak(line.agent);
+    if (!line) return;
+    onSpeak(line.agent);
+    // The list is low, so it moves along with the agent that speaks
+    const list = bubbles.current;
+    const bubble = list?.children[step];
+    if (list && bubble) list.scrollTop += bubble.getBoundingClientRect().top - list.getBoundingClientRect().top;
   }, [step, lines, onSpeak]);
 
   if (query.isError || !query.data?.length) {
@@ -103,7 +109,7 @@ export function HuddlePanel({ onSpeak }: { onSpeak: (agent: MapAgent) => void })
             : t("{count} slot conflict(s) flagged", { count: huddle.rounds[huddle.rounds.length - 1]?.conflicts.length ?? 0 })}
       </span>
     ) : null}
-    <ol className="huddle-bubbles">
+    <ol className="huddle-bubbles" ref={bubbles}>
       {lines.map((line, index) => <li key={`${line.agent}-${index}`} aria-current={index === step || undefined}
         data-dim={step >= 0 && index > step ? true : undefined}>
         <strong>{t(AGENT_LABELS[line.agent] ?? line.agent)}</strong><span>{line.text}</span>

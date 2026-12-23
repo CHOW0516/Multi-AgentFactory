@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiFetch, USE_MOCKS, useLiveEvents } from "../../api/client";
-import type { AgentMessageEventData, AgentMessageOut, AgentSummary, HealthOut, OrderSummary, Page } from "../../api/types";
+import type { AgentMessageEventData, AgentMessageOut, AgentSummary, OrderSummary, Page } from "../../api/types";
 import { useCan } from "../../components/roles";
 import { stationArt, stations, type MapAgent, type MapNode, type Station, type ToolNode } from "../../figures/agent-geometry";
 import { demoOrders, useDemoEvents } from "../../figures/demo-events";
@@ -15,17 +15,19 @@ import "./agent-map.css";
 import { AgentDrawer } from "./AgentDrawer";
 import { HuddlePanel } from "./HuddlePanel";
 import { MapScene, type ReplayMotion } from "./MapScene";
+import { AgentWorldScene } from "./world/AgentWorldScene";
 import {
   createTrafficBuffer, currentActivity, ingestTraffic, pendingTasks, replayPlan, snapshotTraffic, TRAFFIC_FLUSH_MS,
   type Message, type Selection, type TrafficBuffer, type TrafficSnapshot,
 } from "./model";
 import { useText } from "../../i18n/locale";
 
+const agentNames: Station[] = [...stations];
 const emptyMessages: Message[] = [];
 const emptySummaries: AgentSummary[] = [];
 const emptyTraffic: TrafficSnapshot = { recent: [], rate: 0, failed: 0 };
 
-const HIERARCHY_ORDER: { node: MapNode; indent: number; parentLabel?: string; isTool?: boolean; external?: boolean }[] = [
+const HIERARCHY_ORDER: { node: MapNode; indent: number; parentLabel?: string; isTool?: boolean }[] = [
   { node: "orchestrator", indent: 0 },
   { node: "order", indent: 1, parentLabel: "Orchestrator" },
   { node: "material", indent: 1, parentLabel: "Orchestrator" },
@@ -34,7 +36,6 @@ const HIERARCHY_ORDER: { node: MapNode; indent: number; parentLabel?: string; is
   { node: "plc", indent: 1, parentLabel: "Orchestrator" },
   { node: "monitoring", indent: 2, parentLabel: "PLC" },
   { node: "maintenance", indent: 2, parentLabel: "PLC" },
-  { node: "simulator", indent: 0, external: true },
 ];
 
 const FALLBACK_SCOPES: Record<MapNode, string> = {
@@ -46,7 +47,6 @@ const FALLBACK_SCOPES: Record<MapNode, string> = {
   plc: "Reads machine signals from the PLC over Modbus TCP (read-only) and reports them.",
   monitoring: "Records machine data and detects delays.",
   maintenance: "Publishes machine unavailability from maintenance windows.",
-  simulator: "Produces demo purchase orders and machine events (demo mode only; outside the hierarchy).",
 };
 
 function clockLabel(milliseconds: number) {
@@ -151,9 +151,6 @@ export function AgentMap() {
     queryKey: ["p5", "agents"], queryFn: async ({ signal }) => itemsOf(await apiFetch<AgentSummary[] | Page<AgentSummary>>("/agents", { signal })),
     refetchInterval: 15_000,
   });
-  const health = useQuery({
-    queryKey: ["p5", "health"], queryFn: ({ signal }) => apiFetch<HealthOut>("/health", { signal }), enabled: !USE_MOCKS,
-  });
   const orders = useQuery({
     queryKey: ["p5", "orders"], queryFn: async ({ signal }) => USE_MOCKS ? demoOrders :
       itemsOf(await apiFetch<OrderSummary[] | Page<OrderSummary>>("/orders?page=1&page_size=100", { signal })),
@@ -163,7 +160,9 @@ export function AgentMap() {
   const hoverCloseTimer = useRef<number | null>(null);
   const [focus, setFocus] = useState<Selection | null>(null);
   const [search, setSearch] = useState("");
-  const [rosterOpen, setRosterOpen] = useState(() => window.matchMedia?.("(min-width: 720px)")?.matches ?? true);
+  // Without 3D graphics the drawn map takes over. It shows less at a glance, so there the list starts open.
+  const [flat, setFlat] = useState(typeof WebGL2RenderingContext === "undefined");
+  const [rosterOpen, setRosterOpen] = useState(flat && (window.matchMedia?.("(min-width: 720px)")?.matches ?? true));
   const [hover, setHover] = useState<MapNode | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [order, setOrder] = useState("");
@@ -175,8 +174,6 @@ export function AgentMap() {
   const position = useRef(0);
   const slider = useRef<HTMLInputElement>(null);
   const elapsed = useRef<HTMLOutputElement>(null);
-  const showSimulator = USE_MOCKS || health.data?.app_mode === "demo";
-  const names = useMemo(() => stations.filter((name) => name !== "simulator" || showSimulator), [showSimulator]);
 
   useDemoEvents();
   const { recent, rate, failed } = useTraffic();
@@ -226,15 +223,16 @@ export function AgentMap() {
   useEffect(() => {
     if (!linkedAgent) return;
     if (linkedAgent === "line_simulator") onTool("line_simulator");
-    else if (linkedAgent === "orchestrator" || names.includes(linkedAgent as Station)) onStation(linkedAgent as MapAgent);
+    else if (linkedAgent === "orchestrator" || agentNames.includes(linkedAgent as Station)) onStation(linkedAgent as MapAgent);
     setSearchParams({}, { replace: true });
-  }, [linkedAgent, names, onStation, onTool, setSearchParams]);
+  }, [linkedAgent, onStation, onTool, setSearchParams]);
 
   const closeInspector = () => {
     setSelection(null);
     requestAnimationFrame(() => {
       if (restoreFocus.current?.isConnected) restoreFocus.current.focus({ preventScroll: true });
       else document.querySelector<SVGSVGElement>(".agent-workspace .floor-model")?.focus({ preventScroll: true });
+      setHover(null); // the focus comes back, but its preview would cover other agents
     });
   };
   const onEnd = useCallback(() => setPlaying(false), []);
@@ -262,14 +260,12 @@ export function AgentMap() {
   } : null), [order, plan.parcels, plan.end, speed, playing, writeTime, onEnd, replayVersion]);
   const summaries = summary.data ?? emptySummaries;
   const inProgress = summary.data?.reduce((sum, agent) =>
-    sum + (agent.name === "orchestrator" || names.includes(agent.name as Station) ? agent.in_progress : 0), 0);
+    sum + (agent.name === "orchestrator" || agentNames.includes(agent.name as Station) ? agent.in_progress : 0), 0);
   const liveTasks = useMemo(() => pendingTasks(recent).length, [recent]);
   const activeTasks = Math.max(inProgress ?? 0, liveTasks);
 
   const visibleRoster = HIERARCHY_ORDER.filter((entry) =>
-    (entry.node !== "simulator" || showSimulator)
-    && stationArt[entry.node].label.toLowerCase().includes(search.toLowerCase()),
-  );
+    stationArt[entry.node].label.toLowerCase().includes(search.toLowerCase()));
 
   const previewNode = !selection ? hover : null;
   const previewStats = previewNode && previewNode !== "line_simulator"
@@ -286,15 +282,17 @@ export function AgentMap() {
       ? formatDateTime(new Date(summary.dataUpdatedAt).toISOString())
       : t("Unknown");
 
-  return <section className="floor-workspace agent-workspace p5-page iso" data-theme={theme} data-inspecting={Boolean(selection) || undefined}
+  return <section className="floor-workspace agent-workspace p5-page iso" data-theme={theme} data-inspecting={Boolean(selection) || undefined} data-flat={flat || undefined}
     onKeyDown={(event) => {
       if (event.key === "Escape") {
         if (selection) { event.stopPropagation(); closeInspector(); }
         else if (hover) { event.stopPropagation(); cancelHoverClose(); setHover(null); }
       }
     }}>
-    <MapScene names={names} summaries={summaries} live={recent} replay={motion}
+    {flat ? <MapScene names={agentNames} summaries={summaries} live={recent} replay={motion}
       onStation={onStation} onTool={onTool} onRail={onRail} focus={focus} selection={selection} hover={hover} onHover={handleHover} />
+      : <AgentWorldScene names={agentNames} summaries={summaries} live={recent} replay={motion} onUnavailable={() => setFlat(true)}
+        onStation={onStation} onTool={onTool} onRail={onRail} focus={focus} selection={selection} hover={hover} onHover={handleHover} />}
     <header className="floor-overview">
       <h1>{t("Agent map")}</h1>
       <dl className="floor-metrics">
@@ -317,9 +315,7 @@ export function AgentMap() {
         <header className="agent-preview-head">
           <div>
             <strong>{stationArt[previewNode].label}</strong>
-            {previewNode === "simulator" ? (
-              <span className="badge">{t("Demo mode")}</span>
-            ) : previewParentName ? (
+            {previewParentName ? (
               <span className="badge">{t("Part of {group}", { group: previewParentName })}</span>
             ) : null}
           </div>
@@ -378,7 +374,7 @@ export function AgentMap() {
           const stats = name !== "line_simulator" ? summary.data?.find((item) => item.name === name) : undefined;
           const parent = stats?.parent ? (stationArt[stats.parent as MapAgent]?.label ?? stats.parent) : entry.parentLabel;
           return (
-            <li key={name} data-indent={entry.indent} data-external={entry.external || undefined}>
+            <li key={name} data-indent={entry.indent}>
               <button
                 type="button"
                 onClick={() => name === "line_simulator" ? onTool(name) : onStation(name)}
@@ -387,7 +383,7 @@ export function AgentMap() {
               >
                 <span>
                   <strong>{stationArt[name].label}</strong>
-                  {entry.external ? <small>{t("Demo mode")}</small> : parent ? <small>{t("Part of {group}", { group: parent })}</small> : null}
+                  {parent ? <small>{t("Part of {group}", { group: parent })}</small> : null}
                   {name === "line_simulator" ? (
                     <small>{t("Planning tool · no live queue or process")}</small>
                   ) : (

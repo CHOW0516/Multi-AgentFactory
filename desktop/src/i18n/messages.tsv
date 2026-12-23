@@ -1677,7 +1677,6 @@ Needs decision	需要决策	Perlu keputusan
 Stage	阶段	Peringkat
 Show Ping mascot	显示 Ping 吉祥物	Paparkan maskot Ping
 Ping stays available in the top bar (Ctrl+Shift+A).	Ping 仍可在顶部栏使用（Ctrl+Shift+A）。	Ping kekal tersedia di bar atas (Ctrl+Shift+A).
-Demo data generator	演示数据生成器	Penjana data demo
 Line simulator tool	产线仿真工具	Alat simulator barisan
 Planning tool · no live queue or process	规划工具 · 无实时队列或进程	Alat perancangan · tiada giliran atau proses langsung
 Open Line simulator	打开产线仿真器	Buka Simulator barisan
@@ -2103,6 +2102,14 @@ PO number: A to Z	PO 编号：A 到 Z	Nombor PO: A ke Z
 PO number: Z to A	PO 编号：Z 到 A	Nombor PO: Z ke A
 Part: A to Z	零件：A 到 Z	Bahagian: A ke Z
 Part: Z to A	零件：Z 到 A	Bahagian: Z ke A
+Interactive 3D agent map	可互动的 3D Agent 地图	Peta ejen 3D interaktif
+All agents	所有 Agent	Semua ejen
+Last task failed	上一个任务失败	Tugas terakhir gagal
+Resting	休息中	Berehat
+Working	工作中	Sedang bekerja
+Planning tool	规划工具	Alat perancangan
+{count} queued	{count} 项排队	{count} dalam giliran
+Messages of {name}	{name} 的消息	Mesej {name}
 Try in simulator	在仿真器中试运行	Cuba dalam simulator
 Built from order {number}. The order and its plan do not change.	根据订单 {number} 生成。订单和计划不会改变。	Dibina daripada pesanan {number}. Pesanan dan pelannya tidak berubah.
 Machines here run 24 hours a day with no other orders, so the real finish is later.	这里的机器每天运行 24 小时，且没有其他订单，因此实际完成时间会更晚。	Mesin di sini berjalan 24 jam sehari tanpa pesanan lain, jadi siap sebenar adalah lebih lewat.

@@ -2,10 +2,10 @@ import { useEffect } from "react";
 import { emitMockEvent, USE_MOCKS } from "../api/client";
 import type { AgentMessageEventData, AgentName, FloorMachine, MachineStatus, MaintenanceWindowOut, OrderSummary } from "../api/types";
 
-export const demoAgents = ["order", "material", "planning", "plc", "monitoring", "maintenance", "simulator"] as const;
+export const demoAgents = ["order", "material", "planning", "plc", "monitoring", "maintenance"] as const;
 const actions: Record<typeof demoAgents[number], string> = {
   order: "extract_document", material: "check_and_hold", planning: "plan_order", plc: "event.machine.raw",
-  monitoring: "record_machine_status", maintenance: "check_machine", simulator: "release_order",
+  monitoring: "record_machine_status", maintenance: "check_machine",
 };
 const clock = () => new Date().toISOString();
 const demoId = (value: number) => `00000000-0000-4000-8000-${String(value).padStart(12, "0")}`;
@@ -103,8 +103,6 @@ function broadcastDemoMessage() {
     message = makeMessage(agent, "result", task.order_id ?? order.id, at, task, failed,
       issued ? { stock_issued: true, machine_id: target.id, order_number: target.current_order_number } : { order_id: task.order_id });
     active.delete(agent);
-  } else if (agent === "simulator") {
-    message = makeMessage(agent, "event", order.id, at, undefined, false, { order_number: order.order_number });
   } else {
     message = makeMessage(agent, "task", order.id, at, undefined, false, { order_id: order.id });
     active.set(agent, message);
