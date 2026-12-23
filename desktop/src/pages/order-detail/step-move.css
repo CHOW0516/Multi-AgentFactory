@@ -34,10 +34,10 @@
   100% { transform: perspective(2300px); box-shadow: none; }
 }
 
-/* A step pressed on the progress line. The order's heading and the line stay; only the step slides. The old and the new
-   step are equal cards in one straight row: the row steps back, moves one place, and comes forward again. */
+/* A step pressed on the progress line. The order's heading and the line stay; only the step slides. The old step, the
+   steps in between and the new one are equal cards in one straight row: it steps back, moves along, and comes forward. */
 :root:is([data-step-move="forward"], [data-step-move="back"]) {
-  --step-time: 800ms;
+  --step-time: calc(800ms + 350ms * (var(--row-places, 1) - 1));
   --row-place: calc(100% + 68px); /* a card, its edges and the gap */
   .order-head { view-transition-name: step-head; }
   .order-step { view-transition-name: step-card; }
@@ -52,7 +52,10 @@
 :root[data-step-move]::view-transition-old(step-below) { display: none; }
 :root[data-step-move]::view-transition-new(step-head), :root[data-step-move]::view-transition-new(step-line),
 :root[data-step-move]::view-transition-new(step-below) { animation: none; height: auto; }
-:root[data-step-move]::view-transition-old(step-card), :root[data-step-move]::view-transition-new(step-card) {
+:root[data-step-move]::view-transition-old(step-card), :root[data-step-move]::view-transition-new(step-card),
+:root[data-step-move]::view-transition-new(step-passing-1), :root[data-step-move]::view-transition-new(step-passing-2),
+:root[data-step-move]::view-transition-new(step-passing-3) {
+  animation: row-moves var(--step-time) ease-in-out both;
   height: 100%; /* both cards have the same height at every moment; a longer step is cut, never squeezed */
   overflow: clip;
   object-fit: none;
@@ -61,20 +64,26 @@
   transform-origin: 50% var(--step-middle, 330px);
   border-radius: 14px;
 }
-:root[data-step-move]::view-transition-old(step-card) { animation: row-leaves var(--step-time) ease-in-out both; }
-:root[data-step-move]::view-transition-new(step-card) { animation: row-arrives var(--step-time) ease-in-out both; }
-@keyframes row-leaves {
-  0% { transform: none; outline: 20px solid transparent; }
-  22% { transform: scale(0.84); background: var(--color-bg); outline: 20px solid var(--color-bg); box-shadow: 0 24px 50px 20px rgba(43, 60, 94, 0.22); }
-  78% { transform: scale(0.84) translateX(calc(var(--row-place) * -1)); background: var(--color-bg); outline: 20px solid var(--color-bg); box-shadow: 0 24px 50px 20px rgba(43, 60, 94, 0.22); opacity: 1; }
-  100% { transform: translateX(calc(var(--row-place) * -1)); outline: 20px solid transparent; opacity: 0; }
+/* --card-from and --card-to: how many places from the middle a card stands at the start and at the end. */
+:root[data-step-move]::view-transition-old(step-card) { --card-from: 0; --card-to: calc(var(--row-places) * -1); --fade-end: 0; }
+:root[data-step-move]::view-transition-new(step-card) { --card-from: var(--row-places); --card-to: 0; --fade-start: 0; }
+/* A passing step is counted from the new one: 1 is the step just before it. */
+:root[data-step-move]::view-transition-new(step-passing-1) { --card-to: -1; }
+:root[data-step-move]::view-transition-new(step-passing-2) { --card-to: -2; }
+:root[data-step-move]::view-transition-new(step-passing-3) { --card-to: -3; }
+:root[data-step-move]::view-transition-new(step-passing-1), :root[data-step-move]::view-transition-new(step-passing-2),
+:root[data-step-move]::view-transition-new(step-passing-3) { --card-from: calc(var(--row-places) + var(--card-to)); --fade-start: 0; --fade-end: 0; }
+:root[data-step-move]::view-transition-group(step-passing-1), :root[data-step-move]::view-transition-group(step-passing-2),
+:root[data-step-move]::view-transition-group(step-passing-3) { z-index: 10; animation: row-height var(--step-time) cubic-bezier(0.45, 0, 0.2, 1) both; }
+@keyframes row-height { from { height: var(--step-old-height); translate: 0 var(--step-old-shift); } }
+@keyframes row-moves {
+  0% { transform: translateX(calc(var(--row-place) * var(--card-from))); outline: 20px solid transparent; opacity: var(--fade-start, 1); }
+  22% { transform: scale(0.84) translateX(calc(var(--row-place) * var(--card-from))); background: var(--color-bg); outline: 20px solid var(--color-bg); box-shadow: 0 24px 50px 20px rgba(43, 60, 94, 0.22); opacity: 1; }
+  78% { transform: scale(0.84) translateX(calc(var(--row-place) * var(--card-to))); background: var(--color-bg); outline: 20px solid var(--color-bg); box-shadow: 0 24px 50px 20px rgba(43, 60, 94, 0.22); opacity: 1; }
+  100% { transform: translateX(calc(var(--row-place) * var(--card-to))); outline: 20px solid transparent; opacity: var(--fade-end, 1); }
 }
-@keyframes row-arrives {
-  0% { transform: translateX(var(--row-place)); outline: 20px solid transparent; opacity: 0; }
-  22% { transform: scale(0.84) translateX(var(--row-place)); background: var(--color-bg); outline: 20px solid var(--color-bg); box-shadow: 0 24px 50px 20px rgba(43, 60, 94, 0.22); opacity: 1; }
-  78% { transform: scale(0.84); background: var(--color-bg); outline: 20px solid var(--color-bg); box-shadow: 0 24px 50px 20px rgba(43, 60, 94, 0.22); }
-  100% { transform: none; outline: 20px solid transparent; }
-}
+.order-step { position: relative; }
+.passing-step { pointer-events: none; position: absolute; inset: 0; overflow: hidden; display: grid; grid-template-columns: inherit; gap: inherit; align-items: start; }
 
 /* The steps finished earlier. They exist only during the movement. */
 .standing-panel {

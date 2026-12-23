@@ -1,6 +1,6 @@
 // When an order moves on to its next step while you look at it, the page tilts back and stands in a row with the
 // finished steps, the row moves one place, and the next step comes forward. Pressing a step on the progress line
-// slides only the step itself, as two equal cards side by side. The movement is in step-move.css.
+// slides only the step itself: equal cards side by side, with the steps in between passing by. The movement is in step-move.css.
 import "./step-move.css";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
@@ -30,21 +30,37 @@ export function StandingPanels({ stages, count }: { stages: StageOut[]; count: n
 export type StepMove = "next" | "forward" | "back";
 let newestMovement: ViewTransition | null = null;
 
+/** Tells the movement how many places the row goes, and where the old step was, so that every card has the same height. */
+function measureRow(change: () => void, places: number) {
+  const style = document.documentElement.style;
+  const step = () => document.querySelector(".order-step")?.getBoundingClientRect();
+  const before = step();
+  flushSync(change);
+  const after = step();
+  style.setProperty("--row-places", String(places));
+  style.setProperty("--step-old-height", `${before?.height ?? 0}px`);
+  if (before && after) { // the row shrinks towards the middle of what is seen of it, so it stays clear of the progress line
+    const seenBottom = Math.min(before.bottom, after.bottom, window.innerHeight);
+    style.setProperty("--step-middle", `${Math.round((Math.max(0, after.top) + seenBottom) / 2 - after.top)}px`);
+  }
+  style.setProperty("--step-old-shift", `${(before?.top ?? 0) - (after?.top ?? 0)}px`);
+}
+
 /** Runs `change` as a movement of cards. False when this computer shows no movement; then nothing was changed yet. */
-export function moveCards(kind: StepMove, change: () => void, finished?: () => void): boolean {
+export function moveCards(kind: StepMove, change: () => void, finished: () => void, places = 1): boolean {
   const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   if (still || !document.startViewTransition || document.visibilityState !== "visible") return false;
   const root = document.documentElement;
-  const pageTop = document.querySelector(kind === "next" ? ".order-page" : ".order-step")?.getBoundingClientRect().top ?? 0;
+  const pageTop = document.querySelector(".order-page")?.getBoundingClientRect().top ?? 0;
   root.dataset.stepMove = kind;
   root.style.setProperty("--step-middle", `${Math.round(window.innerHeight / 2 - pageTop)}px`); // the cards stand in the middle of the window
-  const movement = document.startViewTransition(() => flushSync(change));
+  const movement = document.startViewTransition(() => kind === "next" ? flushSync(change) : measureRow(change, places));
   newestMovement = movement;
   movement.ready.catch(() => {}); // the window was hidden or another movement began: the new page shows at once
   void movement.finished.finally(() => {
     if (newestMovement !== movement) return;
     delete root.dataset.stepMove;
-    finished?.();
+    finished();
   });
   return true;
 }

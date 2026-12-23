@@ -462,9 +462,11 @@ it("slides the cards backwards when an earlier step is pressed", async () => {
   logInAs("manager");
   mockMatchMedia();
   const kinds: (string | undefined)[] = [];
+  const passed: (string | null)[][] = [];
   Object.assign(document, { startViewTransition: (change: () => void) => {
     kinds.push(document.documentElement.dataset.stepMove);
     change();
+    passed.push([...document.querySelectorAll(".passing-step h2")].map((title) => title.textContent));
     return { ready: Promise.resolve(), finished: Promise.resolve() };
   } });
   try {
@@ -474,6 +476,9 @@ it("slides the cards backwards when an earlier step is pressed", async () => {
     expect(screen.getByTestId("stage-tab-po_review")).toHaveAttribute("aria-selected", "true");
     await userEvent.click(screen.getByTestId("stage-tab-materials"));
     expect(kinds).toEqual(["back", "forward"]);
+    // The steps in between pass by: Designing and Materials on the way back, Designing on the way to Materials.
+    expect(passed).toEqual([["Designing (DFM)", "Materials"], ["Designing (DFM)"]]);
+    await waitFor(() => expect(document.querySelector(".passing-step")).toBeNull());
     expect(document.documentElement.dataset.stepMove).toBeUndefined();
   } finally {
     Reflect.deleteProperty(document, "startViewTransition");

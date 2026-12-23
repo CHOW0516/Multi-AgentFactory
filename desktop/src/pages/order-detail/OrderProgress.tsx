@@ -1,6 +1,6 @@
 import "./order-progress.css";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type {
@@ -202,6 +202,7 @@ export function OrderProgress({
   const tabRefs = useRef<Partial<Record<StageKey, HTMLButtonElement | null>>>({});
   const previousCurrentStage = useRef(progress.current_stage);
   const panelRef = useRef<HTMLDivElement>(null);
+  const [passing, setPassing] = useState<StageOut[]>([]); // the steps in between, while the cards slide
   const shownStage = useRef(selected);
 
   // The steps stand side by side: the next one turns in from the right, an earlier one from the left.
@@ -216,12 +217,11 @@ export function OrderProgress({
       { duration: 420, easing: "cubic-bezier(0.22, 0.9, 0.28, 1)" });
   }, [selected, progress.stages]);
 
-  // Sync if URL ?stage= changes externally (e.g. redirect or notification click)
+  // Sync if URL ?stage= changes externally (e.g. redirect or notification click). Only when the URL itself changes:
+  // after a press it follows a moment later, and its old value must not bring the old step back.
   useEffect(() => {
-    if (isStageKey(urlStage) && urlStage !== selected) {
-      setSelected(urlStage);
-    }
-  }, [urlStage, selected]);
+    if (isStageKey(urlStage)) setSelected(urlStage);
+  }, [urlStage]);
 
   useEffect(() => {
     const next = progress.current_stage;
@@ -299,7 +299,10 @@ export function OrderProgress({
   /** A pressed step slides in as a card, from the side where it stands on the line. */
   function slideTo(key: StageKey) {
     const [from, to] = [selected, key].map((stage) => progress.stages.findIndex((entry) => entry.key === stage));
-    const slides = from !== to && moveCards(to < from ? "back" : "forward", () => selectStage(key));
+    const slides = from !== to && moveCards(to < from ? "back" : "forward", () => {
+      setPassing(progress.stages.slice(Math.min(from, to) + 1, Math.max(from, to)));
+      selectStage(key);
+    }, () => setPassing([]), Math.abs(to - from));
     if (!slides) selectStage(key);
   }
 
@@ -411,6 +414,22 @@ export function OrderProgress({
       ) : null}
 
       <div className="order-step">
+        {passing.map((stage) => {
+          const place = Math.abs(progress.stages.indexOf(stage) - progress.stages.indexOf(inspected));
+          return (
+            <div key={stage.key} className="passing-step" aria-hidden="true"
+              style={{ viewTransitionName: `step-passing-${place}` } as CSSProperties}>
+              {renderPicture?.(stage.key)}
+              <div className="stage-panel" data-stage-state={stage.state}>
+                <div className="stage-panel-title">
+                  <h2>{t(STAGE_LABELS[stage.key])}</h2>
+                  <span className="stage-state-pill" data-stage-state={stage.state}>{t(stageStateLabel(stage))}</span>
+                </div>
+                <p className="stage-panel-summary">{defaultStageExplanation(stage, progress.history_available, t)}</p>
+              </div>
+            </div>
+          );
+        })}
         {renderPicture?.(inspected.key)}
         <div
           ref={panelRef}
