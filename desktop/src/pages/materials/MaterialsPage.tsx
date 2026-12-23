@@ -112,7 +112,10 @@ function StockHealth({ materials }: { materials: MaterialOut[] }) {
       <div className="stock-health-map">
         {levels.flatMap((level) => materials.filter((material) => stockLevel(material) === level).map((material) => (
           <Link key={material.id} to={`/materials/${material.id}`} data-level={level}
-            aria-label={`${material.code}: ${t(LEVEL_LABELS[level])}`} data-tooltip={`${material.code} · ${material.name}`} />
+            aria-label={`${material.code}: ${t(LEVEL_LABELS[level])}${material.warnings.length ? `, ${t("count warning")}` : ""}`}
+            data-tooltip={[`${material.code} · ${material.name}`, ...material.warnings].join(" · ")}>
+            {material.warnings.length ? <Icon name="warning" size={18} /> : null}
+          </Link>
         )))}
       </div>
       <ul className="stock-health-key">

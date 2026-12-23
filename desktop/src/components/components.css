@@ -1084,7 +1084,7 @@ button.gantt-bar { cursor: pointer; }
 
 .stock-health { display: grid; gap: var(--space-3); margin-bottom: var(--space-4); }
 .stock-health-map { display: flex; flex-wrap: wrap; gap: 6px; }
-.stock-health-map a { width: 34px; height: 34px; border-radius: var(--radius-small); }
+.stock-health-map a { display: grid; place-items: center; width: 34px; height: 34px; color: #fff; border-radius: var(--radius-small); }
 .stock-health-map a:hover { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .stock-health [data-level] { --level: var(--status-running); }
 .stock-health [data-level="tight"] { --level: var(--status-setup); }

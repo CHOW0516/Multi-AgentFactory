@@ -16,6 +16,7 @@ import { Timeline } from "./Timeline";
 import { DesignReview } from "./DesignReview";
 import { MaterialSummary } from "./MaterialSummary";
 import { ProductionCounts, stepCounts } from "./ProductionCounts";
+import { moveCards, StandingPanels } from "./step-move";
 
 export const STAGE_KEYS: StageKey[] = ["po_review", "designing", "materials", "schedule", "production"];
 
@@ -202,6 +203,7 @@ export function OrderProgress({
   const previousCurrentStage = useRef(progress.current_stage);
   const panelRef = useRef<HTMLDivElement>(null);
   const shownStage = useRef(selected);
+  const [passing, setPassing] = useState(0); // steps that stand behind while cards move
 
   // The steps stand side by side: the next one turns in from the right, an earlier one from the left.
   useLayoutEffect(() => {
@@ -209,7 +211,7 @@ export function OrderProgress({
     const order = progress.stages.map((stage) => stage.key);
     const side = order.indexOf(selected) > order.indexOf(shownStage.current) ? 1 : -1;
     shownStage.current = selected;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (document.documentElement.dataset.stepMove || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     panelRef.current?.animate?.(
       [{ opacity: 0, transform: `perspective(1200px) translateX(${side * 70}px) rotateY(${side * 9}deg)` }, { opacity: 1, transform: "perspective(1200px)" }],
       { duration: 420, easing: "cubic-bezier(0.22, 0.9, 0.28, 1)" });
@@ -293,6 +295,14 @@ export function OrderProgress({
     const next = new URLSearchParams(searchParams);
     next.set("stage", key);
     setSearchParams(next, { replace: true });
+  }
+
+  /** A pressed step comes forward as a card, from the side where it stands on the line. */
+  function slideTo(key: StageKey) {
+    const [from, to] = [selected, key].map((stage) => progress.stages.findIndex((entry) => entry.key === stage));
+    const slides = from !== to && moveCards(to < from ? "back" : "forward",
+      () => { setPassing(Math.min(from, to)); selectStage(key); }, () => setPassing(0));
+    if (!slides) selectStage(key);
   }
 
   function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -392,6 +402,7 @@ export function OrderProgress({
 
   return (
     <section className="order-progress" aria-label={t("Order progress")} data-testid="order-progress">
+      {passing > 0 ? <StandingPanels stages={progress.stages} count={passing} /> : null}
       <div className="sr-only" aria-live="polite" aria-atomic="true" data-testid="order-progress-live">
         {announcement}
       </div>
@@ -513,7 +524,7 @@ export function OrderProgress({
                   key={`${blocker.code}-${blocker.stage}`}
                   type="button"
                   className="link-button small"
-                  onClick={() => selectStage(blocker.stage)}
+                  onClick={() => slideTo(blocker.stage)}
                 >
                   {t(STAGE_LABELS[blocker.stage])}: {blocker.message}
                 </button>
@@ -549,7 +560,7 @@ export function OrderProgress({
               <div className="stage-other-notice">
                 <span>{t("Actions available in:")}</span>
                 {otherActionStages.map((stageKey) => (
-                  <button key={stageKey} type="button" className="link-button small" onClick={() => selectStage(stageKey)}>
+                  <button key={stageKey} type="button" className="link-button small" onClick={() => slideTo(stageKey)}>
                     {t(STAGE_LABELS[stageKey])}
                   </button>
                 ))}
@@ -590,7 +601,7 @@ export function OrderProgress({
               data-state-changed={stateChanged ? "true" : undefined}
               data-agent-working={isCurrent && agentWorking ? "true" : undefined}
               data-testid={`stage-tab-${stage.key}`}
-              onClick={() => selectStage(stage.key)}
+              onClick={() => slideTo(stage.key)}
               onKeyDown={(event) => onTabKeyDown(event, index)}
             >
               <span className="stage-dot" aria-hidden="true" />
