@@ -18,7 +18,7 @@ CAPABILITIES: dict[str, str] = {
     "orders.view": "See orders, their documents, timelines and discussions",
     "orders.review": "Upload POs, correct and confirm extracted PO fields, record customer answers",
     "orders.cancel": "Cancel an order that has not started production",
-    "orders.manage": "Retry failed orders and cancel orders in production",
+    "orders.manage": "Retry failed orders, cancel orders in production and delete completed orders",
     "approvals.view": "See approvals",
     "approvals.decide": "Decide approvals and set the approval policy",
     "quotations.view": "See quotations",
