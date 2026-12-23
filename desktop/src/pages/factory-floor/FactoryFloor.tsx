@@ -75,7 +75,7 @@ export function FactoryFloor() {
   const t = useText();
   const client = useQueryClient();
   const role = useRole();
-  const { search } = useLocation();
+  const { search, key: visitKey } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const startGuide = useGuide((state) => state.start);
   const guidedMachine = useRef<string | null>(null);
@@ -122,6 +122,8 @@ export function FactoryFloor() {
       .then((guide) => { if (guide) startGuide(guide); })
       .catch(() => {});
   }, [machineParam, wantsGuide, machines, searchParams, setSearchParams, startGuide]);
+  // Pressing Factory floor in the menu while already here starts the page afresh.
+  useEffect(() => { if (!search) { setSelected(null); setFocus(null); } }, [search, visitKey]);
   const inspect = useCallback((id: string) => {
     const trigger = document.activeElement;
     if ((trigger instanceof HTMLElement || trigger instanceof SVGElement) && trigger !== document.body &&
@@ -209,7 +211,7 @@ export function FactoryFloor() {
       ? <FloorScene machines={machines} approvals={floor.data.pending_approvals} active={selected ?? hover}
           onInspect={inspect} onHover={setHover} arrival={arrival} focus={focus} inspecting={inspecting} layout={floor.data.layout} />
       : <FactoryCampus machines={machines} active={hover ?? selected} onInspect={inspect} onHover={setHover} arrival={arrival} focus={focus}
-          covered={covered} layout={floor.data.layout} onUnavailable={() => setDrawnFloor(true)} />)}
+          covered={covered} visit={search ? null : visitKey} layout={floor.data.layout} onUnavailable={() => setDrawnFloor(true)} />)}
     <aside ref={panel} className="floor-side" aria-label={t("Factory floor")}>
       <header>
         <h1>{t("Factory floor")}</h1>

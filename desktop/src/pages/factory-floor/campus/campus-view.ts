@@ -40,6 +40,8 @@ export interface CampusView {
   /** Pixels at both sides that are covered by panels; the hall is centred between them. */
   setCovered: (left: number, right: number) => void;
   setRoof: (open: boolean) => void;
+  /** Fly in from above the neighbours while the roof breaks up. */
+  playOpening: () => void;
   focus: (machineId: string) => void;
   deliverTo: (x: number) => void;
   zoom: (ratio: number) => void;
@@ -149,6 +151,9 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     start.distance = clamp(start.distance * 0.98, NEAREST, FARTHEST);
     return start;
   }
+
+  /** Where the opening flight to a view starts. */
+  const farFrom = (end: View): View => ({ ...end, distance: end.distance * 1.45, up: end.up - 0.12, around: end.around + 0.12 });
 
   function keepOnSite(next: View): View {
     const { left, right, back, front } = size ?? { left: 0, right: 10, back: 0, front: 7 };
@@ -406,8 +411,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     if (homeWanted) goal = home();
     if (firstSize || reduced) {
       shift = goalShift();
-      // The first visit flies in from above the neighbours. Later ones start where the work is.
-      view = startOpen || reduced ? { ...goal } : { ...goal, distance: goal.distance * 1.45, up: goal.up - 0.12, around: goal.around + 0.12 };
+      view = startOpen || reduced ? { ...goal } : farFrom(goal);
       pace = 1.7;
       firstSize = false;
     }
@@ -535,6 +539,17 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     setRoof(open) {
       roofGoal = open ? 1 : 0;
       wake();
+    },
+    playOpening() {
+      if (firstSize || reduced) return;
+      homeWanted = true;
+      goal = home();
+      view = farFrom(goal);
+      pace = 1.7;
+      [roofOpen, roofGoal] = [0, 1];
+      hall?.open(0);
+      renderer.shadowMap.needsUpdate = true;
+      redraw();
     },
     focus(machineId) {
       const machine = standing.get(machineId);

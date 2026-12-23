@@ -8,9 +8,7 @@ import type { CartArrival, FocusRequest } from "../FloorScene";
 import { statusNames } from "../model";
 import type { CampusLayout, CampusView, Spot } from "./campus-view";
 
-let roofHasOpened = false; // the opening is played once each time the app starts
-
-export function FactoryCampus({ machines, layout, active, onInspect, onHover, arrival, focus, covered, onUnavailable }: {
+export function FactoryCampus({ machines, layout, active, onInspect, onHover, arrival, focus, covered, visit, onUnavailable }: {
   machines: FloorMachine[];
   layout?: CampusLayout;
   active: string | null;
@@ -19,6 +17,8 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
   arrival: CartArrival | null;
   focus: FocusRequest | null;
   covered: { left: number; right: number };
+  /** Changes each time the page is opened from the menu, which plays the opening. Null when a link leads to one machine. */
+  visit: string | null;
   onUnavailable: () => void;
 }) {
   const t = useText();
@@ -28,6 +28,7 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
   const latest = useRef({ onInspect, onHover, onUnavailable });
   latest.current = { onInspect, onHover, onUnavailable };
   const lastSpots = useRef(new Map<string, Spot>());
+  const playedVisit = useRef(visit);
   const [view, setView] = useState<CampusView | null>(null);
   const [roofOpen, setRoofOpen] = useState(true);
   const { visible, reduced } = useMotionVisibility(canvasRef);
@@ -60,8 +61,7 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
         onSpots: (spots) => { lastSpots.current = spots; placeLatest.current(); },
         onHover: (id) => latest.current.onHover(id),
         onPick: (id) => latest.current.onInspect(id),
-      }, roofHasOpened);
-      roofHasOpened = true;
+      }, playedVisit.current === null);
       setView(current);
     }).catch(() => { if (!left) latest.current.onUnavailable(); });
     return () => {
@@ -76,6 +76,13 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
   useEffect(() => view?.setCovered(covered.left, covered.right), [view, covered.left, covered.right]);
   useEffect(() => view?.setFloor(machines, layout), [view, machines, layout]);
   useEffect(() => view?.setRoof(roofOpen), [view, roofOpen]);
+  useEffect(() => {
+    if (!view || visit === playedVisit.current) return;
+    playedVisit.current = visit;
+    if (visit === null) return;
+    setRoofOpen(true);
+    view.playOpening();
+  }, [view, visit]);
   useEffect(() => { if (arrival) view?.deliverTo(arrival.x / 100 + 0.56); }, [view, arrival]);
   useEffect(() => {
     if (!focus || !view) return;
