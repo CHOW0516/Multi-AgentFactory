@@ -296,7 +296,7 @@ function PingScreen({ launcher, onOpen, open, setOpen, requestedThread, since, s
       {!error && (newPending || selected === undefined) && <p className="ping-open-page muted" role="status">{t("Opening conversation…")}</p>}
       {!newPending && selected !== undefined &&
         <ChatPanel key={selected?.id ?? "draft"} threadId={selected?.id ?? null}
-          standalone compactUpdates includeNotices={Boolean(selected?.order_id)} readOnly={selected?.archived} onNavigate={dismiss} prompt={prompt}
+          standalone compactUpdates includeNotices={Boolean(selected?.order_id)} orderId={selected?.order_id} readOnly={selected?.archived} onNavigate={dismiss} prompt={prompt}
           quick={{ getThread: getDraftThread, onThreadOpened: openDraftThread, onDraftChange: setListening, onSend: nod }} />}
     </section>}
   </div>;

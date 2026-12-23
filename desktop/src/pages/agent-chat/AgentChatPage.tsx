@@ -218,7 +218,7 @@ export function AgentChatPage() {
         </div>}
         {selected && !orderId
           ? <ChatPanel key={selected.id} threadId={selected.id} standalone compactUpdates
-            includeNotices={Boolean(selected.order_id)} readOnly={selected.archived}
+            includeNotices={Boolean(selected.order_id)} orderId={selected.order_id} readOnly={selected.archived}
             prompt={prompt?.threadId === selected.id ? prompt : undefined}
             targetMessage={requestedMessage ?? undefined} targetNavigation={location.key} />
           : !creation.isError && !threads.isError && <div className="empty-page" role={conversationOpen ? "status" : undefined}>

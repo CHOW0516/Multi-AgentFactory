@@ -647,7 +647,7 @@ function AssistantWorkspace() {
             {threads.isError ? <p className="chat-widget-notice" role="alert">{t("Could not load conversations.")}</p> : null}
             {selected ? (
               <ChatPanel key={selected.id} threadId={selected.id} onNavigate={handleNavigate}
-                includeNotices={orderPanel && selected.kind === "po"} readOnly={selected.archived} />
+                includeNotices={orderPanel && selected.kind === "po"} orderId={selected.order_id} readOnly={selected.archived} />
             ) : (
               <div className="assistant-chat-empty">
                 <p className="muted small">{t("Start a new chat to ask about orders, machines, stock, or schedule.")}</p>
