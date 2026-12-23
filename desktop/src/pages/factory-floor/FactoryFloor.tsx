@@ -7,82 +7,67 @@ import { useRole } from "../../components/roles";
 import { QueryNotice } from "../../figures/figure-ui";
 import { useDemoEvents } from "../../figures/demo-events";
 import { useGuide, type OrderGuide } from "../../global/guide/guide-store";
-import { Icon } from "../../shell/icons";
 import { useThemeStore } from "../../theme/theme-store";
+import { FactoryCampus } from "./campus/FactoryCampus";
 import { FloorScene, type CartArrival, type FocusRequest } from "./FloorScene";
 import { MachineDrawer } from "./MachineDrawer";
 import { FloorEditor } from "./FloorEditor";
 import { floorKey, issueDestination, overviewKey, statusNames, withMachineStatus } from "./model";
 import { createRefresher } from "./refresh-scheduler";
 import "./factory-floor.css";
+import "./campus/campus.css";
 import { useText } from "../../i18n/locale";
 
 const emptyMachines: FloorOut["machines"] = [];
 
-export function SceneMetric({ icon, label, value, to, tone }: {
-  icon: string;
-  label: string;
-  value: ReactNode;
-  to?: string;
-  tone?: "ok" | "warn" | "danger";
-}) {
-  const inner = <>
-    <span className="floor-tile-icon"><Icon name={icon} size={17} /></span>
-    <div><dt>{label}</dt><dd>{value}</dd></div>
-  </>;
-  if (to) {
-    return <Link to={to} className="floor-metric floor-panel floor-metric-link" data-tone={tone}>{inner}</Link>;
-  }
-  return <div className="floor-metric floor-panel" data-tone={tone}>{inner}</div>;
+/** Machines that need someone come first. */
+const statusOrder: MachineStatus[] = ["down", "maintenance", "setup", "running", "idle"];
+
+function FloorNumber({ label, value, to, tone }: { label: string; value: ReactNode; to: string; tone?: "warn" }) {
+  return <Link to={to} className="floor-number" data-tone={tone}><dt>{label}</dt><dd>{value}</dd></Link>;
 }
 
-function MachineRoster({ machines, statusFilter, onClearStatus, onInspect }: {
+function MachineList({ machines, selected, onInspect, onHover }: {
   machines: FloorMachine[];
-  statusFilter: MachineStatus | null;
-  onClearStatus: () => void;
+  selected: string | null;
   onInspect: (id: string) => void;
+  onHover: (id: string | null) => void;
 }) {
   const t = useText();
-  const [open, setOpen] = useState(() => window.matchMedia?.("(min-width: 720px)")?.matches ?? true);
   const [filter, setFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState<MachineStatus | null>(null);
   const search = filter.trim().toLowerCase();
-  const shown = machines.filter((machine) =>
-    (!statusFilter || machine.status === statusFilter)
-    && `${machine.code} ${machine.name} ${statusNames[machine.status]}`.toLowerCase().includes(search),
-  );
-  return <section className="floor-roster floor-panel" aria-label={t("Machines on the floor")}>
-    <button type="button" className="floor-roster-heading" onClick={() => setOpen(!open)} aria-expanded={open}>
-      <span className="floor-tile-icon"><Icon name="factory" size={16} /></span>
-      <strong>{t("Machines")}</strong><span className="floor-roster-count">{shown.length}/{machines.length}</span>
-      <Icon name={open ? "chevron-down" : "chevron-up"} size={16} />
-    </button>
-    {open && <>
-      <label className="floor-search">
-        <Icon name="search" size={14} /><span className="sr-only">{t("Find a machine")}</span>
-        <input type="search" value={filter} placeholder={t("Find a machine")} onChange={(event) => setFilter(event.target.value)} />
-      </label>
-      {statusFilter ? (
-        <div className="floor-roster-filter">
-          <span className="floor-status" data-status={statusFilter}><i />{statusNames[statusFilter]}</span>
-          <button type="button" className="link-button small" onClick={onClearStatus}>{t("Clear")}</button>
-        </div>
-      ) : null}
-      <ul className="floor-roster-list">
-        {shown.map((machine) => <li key={machine.id}>
-          <button type="button" onClick={() => onInspect(machine.id)}>
-            <span><strong>{machine.code}</strong><small>{machine.name}</small></span>
-            {machine.telemetry?.source === "plc" && machine.telemetry.state !== "none" && (
-              <span className="floor-plc-pill" data-plc-state={machine.telemetry.state}>
-                {machine.telemetry.state === "live" ? "PLC" : machine.telemetry.state === "stale" ? t("Stale") : t("Offline")}
-              </span>
-            )}
-            <span className="floor-status" data-status={machine.status}><i />{statusNames[machine.status]}</span>
-            <Icon name="chevron-right" size={14} />
-          </button>
-        </li>)}
-        {shown.length === 0 && <li className="floor-roster-empty">{t("No matching machines.")}</li>}
-      </ul>
-    </>}
+  const shown = machines
+    .filter((machine) => (!statusFilter || machine.status === statusFilter)
+      && `${machine.code} ${machine.name} ${machine.current_order_number ?? ""} ${t(statusNames[machine.status])}`.toLowerCase().includes(search))
+    .sort((left, right) => statusOrder.indexOf(left.status) - statusOrder.indexOf(right.status) || left.code.localeCompare(right.code));
+  return <section className="floor-machines" aria-label={t("Machines on the floor")}>
+    <div className="floor-filters" role="group" aria-label={t("Machine status legend")}>
+      {statusOrder.map((status) => {
+        const count = machines.filter((machine) => machine.status === status).length;
+        return <button key={status} type="button" className="floor-filter-chip" data-status={status} disabled={count === 0 && statusFilter !== status}
+          aria-pressed={statusFilter === status} onClick={() => setStatusFilter(statusFilter === status ? null : status)}>
+          <i /><span>{t(statusNames[status])}</span><b>{count}</b>
+        </button>;
+      })}
+    </div>
+    <input type="search" className="floor-find" value={filter} aria-label={t("Find a machine")} placeholder={t("Find a machine")}
+      onChange={(event) => setFilter(event.target.value)} />
+    <ul className="floor-machine-list">
+      {shown.map((machine) => <li key={machine.id}>
+        <button type="button" aria-pressed={machine.id === selected} onClick={() => onInspect(machine.id)}
+          onPointerEnter={() => onHover(machine.id)} onPointerLeave={() => onHover(null)}>
+          <span><strong>{machine.name}</strong><small>{machine.code} · {machine.current_order_number ?? t("No current order")}</small></span>
+          {machine.telemetry?.source === "plc" && machine.telemetry.state !== "none" && (
+            <span className="floor-plc-pill" data-plc-state={machine.telemetry.state}>
+              {machine.telemetry.state === "live" ? "PLC" : machine.telemetry.state === "stale" ? t("Stale") : t("Offline")}
+            </span>
+          )}
+          <span className="floor-status" data-status={machine.status}>{t(statusNames[machine.status])}</span>
+        </button>
+      </li>)}
+      {shown.length === 0 && <li className="floor-list-empty">{t("No matching machines.")}</li>}
+    </ul>
   </section>;
 }
 
@@ -108,12 +93,12 @@ export function FactoryFloor() {
   const floor = useQuery({ queryKey: floorKey, queryFn: ({ signal }) => apiFetch<FloorOut>("/floor", { signal }), refetchInterval: 30_000 });
   const [selected, setSelected] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState<MachineStatus | null>(null);
-  const [showCameraHint, setShowCameraHint] = useState(false);
+  const panel = useRef<HTMLElement>(null);
+  const [covered, setCovered] = useState({ left: 0, right: 0 });
+  const [drawnFloor, setDrawnFloor] = useState(typeof WebGL2RenderingContext === "undefined"); // no 3D on this computer
   const [arrival, setArrival] = useState<CartArrival | null>(null);
   const [focus, setFocus] = useState<FocusRequest | null>(null);
   const machines = floor.data?.machines ?? emptyMachines;
-  const highlighted = machines.find((machine) => machine.id === hover);
   const machine = machines.find((machine) => machine.id === selected);
   const running = machines.filter((entry) => entry.status === "running").length;
   const machineParam = searchParams.get("machine");
@@ -144,19 +129,35 @@ export function FactoryFloor() {
     setSelected(id);
     setFocus({ id });
   }, []);
-  const openFromRoster = (id: string) => {
-    inspect(id);
-    setFocus({ id });
-  };
   const closeInspector = () => {
     setSelected(null);
     requestAnimationFrame(() => {
       const trigger = restoreFocus.current;
       if (trigger?.isConnected) trigger.focus({ preventScroll: true });
-      else page.current?.querySelector<SVGSVGElement>(".floor-model")?.focus({ preventScroll: true });
+      else page.current?.querySelector<HTMLElement | SVGSVGElement>(".floor-model")?.focus({ preventScroll: true });
       restoreFocus.current = null;
     });
   };
+
+  // The hall stays centred in what the panels leave free.
+  const inspecting = Boolean(machine);
+  const hasFloor = Boolean(floor.data);
+  useEffect(() => {
+    const workspace = page.current;
+    if (!workspace || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const whole = workspace.getBoundingClientRect();
+      const reach = (element: Element | null | undefined) => {
+        const box = element?.getBoundingClientRect();
+        return box && box.width < whole.width * 0.6 ? box : null;
+      };
+      const [left, right] = [reach(panel.current), reach(workspace.querySelector(".floor-inspector"))];
+      setCovered({ left: left ? Math.round(left.right - whole.left) : 0, right: right ? Math.round(whole.right - right.left) : 0 });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(workspace);
+    return () => observer.disconnect();
+  }, [inspecting, hasFloor, editing]);
 
   useDemoEvents();
   const floorRefresh = useMemo(() => createRefresher(client, floorKey), [client]);
@@ -204,61 +205,25 @@ export function FactoryFloor() {
     data-inspecting={Boolean(machine) || undefined} onKeyDown={(event) => {
       if (event.key === "Escape" && machine) { event.stopPropagation(); closeInspector(); }
     }}>
-    {floor.data && <FloorScene machines={machines} approvals={floor.data.pending_approvals} active={selected ?? hover}
-      onInspect={inspect} onHover={setHover} arrival={arrival} focus={focus} inspecting={Boolean(machine)} layout={floor.data.layout} />}
-    <header className="floor-overview">
-      <div className="floor-overview-title-row">
+    {floor.data && (drawnFloor
+      ? <FloorScene machines={machines} approvals={floor.data.pending_approvals} active={selected ?? hover}
+          onInspect={inspect} onHover={setHover} arrival={arrival} focus={focus} inspecting={inspecting} layout={floor.data.layout} />
+      : <FactoryCampus machines={machines} active={hover ?? selected} onInspect={inspect} onHover={setHover} arrival={arrival} focus={focus}
+          covered={covered} layout={floor.data.layout} onUnavailable={() => setDrawnFloor(true)} />)}
+    <aside ref={panel} className="floor-side" aria-label={t("Factory floor")}>
+      <header>
         <h1>{t("Factory floor")}</h1>
-        {role === "admin" && <button type="button" className="button button-small floor-edit-toggle" aria-pressed="false" onClick={() => { setEditingLayout(null); setEditing(true); }}>{t("Edit floor")}</button>}
-      </div>
-      <dl className="floor-metrics">
-        <SceneMetric icon="factory" label={t("Machines running")} value={floor.data ? <>{running}<span> / {machines.length}</span></> : "—"} to="/schedule" tone={machines.some((m) => m.status === "down") ? "danger" : "ok"} />
-        <SceneMetric icon="orders" label={t("Orders in production")} value={floor.data?.orders_in_production ?? "—"} to="/orders?status=IN_PRODUCTION" />
-        <SceneMetric icon="approvals" label={t("Pending approvals")} value={floor.data?.pending_approvals ?? "—"} to="/orders?needs_decision=1" tone={(floor.data?.pending_approvals ?? 0) > 0 ? "warn" : undefined} />
+        {role === "admin" && <button type="button" className="button button-small" onClick={() => { setEditingLayout(null); setEditing(true); }}>{t("Edit floor")}</button>}
+      </header>
+      <dl className="floor-numbers">
+        <FloorNumber label={t("Machines running")} value={floor.data ? <>{running}<span> / {machines.length}</span></> : "—"} to="/schedule" />
+        <FloorNumber label={t("Orders in production")} value={floor.data?.orders_in_production ?? "—"} to="/orders?status=IN_PRODUCTION" />
+        <FloorNumber label={t("Pending approvals")} value={floor.data?.pending_approvals ?? "—"} to="/orders?needs_decision=1" tone={(floor.data?.pending_approvals ?? 0) > 0 ? "warn" : undefined} />
       </dl>
       <QueryNotice pending={floor.isPending} error={floor.isError} retry={() => void floor.refetch()} />
       {floor.data && machines.length === 0 && <p className="p5-notice">{t("No machines are registered.")}</p>}
-    </header>
-    {floor.data && <div className="floor-guide floor-panel">
-      <div className="floor-legend" aria-label={t("Machine status legend")}>
-        {(Object.entries(statusNames) as [MachineStatus, string][]).map(([status, name]) => {
-          const count = machines.filter((entry) => entry.status === status).length;
-          return (
-            <button
-              key={status}
-              type="button"
-              className="floor-legend-chip"
-              data-status={status}
-              aria-pressed={statusFilter === status}
-              onClick={() => setStatusFilter((current) => current === status ? null : status)}
-            >
-              <i /><span>{name}</span><span className="mono">{count}</span>
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          className="icon-button floor-hint-toggle"
-          aria-expanded={showCameraHint}
-          aria-label={t("Camera controls help")}
-          data-tooltip={t("Camera controls")}
-          onClick={() => setShowCameraHint((open) => !open)}
-        >
-          <Icon name="help" size={14} />
-        </button>
-      </div>
-      {showCameraHint ? (
-        <div className="floor-guide-title">
-          <Icon name="orbit" size={15} />
-          <span className="floor-pointer-hint">{t("Drag to orbit")} <span>·</span> {t("Right-drag to pan")} <span>·</span> {t("Scroll to zoom")}</span>
-          <span className="floor-touch-hint">{t("Drag to orbit")} <span>·</span> {t("Pinch to zoom")}</span>
-        </div>
-      ) : null}
-      {highlighted && !machine && <div className="floor-hover-info">
-        <strong>{highlighted.name}</strong><span>{highlighted.current_order_number ?? "No current order"} · {highlighted.part_count} {t("parts")}</span>
-      </div>}
-    </div>}
-    {machines.length > 0 && !machine && <MachineRoster machines={machines} statusFilter={statusFilter} onClearStatus={() => setStatusFilter(null)} onInspect={openFromRoster} />}
-    {machine && <MachineDrawer key={machine.id} machine={machine} machines={machines} onSelectMachine={openFromRoster} onLocate={() => setFocus({ id: machine.id })} onClose={closeInspector} />}
+      {machines.length > 0 && <MachineList machines={machines} selected={selected} onInspect={inspect} onHover={setHover} />}
+    </aside>
+    {machine && <MachineDrawer key={machine.id} machine={machine} machines={machines} onSelectMachine={inspect} onLocate={() => setFocus({ id: machine.id })} onClose={closeInspector} />}
   </section>;
 }

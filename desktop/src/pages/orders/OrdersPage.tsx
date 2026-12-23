@@ -15,11 +15,10 @@ import { useCan } from "../../components/roles";
 import { StageTrack } from "../../components/StageTrack";
 import { OrderStatusBadge, orderGroup, orderLabel, orderTone } from "../../components/StatusBadge";
 import { Icon } from "../../shell/icons";
-import { STAGE_LABELS, STAGE_STATE_ICONS, STAGE_STATE_LABELS } from "../order-detail/OrderProgress";
+import { STAGE_LABELS, STAGE_STATE_LABELS } from "../order-detail/OrderProgress";
 import { UploadPoDrawer } from "./UploadPoDrawer";
 import { useText } from "../../i18n/locale";
 
-/** A name people can read and say: "Coral Sdn Bhd · PO CORAL-PO-20277". The order code shows underneath. */
 const GROUP_KEY = "orders-group-by-customer";
 
 function customerKey(order: Pick<OrderSummary, "customer_name">): string {
@@ -74,7 +73,6 @@ export function CompactStageCell({ order }: { order: OrderSummary }) {
   return (
     <div className="orders-stage-cell" data-tooltip={why || undefined} data-stage-state={stage.state} data-testid={`order-stage-${order.id}`}>
       <span className="stage-state-pill">
-        <Icon name={STAGE_STATE_ICONS[stage.state]} size={14} />
         <strong>{primary}</strong>
         {stage.current_stage !== null ? <>{" "}<span className="muted">· {stateText}</span></> : null}
       </span>
@@ -178,14 +176,15 @@ export function OrdersPage() {
   const columns: Column<OrderSummary>[] = [
     { key: "order", header: "Order", render: (order) => (
       <span className="order-name">
-        <strong>{orderTitle(order)}</strong>
-        <span className="small muted" data-testid="order-code">{order.order_number}</span>
+        <strong>{order.customer_name || order.order_number}</strong>
+        <span className="small muted nowrap" data-testid="order-code">{order.order_number}</span>
       </span>
     ), sortValue: (order) => orderTitle(order) },
+    { key: "po", header: "Customer PO", render: (order) => order.po_number ?? <span className="muted">—</span>, sortValue: (order) => order.po_number ?? "" },
     { key: "stage", header: "Stage", render: (order) => <CompactStageCell order={order} />, sortValue: (order) => order.stage?.current_stage ?? "" },
     { key: "status", header: "Status", render: (order) => <OrderStatusBadge state={order.status} />, sortValue: (order) => ORDER_STATES.findIndex(state => state === orderGroup(order.status)) },
-    { key: "due", header: "Due", render: (order) => formatDate(order.due_date), sortValue: (order) => order.due_date ?? "9999" },
-    { key: "promised", header: "Promised", render: (order) => formatDate(order.promised_date) },
+    { key: "due", header: "Due", render: (order) => <span className="nowrap">{formatDate(order.due_date)}</span>, sortValue: (order) => order.due_date ?? "9999" },
+    { key: "promised", header: "Promised", render: (order) => <span className="nowrap">{formatDate(order.promised_date)}</span> },
     { key: "risk", header: "Late risk", render: (order) => (order.late_risk ? <span className="badge badge-problem">{t("At risk")}</span> : <span className="muted">—</span>) },
   ];
 
@@ -231,32 +230,34 @@ export function OrdersPage() {
           ) : null}
           {canUpload ? <button type="button" className="button button-primary" onClick={() => setUploadOpen(true)}>{t("Upload PO")}</button> : null}
         </>} />
-      <div className="segment-bar" role="group" aria-label={t("Quick order views")}>
-        <button type="button" className="segment-pill" aria-pressed={showAll} onClick={() => applySegment("all")}>
-          {t("All")} <span className="segment-pill-count">{partial ? "…" : counts.total}</span>
-        </button>
-        <button type="button" className="segment-pill" aria-pressed={needsDecisionOnly} onClick={() => applySegment("decision")}>
-          {t("Needs decision")} <span className="segment-pill-count">{partial ? "…" : counts.waiting}</span>
-        </button>
-        <button type="button" className="segment-pill" aria-pressed={filters.lateRiskOnly} onClick={() => applySegment("risk")}>
-          {t("Late risk")} <span className="segment-pill-count">{partial ? "…" : counts.late}</span>
-        </button>
-        <button type="button" className="segment-pill" aria-pressed={filters.status === "IN_PRODUCTION"} onClick={() => applySegment("production")}>
-          {t("In production")} <span className="segment-pill-count">{partial ? "…" : counts.inProd}</span>
-        </button>
-        <button type="button" className="segment-pill" aria-pressed={filters.status === "COMPLETED"} onClick={() => applySegment("completed")}>
-          {t("Completed")} <span className="segment-pill-count">{partial ? "…" : counts.done}</span>
-        </button>
-      </div>
-      <div className="orders-search-row" role="search">
-        <input id="order-search" type="search" maxLength={300} aria-label={t("Search")} placeholder={t("Order, PO or customer")}
-          value={search} onChange={(event) => setSearch(event.target.value)} />
-        <button type="button" className="button" aria-expanded={filtersOpen} aria-controls="order-filters"
-          onClick={() => setFiltersOpen(!filtersOpen)}>
-          <Icon name="filter" size={15} />{t("Filters")}
-          {hiddenFilters > 0 ? <span className="segment-pill-count">{hiddenFilters}</span> : null}
-        </button>
-        {filtered && rows.length > 0 ? <button type="button" className="link-button small" onClick={clearFilters}>{t("Clear filters")}</button> : null}
+      <div className="orders-tools">
+        <div className="segment-bar" role="group" aria-label={t("Quick order views")}>
+          <button type="button" className="segment-pill" aria-pressed={showAll} onClick={() => applySegment("all")}>
+            {t("All")} <span className="segment-pill-count">{partial ? "…" : counts.total}</span>
+          </button>
+          <button type="button" className="segment-pill" aria-pressed={needsDecisionOnly} onClick={() => applySegment("decision")}>
+            {t("Needs decision")} <span className="segment-pill-count">{partial ? "…" : counts.waiting}</span>
+          </button>
+          <button type="button" className="segment-pill" aria-pressed={filters.lateRiskOnly} onClick={() => applySegment("risk")}>
+            {t("Late risk")} <span className="segment-pill-count">{partial ? "…" : counts.late}</span>
+          </button>
+          <button type="button" className="segment-pill" aria-pressed={filters.status === "IN_PRODUCTION"} onClick={() => applySegment("production")}>
+            {t("In production")} <span className="segment-pill-count">{partial ? "…" : counts.inProd}</span>
+          </button>
+          <button type="button" className="segment-pill" aria-pressed={filters.status === "COMPLETED"} onClick={() => applySegment("completed")}>
+            {t("Completed")} <span className="segment-pill-count">{partial ? "…" : counts.done}</span>
+          </button>
+        </div>
+        <div className="orders-search-row" role="search">
+          <input id="order-search" type="search" maxLength={300} aria-label={t("Search")} placeholder={t("Order, PO or customer")}
+            value={search} onChange={(event) => setSearch(event.target.value)} />
+          <button type="button" className="button" aria-expanded={filtersOpen} aria-controls="order-filters"
+            onClick={() => setFiltersOpen(!filtersOpen)}>
+            <Icon name="filter" size={15} />{t("Filters")}
+            {hiddenFilters > 0 ? <span className="segment-pill-count">{hiddenFilters}</span> : null}
+          </button>
+          {filtered && rows.length > 0 ? <button type="button" className="link-button small" onClick={clearFilters}>{t("Clear filters")}</button> : null}
+        </div>
       </div>
       <div className="filter-bar" id="order-filters" hidden={!filtersOpen}>
         <div className="field">

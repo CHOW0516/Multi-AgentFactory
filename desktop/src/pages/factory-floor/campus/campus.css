@@ -1,0 +1,71 @@
+/* The 3D factory floor: the campus fills the page, one panel lists the machines. */
+.campus-canvas { position: absolute; inset: 0; }
+.campus-spots { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.campus-spot { position: absolute; top: 0; left: 0; padding: 0; border: 0; border-radius: 14px; background: none; pointer-events: none; }
+.campus-spot:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.campus-label {
+  position: absolute; top: 0; left: 0; display: grid; justify-items: start; gap: 2px; padding: 8px 12px; white-space: nowrap;
+  border-radius: 12px; background: var(--color-surface); box-shadow: var(--shadow-card); font-size: var(--text-footnote); color: var(--color-text);
+}
+.campus-label[hidden] { display: none; }
+.campus-label[data-front] { z-index: 1; }
+.campus-label strong { display: flex; align-items: center; gap: 7px; font-weight: var(--weight-semibold); }
+.campus-label i { width: 8px; height: 8px; border-radius: 50%; background: var(--p5-status); }
+.campus-label:has(> .floor-plc-pill:only-child) { padding: 3px; border-radius: var(--radius-full); }
+.campus-controls { position: absolute; right: var(--floor-inset); bottom: var(--floor-inset); z-index: 2; display: flex; gap: 8px; }
+.floor-workspace[data-inspecting] .campus-controls { right: calc(var(--floor-inset) * 2 + var(--floor-inspector-width)); }
+
+.floor-side {
+  position: absolute; inset: var(--floor-inset) auto var(--floor-inset) var(--floor-inset); z-index: 2; width: 312px; max-height: 720px;
+  display: flex; flex-direction: column; gap: 16px; padding: 22px 0 8px; border-radius: 22px; overflow: hidden;
+  background: color-mix(in srgb, var(--color-surface) 90%, transparent); backdrop-filter: blur(18px); box-shadow: var(--shadow-card);
+}
+.floor-side > :not(.floor-machines) { margin-inline: 22px; }
+.floor-side header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.floor-side h1 { margin: 0; font-size: var(--text-title-1); font-weight: var(--weight-bold); letter-spacing: -0.015em; }
+.floor-numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-block: 0; }
+.floor-number { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 3px; color: inherit; text-decoration: none; }
+.floor-number dt { font-size: var(--text-caption); line-height: 1.3; color: var(--color-text-muted); }
+.floor-number dd { margin: 0; font: var(--weight-semibold) var(--text-title-1)/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+.floor-number dd span { font-size: var(--text-callout); color: var(--color-text-muted); }
+.floor-number[data-tone="warn"] dd { color: var(--color-warning); }
+.floor-number:hover dt { color: var(--color-accent); }
+.floor-machines { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding-top: 14px; border-top: 1px solid var(--color-border); }
+.floor-filters { display: flex; flex-wrap: wrap; gap: 4px; padding-inline: 16px; }
+.floor-filter-chip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 0; border-radius: var(--radius-full); background: transparent;
+  color: var(--color-text-muted); font: inherit; font-size: var(--text-footnote); cursor: pointer;
+}
+.floor-filter-chip b { font-weight: var(--weight-semibold); color: var(--color-text); }
+.floor-filter-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--p5-status); }
+.floor-filter-chip:hover:not(:disabled) { background: var(--color-surface-muted); }
+.floor-filter-chip:disabled { opacity: 0.5; cursor: default; }
+.floor-filter-chip[aria-pressed="true"] { background: var(--color-accent-soft); color: var(--color-accent); }
+.floor-find { margin-inline: 22px; padding: 8px 12px; border: 0; border-radius: 12px; background: var(--color-surface-muted); color: var(--color-text); font: inherit; font-size: var(--text-footnote); }
+.floor-find:focus-visible { outline: 2px solid var(--color-focus); }
+.floor-machine-list { min-height: 0; margin: 0; padding: 0 12px 8px; overflow: auto; list-style: none; scrollbar-width: thin; }
+.floor-machine-list button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 10px; border: 0; border-radius: 12px; background: transparent; color: var(--color-text); font: inherit; text-align: left; cursor: pointer; }
+.floor-machine-list button:hover { background: var(--color-surface-muted); }
+.floor-machine-list button[aria-pressed="true"] { background: var(--color-accent-soft); }
+.floor-machine-list button > span:first-child { flex: 1; min-width: 0; }
+.floor-machine-list :is(strong, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.floor-machine-list strong { font-size: var(--text-callout); font-weight: var(--weight-semibold); }
+.floor-machine-list small, .floor-list-empty { color: var(--color-text-muted); font-size: var(--text-caption); }
+.floor-list-empty { padding: 10px; }
+
+/* Without 3D the drawn floor sits beside the panel. */
+.floor-workspace:not(.floor-editor) .floor-viewport { left: calc(312px + var(--floor-inset)); }
+
+@media (max-width: 1080px) {
+  .floor-side { width: 264px; }
+  .floor-workspace:not(.floor-editor) .floor-viewport { left: calc(264px + var(--floor-inset)); }
+}
+@media (max-width: 900px) {
+  .floor-workspace[data-inspecting] .floor-side { display: none; }
+}
+@media (max-width: 760px) {
+  .floor-side { inset: auto var(--floor-inset) var(--floor-inset); width: auto; max-height: 48%; padding-top: 16px; gap: 10px; }
+  .floor-side .floor-filters { display: none; }
+  .floor-workspace:not(.floor-editor) .floor-viewport { left: 0; bottom: 48%; }
+  .campus-controls, .floor-workspace[data-inspecting] .campus-controls { inset: var(--floor-inset) var(--floor-inset) auto auto; }
+}

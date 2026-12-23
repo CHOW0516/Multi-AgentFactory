@@ -7,15 +7,7 @@ import type { AttentionItem } from "../../api/types";
 import { AgentBadge, messageText } from "../../components/AgentBadge";
 import { CompactList } from "../../components/CompactList";
 import { QueryState } from "../../components/QueryState";
-import { Icon } from "../../shell/icons";
 import { useText } from "../../i18n/locale";
-
-// The item kinds come from the server; an unknown kind still gets a sensible symbol.
-const KIND_ICONS: [prefix: string, icon: string][] = [
-  ["machine", "factory"], ["plc", "bolt"], ["approval", "approvals"], ["customer", "mail"], ["email", "mail"],
-  ["material", "materials"], ["order", "clock"], ["person", "help"],
-];
-const kindIcon = (kind: string) => KIND_ICONS.find(([prefix]) => kind.startsWith(prefix))?.[1] ?? "warning";
 
 type SeverityFilter = "all" | "high" | "normal";
 
@@ -36,7 +28,6 @@ export function NeedsAttention() {
     <section className="card triage-card dashboard-section needs-attention" aria-labelledby="needs-attention-heading" data-testid="needs-attention">
       <header className="triage-head">
         <div className="triage-head-title">
-          <span className="section-symbol"><Icon name="approvals" size={17} /></span>
           <div>
             <h2 id="needs-attention-heading">{t("What needs you today")}</h2>
             <p>{t("Start here. Each item has one button that takes you to the fix.")}</p>
@@ -69,7 +60,6 @@ export function NeedsAttention() {
               itemKey={(item) => `${item.kind}-${item.link}-${item.title}`}
               render={(item) => (
                 <div className="attention-item">
-                  <span className="attention-symbol" data-severity={item.severity}><Icon name={kindIcon(item.kind)} size={18} /></span>
                   <span className={`badge ${item.severity === "high" ? "badge-problem" : "badge-warn"}`}>
                     {t(item.severity === "high" ? "Urgent" : "To do")}
                   </span>

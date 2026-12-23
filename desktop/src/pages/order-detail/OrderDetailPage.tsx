@@ -1,29 +1,34 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type {
-  CustomerMessageOut, ExtractedFieldOut, FieldCorrection, OrderDetail, PlanOptionOut, TimelineEntry, UserOut,
+  CustomerMessageOut, ExtractedFieldOut, FieldCorrection, OrderDetail, PlanOptionOut, StageKey, TimelineEntry, UserOut,
 } from "../../api/types";
 import { fetchOrNull, itemsOf } from "../../components/api-helpers";
 import { useChatPanel } from "../../components/chat-store";
 import { formatDate, formatDateTime, formatNumber, nameLabel } from "../../components/format";
 import { Money } from "../../components/Money";
-import { PageHeader } from "../../components/PageHeader";
 import { PdfViewer } from "../../components/PdfViewer";
 import { QueryState } from "../../components/QueryState";
 import { useCan, useCanSeePrices } from "../../components/roles";
 import { OrderStatusBadge } from "../../components/StatusBadge";
-import { clearFieldDraft, FieldCheck } from "./FieldCheck";
+import { clearFieldDraft, FieldCheck, fieldLabel } from "./FieldCheck";
 import { OrderGuideBanner } from "./OrderGuideBanner";
 import { OrderActions } from "./OrderActions";
 import { OrderProgress } from "./OrderProgress";
+import { PlanChoices } from "./PlanChoices";
 import { SchedulePlanReview } from "./SchedulePlanReview";
+import { StepPicture } from "./StepPicture";
+import { useStepMove } from "./step-move";
 import { CustomerReplies, useCustomerReplies } from "./CustomerReplies";
 import { HuddleCard, useOrderHuddle } from "../../components/AgentHuddle";
 import { Timeline } from "./Timeline";
-import { useText } from "../../i18n/locale";
+import { formatLocale, useText } from "../../i18n/locale";
+import type { OrderFacts } from "../../solid/step-objects";
 import { useGuide } from "../../global/guide/guide-store";
+
+type DetailTab = "po" | "lines" | "comms" | "history";
 
 export function OrderDetailPage() {
   const t = useText();
@@ -38,13 +43,14 @@ export function OrderDetailPage() {
   const huddle = useOrderHuddle(useCan("orders.view") ? orderId : undefined);
   const replySectionRef = useRef<HTMLElement>(null);
   const fieldsSectionRef = useRef<HTMLElement>(null);
+  const [showPoFile, setShowPoFile] = useState(false);
   const [planReviewApprovalId, setPlanReviewApprovalId] = useState<string | null>(null);
-  const [detailFocus, setDetailFocus] = useState<"all" | "po" | "lines" | "comms">("all");
+  const [detailFocus, setDetailFocus] = useState<DetailTab | null>(null);
   const autoOpenedRef = useRef<string | null>(null);
   const guideTarget = useGuide(({ guide, index }) => guide?.order_id === orderId ? guide.steps[index]?.target : null);
   useEffect(() => {
     if (guideTarget?.startsWith("field:") || guideTarget === "field-check-confirm") {
-      setDetailFocus((section) => section === "all" ? section : "po");
+      setDetailFocus("po");
     }
   }, [guideTarget]);
 
@@ -60,6 +66,8 @@ export function OrderDetailPage() {
   const messageQuery = useQuery({ queryKey: ["orders", orderId, "customer-message"], enabled: canSeePrices, queryFn: () => fetchOrNull<CustomerMessageOut>(`/orders/${orderId}/customer-message`) });
   const repliesQuery = useCustomerReplies(orderId, canSeePrices);
   const usersQuery = useQuery({ queryKey: ["users"], queryFn: () => apiFetch<UserOut[]>("/users"), enabled: canCheckFields, retry: false });
+
+  const { shownOrder, movingPanels } = useStepMove(orderQuery.data);
 
   const refreshOrder = () => queryClient.invalidateQueries({ queryKey: ["orders", orderId] });
 
@@ -107,6 +115,8 @@ export function OrderDetailPage() {
   const reviewAction = orderQuery.data?.progress?.actions.find((action) => action.code === "open_plan_review" && action.approval_id);
   const requestedStage = searchParams.get("stage");
   useEffect(() => {
+    setShowPoFile(false);
+    setDetailFocus(null);
     setPlanReviewApprovalId(null);
     autoOpenedRef.current = null;
   }, [orderId]);
@@ -119,92 +129,83 @@ export function OrderDetailPage() {
 
   return (
     <QueryState query={orderQuery} rows={8}>
-      {(order) => {
+      {(latestOrder) => {
+        const order = shownOrder ?? latestOrder;
         const needsFieldCheck = order.status === "NEEDS_FIELD_CHECK";
         const message = messageQuery.data;
-        const chosenPlan = planQuery.data?.find((option) => option.status === "chosen" || option.status === "locked")
-          ?? planQuery.data?.find((option) => option.is_recommended);
-        return (
-          <div className="stack">
-            <PageHeader title={order.order_number}
-              subtitle={
-                <div className="order-meta-chips">
-                  <span className="order-meta-chip">{t("Customer")}: <strong>{order.customer_name}</strong></span>
-                  <span className="order-meta-chip">{t("PO")}: <strong className="mono">{order.po_number ?? "—"}</strong></span>
-                  <span className="order-meta-chip">{t("Due")}: <strong className="mono">{formatDate(order.due_date)}</strong></span>
-                  {order.promised_date ? <span className="order-meta-chip">{t("Promised")}: <strong className="mono">{formatDate(order.promised_date)}</strong></span> : null}
-                </div>
-              }
-              actions={<>
-                <OrderStatusBadge state={order.status} testId="order-status" />
-                {!order.progress ? <OrderActions order={order} /> : null}
-                <button type="button" className="button" onClick={() => openChat({ id: order.id })}>{t("Ask Ping")}</button>
-              </>} />
-            <OrderGuideBanner orderId={order.id} />
-
-            {order.progress ? (
-              <OrderProgress
-                key={order.id}
-                order={order}
-                progress={order.progress}
-                timeline={timelineQuery.data ?? []}
-                onOpenPlanReview={(approvalId) => setPlanReviewApprovalId(approvalId)}
-                onReviewReply={() => {
-                  setDetailFocus("comms");
-                  requestAnimationFrame(() => replySectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" }));
-                }}
-                onReviewFields={() => {
-                  setDetailFocus("po");
-                  requestAnimationFrame(() => fieldsSectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }));
-                }}
-                scheduleExtra={planReviewApprovalId ? (
-                  <SchedulePlanReview
-                    approvalId={planReviewApprovalId}
-                    orderId={order.id}
-                    promisedDate={order.promised_date}
-                    actions={order.progress.actions}
-                    huddle={huddle}
-                    onClose={() => setPlanReviewApprovalId(null)}
-                  />
-                ) : null}
-              />
-            ) : null}
-
-            <div className="segment-bar" role="group" aria-label={t("Order sections")}>
-              <button type="button" className="segment-pill" aria-pressed={detailFocus === "all"} onClick={() => setDetailFocus("all")}>{t("All sections")}</button>
-              <button type="button" className="segment-pill" aria-pressed={detailFocus === "po"} onClick={() => setDetailFocus("po")}>{t("PO & extracted fields")}</button>
-              <button type="button" className="segment-pill" aria-pressed={detailFocus === "lines"} onClick={() => setDetailFocus("lines")}>
-                {t("Lines")} <span className="segment-pill-count">{order.lines.length}</span>
-              </button>
-              <button type="button" className="segment-pill" aria-pressed={detailFocus === "comms"} onClick={() => setDetailFocus("comms")}>{t("Plan & communications")}</button>
+        const plans = planQuery.data ?? [];
+        const chosenPlan = plans.find((option) => option.status === "chosen" || option.status === "locked")
+          ?? plans.find((option) => option.is_recommended);
+        const openTab = detailFocus ?? (message || repliesQuery.data?.length ? "comms" : "po");
+        const fieldCheck = (
+          <QueryState query={fieldsQuery}>
+            {(fields) => (
+              <FieldCheck key={orderId} orderId={orderId} fields={fields} editable={needsFieldCheck && canCheckFields} saving={confirmFields.isPending}
+                error={confirmFields.isError ? String(confirmFields.error.message) : null}
+                onConfirm={(corrections) => confirmFields.mutate(corrections)} userName={userName} />
+            )}
+          </QueryState>
+        );
+        const poFile = <PdfViewer path={order.source_document_id ? `/orders/${order.id}/document` : null} title={`PO ${order.po_number ?? ""}`} />;
+        const quantity = order.lines.reduce((total, line) => total + Number(line.quantity ?? 0), 0);
+        const facts: OrderFacts = {
+          purchaseOrderTitle: t("Purchase order"),
+          customer: order.customer_name ?? "",
+          poNumber: order.po_number ? `PO ${order.po_number}` : "",
+          rows: (fieldsQuery.data ?? []).filter((field) => !["po_number", "customer_name", "customer"].includes(field.field_name))
+            .map((field) => ({ label: fieldLabel(field.field_name, t), value: field.corrected_value ?? field.value ?? "—", flagged: field.needs_check })),
+          finishDate: chosenPlan?.finish_date ?? order.promised_date ?? order.due_date,
+          today: new Date().toLocaleDateString("en-CA"),
+          language: formatLocale(),
+          orderNumber: order.order_number,
+          quantityText: t("{count} parts", { count: formatNumber(quantity) }),
+        };
+        const picture = (stage: StageKey) => stage === "po_review" && order.source_document_id ? (
+          <div className="step-side">
+            {showPoFile ? <div className="step-po-file">{poFile}</div> : <StepPicture stage={stage} facts={facts} />}
+            <button type="button" className="button button-small" aria-pressed={showPoFile} onClick={() => setShowPoFile(!showPoFile)}>
+              {t(showPoFile ? "Show the 3D picture" : "Show the PO file here")}
+            </button>
+          </div>
+        ) : <StepPicture stage={stage} facts={facts} />;
+        const tabs: { key: DetailTab; label: string; count?: number }[] = [
+          { key: "po", label: "PO details" },
+          { key: "lines", label: "Lines", count: order.lines.length },
+          { key: "comms", label: "Plan & communications" },
+          { key: "history", label: "History" },
+        ];
+        const details = (stage: StageKey | null, history: ReactNode) => (
+          <section className="card tabbed-card order-details">
+            <div className="card-tabs" role="group" aria-label={t("Order sections")}>
+              {tabs.map((tab) => (
+                <button key={tab.key} type="button" aria-pressed={openTab === tab.key} onClick={() => setDetailFocus(tab.key)}>
+                  {t(tab.label)}{tab.count !== undefined ? <span className="segment-pill-count">{tab.count}</span> : null}
+                </button>
+              ))}
             </div>
-
-            {(detailFocus === "all" || detailFocus === "po") ? (
+            {openTab === "po" ? (
               <div className="split-view">
-                <section className="card compact" aria-label={t("Purchase order document")}>
+                <section className="order-section" aria-label={t("Purchase order document")}>
                   <h2 className="section-title">
                     {t("Purchase order")}
                     {canReadMail && order.source_document_id ? (
                       <Link className="section-link small" style={{ marginLeft: 12 }} to={`/mailbox?order=${order.id}`} data-testid="view-in-mail">✉ {t("View in Mail")}</Link>
                     ) : null}
                   </h2>
-                  <PdfViewer path={order.source_document_id ? `/orders/${order.id}/document` : null} title={`PO ${order.po_number ?? ""}`} />
+                  {poFile}
                 </section>
-                <section ref={fieldsSectionRef} className="card compact" aria-label={needsFieldCheck ? t("Field check") : t("Extracted fields")}>
-                  <h2 className="section-title">{needsFieldCheck ? t("Field check") : t("Extracted fields")}</h2>
-                  <QueryState query={fieldsQuery}>
-                    {(fields) => (
-                      <FieldCheck key={orderId} orderId={orderId} fields={fields} editable={needsFieldCheck && canCheckFields} saving={confirmFields.isPending}
-                        error={confirmFields.isError ? String(confirmFields.error.message) : null}
-                        onConfirm={(corrections) => confirmFields.mutate(corrections)} userName={userName} />
-                    )}
-                  </QueryState>
-                </section>
+                {/* The open PO review step already shows the fields in its card. */}
+                {stage === "po_review" && canSeePrices ? null : (
+                  <section className="order-section" aria-label={needsFieldCheck ? t("Field check") : t("Extracted fields")}>
+                    <h2 className="section-title">{needsFieldCheck ? t("Field check") : t("Extracted fields")}</h2>
+                    {fieldCheck}
+                  </section>
+                )}
               </div>
             ) : null}
 
-            {(detailFocus === "all" || detailFocus === "lines") ? (
-              <section className="card compact" aria-label={t("Order lines")}>
+            {openTab === "lines" ? (
+              <section className="order-section" aria-label={t("Order lines")}>
                 <h2 className="section-title">{t("Lines")}</h2>
                 <table className="field-table">
                   <thead><tr><th>#</th><th>{t("Part")}</th><th>{t("Rev")}</th><th className="align-right">{t("Quantity")}</th>{canSeePrices ? <th className="align-right">{t("Unit price")}</th> : null}</tr></thead>
@@ -221,10 +222,10 @@ export function OrderDetailPage() {
               </section>
             ) : null}
 
-            {(detailFocus === "all" || detailFocus === "comms") ? (
+            {openTab === "comms" ? (
               <>
                 <div className="grid-2">
-                  <section className="card compact" aria-label={t("Plan")}>
+                  <section className="order-section" aria-label={t("Plan")}>
                     <h2 className="section-title">{t("Plan")}</h2>
                     {chosenPlan ? (
                       <dl className="small">
@@ -235,7 +236,7 @@ export function OrderDetailPage() {
                       </dl>
                     ) : <p className="muted small">{t("No plan yet.")}</p>}
                   </section>
-                  <section ref={replySectionRef} className="card compact" aria-label={t("Customer reply")}>
+                  <section ref={replySectionRef} className="order-section" aria-label={t("Customer reply")}>
                     <h2 className="section-title">{t("Customer reply")}</h2>
                     {message ? (
                       <>
@@ -298,7 +299,7 @@ export function OrderDetailPage() {
                 </div>
 
                 {repliesQuery.data?.length ? (
-                  <section className="card compact" aria-label={t("Customer replies")}>
+                  <section className="order-section" aria-label={t("Customer replies")}>
                     <h2 className="section-title">{t("Customer replies")}</h2>
                     <CustomerReplies order={order} replies={repliesQuery.data} />
                   </section>
@@ -312,13 +313,73 @@ export function OrderDetailPage() {
                 ) : null}
               </>
             ) : null}
+            {openTab === "history" ? <div className="order-tab-history">{history}</div> : null}
+          </section>
+        );
+        return (
+          <div className="stack order-page">
+            {movingPanels}
+            <header className="order-head">
+              <h1>{order.order_number}</h1>
+              <dl>
+                <div><dt>{t("Customer")}</dt><dd>{order.customer_name ?? "—"}</dd></div>
+                <div><dt>{t("PO")}</dt><dd>{order.po_number ?? "—"}</dd></div>
+                <div><dt>{t("Due")}</dt><dd>{formatDate(order.due_date)}</dd></div>
+                <div><dt>{t("Promised")}</dt><dd>{order.promised_date ? formatDate(order.promised_date) : t("Not yet")}</dd></div>
+                {order.late_risk ? <div><dt>{t("Late risk")}</dt><dd className="order-head-late">{t("At risk")}</dd></div> : null}
+              </dl>
+              <div className="page-actions">
+                <OrderStatusBadge state={order.status} testId="order-status" />
+                {!order.progress ? <OrderActions order={order} /> : null}
+                <button type="button" className="button" onClick={() => openChat({ id: order.id })}>{t("Ask Ping")}</button>
+              </div>
+            </header>
+            <OrderGuideBanner orderId={order.id} />
 
-            {!order.progress ? (
-              <section className="card compact" aria-label={t("Timeline")}>
-                <h2 className="section-title">{t("Timeline")}</h2>
-                <QueryState query={timelineQuery}>{(entries) => <Timeline entries={entries} />}</QueryState>
-              </section>
+            {order.progress ? (
+              <OrderProgress
+                key={order.id}
+                order={order}
+                progress={order.progress}
+                timeline={timelineQuery.data ?? []}
+                onOpenPlanReview={(approvalId) => setPlanReviewApprovalId(approvalId)}
+                onReviewReply={() => {
+                  setDetailFocus("comms");
+                  requestAnimationFrame(() => replySectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" }));
+                }}
+                onReviewFields={() => {
+                  setShowPoFile(true);
+                  requestAnimationFrame(() => fieldsSectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" }));
+                }}
+                renderPicture={picture}
+                renderDetails={details}
+                stageContent={{
+                  po_review: canSeePrices ? (
+                    <section ref={fieldsSectionRef} aria-label={needsFieldCheck ? t("Field check") : t("Extracted fields")}>{fieldCheck}</section>
+                  ) : null,
+                  production: chosenPlan ? (
+                    <dl className="production-plan">
+                      <div><dt>{t("Planned finish")}</dt><dd>{formatDate(chosenPlan.finish_date)}</dd></div>
+                      {Object.keys(chosenPlan.machine_load ?? {}).length ? <div><dt>{t("Machines")}</dt><dd>{Object.keys(chosenPlan.machine_load ?? {}).join(", ")}</dd></div> : null}
+                    </dl>
+                  ) : null,
+                  schedule: <PlanChoices plans={plans} chosenId={chosenPlan?.id} dueDate={order.due_date} />,
+                }}
+                scheduleExtra={planReviewApprovalId ? (
+                  <SchedulePlanReview
+                    approvalId={planReviewApprovalId}
+                    orderId={order.id}
+                    promisedDate={order.promised_date}
+                    actions={order.progress.actions}
+                    huddle={huddle}
+                    onClose={() => setPlanReviewApprovalId(null)}
+                  />
+                ) : null}
+              />
             ) : null}
+
+            {!order.progress ? details(null,
+              <QueryState query={timelineQuery}>{(entries) => <Timeline entries={entries} />}</QueryState>) : null}
           </div>
         );
       }}

@@ -10,6 +10,7 @@ import { QueryState } from "../../components/QueryState";
 import { useCan, useCanSeePrices } from "../../components/roles";
 import { AiImpactCard } from "./AiImpactCard";
 import { ChartCard, type ChartDefinition } from "./ChartCard";
+import { OnTimePicture } from "./OnTimePicture";
 import { NeedsAttention } from "./NeedsAttention";
 import { OperationalSnapshot } from "./OperationalSnapshot";
 import { Icon } from "../../shell/icons";
@@ -165,7 +166,10 @@ export function DashboardsPage() {
       )}
 
       {/* Tier 2 — Operational Triage Queue + Live Snapshot Bento Grid */}
-      <NeedsAttention />
+      <div className="dashboard-today">
+        {rangeIsValid ? <OnTimePicture range={range} /> : null}
+        <NeedsAttention />
+      </div>
       <OperationalSnapshot />
       <button type="button" className="dashboard-disclosure" aria-expanded={reports} aria-controls="dashboard-reports"
         data-testid="dashboard-reports-toggle" onClick={() => showReports(!reports)}>

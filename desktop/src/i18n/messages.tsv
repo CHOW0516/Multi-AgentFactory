@@ -1467,3 +1467,35 @@ Save correction	保存更正	Simpan pembetulan
 Total made so far for this job	此工作至今的总产量	Jumlah dibuat setakat ini untuk kerja ini
 Check material used for {order}	请核对 {order} 的实际用料	Semak bahan digunakan untuk {order}
 Stock was lower than the plan for {materials}. Enter what was really used.	{materials} 的库存低于计划用量。请填写实际用量。	Stok lebih rendah daripada rancangan untuk {materials}. Masukkan jumlah sebenar yang digunakan.
+PO details	订单详情	Butiran PO
+Before due date	早于交货日期	Sebelum tarikh akhir
+By week. Blue is the latest week.	按周显示。蓝色为最近一周。	Mengikut minggu. Biru ialah minggu terkini.
+Chosen	已选择	Dipilih
+Close roof	关闭屋顶	Tutup bumbung
+Open roof	打开屋顶	Buka bumbung
+Delivered on time	准时交付	Dihantar tepat masa
+First {count} by {date}	{date} 前先交 {count} 件	{count} pertama sebelum {date}
+Interactive 3D factory floor	可互动的 3D 工厂车间	Lantai kilang 3D interaktif
+Late orders	延迟订单	Pesanan lewat
+Machine load	机器负荷	Beban mesin
+New requests	新请求	Permintaan baharu
+No deliveries in this period.	此期间没有交付。	Tiada penghantaran dalam tempoh ini.
+Not yet	尚未	Belum lagi
+Offline	离线	Luar talian
+On the day	当天	Pada hari itu
+Order sections	订单栏目	Bahagian pesanan
+Plan & communications	计划与沟通	Pelan & komunikasi
+Planned finish	计划完成	Jangka siap
+Press to spin, drag to turn	按住旋转，拖动转向	Tekan untuk putar, seret untuk pusing
+Short materials	短缺材料	Bahan tidak cukup
+Show the 3D picture	显示 3D 图	Tunjuk gambar 3D
+Show the PO file here	在此显示 PO 文件	Tunjuk fail PO di sini
+Turn	转动	Pusing
+Whole factory	整个工厂	Seluruh kilang
+{count} parts	{count} 件	{count} bahagian
+of {count} parts made	/ {count} 件已完成	daripada {count} bahagian siap
+{hours} h overtime	加班 {hours} 小时	{hours} jam kerja lebih masa
+{name} is down	{name} 已停机	{name} terhenti
+{stage} in 3D	{stage}（3D）	{stage} dalam 3D
+PLC Stale	PLC 数据过期	PLC lapuk
+PLC Offline	PLC 离线	PLC luar talian

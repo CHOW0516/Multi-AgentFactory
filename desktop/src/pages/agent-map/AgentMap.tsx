@@ -1,6 +1,6 @@
 import { Select } from "../../components/Select";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiFetch, USE_MOCKS, useLiveEvents } from "../../api/client";
 import type { AgentMessageEventData, AgentMessageOut, AgentSummary, HealthOut, OrderSummary, Page } from "../../api/types";
@@ -8,9 +8,9 @@ import { useCan } from "../../components/roles";
 import { stationArt, stations, type MapAgent, type MapNode, type Station, type ToolNode } from "../../figures/agent-geometry";
 import { demoOrders, useDemoEvents } from "../../figures/demo-events";
 import { formatDateTime, itemsOf, QueryNotice } from "../../figures/figure-ui";
-import { SceneMetric } from "../factory-floor/FactoryFloor";
 import { Icon } from "../../shell/icons";
 import { useThemeStore } from "../../theme/theme-store";
+import "../factory-floor/factory-floor.css";
 import "./agent-map.css";
 import { AgentDrawer } from "./AgentDrawer";
 import { HuddlePanel } from "./HuddlePanel";
@@ -125,6 +125,23 @@ function useTraffic() {
   }, [commitSnapshot, flush]);
 
   return traffic;
+}
+
+function SceneMetric({ icon, label, value, to, tone }: {
+  icon: string;
+  label: string;
+  value: ReactNode;
+  to?: string;
+  tone?: "ok" | "warn" | "danger";
+}) {
+  const inner = <>
+    <span className="floor-tile-icon"><Icon name={icon} size={17} /></span>
+    <div><dt>{label}</dt><dd>{value}</dd></div>
+  </>;
+  if (to) {
+    return <Link to={to} className="floor-metric floor-panel floor-metric-link" data-tone={tone}>{inner}</Link>;
+  }
+  return <div className="floor-metric floor-panel" data-tone={tone}>{inner}</div>;
 }
 
 export function AgentMap() {
