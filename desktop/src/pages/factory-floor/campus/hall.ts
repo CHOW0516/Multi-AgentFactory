@@ -4,6 +4,8 @@ import type { FloorDocument, FloorCatalogItem } from "../../../api/types";
 import { footprint, isMachine, type FloorItem } from "../editor-model";
 import { roofUnits } from "./surroundings";
 import { block, joined, slab, type Paints } from "./parts";
+import type { Season } from "./season";
+import { snowOnLowWalls } from "./settled";
 
 /** Inner edges of the hall floor, in campus units. */
 export interface HallSize { left: number; right: number; back: number; front: number }
@@ -42,7 +44,7 @@ export interface Hall {
   open: (share: number) => void;
 }
 
-export function buildHall({ left, right, back, front }: HallSize, paints: Paints): Hall {
+export function buildHall({ left, right, back, front }: HallSize, paints: Paints, season: Season): Hall {
   const [x0, x1, z0, z1] = [left - 0.2, right + 0.2, back - 0.2, front + 0.1];
   const [width, depth, middleX, middleZ] = [x1 - x0, z1 - z0, (x0 + x1) / 2, (z0 + z1) / 2];
   const object = new Group();
@@ -109,6 +111,8 @@ export function buildHall({ left, right, back, front }: HallSize, paints: Paints
   roofUnits(fittings, x1 - 2.7, z0 + 1.35, HEIGHT + 0.4, paints);
   const onRoof = joined(fittings);
   object.add(shell, onRoof);
+  const wallSnow = season === "winter" ? snowOnLowWalls([x0, x1, z0, z1], LOW_WALL + 0.05, paints) : null;
+  if (wallSnow) object.add(wallSnow);
 
   const [matrix, turn, position, scale] = [new Matrix4(), new Quaternion(), new Vector3(), new Vector3()];
   return {
@@ -119,6 +123,10 @@ export function buildHall({ left, right, back, front }: HallSize, paints: Paints
       const lid = Math.max(0, 1 - share / 0.2);
       onRoof.visible = lid > 0.01;
       onRoof.scale.y = Math.max(0.01, lid);
+      if (wallSnow) { // only once the wall above it is gone
+        wallSnow.visible = share > 0.8;
+        wallSnow.scale.y = Math.max(0.01, (share - 0.8) / 0.2);
+      }
       onRoof.position.y = (HEIGHT + 0.1) * (1 - onRoof.scale.y);
       if (!roof.visible) return;
       cubes.forEach(({ at, size, order }, index) => {

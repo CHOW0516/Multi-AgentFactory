@@ -63,6 +63,21 @@ const AIR: Record<Season, { count: number; size: number; speed: number; colors: 
   summer: { count: 20, size: 0.15, speed: 0.35, colors: ["#f59a23", "#3f8fe0", "#f7d23e"] },
   autumn: { count: 300, size: 0.12, speed: 0.75, colors: ["#d9582b", "#efa02f", "#b5402a"] },
 };
+export const PIECE_COLORS: Record<Exclude<Season, "winter">, string[]> = {
+  spring: AIR.spring.colors, summer: ["#ffffff", "#ffd84a", "#f58fb4"], autumn: AIR.autumn.colors,
+};
+const FLOWER = Array.from({ length: 20 }, (_, index): [number, number] => {
+  const out = [0.5, 0.95, 1, 0.95][index % 4];
+  return [Math.cos((index / 20) * Math.PI * 2) * out, Math.sin((index / 20) * Math.PI * 2) * out];
+});
+
+/** The shape of one thing lying on the ground: a petal, a leaf or, in summer, a flower. */
+export function pieceShape(season: Exclude<Season, "winter">): BufferGeometry {
+  const shape = season === "summer" ? flatShape(FLOWER, 0.2) : SHAPES[season]();
+  shape.computeVertexNormals();
+  return shape;
+}
+
 const MARGIN = 15; // how far around the hall
 const TOP = 13;
 export const LOOP_SECONDS = 7200; // starts over now and then, so the numbers stay small enough to be exact

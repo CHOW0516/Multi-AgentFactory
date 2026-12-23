@@ -14,6 +14,7 @@ import { machineBody, machineState, type MachineBody } from "./machines";
 import { createPaints } from "./parts";
 import { robotArm, type RobotArm } from "./robot-arm";
 import { LOOP_SECONDS, paintSeason, seasonAir, seasonOf, skyColor, type Falling, type Season } from "./season";
+import { buildSettled, type Settled } from "./settled";
 import { buildSurroundings, type Surroundings } from "./surroundings";
 
 export type CampusLayout = FloorDocument & { catalog?: FloorCatalogItem[] };
@@ -37,6 +38,7 @@ const WALL_HEIGHT = 1.75;
 const EYE_HEIGHT = 0.68; // what the camera looks at in front of a machine
 const LOW_WALL_SIGHT = 0.6;
 const ARM_LENGTH = 1.1; // anything nearer than this in front of a machine is in the way
+const SETTLING_SECONDS = 60;
 const CALM_FRAME = 31; // ms between pictures while only machines and vehicles move
 const SLOW_FRAME = 70; // ms, a computer that needs longer gets a lighter picture
 
@@ -112,6 +114,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   let surroundings: Surroundings | null = null;
   let season: Season = seasonOf(new Date());
   let air: Falling | null = null; // snow, petals, leaves or butterflies
+  let settled: Settled | null = null; // what lies on the ground
   let isDark = false;
   let furniture = new Group();
   let furnitureKey = "";
@@ -144,6 +147,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   let lastPicture = 0;
   let seconds = 0;
   let changed = true;
+  let settledShare = 0.25; // of what will lie on the ground in the end
   let slowPictures = 0;
   let tooSlow = false;
   let lift = { x: 0, heading: 0, target: null as number | null, waiting: 0, ready: false };
@@ -364,6 +368,8 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     }
     if (lively) animate(passed);
     if (air) air.visible = lively; // nothing hangs still in the air
+    settledShare = lively ? Math.min(1, settledShare + passed / SETTLING_SECONDS) : 1;
+    settled?.grow(settledShare);
     placeCamera(view);
     if (changed || moving) { clearTheView(); reportSpots(); }
     renderer.render(scene, camera);
@@ -568,14 +574,17 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
         if (hall) { hall.object.removeFromParent(); removeShapes(hall.object); }
         if (surroundings) removeShapes(surroundings.object);
         if (air) { removeShapes(air); air.material.dispose(); }
+        if (settled) { removeShapes(settled.object); settled.free(); }
+        if (nextSeason !== season) settledShare = 0.25;
         size = nextSize;
         season = nextSeason;
-        hall = buildHall(size, paints);
+        hall = buildHall(size, paints, season);
         surroundings = buildSurroundings(size, paints, season);
         air = seasonAir(season, size);
+        settled = buildSettled(size, { front: surroundings.frontRoad, side: surroundings.sideRoad }, season, paints);
         colorSeason();
         hall.open(roofOpen);
-        scene.add(hall.object, surroundings.object, air);
+        scene.add(hall.object, surroundings.object, settled.object, air);
         if (!firstSize) fitAgain();
         renderer.shadowMap.needsUpdate = true;
       }

@@ -12,6 +12,7 @@ export interface Surroundings {
   rotors: Group[];
   /** Middle of the road along the front, where the truck drives. */
   frontRoad: number;
+  sideRoad: number;
 }
 
 export function buildSurroundings(hall: HallSize, paints: Paints, season: Season): Surroundings {
@@ -165,7 +166,7 @@ export function buildSurroundings(hall: HallSize, paints: Paints, season: Season
   const heads = [turbine(across(13.6), along(9.9) + 0.2, 3.4), turbine(across(-7), along(9.95), 3.2), turbine(9.7, along(-10.5), 4.2)];
   const object = joined(site);
   object.add(ground, ...heads);
-  return { object, rotors, frontRoad };
+  return { object, rotors, frontRoad, sideRoad };
 }
 
 export function roofUnits(parent: Group, x: number, z: number, bottom: number, paints: Paints) {
