@@ -17,6 +17,7 @@ import { OrderStatusBadge } from "../../components/StatusBadge";
 import { clearFieldDraft, FieldCheck } from "./FieldCheck";
 import { OrderGuideBanner } from "./OrderGuideBanner";
 import { OrderActions } from "./OrderActions";
+import { OrderPlace } from "./OrderPlace";
 import { OrderProgress } from "./OrderProgress";
 import { SchedulePlanReview } from "./SchedulePlanReview";
 import { CustomerReplies, useCustomerReplies } from "./CustomerReplies";
@@ -126,6 +127,8 @@ export function OrderDetailPage() {
           ?? planQuery.data?.find((option) => option.is_recommended);
         return (
           <div className="stack">
+            <div className={order.progress ? "order-space" : "stack"}>
+            {order.progress ? <OrderPlace order={order} progress={order.progress} /> : null}
             <PageHeader title={order.order_number}
               subtitle={
                 <div className="order-meta-chips">
@@ -169,6 +172,7 @@ export function OrderDetailPage() {
                 ) : null}
               />
             ) : null}
+            </div>
 
             <div className="segment-bar" role="group" aria-label={t("Order sections")}>
               <button type="button" className="segment-pill" aria-pressed={detailFocus === "all"} onClick={() => setDetailFocus("all")}>{t("All sections")}</button>

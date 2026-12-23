@@ -1,0 +1,75 @@
+/* The order page as a place: the factory is the background, the work floats in front of it. */
+/* Narrow screens keep the plain order page. */
+.order-space { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+.order-space .order-place { display: none; }
+@media (min-width: 1000px) { .shell-content:has(.order-space) { container-type: inline-size; } }
+
+@container (min-width: 900px) {
+  .shell-content:has(.order-space) > .back-button { position: absolute; top: 18px; left: 26px; z-index: 4; }
+
+  .order-space {
+    --glass: color-mix(in srgb, var(--color-surface) 90%, transparent);
+    display: block;
+    position: relative;
+    height: calc(100dvh - var(--topbar-height) - 64px);
+    min-height: 600px;
+    margin: calc(-1 * var(--space-5)) calc(-1 * var(--space-5)) 0;
+    overflow: hidden;
+  }
+  .order-space .order-place { display: block; position: absolute; inset: 0; height: auto; min-height: 0; pointer-events: none; }
+  /* Keeps the order number readable when shelves stand behind it. */
+  .order-space .order-place::after {
+    content: ""; position: absolute; inset: 0 auto auto 0; width: 520px; height: 340px;
+    background: radial-gradient(ellipse at 20% 30%, var(--p5-deck) 35%, transparent 72%);
+  }
+  .order-space > .page-header { position: absolute; top: 62px; left: 26px; z-index: 2; width: min(460px, 40%); display: block; }
+  .order-space > .page-header h1 { font: 500 42px/1.1 var(--font-display); letter-spacing: -.03em; }
+  .order-space .order-meta-chips { display: grid; gap: 3px; margin-top: 8px; }
+  .order-space .order-meta-chip { padding: 0; border: 0; background: none; font-size: var(--text-callout); }
+  .order-space > .page-header .page-actions { justify-content: flex-start; margin-top: 14px; }
+
+  .order-space > .guide-banner {
+    position: absolute; z-index: 3; left: 22px; bottom: 132px; width: min(420px, 30%); margin: 0;
+    flex-direction: column; align-items: flex-start; border-radius: 16px; background: var(--glass); box-shadow: var(--shadow-float);
+  }
+
+  .order-space .order-progress { position: static; display: block; padding: 0; border: 0; background: none; box-shadow: none; }
+  .order-space .order-progress-head { display: none; }
+  .order-space .order-progress > .banner { position: absolute; z-index: 4; top: 290px; left: 22px; width: min(420px, 30%); }
+
+  .order-space .stage-panel {
+    position: absolute; z-index: 3; top: 18px; right: 22px; max-height: calc(100% - 150px); width: min(590px, 50%);
+    overflow: auto; overscroll-behavior: contain; padding: 22px 24px;
+    border: 1px solid var(--material-edge); border-radius: 18px;
+    background: var(--glass); backdrop-filter: blur(22px) saturate(140%); box-shadow: var(--shadow-float);
+  }
+  .order-space .stage-panel:has(.flat-review) { width: min(800px, 64%); }
+  .order-space .stage-panel-head h3 { font: 600 24px/1.2 var(--font-display); letter-spacing: -.02em; margin-bottom: 6px; }
+
+  /* One thin line runs over the steps; the current one glows. */
+  .order-space .stage-tab::before, .order-space .stage-tab[aria-current="step"]::before {
+    content: ""; position: absolute; inset: -1px 16px auto; height: 3px; border-radius: 3px; background: var(--stage-tone); opacity: 1;
+  }
+  .order-space .stage-tab:is([data-stage-state="pending"], [data-stage-state="not_required"])::before { background: var(--color-border-strong); }
+  .order-space .stage-tab[aria-current="step"]::before { box-shadow: 0 0 14px 2px var(--stage-tone); }
+  .order-space .stage-tab-agent { display: none; }
+
+  .order-space .stage-strip { position: absolute; z-index: 3; left: 22px; right: 22px; bottom: 16px; gap: 10px; }
+  .order-space .stage-tab {
+    min-height: 92px; padding: 14px 16px 12px; border: 1px solid var(--material-edge); border-radius: 16px;
+    background: var(--glass); backdrop-filter: blur(22px) saturate(140%); box-shadow: var(--shadow-card);
+    transition: transform var(--spring), box-shadow var(--motion-fast);
+  }
+  .order-space .stage-tab:hover { transform: translateY(-3px); }
+  .order-space .stage-tab[aria-selected="true"] { background: var(--color-surface); box-shadow: var(--shadow-float); transform: translateY(-6px); }
+  .order-space .stage-tab-name { font: 600 17px/1.2 var(--font-display); }
+  .order-space .stage-state-pill { margin-top: auto; }
+}
+.order-place .floor-viewport { animation: order-place-appear 500ms ease-out; }
+@keyframes order-place-appear { from { opacity: 0; } }
+
+.floor-place-stem { fill: none; stroke: var(--color-accent); stroke-width: 2; }
+.floor-place-halo { fill: var(--color-accent); fill-opacity: .2; }
+.floor-place-dot { fill: var(--color-accent); stroke: #fff; stroke-width: 2.5; }
+.floor-place-tag { fill: var(--color-surface); stroke: var(--material-edge); filter: drop-shadow(0 4px 8px #142a5b2e); }
+.floor-place-name { fill: var(--color-text); font: 600 14px var(--font-sans); }

@@ -67,9 +67,9 @@ export function useFloorCamera(scene: RefObject<SVGSVGElement>, defaultView: Flo
     }
   }
 
-  function animate(next: FloorView) {
+  function animate(next: FloorView, duration = 220) {
     stopTransition();
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+    if (duration === 0 || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
       change(next);
       return;
     }
@@ -82,7 +82,7 @@ export function useFloorCamera(scene: RefObject<SVGSVGElement>, defaultView: Flo
     let start: number | undefined;
     function tick(now: number) {
       start ??= now;
-      const elapsed = Math.min(1, (now - start) / 220);
+      const elapsed = Math.min(1, (now - start) / duration);
       const fraction = 1 - (1 - elapsed) ** 3;
       const mix = (first: number, last: number) => first + (last - first) * fraction;
       latest.current = elapsed === 1 ? next : {
