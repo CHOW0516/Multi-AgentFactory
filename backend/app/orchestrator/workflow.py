@@ -770,26 +770,29 @@ async def recover_orphan(session, order, run, now):
     await fail(session, order, run, 'Rechecking lost its pending task. Retry the recorded step to continue.')
 
 
-async def tick(now=None):
-    now = now or datetime.now(UTC)
-    async with session_scope() as session:
-        run_ids = list(
-            await session.scalars(
-                select(WorkflowRun.order_id).where(
-                    WorkflowRun.attempts["task"].as_string().is_not(None)
-                    | WorkflowRun.state.in_(
-                        ("MATERIALS_WAITING", "WAITING_APPROVAL", "REPLY_DRAFTED", "CUSTOMER_REPLIED",
-                         "IN_PRODUCTION", "RECHECKING", *RETIRED_STATES)
-                    )
-                    | ((WorkflowRun.state == "EXTRACTED")
-                       & WorkflowRun.attempts["po_review_complete"].as_boolean().is_(True))
-                    | ((WorkflowRun.state == "DESIGNING")
-                       & ((WorkflowRun.next_timeout_at <= now)
-                          | WorkflowRun.attempts["drawing_recovery_checked"].as_boolean().is_(None)))
-                )
-            )
+def watched_runs(now):
+    """Runs that tick() may have to move on."""
+    return (
+        WorkflowRun.attempts["task"].as_string().is_not(None)
+        | WorkflowRun.state.in_(
+            ("MATERIALS_WAITING", "WAITING_APPROVAL", "REPLY_DRAFTED", "CUSTOMER_REPLIED",
+             "IN_PRODUCTION", "RECHECKING", *RETIRED_STATES)
         )
-    for order_id in run_ids:
+        | ((WorkflowRun.state == "EXTRACTED")
+           & WorkflowRun.attempts["po_review_complete"].as_boolean().is_(True))
+        | ((WorkflowRun.state == "DESIGNING")
+           & ((WorkflowRun.next_timeout_at <= now)
+              | WorkflowRun.attempts["drawing_recovery_checked"].as_boolean().is_(None)))
+    )
+
+
+async def tick(now=None, order_ids=None):
+    """Move active orders on: every one, or only `order_ids`."""
+    now = now or datetime.now(UTC)
+    if order_ids is None:
+        async with session_scope() as session:
+            order_ids = list(await session.scalars(select(WorkflowRun.order_id).where(watched_runs(now))))
+    for order_id in order_ids:
         async with session_scope() as session:
             order = await lock_order(session, order_id)
             if order is None:
