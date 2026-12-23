@@ -32,6 +32,8 @@ const FRONT_ANGLE = { aside: 15 * RADIANS, up: 11 * RADIANS, overLowWall: 30 * R
 const OPENING_SECONDS = 2.1;
 const MACHINE_HEIGHT = 1.15;
 const WALL_HEIGHT = 1.75;
+const EYE_HEIGHT = 0.68; // what the camera looks at in front of a machine
+const LOW_WALL_SIGHT = 0.6;
 const ARM_LENGTH = 1.1; // anything nearer than this in front of a machine is in the way
 const CALM_FRAME = 31; // ms between pictures while only machines and vehicles move
 const SLOW_FRAME = 70; // ms, a computer that needs longer gets a lighter picture
@@ -166,10 +168,12 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     const [eyeX, eyeZ] = [centre.x + Math.sin(around) * distance, centre.z + Math.cos(around) * distance];
     // With a wall in between, look over it: the two far walls are tall, the two near ones low.
     const behindTallWall = size && (eyeX < size.left || eyeZ < size.back);
-    const behindLowWall = size && (eyeX > size.right || eyeZ > size.front);
+    // The low walls are in the way only close to the machine: further off, the line from the eye to its foot passes above them.
+    const wallShare = size ? Math.min(1, ...[(size.right - centre.x) / (eyeX - centre.x), (size.front - centre.z) / (eyeZ - centre.z)].filter((share) => share > 0)) : 1;
+    const behindLowWall = wallShare * (EYE_HEIGHT + Math.sin(FRONT_ANGLE.up) * distance) < LOW_WALL_SIGHT;
     const up = behindTallWall ? Math.asin(Math.min(0.9, WALL_HEIGHT / distance)) : behindLowWall ? FRONT_ANGLE.overLowWall : FRONT_ANGLE.up;
     return {
-      around: shortWay(around), up, distance, x: centre.x, y: 0.68, z: centre.z, lens: FRONT_LENS,
+      around: shortWay(around), up, distance, x: centre.x, y: EYE_HEIGHT, z: centre.z, lens: FRONT_LENS,
     };
   }
 
