@@ -1,12 +1,16 @@
 // Keeps the installed app on the newest screens. The server hosts the latest build at /app/
 // (redeployed on every merge). Once a minute we compare the server's build id with ours; when it
 // differs, we move to the server's screens as soon as the user has been idle for a minute and is
-// not typing, keeping the current page.
+// not typing, keeping the current page. When nobody is logged in there is no work to lose, so we
+// move after only a few quiet seconds, even with the cursor in the password box.
 
 import { API_BASE_URL, USE_MOCKS } from "../api/client";
+import { useAuthStore } from "./auth-store";
 
-const CHECK_EVERY_MS = 60_000;
+const TICK_MS = 5_000;
+const ASK_SERVER_EVERY_MS = 60_000;
 const IDLE_BEFORE_REFRESH_MS = 60_000;
+const IDLE_BEFORE_REFRESH_LOGGED_OUT_MS = 5_000;
 
 async function readBuildId(url: string): Promise<string | null> {
   try {
@@ -34,15 +38,20 @@ export function startUiUpdateChecks(): void {
 
   let ownBuildId: string | null = null;
   let newerBuildReady = false;
+  let lastAskedAt = 0;
   const check = async () => {
-    if (!newerBuildReady) {
+    if (!newerBuildReady && Date.now() - lastAskedAt >= ASK_SERVER_EVERY_MS) {
+      lastAskedAt = Date.now();
       ownBuildId ??= await readBuildId("./version.json");
       const serverBuildId = await readBuildId(`${serverUiUrl}version.json`);
       newerBuildReady = Boolean(ownBuildId && serverBuildId && serverBuildId !== ownBuildId);
     }
-    if (newerBuildReady && Date.now() - lastActivityAt >= IDLE_BEFORE_REFRESH_MS && !isTyping()) {
-      window.location.href = `${serverUiUrl}index.html${window.location.hash}`;
-    }
+    if (!newerBuildReady) return;
+    const auth = useAuthStore.getState();
+    const loggedOut = auth.ready && !auth.token;
+    const idleFor = Date.now() - lastActivityAt;
+    const safeToMove = loggedOut ? idleFor >= IDLE_BEFORE_REFRESH_LOGGED_OUT_MS : idleFor >= IDLE_BEFORE_REFRESH_MS && !isTyping();
+    if (safeToMove) window.location.href = `${serverUiUrl}index.html${window.location.hash}`;
   };
-  window.setInterval(() => { void check(); }, CHECK_EVERY_MS);
+  window.setInterval(() => { void check(); }, TICK_MS);
 }
