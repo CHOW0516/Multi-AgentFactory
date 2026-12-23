@@ -53,7 +53,7 @@ export interface ImpactedOrder { order_id: Uuid; order_number: string; old_finis
 export type PlanOptionType = "as_requested" | "delay" | "split" | "overtime" | "move_other_order" | "cheaper_energy";
 export interface DeliveryConfidence { chance_on_time: number | null; likely_date: IsoDate; safe_date: IsoDate; runs: number; low_history?: boolean }
 export interface PlanOptionOut { id: Uuid; option_type: PlanOptionType; finish_date: IsoDate; split_quantity_first: DecimalString | null; split_finish_date_first: IsoDate | null; overtime_hours: DecimalString; extra_cost: DecimalString; energy_kwh?: DecimalString | null; energy_cost?: DecimalString | null; margin: DecimalString | null; machine_load: Record<string, number> | null; impacted_orders: ImpactedOrder[]; explanation: string | null; is_recommended: boolean; status: string; confidence?: DeliveryConfidence | null }
-export interface MaterialNeed { material_id: Uuid; material_code: string; material_name: string; unit: string; needed: DecimalString; available: DecimalString; held: DecimalString; short: DecimalString; arrives: IsoDate | null; last_counted_at: IsoDateTime | null }
+export interface MaterialNeed { material_id: Uuid; material_code: string; material_name: string; unit: string; needed: DecimalString; available: DecimalString; held: DecimalString; short: DecimalString; on_the_way?: DecimalString; arrives: IsoDate | null; last_counted_at: IsoDateTime | null }
 export interface MaterialStatusOut { material_ready_date: IsoDate | null; hold_expires_at: IsoDateTime | null; needs: MaterialNeed[]; data_warnings: string[]; predicted_finish_date?: IsoDate | null; predicted_late?: boolean }
 export interface CustomerMessageOut { id: Uuid; order_id: Uuid; plan_option_id: Uuid | null; subject: string; draft_text: string; status: "draft" | "sent_by_sales" | "sent_by_gmail"; sent_at: IsoDateTime | null; send_to?: string | null; can_send_by_gmail?: boolean; requires_gmail?: boolean }
 
@@ -314,7 +314,7 @@ export type StageState = "pending" | "active" | "done" | "waiting" | "blocked" |
 export type StageAgent = "order" | "material" | "planning" | "plc";
 export type BlockerCode =
   | "design_review" | "schedule_prerequisite" | "design_reuse_review"
-  | "sender_review" | "fields_need_review" | "material_shortage" | "material_arrival_unknown" | "hold_expired"
+  | "sender_review" | "fields_need_review" | "material_shortage" | "material_on_the_way" | "material_arrival_unknown" | "hold_expired"
   | "reservation_incomplete" | "stock_restored_plan_outdated" | "no_plan_options" | "plan_review_waiting"
   | "replanning" | "customer_answer_waiting" | "customer_reply_needs_review" | "reply_draft_unsent"
   | "background_processing" | "worker_timeout" | "workflow_failed" | "workflow_inconsistent";

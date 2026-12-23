@@ -332,6 +332,7 @@ class MaterialNeed(ApiModel):
     available: Decimal
     held: Decimal
     short: Decimal
+    on_the_way: Decimal = Decimal(0)  # part of the shortage that purchases sent for this order will cover
     arrives: date | None
     last_counted_at: datetime | None
 
@@ -945,7 +946,7 @@ class CustomerReplyHandleIn(BaseModel):
 StageKey = Literal["po_review", "designing", "materials", "schedule", "production"]
 StageState = Literal["pending", "active", "done", "waiting", "blocked", "failed", "not_required"]
 BlockerCode = Literal[
-    "sender_review", "fields_need_review", "material_shortage", "material_arrival_unknown", "hold_expired",
+    "sender_review", "fields_need_review", "material_shortage", "material_on_the_way", "material_arrival_unknown", "hold_expired",
     "reservation_incomplete", "stock_restored_plan_outdated", "no_plan_options", "plan_review_waiting",
     "replanning", "customer_answer_waiting", "customer_reply_needs_review", "reply_draft_unsent",
     "background_processing", "worker_timeout", "workflow_failed", "workflow_inconsistent",

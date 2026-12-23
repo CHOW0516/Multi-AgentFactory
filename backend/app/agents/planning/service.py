@@ -835,7 +835,7 @@ async def replan_for_machine(
         res = await plan_order(
             session,
             order_id,
-            report.ready_date,
+            report.start_date,
             outage=payload,
             extra_blocked=dict(reserved_windows) if reserved_windows else None,
         )

@@ -163,7 +163,7 @@ async def recorded_updates(session, user, order, audits, approvals):
                     updates.setdefault("dfm_drawing_needed", workflow_update(
                         row, "dfm_drawing_needed", reason=drawing_issue(run_meta)
                     ))
-            if state == "MATERIAL_CHECKED":
+            if state == "MATERIAL_CHECKED" and not after.get("waits_for_material"):
                 updates.setdefault("materials_ready", workflow_update(row, "materials_ready"))
                 shortages = []
             if state in STATE_EVENTS and state != previous:

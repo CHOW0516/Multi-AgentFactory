@@ -2,6 +2,7 @@
 // Reuses ApprovalPackView pieces and existing /approvals/:id + /decision endpoints.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type { ActionOut, ApprovalDecisionIn, ApprovalPack, HuddleOut, MachineOut } from "../../api/types";
 import { HuddleCard } from "../../components/AgentHuddle";
@@ -85,6 +86,8 @@ export function SchedulePlanReview({
           const recommended = pack.plan_options.find((option) => option.is_recommended) ?? pack.plan_options[0];
           const gantt = pack.gantt_slots.length > 0 ? packGantt(pack, machinesQuery.data ?? []) : null;
           const waiting = pack.status === "waiting";
+          const short = pack.material.needs.filter((need) => Number(need.short) > 0);
+          const notOrdered = short.filter((need) => Number(need.short) > Number(need.on_the_way ?? 0));
           const optionName = (optionId: string) => {
             const option = pack.plan_options.find((entry) => entry.id === optionId);
             return option ? OPTION_TITLES[option.option_type] ?? nameLabel(option.option_type) : undefined;
@@ -95,7 +98,22 @@ export function SchedulePlanReview({
               {pack.what_changed && pack.what_changed.length > 0 ? (
                 <div className="banner" data-testid="approval-what-changed" role="status">
                   <strong>{t("What changed since the last plan")}</strong>
-                  <ul>{pack.what_changed.map((change) => <li key={change}>{change}</li>)}</ul>
+                  <ul>{pack.what_changed.map((change) => <li key={change}>{serverText(change)}</li>)}</ul>
+                </div>
+              ) : null}
+              {waiting && short.length > 0 ? (
+                <div className={`banner stack${notOrdered.length > 0 ? " banner-warning" : ""}`} data-testid="approval-incoming-material" role="status">
+                  <strong>{t("This plan waits for material")}</strong>
+                  <ul>{short.map((need) => {
+                    const values = { quantity: `${formatNumber(need.short)} ${need.unit}`, material: need.material_code, date: formatDate(need.arrives) };
+                    return <li key={need.material_id}>{notOrdered.includes(need)
+                      ? t("{quantity} of {material}: the purchase is not sent yet. If it is sent today, it should arrive on {date}.", values)
+                      : t("{quantity} of {material}: the purchase is sent and should arrive on {date}.", values)}</li>;
+                  })}</ul>
+                  {notOrdered.length > 0 ? (
+                    <p>{t("Approve opens after the store sends the purchase to the supplier and enters its arrival date.")}{" "}
+                      <Link to="/materials?tab=shortages">{t("Open Materials")}</Link></p>
+                  ) : null}
                 </div>
               ) : null}
               {!waiting ? (
