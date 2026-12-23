@@ -198,7 +198,5 @@ export function machineState(machine: FloorMachine, [width, depth]: [number, num
   box(state, [left, back, 0.2], [bayWidth, bayDepth, 0.3], bayPaint);
   for (const y of [back, back + bayDepth - 2.4]) box(state, [left, y, 0.4], [bayWidth, 2.4, 0.3], paints.yellow);
   for (const x of [left, left + bayWidth - 2.4]) box(state, [x, back, 0.4], [2.4, bayDepth, 0.3], paints.yellow);
-  const result = joined(state);
-  result.userData.bayPaint = bayPaint; // its light breathes while the machine runs
-  return result;
+  return joined(state);
 }

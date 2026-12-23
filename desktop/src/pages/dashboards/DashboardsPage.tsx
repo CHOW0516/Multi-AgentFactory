@@ -12,7 +12,6 @@ import { AiImpactCard } from "./AiImpactCard";
 import { ChartCard, type ChartDefinition } from "./ChartCard";
 import { OnTimePicture } from "./OnTimePicture";
 import { NeedsAttention } from "./NeedsAttention";
-import { FactoryEngine } from "./FactoryEngine";
 import { OperationalSnapshot } from "./OperationalSnapshot";
 import { Icon } from "../../shell/icons";
 import { useText } from "../../i18n/locale";
@@ -165,8 +164,6 @@ export function DashboardsPage() {
           }}
         </QueryState>
       )}
-
-      <FactoryEngine />
 
       {/* Tier 2 — Operational Triage Queue + Live Snapshot Bento Grid */}
       <div className="dashboard-today">

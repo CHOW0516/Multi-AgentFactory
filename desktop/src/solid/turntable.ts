@@ -8,10 +8,8 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { discard } from "./shapes";
 
 const SPIN_SPEED = 1.5; // radians a second while pressed and held still
-const CLOSER = 1.5; // how much larger most objects get under the pointer
+const CLOSER = 1.5; // how much larger the picture gets under the pointer
 const DRAG_START = 4; // px, a press that moves less than this is held still
-const OWN_MOTION_FRAME = 31; // ms between pictures while only the object's own parts move
-const SLOW_FRAME = 90; // ms, a computer that keeps needing longer shows the object standing still
 const FULL_TURN = Math.PI * 2;
 
 export interface SolidItem {
@@ -22,12 +20,6 @@ export interface SolidItem {
   ground: [number, number];
   /** 1 fits an object about 4 wide; a wider one needs more. */
   distance?: number;
-  /** How far to the left the camera stands. A long object is seen more from the front, so its far end stays readable. */
-  aside?: number;
-  /** How much larger it gets under the pointer. A wide object that must stay readable as a whole does not grow. */
-  closer?: number;
-  /** Moves its parts by themselves, for as long as it is on the screen. */
-  move?: (seconds: number) => void;
 }
 
 export interface Turntable {
@@ -58,7 +50,6 @@ export function createTurntable(canvas: HTMLCanvasElement): Turntable {
   renderer.toneMapping = NeutralToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = VSMShadowMap;
-  renderer.shadowMap.autoUpdate = false;
 
   const scene = new Scene();
   const surroundings = new PMREMGenerator(renderer);
@@ -86,7 +77,6 @@ export function createTurntable(canvas: HTMLCanvasElement): Turntable {
   let [width, height] = [1, 1];
   let zoom = 1;
   let zoomGoal = 1;
-  let closer = CLOSER;
   let pointer = { across: 0.5, down: 0.5 }; // where the pointer is, as a share of the picture
   let look = { ...pointer };
   let spin = 0; // speed in radians a second
@@ -94,11 +84,6 @@ export function createTurntable(canvas: HTMLCanvasElement): Turntable {
   let inside = false;
   let frame = 0;
   let previousTime = 0;
-  let move: SolidItem["move"];
-  let moved = 0; // seconds of the object's own motion
-  let onScreen = false;
-  let atRest = false;
-  let slowPictures = 0;
 
   function draw() {
     // Keeps the place under the pointer still while everything around it grows.
@@ -108,14 +93,6 @@ export function createTurntable(canvas: HTMLCanvasElement): Turntable {
   }
 
   function step(time: number) {
-    const lively = Boolean(move) && onScreen && !still.matches && slowPictures < 20;
-    const sincePrevious = time - previousTime;
-    if (lively && atRest && sincePrevious < OWN_MOTION_FRAME) { frame = requestAnimationFrame(step); return; }
-    if (lively) {
-      slowPictures = sincePrevious > SLOW_FRAME ? slowPictures + 1 : Math.max(0, slowPictures - 1);
-      moved += Math.min(0.1, sincePrevious / 1000);
-      move?.(moved);
-    }
     const seconds = Math.min(0.05, (time - previousTime) / 1000);
     previousTime = time;
     const ease = 1 - Math.exp(-seconds * 9);
@@ -134,11 +111,8 @@ export function createTurntable(canvas: HTMLCanvasElement): Turntable {
     const settled = !press && Math.abs(spin) < 0.01 && Math.abs(zoomGoal - zoom) < 0.002
       && Math.abs(pointer.across - look.across) + Math.abs(pointer.down - look.down) < 0.002
       && (inside || Math.abs(awayFromFront) < 0.002);
-    // Its own moving parts leave no shadow, so the shadows only change while the whole object turns.
-    renderer.shadowMap.needsUpdate = !settled;
     draw();
-    atRest = settled;
-    frame = settled && !lively ? 0 : requestAnimationFrame(step);
+    frame = settled ? 0 : requestAnimationFrame(step);
   }
 
   function wake() {
@@ -161,7 +135,7 @@ export function createTurntable(canvas: HTMLCanvasElement): Turntable {
   listen("pointerenter", (event) => {
     if (event.pointerType !== "mouse") return; // a finger has no hover
     inside = true;
-    zoomGoal = closer;
+    zoomGoal = CLOSER;
     follow(event);
     if (zoom < 1.05) look = { ...pointer };
     wake();
@@ -178,7 +152,7 @@ export function createTurntable(canvas: HTMLCanvasElement): Turntable {
       press.lastAt = event.timeStamp;
     } else {
       follow(event);
-      if (inside) zoomGoal = closer;
+      if (inside) zoomGoal = CLOSER;
     }
     wake();
   });
@@ -228,15 +202,9 @@ export function createTurntable(canvas: HTMLCanvasElement): Turntable {
     // A narrow picture steps back, so the object is never cut off at the sides.
     camera.fov = camera.aspect < 1.15 ? 24 * (1.15 / camera.aspect) : 24;
     camera.updateProjectionMatrix();
-    renderer.shadowMap.needsUpdate = true;
     draw();
   });
   resize.observe(canvas);
-  const sight = new IntersectionObserver(([entry]) => {
-    onScreen = entry.isIntersecting;
-    if (onScreen && move) wake();
-  });
-  sight.observe(canvas);
 
   function clearPlate() {
     for (const child of [...plate.children]) {
@@ -246,25 +214,19 @@ export function createTurntable(canvas: HTMLCanvasElement): Turntable {
   }
 
   return {
-    show({ object, middle, ground, distance = 1, aside = 4, move: ownMotion, closer: ownCloser = CLOSER }) {
+    show({ object, middle, ground, distance = 1 }) {
       clearPlate();
-      move = ownMotion;
-      closer = ownCloser;
-      move?.(moved);
-      renderer.shadowMap.needsUpdate = true;
       plate.rotation.y = 0;
       spin = 0;
       plate.add(object, softShadow(...ground));
-      camera.position.set(-aside * distance, 3.6 * distance, 10.5 * distance);
+      camera.position.set(-4 * distance, 3.6 * distance, 10.5 * distance);
       camera.lookAt(0, middle, 0);
       draw();
-      if (move) wake();
     },
     destroy() {
       cancelAnimationFrame(frame);
       listening.abort();
       resize.disconnect();
-      sight.disconnect();
       clearPlate();
       scene.environment?.dispose();
       renderer.dispose();

@@ -15,6 +15,7 @@ import "./agent-map.css";
 import { AgentDrawer } from "./AgentDrawer";
 import { HuddlePanel } from "./HuddlePanel";
 import { MapScene, type ReplayMotion } from "./MapScene";
+import { AgentWorldScene } from "./world/AgentWorldScene";
 import {
   createTrafficBuffer, currentActivity, ingestTraffic, pendingTasks, replayPlan, snapshotTraffic, TRAFFIC_FLUSH_MS,
   type Message, type Selection, type TrafficBuffer, type TrafficSnapshot,
@@ -163,7 +164,9 @@ export function AgentMap() {
   const hoverCloseTimer = useRef<number | null>(null);
   const [focus, setFocus] = useState<Selection | null>(null);
   const [search, setSearch] = useState("");
-  const [rosterOpen, setRosterOpen] = useState(() => window.matchMedia?.("(min-width: 720px)")?.matches ?? true);
+  // Without 3D graphics the drawn map takes over. It shows less at a glance, so there the list starts open.
+  const [flat, setFlat] = useState(typeof WebGL2RenderingContext === "undefined");
+  const [rosterOpen, setRosterOpen] = useState(flat && (window.matchMedia?.("(min-width: 720px)")?.matches ?? true));
   const [hover, setHover] = useState<MapNode | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [order, setOrder] = useState("");
@@ -286,15 +289,17 @@ export function AgentMap() {
       ? formatDateTime(new Date(summary.dataUpdatedAt).toISOString())
       : t("Unknown");
 
-  return <section className="floor-workspace agent-workspace p5-page iso" data-theme={theme} data-inspecting={Boolean(selection) || undefined}
+  return <section className="floor-workspace agent-workspace p5-page iso" data-theme={theme} data-inspecting={Boolean(selection) || undefined} data-flat={flat || undefined}
     onKeyDown={(event) => {
       if (event.key === "Escape") {
         if (selection) { event.stopPropagation(); closeInspector(); }
         else if (hover) { event.stopPropagation(); cancelHoverClose(); setHover(null); }
       }
     }}>
-    <MapScene names={names} summaries={summaries} live={recent} replay={motion}
+    {flat ? <MapScene names={names} summaries={summaries} live={recent} replay={motion}
       onStation={onStation} onTool={onTool} onRail={onRail} focus={focus} selection={selection} hover={hover} onHover={handleHover} />
+      : <AgentWorldScene names={names} summaries={summaries} live={recent} replay={motion} onUnavailable={() => setFlat(true)}
+        onStation={onStation} onTool={onTool} onRail={onRail} focus={focus} selection={selection} hover={hover} onHover={handleHover} />}
     <header className="floor-overview">
       <h1>{t("Agent map")}</h1>
       <dl className="floor-metrics">

@@ -1,0 +1,35 @@
+/* The 3D Agent map: names float above the agents, panels keep to the edges. */
+.agent-world { position: absolute; inset: 0; outline: none; }
+.agent-world:focus-visible { box-shadow: inset 0 0 0 3px var(--color-focus); }
+.agent-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity 300ms; }
+.agent-labels[data-ready] { opacity: 1; }
+.agent-label {
+  position: absolute; top: 0; left: 0; display: grid; justify-items: center; gap: 1px; max-width: 176px; padding: 6px 12px 7px; border: 0; border-radius: 12px;
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent); box-shadow: var(--shadow-button); color: var(--color-text); font: inherit; pointer-events: auto; cursor: pointer;
+}
+.agent-label strong { display: flex; align-items: center; gap: 6px; font-size: var(--text-body); font-weight: var(--weight-semibold); white-space: nowrap; }
+.agent-label small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-caption); color: var(--color-text-muted); }
+.agent-label i { width: 7px; height: 7px; border-radius: 50%; background: var(--color-border-strong); }
+.agent-label[data-state="working"] i { background: var(--color-accent); }
+.agent-label[data-state="failed"] i { background: var(--color-danger); }
+.agent-label[data-state="failed"] small { color: var(--color-danger); }
+.agent-label[data-active] { z-index: 1; box-shadow: 0 0 0 2px var(--color-accent), var(--shadow-button); }
+.agent-label:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.agent-controls { bottom: auto; top: var(--floor-inset); }
+.floor-workspace[data-inspecting] .agent-controls { display: none; }
+
+/* One bar at the bottom: the replay, what the colours mean, and the list of agents. */
+.agent-workspace:not([data-flat]) .agent-replay:not([open]) { width: auto; }
+/* The talk of a huddle scrolls in a low box, so the map stays in view while it plays. */
+.agent-workspace:not([data-flat]) .huddle-bubbles { max-height: 58px; }
+.agent-workspace:not([data-flat]) .floor-guide { right: calc(var(--floor-inset) * 2 + 200px); left: auto; bottom: var(--floor-inset); display: flex; align-items: center; min-height: 41px; }
+.agent-workspace:not([data-flat]) .floor-guide-title { display: none; }
+.agent-workspace:not([data-flat]) .floor-roster { bottom: var(--floor-inset); }
+.agent-workspace:not([data-flat]) .floor-roster:not(:has(.floor-roster-list)) { width: 200px; padding: 2px 6px; }
+.agent-workspace:not([data-flat]) .agent-ownership-key { border-top-style: dotted; border-top-width: 3px; border-color: #a9b7ca; }
+.agent-workspace:not([data-flat]):has(.agent-replay[open], .floor-roster-list) .floor-guide, .agent-workspace[data-inspecting]:not([data-flat]) .floor-guide { display: none; }
+/* The preview opens on the other side of the map, so it never covers the agent under the pointer. */
+.agent-workspace:not([data-flat]) .agent-preview-card { top: calc(var(--floor-inset) + 50px); right: var(--floor-inset); }
+.agent-workspace:not([data-flat]) .agent-preview-card:is([data-node="planning"], [data-node="line_simulator"], [data-node="plc"], [data-node="monitoring"], [data-node="maintenance"]) {
+  top: calc(var(--floor-inset) + 116px); right: auto; left: var(--floor-inset);
+}
