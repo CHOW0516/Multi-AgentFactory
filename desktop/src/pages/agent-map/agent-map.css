@@ -17,7 +17,6 @@
 
 /* Grouped hierarchy bays & restrained ownership connectors (distinct from elevated message traffic rails) */
 .agent-bay { stroke-width: 1px; }
-.agent-bay-external { stroke-dasharray: 5 4; stroke-opacity: .65; fill: color-mix(in srgb, var(--color-text-muted) 6%, transparent); }
 .agent-bay-label {
   fill: var(--color-text-muted);
   font: 620 9px var(--font-mono);
@@ -58,11 +57,6 @@
 /* Roster indentation for logical hierarchy */
 .agent-workspace .floor-roster-list li[data-indent="1"] { padding-left: 10px; }
 .agent-workspace .floor-roster-list li[data-indent="2"] { padding-left: 22px; }
-.agent-workspace .floor-roster-list li[data-external="true"] {
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px dashed var(--color-border);
-}
 
 /* Persistent, hoverable non-modal preview card — positioned top-right clear of bottom replay & legend */
 .agent-preview-card {

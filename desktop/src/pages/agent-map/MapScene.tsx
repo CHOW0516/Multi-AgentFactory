@@ -51,15 +51,14 @@ function clearParcel(node: SVGPathElement) {
 
 const Ground = memo(function Ground({ names, art, activeNode }: { names: Station[]; art: MapArt; activeNode: MapNode | null }) {
   const { roomArt, ducts, railArt, bayPaths, ownershipPaths } = art;
-  const showDemo = names.includes("simulator");
   return (
     <g aria-hidden="true">
       <g dangerouslySetInnerHTML={{ __html: roomArt }} />
-      {bayPaths.filter((bay) => !bay.external || showDemo).map((bay) => {
+      {bayPaths.map((bay) => {
         const bayActive = activeNode !== null && bay.members.includes(activeNode);
         return (
-          <g key={bay.id} className="agent-bay-group" data-bay={bay.id} data-bay-active={bayActive || undefined} data-external={bay.external || undefined}>
-            <path className={bay.external ? "p5-bay agent-bay-external" : "p5-bay agent-bay"} d={bay.d} />
+          <g key={bay.id} className="agent-bay-group" data-bay={bay.id} data-bay-active={bayActive || undefined}>
+            <path className="p5-bay agent-bay" d={bay.d} />
             <text className="agent-bay-label" x={bay.labelAt[0]} y={bay.labelAt[1]}>{translate(bay.label)}</text>
           </g>
         );

@@ -42,13 +42,13 @@ const renderMap = (initialPath = "/agent-map") =>
   );
 
 describe("Agent Map hierarchy bays, tool node, and hover/focus preview card", () => {
-  it("renders grouped hierarchy bays, ownership connectors, Line simulator tool, and separate Demo data generator", async () => {
+  it("renders grouped hierarchy bays, ownership connectors, and Line simulator tool, without the demo data generator", async () => {
     const { container } = renderMap();
     await screen.findByRole("button", { name: "Planning station" });
     expect(await screen.findByRole("button", { name: "Line simulator tool" })).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Demo data generator station" })).toBeInTheDocument();
+    expect(screen.queryByText(/Demo data/)).not.toBeInTheDocument();
 
-    for (const bay of ["orchestrator", "order", "material", "planning", "plc", "demo"]) {
+    for (const bay of ["orchestrator", "order", "material", "planning", "plc"]) {
       expect(container.querySelector(`[data-bay="${bay}"]`)).not.toBeNull();
     }
     expect(container.querySelectorAll(".agent-ownership-line").length).toBeGreaterThanOrEqual(6);

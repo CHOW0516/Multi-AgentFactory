@@ -96,13 +96,6 @@ function toolbox(object: Group, { blue, steel, white, dark }: ReturnType<typeof 
   object.add(wrench);
 }
 
-function dataDrum(object: Group, { white, blue }: ReturnType<typeof materials>) {
-  for (const level of [0, 1, 2]) {
-    rod(object, 0.52, 0.3, [0, 0.17 + level * 0.38, 0], white);
-    if (level < 2) rod(object, 0.47, 0.08, [0, 0.36 + level * 0.38, 0], blue);
-  }
-}
-
 function smallLine(object: Group, { white, dark, steel, orange, blue }: ReturnType<typeof materials>) {
   for (const x of [-0.6, 0.6]) block(object, [0.09, 0.36, 0.42], [x, 0.18, 0], steel, 0.02);
   block(object, [1.62, 0.13, 0.5], [0, 0.42, 0], white, 0.05);
@@ -111,7 +104,7 @@ function smallLine(object: Group, { white, dark, steel, orange, blue }: ReturnTy
 }
 
 const builders: Record<Exclude<MapNode, "orchestrator">, (object: Group, paints: ReturnType<typeof materials>) => void> = {
-  order: paperStack, material: cartons, planning: planningBoard, plc: controlBox, monitoring: screens, maintenance: toolbox, simulator: dataDrum, line_simulator: smallLine,
+  order: paperStack, material: cartons, planning: planningBoard, plc: controlBox, monitoring: screens, maintenance: toolbox, line_simulator: smallLine,
 };
 
 export function agentModel(name: Exclude<MapNode, "orchestrator">): Group {

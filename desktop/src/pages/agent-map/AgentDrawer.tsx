@@ -65,7 +65,7 @@ export function AgentDrawer({ selection, live, onClose, onLocate }: { selection:
 
   return <Inspector
     title={`${stationArt[name].label}${station ? "" : " rail"}`}
-    code={name === "simulator" ? t("Demo mode") : parentLabel ? t("Part of {group}", { group: parentLabel }) : undefined}
+    code={parentLabel ? t("Part of {group}", { group: parentLabel }) : undefined}
     icon="agents"
     onLocate={onLocate}
     onClose={onClose}

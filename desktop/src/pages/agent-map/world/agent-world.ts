@@ -31,12 +31,12 @@ export interface AgentWorld {
 }
 
 export const places: Record<MapNode, [x: number, z: number]> = {
-  orchestrator: [0, 0.2], order: [-5.2, -2.9], material: [-6, 1], simulator: [-3, 4.2], planning: [4.6, -3.3], line_simulator: [8, -3.3],
+  orchestrator: [0, 0.2], order: [-5.3, -2.5], material: [-5.5, 2.9], planning: [4.6, -3.3], line_simulator: [8, -3.3],
   plc: [4.4, 0.6], monitoring: [8.2, 0.6], maintenance: [6.3, 4],
 };
 /** The way of the messages, from the orchestrator to each agent. */
 export const routes: Record<Station, [x: number, z: number][]> = {
-  order: [[-1, -0.3], [-2.8, -1.9]], material: [[-1.2, 0.4], [-3.4, 0.8]], simulator: [[-0.6, 1.2], [-1.6, 2.7]], planning: [[1, -0.5], [2.6, -2.3]],
+  order: [[-1, -0.3], [-2.8, -1.7]], material: [[-1, 0.8], [-2.9, 2.3]], planning: [[1, -0.5], [2.6, -2.3]],
   plc: [[1.2, 0.3], [2.7, 0.5]], monitoring: [[1.1, -0.1], [3.6, -1.2], [6.4, -0.9]], maintenance: [[0.8, 1], [2.1, 3.1], [4.1, 4]],
 };
 const messageColors: Record<ScheduledParcel["kind"], string> = { task: "#2f62e6", result: "#16a34a", event: "#d98a16", failed: "#e5383b" };
