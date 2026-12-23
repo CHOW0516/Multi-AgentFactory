@@ -8,8 +8,6 @@ import type { CartArrival, FocusRequest } from "../FloorScene";
 import { statusNames } from "../model";
 import type { CampusLayout, CampusView, Spot } from "./campus-view";
 
-let roofHasOpened = false; // the opening is played once each time the app starts
-
 export function FactoryCampus({ machines, layout, active, onInspect, onHover, arrival, focus, covered, onUnavailable }: {
   machines: FloorMachine[];
   layout?: CampusLayout;
@@ -60,8 +58,7 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
         onSpots: (spots) => { lastSpots.current = spots; placeLatest.current(); },
         onHover: (id) => latest.current.onHover(id),
         onPick: (id) => latest.current.onInspect(id),
-      }, roofHasOpened);
-      roofHasOpened = true;
+      }, false); // the roof opens and the camera flies in every time the floor is opened
       setView(current);
     }).catch(() => { if (!left) latest.current.onUnavailable(); });
     return () => {
