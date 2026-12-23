@@ -1,5 +1,5 @@
 // The factory floor in 3D. Every machine also has a button behind the picture, for the keyboard, screen readers and Ping.
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { FloorMachine } from "../../../api/types";
 import { useMotionVisibility } from "../../../figures/motion";
 import { useText } from "../../../i18n/locale";
@@ -7,6 +7,7 @@ import { useThemeStore } from "../../../theme/theme-store";
 import type { CartArrival, FocusRequest } from "../FloorScene";
 import { statusNames } from "../model";
 import type { CampusLayout, CampusView, Spot } from "./campus-view";
+import { buildCampus, keptCampus } from "./kept-campus";
 import { nameText } from "../../../i18n/names";
 
 export function FactoryCampus({ machines, layout, active, onInspect, onHover, arrival, focus, inspecting, onLeave, covered, visit, onUnavailable }: {
@@ -27,15 +28,16 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
 }) {
   const t = useText();
   const help = useId();
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const pictureRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const spotsRef = useRef<HTMLDivElement>(null);
   const latest = useRef({ onInspect, onHover, onUnavailable });
   latest.current = { onInspect, onHover, onUnavailable };
   const lastSpots = useRef(new Map<string, Spot>());
-  const playedVisit = useRef(visit);
+  const playedVisit = useRef(keptCampus() ? keptCampus()!.playedVisit : visit);
   const [view, setView] = useState<CampusView | null>(null);
   const [roofOpen, setRoofOpen] = useState(true);
-  const { visible, reduced } = useMotionVisibility(canvasRef);
+  const { visible, reduced } = useMotionVisibility(pictureRef);
   const dark = useThemeStore((state) => state.theme) === "dark";
 
   function placeSpots() {
@@ -56,25 +58,41 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
   const placeLatest = useRef(placeSpots);
   placeLatest.current = placeSpots;
 
-  useEffect(() => {
-    let current: CampusView | null = null;
+  useLayoutEffect(() => {
     let left = false;
-    import("./campus-view").then(({ createCampusView }) => {
-      if (left || !canvasRef.current) return;
-      current = createCampusView(canvasRef.current, {
-        onSpots: (spots) => { lastSpots.current = spots; placeLatest.current(); },
-        onHover: (id) => latest.current.onHover(id),
-        onPick: (id) => latest.current.onInspect(id),
-      }, playedVisit.current === null);
-      setView(current);
-    }).catch(() => { if (!left) latest.current.onUnavailable(); });
+    const handlers = {
+      onSpots: (spots: Map<string, Spot>) => { lastSpots.current = spots; placeLatest.current(); },
+      onHover: (id: string | null) => latest.current.onHover(id),
+      onPick: (id: string) => latest.current.onInspect(id),
+    };
+    const kept = keptCampus();
+    const canvas = kept?.canvas ?? document.createElement("canvas");
+    canvas.className = "campus-canvas floor-model";
+    canvas.tabIndex = 0;
+    canvas.setAttribute("role", "img");
+    canvasRef.current = canvas;
+    pictureRef.current!.append(canvas);
+    if (kept) {
+      kept.handlers = handlers;
+      setView(kept.view);
+    } else {
+      buildCampus(canvas, handlers, playedVisit.current, () => !left)
+        .then((campus) => { if (campus) setView(campus.view); })
+        .catch(() => { if (!left) latest.current.onUnavailable(); });
+    }
     return () => {
       left = true;
-      setView(null);
-      current?.destroy();
+      canvas.remove();
+      if (keptCampus()?.canvas === canvas) keptCampus()!.view.pause();
     };
   }, []);
 
+  useEffect(() => {
+    const canvas = canvasRef.current!;
+    canvas.setAttribute("aria-label", t("Interactive 3D factory floor"));
+    canvas.setAttribute("aria-describedby", help);
+    canvas.toggleAttribute("data-ready", Boolean(view));
+  }, [t, help, view]);
   useEffect(() => view?.setDark(dark), [view, dark]);
   useEffect(() => view?.setMotion(visible, reduced), [view, visible, reduced]);
   useEffect(() => view?.setCovered(covered.left, covered.right), [view, covered.left, covered.right]);
@@ -84,6 +102,7 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
     if (!view || visit === playedVisit.current) return;
     playedVisit.current = visit;
     if (visit === null) return;
+    keptCampus()!.playedVisit = visit;
     setRoofOpen(true);
     view.playOpening();
   }, [view, visit]);
@@ -98,8 +117,7 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
 
   return <>
     <span className="sr-only" id={help}>{t("Drag to orbit. Hold right click and drag to pan. Scroll or pinch to zoom. On the keyboard, use the arrows, plus, minus, and Home.")}</span>
-    <canvas ref={canvasRef} className="campus-canvas floor-model" tabIndex={0} role="img" data-ready={view ? "true" : undefined}
-      aria-label={t("Interactive 3D factory floor")} aria-describedby={help} />
+    <div ref={pictureRef} className="campus-picture" />
     <div ref={spotsRef} className="campus-spots">
       {machines.map((machine) => {
         const plc = machine.telemetry?.source === "plc" && machine.telemetry.state !== "none" ? machine.telemetry.state : null;

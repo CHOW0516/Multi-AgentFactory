@@ -1,5 +1,5 @@
 /* The 3D factory floor: the campus fills the page, one panel lists the machines. */
-.campus-canvas { position: absolute; inset: 0; }
+.campus-picture, .campus-canvas { position: absolute; inset: 0; }
 .campus-spots { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .campus-spot { position: absolute; top: 0; left: 0; padding: 0; border: 0; border-radius: 14px; background: none; pointer-events: none; }
 .campus-spot:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }

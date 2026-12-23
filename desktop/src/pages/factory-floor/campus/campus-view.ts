@@ -58,6 +58,8 @@ export interface CampusView {
   zoom: (ratio: number) => void;
   turn: (degrees: number, tilt?: number) => void;
   reset: () => void;
+  /** The page is closed but the factory is kept for the next visit. */
+  pause: () => void;
   destroy: () => void;
 }
 
@@ -337,7 +339,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     frame = 0;
     if (!shown) return;
     const sinceFrame = time - lastFrame;
-    const passed = Math.min(0.25, sinceFrame / 1000);
+    const passed = clamp(sinceFrame / 1000, 0, 0.25); // a frame can carry a time just before the wake that asked for it
     const moving = isMoving();
     const roofMoving = roofOpen !== roofGoal;
     const lively = !reduced && !tooSlow;
@@ -507,6 +509,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
 
   let firstSize = true;
   const resize = new ResizeObserver(([entry]) => {
+    if (!entry.contentRect.width || !entry.contentRect.height) return; // the page is closed
     width = Math.max(1, entry.contentRect.width);
     height = Math.max(1, entry.contentRect.height);
     renderer.setSize(width, height, false);
@@ -705,6 +708,16 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     zoom: (ratio) => zoomBy(ratio, undefined, 7),
     turn,
     reset,
+    pause() {
+      shown = false;
+      cancelAnimationFrame(frame);
+      frame = 0;
+      pointers.clear();
+      gesture = null;
+      canvas.style.cursor = "";
+      // The time away does not count as a slow picture, and each visit gets a new chance to move.
+      [lastPicture, slowPictures, tooSlow] = [0, 0, false];
+    },
     destroy() {
       cancelAnimationFrame(frame);
       listening.abort();
