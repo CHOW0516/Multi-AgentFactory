@@ -232,6 +232,7 @@ export function AgentMap() {
     requestAnimationFrame(() => {
       if (restoreFocus.current?.isConnected) restoreFocus.current.focus({ preventScroll: true });
       else document.querySelector<SVGSVGElement>(".agent-workspace .floor-model")?.focus({ preventScroll: true });
+      setHover(null); // the focus comes back, but its preview would cover other agents
     });
   };
   const onEnd = useCallback(() => setPlaying(false), []);

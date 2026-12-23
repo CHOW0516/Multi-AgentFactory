@@ -28,8 +28,5 @@
 .agent-workspace:not([data-flat]) .floor-roster:not(:has(.floor-roster-list)) { width: 200px; padding: 2px 6px; }
 .agent-workspace:not([data-flat]) .agent-ownership-key { border-top-style: dotted; border-top-width: 3px; border-color: #a9b7ca; }
 .agent-workspace:not([data-flat]):has(.agent-replay[open], .floor-roster-list) .floor-guide, .agent-workspace[data-inspecting]:not([data-flat]) .floor-guide { display: none; }
-/* The preview opens on the other side of the map, so it never covers the agent under the pointer. */
-.agent-workspace:not([data-flat]) .agent-preview-card { top: calc(var(--floor-inset) + 50px); right: var(--floor-inset); }
-.agent-workspace:not([data-flat]) .agent-preview-card:is([data-node="planning"], [data-node="line_simulator"], [data-node="plc"], [data-node="monitoring"], [data-node="maintenance"]) {
-  top: calc(var(--floor-inset) + 116px); right: auto; left: var(--floor-inset);
-}
+/* The preview opens on the free floor below the engine, so it covers no agent. */
+.agent-workspace:not([data-flat]) .agent-preview-card { top: auto; right: auto; bottom: calc(var(--floor-inset) + 54px); left: 22%; }

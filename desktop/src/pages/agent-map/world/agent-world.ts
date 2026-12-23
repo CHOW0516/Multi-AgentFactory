@@ -53,6 +53,7 @@ const LENS = 26;
 const NEAR_DISTANCE = 13;
 const FRAME = 31; // ms between pictures
 const SLOW_FRAME = 90;
+const SLOW_PICTURES = 20; // in a row
 const PARCELS = 48;
 const breathAt = (seconds: number) => (1 - Math.cos((seconds * Math.PI * 2) / BREATH_SECONDS)) / 2;
 
@@ -244,10 +245,9 @@ export function createAgentWorld(canvas: HTMLCanvasElement, names: Station[], ha
     const ease = 1 - Math.exp(-passed * 3);
     const own = standing.get("orchestrator")!;
     for (const [node, entry] of standing) {
-      const still = reduced || slowPictures >= 20;
-      entry.strength += (depthOfBreath[entry.state] - entry.strength) * (still ? 1 : ease);
-      entry.color.lerp(color.set(stateColors[entry.state]), still ? 1 : ease);
-      const breath = still ? 0.5 : breathAt(seconds - (node === "orchestrator" ? 0 : REACH_SECONDS));
+      entry.strength += (depthOfBreath[entry.state] - entry.strength) * (reduced ? 1 : ease);
+      entry.color.lerp(color.set(stateColors[entry.state]), reduced ? 1 : ease);
+      const breath = reduced ? 0.5 : breathAt(seconds - (node === "orchestrator" ? 0 : REACH_SECONDS));
       const full = breath * entry.strength;
       entry.lift.position.y = 0.14 + (node === "orchestrator" ? 0.05 : 0.24) * full;
       const failed = entry.state === "failed";
@@ -259,7 +259,7 @@ export function createAgentWorld(canvas: HTMLCanvasElement, names: Station[], ha
       entry.halo.scale.setScalar(0.84 + full * 0.36);
       const pipe = pipes.get(node as Station);
       if (pipe) {
-        const passing = still ? 0.5 : breathAt(seconds - REACH_SECONDS / 2);
+        const passing = reduced ? 0.5 : breathAt(seconds - REACH_SECONDS / 2);
         pipe.light.emissiveIntensity = 0.25 + passing * (0.35 + entry.strength * 0.6);
         pipe.light.opacity = 0.3 + passing * 0.6;
       }
@@ -272,7 +272,7 @@ export function createAgentWorld(canvas: HTMLCanvasElement, names: Station[], ha
     core.position.y = 0.3 + core.scale.y / 2;
     coreLight.emissiveIntensity = 0.35 + full * 0.9;
     const wave = waves.material.uniforms;
-    if (!reduced && slowPictures < 20) wave.breaths.value = seconds / BREATH_SECONDS;
+    if (!reduced) wave.breaths.value = seconds / BREATH_SECONDS;
     wave.strength.value = 0.6 + own.strength * 0.4;
   }
 
@@ -326,9 +326,13 @@ export function createAgentWorld(canvas: HTMLCanvasElement, names: Station[], ha
     const since = time - last;
     if (since < FRAME) { frame = requestAnimationFrame(step); return; }
     last = time;
-    if (since < 3000 && !reduced) slowPictures = since > SLOW_FRAME ? slowPictures + 1 : slowPictures < 20 ? Math.max(0, slowPictures - 1) : slowPictures;
+    // A slow computer gets a less sharp picture, but everything keeps moving
+    if (since < 3000 && !reduced && slowPictures < SLOW_PICTURES) {
+      slowPictures = since > SLOW_FRAME ? slowPictures + 1 : Math.max(0, slowPictures - 1);
+      if (slowPictures === SLOW_PICTURES) renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1));
+    }
     draw(Math.min(0.1, since / 1000));
-    // A slow computer keeps the messages but not the breathing. With reduced motion a picture is drawn only when something changes.
+    // With reduced motion a picture is drawn only when something changes.
     if (!reduced || journey) frame = requestAnimationFrame(step);
   }
   function wake() {

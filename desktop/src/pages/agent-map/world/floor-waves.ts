@@ -1,4 +1,4 @@
-// Soft waves in the floor of the Agent map. Every breath of the engine sends one out, and it fades before it reaches the edges.
+// Soft waves in the floor of the Agent map. The engine sends one out as it breathes in and one as it breathes out, and they fade before they reach the edges.
 import { Color, Mesh, PlaneGeometry, ShaderMaterial } from "three";
 
 const vertexShader = `
@@ -20,12 +20,13 @@ uniform float depth;
 varying vec2 spot;
 const float TURN = 6.2831853;
 const float WAVE_LENGTH = 3.0;
+const float WAVES_A_BREATH = 2.0;
 void main() {
   vec2 away = spot - centre;
   float angle = atan(away.y, away.x);
   float far = length(away);
   float bent = far + 0.16 * sin(angle * 2.0 + breaths * 0.9) + 0.07 * sin(angle * 5.0 - breaths * 0.6);
-  float slope = sin((bent / WAVE_LENGTH - breaths) * TURN);
+  float slope = sin((bent / WAVE_LENGTH - breaths * WAVES_A_BREATH) * TURN);
   float towardsLight = 0.72 + 0.28 * dot(away / max(far, 0.001), normalize(vec2(-0.6, 0.7)));
   float shade = slope * towardsLight;
   float fading = smoothstep(1.2, 2.8, far) * (1.0 - smoothstep(4.0, 15.0, far));
