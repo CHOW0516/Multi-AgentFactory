@@ -133,7 +133,7 @@ Events (published with `publish_event`):
 | P2 | `GET /orders/{id}/plan-options`, `GET /orders/{id}/material-status`, `GET /orders/{id}/customer-message`, `PATCH /orders/{id}/customer-message`, `POST /orders/{id}/customer-message/sent`, `POST /orders/{id}/customer-message/send` | approval pack and [reviewed replies](google-mail.md#order-reply-and-field-review-rollout) |
 | P2 | `GET /materials`, `GET /materials/{id}`, `POST /stock-movements`, `GET /stock-movements`, `GET /holds`, `GET /purchase-requests`, `POST /cycle-counts` | materials |
 | P2 | `GET/POST/PATCH /quotations`, `POST /quotations/{id}/check-date` | quotations + what-if |
-| P2 | `GET /schedule?from&to&machine_id`, `POST /plan/what-if` | schedule, what-if |
+| P2 | `GET /schedule?from&to&machine_id`, `POST /plan/what-if`, `POST /orders/{id}/what-if` (machine stop, rush order or overtime, for a plan waiting for approval; read only) | schedule, what-if |
 | P3 | `GET /approvals?status`, `GET /approvals/{id}` (full approval pack), `POST /approvals/{id}/decision` | approvals |
 | P3 | `POST /chat` (`{message, order_id?}` → streamed text) | orchestrator chat |
 | P3 | `GET /agents`, `GET /agents/{name}`, `GET /agents/{name}/messages`, `GET /orders/{id}/messages`, `GET /orders/{id}/timeline` | agent map + history |

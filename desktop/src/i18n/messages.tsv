@@ -1018,6 +1018,34 @@ No recent notifications or proposals.	暂无最近通知或提案。	Tiada pembe
 Start a new chat to ask about orders, machines, stock, or schedule.	开始新对话以询问订单、设备、库存或排产。	Mulakan sembang baharu untuk bertanya tentang pesanan, mesin, stok atau jadual.
 Recommended plan	推荐方案	Pelan disyorkan
 No recommended plan.	暂无推荐方案。	Tiada pelan disyorkan.
+What if?	如果……会怎样？	Bagaimana jika?
+Close What if?	关闭假设检查	Tutup semakan andaian
+Only a test: nothing is changed or booked. Other orders keep their booked machine times.	仅供测试：不会更改或预订任何内容。其他订单保留已预订的机器时间。	Ujian sahaja: tiada apa-apa diubah atau ditempah. Pesanan lain mengekalkan masa mesin yang telah ditempah.
+The dashed line is the due date, {date}.	虚线是交期 {date}。	Garis putus-putus ialah tarikh akhir, {date}.
+A machine stops	机器停机	Sebuah mesin berhenti
+Days stopped	停机天数	Bilangan hari berhenti
+If it stops	如果停机	Jika berhenti
+A rush order goes first	急单先做	Pesanan segera didahulukan
+After the rush order	急单之后	Selepas pesanan segera
+Choose a part	选择零件	Pilih komponen
+Use overtime to finish sooner by	用加班提前完成	Guna kerja lebih masa untuk siap lebih awal
+Days sooner	提前天数	Bilangan hari lebih awal
+With overtime	加班后	Dengan kerja lebih masa
+1 day	1 天	1 hari
+{count} days	{count} 天	{count} hari
+Check	检查	Semak
+No answer in time	未能及时得出结果	Tiada jawapan dalam masa yang ditetapkan
+Not possible	无法做到	Tidak boleh dicapai
+The planner ran out of time. Try again or choose fewer days.	排程器超时。请重试，或选择较少的天数。	Perancang kehabisan masa. Cuba lagi atau pilih bilangan hari yang lebih sedikit.
+Overtime cannot finish it that early.	即使加班也无法这么早完成。	Kerja lebih masa tidak dapat menyiapkannya seawal itu.
+No plan could be found for this case.	这种情况下找不到可行计划。	Tiada pelan ditemui untuk keadaan ini.
+Still on time	仍然准时	Masih tepat pada masa
+1 day late	延迟 1 天	Lewat 1 hari
+{count} days late	延迟 {count} 天	Lewat {count} hari
+Plan now	当前计划	Pelan semasa
+Overtime: {hours} hours.	加班：{hours} 小时。	Kerja lebih masa: {hours} jam.
+Cost: {cost}.	费用：{cost}。	Kos: {cost}.
+Set an overtime rate in Settings to see the cost.	在设置中填写加班费率后可查看费用。	Tetapkan kadar kerja lebih masa dalam Tetapan untuk melihat kos.
 Ask a question	提问	Tanya soalan
 Approve	批准	Luluskan
 One decision per order: approve the recommended plan, counter-offer, or reject with a reason.	每个订单一项决策：批准推荐方案、提出反报价或附原因拒绝。	Satu keputusan bagi setiap pesanan: luluskan pelan disyorkan, buat tawaran balas, atau tolak dengan sebab.

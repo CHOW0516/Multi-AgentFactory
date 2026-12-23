@@ -83,6 +83,11 @@ export interface CycleCountIn { material_id: Uuid; counted_quantity: DecimalStri
 export interface QuotationOut { id: Uuid; quote_number: string; customer_id: Uuid; part_id: Uuid; quantity: DecimalString; unit_price: DecimalString; quoted_due_date: IsoDate | null; status: string }
 export interface QuotationIn { customer_id: Uuid; part_id: Uuid; quantity: DecimalString | number; unit_price: DecimalString | number; quoted_due_date?: IsoDate | null }
 export interface WhatIfRequest { part_id: Uuid; quantity: DecimalString | number; due_date: IsoDate }
+export type OrderWhatIfRequest =
+  | { kind: "machine_stop"; machine_id: Uuid; days: number }
+  | { kind: "rush_order"; part_id: Uuid; quantity: DecimalString }
+  | { kind: "overtime"; days_sooner: number };
+export interface OrderWhatIfResult { plan_finish_date: IsoDate; due_date: IsoDate | null; new_finish_date: IsoDate | null; overtime_hours: DecimalString | null; overtime_cost: DecimalString | null; out_of_time: boolean }
 export interface WhatIfResult { can_meet_due_date: boolean; earliest_finish_date: IsoDate; material_ready_date: IsoDate; explanation: string | null; confidence?: DeliveryConfidence | null }
 export interface ScheduleSlotOut { id: Uuid; order_id: Uuid; order_number: string; machine_id: Uuid; routing_step: number; quantity: DecimalString; start_at: IsoDateTime; end_at: IsoDateTime; status: "tentative" | "locked" | "done"; is_overtime: boolean }
 export interface MaintenanceWindowOut { machine_id: Uuid; start_at: IsoDateTime; end_at: IsoDateTime | null; maintenance_type: "breakdown" | "planned"; note?: string | null }

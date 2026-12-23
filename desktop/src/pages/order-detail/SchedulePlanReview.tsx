@@ -15,6 +15,7 @@ import { useText } from "../../i18n/locale";
 import { Icon } from "../../shell/icons";
 import { OPTION_TITLES, packGantt, RecommendedPlanSummary } from "../approval-detail/ApprovalPackView";
 import { RejectDialog, type RejectReason } from "../approval-detail/RejectDialog";
+import { WhatIf } from "./WhatIf";
 
 export function SchedulePlanReview({
   approvalId,
@@ -35,6 +36,7 @@ export function SchedulePlanReview({
   const queryClient = useQueryClient();
   const openChat = useChatPanel((state) => state.openChat);
   const [rejectOpen, setRejectOpen] = useState(false);
+  const [whatIfOpen, setWhatIfOpen] = useState(false);
 
   const packQuery = useQuery({
     queryKey: ["approvals", "pack", approvalId],
@@ -172,12 +174,33 @@ export function SchedulePlanReview({
               </div>
 
               <section className="flat-well" aria-label={t("Recommended plan")}>
-                <h5 className="section-title">{t("Recommended plan")}</h5>
+                <div className="row" style={{ justifyContent: "space-between" }}>
+                  <h5 className="section-title">{t("Recommended plan")}</h5>
+                  {waiting && canApprove && recommended ? (
+                    <button
+                      type="button"
+                      className="button button-small"
+                      aria-expanded={whatIfOpen}
+                      aria-controls="what-if"
+                      onClick={() => setWhatIfOpen((open) => !open)}
+                    >
+                      {t(whatIfOpen ? "Close What if?" : "What if?")}
+                    </button>
+                  ) : null}
+                </div>
                 {recommended ? (
                   <PlanComparison orderNumber={pack.order_number} promisedDate={promisedDate} dueDate={pack.due_date} option={recommended} />
                 ) : null}
                 <RecommendedPlanSummary option={recommended} huddlePick={huddle?.picks[pack.order_id]} />
               </section>
+
+              {waiting && canApprove && recommended && whatIfOpen ? (
+                <WhatIf
+                  orderId={pack.order_id}
+                  dueDate={pack.due_date}
+                  machines={(machinesQuery.data ?? []).filter((machine) => machine.code in (recommended.machine_load ?? {}))}
+                />
+              ) : null}
 
               {huddle ? (
                 <section className="huddle-callout" aria-label={t("Agent huddle")}>
