@@ -68,7 +68,7 @@ export function OrderDetailPage() {
   const repliesQuery = useCustomerReplies(orderId, canSeePrices);
   const usersQuery = useQuery({ queryKey: ["users"], queryFn: () => apiFetch<UserOut[]>("/users"), enabled: canCheckFields, retry: false });
 
-  const { shownOrder, movingPanels } = useStepMove(orderQuery.data);
+  const { shownOrder, passingSteps } = useStepMove(orderQuery.data, searchParams.get("stage"));
 
   const refreshOrder = () => queryClient.invalidateQueries({ queryKey: ["orders", orderId] });
 
@@ -319,7 +319,6 @@ export function OrderDetailPage() {
         );
         return (
           <div className="stack order-page">
-            {movingPanels}
             <header className="order-head">
               <h1>{order.order_number}</h1>
               <dl>
@@ -345,6 +344,7 @@ export function OrderDetailPage() {
                 key={order.id}
                 order={order}
                 progress={order.progress}
+                passingSteps={passingSteps}
                 timeline={timelineQuery.data ?? []}
                 onOpenPlanReview={(approvalId) => setPlanReviewApprovalId(approvalId)}
                 onReviewReply={() => {
