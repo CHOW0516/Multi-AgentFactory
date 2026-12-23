@@ -120,7 +120,8 @@ async def test_oversized_bodies_are_refused_before_login(client):
     assert (await client.get("/api/health")).headers["x-content-type-options"] == "nosniff"
 
 
-async def test_upload_refuses_a_file_that_is_not_what_its_name_says(client, auth_headers, db_session):
+async def test_upload_refuses_a_file_that_is_not_what_its_name_says(client, auth_headers, db_session, monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "document_storage_path", str(tmp_path))
     bomb = io.BytesIO()
     with zipfile.ZipFile(bomb, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("[Content_Types].xml", "")
