@@ -1,6 +1,8 @@
+import { Link } from "react-router-dom";
 import { messageText } from "../../components/AgentBadge";
 import { formatDate, formatDateTime } from "../../components/format";
 import { useLocale, useText } from "../../i18n/locale";
+import { actionLabel } from "../notifications/NoticeCard";
 import type { POChatNotice, POChatUpdate } from "./threads";
 
 type WorkflowMessage = Pick<POChatUpdate, "kind" | "created_at" | "revision" | "reason" | "planned_start" | "recipient" | "shortages">;
@@ -20,6 +22,35 @@ const routineMessages: Record<string, string> = {
   production_completed: "Production is complete.",
 };
 
+/** The order step each message is about, so its button opens the page Ping talks about. */
+const messageStages: Record<string, string> = {
+  po_received: "po_review",
+  po_revision: "po_review",
+  po_fields_review: "po_review",
+  po_reviewed: "po_review",
+  previous_design_found: "designing",
+  previous_design_reused: "designing",
+  dfm_drawing_needed: "designing",
+  dfm_completed: "designing",
+  materials_ready: "materials",
+  materials_pending: "materials",
+  materials_shortage: "materials",
+  schedule_review: "schedule",
+  schedule_blocked: "schedule",
+  schedule_approved: "schedule",
+  schedule_email_sent: "schedule",
+  production_started: "production",
+  production_blocked: "production",
+  production_completed: "production",
+  behind_schedule: "production",
+  late_job_absorbed: "production",
+};
+
+function messageLink(kind: string, orderId?: string | null) {
+  const stage = messageStages[kind];
+  return orderId && stage ? `/orders/${orderId}?stage=${stage}` : null;
+}
+
 function reasonText(value?: string | null) {
   return value?.trim().replace(/[.!?]+$/, "");
 }
@@ -29,11 +60,17 @@ function shortfallDetails(details?: string | null) {
     .map(([, material, quantity, unit]) => ({ material, quantity, unit: unit.trim() }));
 }
 
-function PingEventMessage({ text, timestamp }: { text: string; timestamp: string }) {
+function PingEventMessage({ text, timestamp, link, onNavigate }: {
+  text: string; timestamp: string; link: string | null; onNavigate?: () => void;
+}) {
+  const t = useText();
   const timezone = useLocale((state) => state.timezone);
   return <article className="chat-bubble chat-reply chat-workflow-message" aria-label="Ping">
     <div>{text}</div>
-    <time className="small muted" dateTime={timestamp}>{formatDateTime(timestamp, timezone)}</time>
+    <footer className="chat-workflow-footer">
+      <time className="small muted" dateTime={timestamp}>{formatDateTime(timestamp, timezone)}</time>
+      {link && <Link className="button button-small" to={link} onClick={onNavigate}>{t(actionLabel(link, "Update"))}</Link>}
+    </footer>
   </article>;
 }
 
@@ -80,17 +117,24 @@ export function workflowText(update: WorkflowMessage, t: ReturnType<typeof useTe
   }
 }
 
-export function WorkflowUpdate({ update }: { update: WorkflowMessage }) {
+export function WorkflowUpdate({ update, orderId, onNavigate }: {
+  update: WorkflowMessage; orderId?: string | null; onNavigate?: () => void;
+}) {
   const t = useText();
   const text = workflowText(update, t);
-  return text ? <PingEventMessage text={text} timestamp={update.created_at} /> : null;
+  return text ? <PingEventMessage text={text} timestamp={update.created_at}
+    link={messageLink(update.kind, orderId)} onNavigate={onNavigate} /> : null;
 }
 
-export function orderNoticeText(notice: POChatNotice, t: ReturnType<typeof useText>) {
-  const kind = notice.workflow_code ?? ({
+function noticeMessageKind(notice: POChatNotice) {
+  return notice.workflow_code ?? ({
     po_receipt: "po_received", field_check: "po_fields_review", approval_created: "schedule_review",
     material_shortage: "materials_shortage", drawing_needed: "dfm_drawing_needed",
   } as Record<string, string>)[notice.kind] ?? notice.kind;
+}
+
+export function orderNoticeText(notice: POChatNotice, t: ReturnType<typeof useText>) {
+  const kind = noticeMessageKind(notice);
   const text = workflowText({
     kind, created_at: notice.created_at, reason: notice.timeline_detail ?? notice.body,
   }, t);
@@ -100,7 +144,10 @@ export function orderNoticeText(notice: POChatNotice, t: ReturnType<typeof useTe
   return body && body !== title ? `${title}\n${body}` : title;
 }
 
-export function OrderNotice({ notice }: { notice: POChatNotice }) {
+export function OrderNotice({ notice, orderId, onNavigate }: {
+  notice: POChatNotice; orderId?: string | null; onNavigate?: () => void;
+}) {
   const t = useText();
-  return <PingEventMessage text={orderNoticeText(notice, t)} timestamp={notice.created_at} />;
+  return <PingEventMessage text={orderNoticeText(notice, t)} timestamp={notice.created_at}
+    link={messageLink(noticeMessageKind(notice), orderId) ?? notice.link} onNavigate={onNavigate} />;
 }

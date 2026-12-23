@@ -216,11 +216,12 @@ function DesignForm({ orderId, initial, lines, editable, onDrawing }: {
   const machines = useQuery({ queryKey: ["machines"], queryFn: () => apiFetch<MachineOut[]>("/machines"), enabled: editable });
   const machineTypes = new Map<string, string[]>();
   for (const machine of machines.data ?? []) machineTypes.set(machine.machine_type, [...(machineTypes.get(machine.machine_type) ?? []), machine.code]);
+  const [editor] = useState(() => crypto.randomUUID()); // tells this window's saves from another window's
   // Drafts save themselves shortly after typing stops, so leaving the page loses nothing.
   const lastSaved = useRef(JSON.stringify(firstPlan));
   const autosave = useMutation({
     mutationFn: (draft: DesignPlan) => apiFetch<DesignPlan>(`/orders/${orderId}/design`, {
-      method: "PATCH", body: { ...draft, complete: false },
+      method: "PATCH", body: { ...draft, complete: false, editor },
     }),
     onSuccess: (record, draft) => {
       lastSaved.current = JSON.stringify(draft);
@@ -241,7 +242,7 @@ function DesignForm({ orderId, initial, lines, editable, onDrawing }: {
     []);
   const save = useMutation({
     mutationFn: (complete: boolean) => apiFetch<DesignPlan>(`/orders/${orderId}/design`, {
-      method: "PATCH", body: { ...plan, complete },
+      method: "PATCH", body: { ...plan, complete, editor },
     }),
     onSuccess: (record) => {
       lastSaved.current = JSON.stringify(record);

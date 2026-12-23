@@ -93,7 +93,8 @@ export function FactoryFloor() {
   const theme = useThemeStore((state) => state.theme);
   const page = useRef<HTMLElement>(null);
   const restoreFocus = useRef<HTMLElement | SVGElement | null>(null);
-  const floor = useQuery({ queryKey: floorKey, queryFn: ({ signal }) => apiFetch<FloorOut>("/floor", { signal }), refetchInterval: 30_000 });
+  const floor = useQuery({ queryKey: floorKey, queryFn: ({ signal }) => apiFetch<FloorOut>("/floor", { signal }), refetchInterval: 30_000,
+    gcTime: Infinity }); // kept like the 3D factory, so both are there at once after a long time on other pages
   const [selected, setSelected] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const panel = useRef<HTMLElement>(null);

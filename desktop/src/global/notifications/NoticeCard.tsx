@@ -33,11 +33,14 @@ export function noticeCategory(notice: Pick<NoticeData, "kind" | "link" | "sever
   return "Update";
 }
 
-function actionLabel(link: string, category: Category) {
+export function actionLabel(link: string, category: Category) {
   if (link.includes("guide=1")) return "Fix it";
   if (category === "Approval") return "Review";
   if (/^\/materials\b|[?&]stage=materials(?:&|$)/.test(link)) return "View Materials";
   if (/^\/schedule\b|[?&]stage=schedule(?:&|$)/.test(link)) return "View schedule";
+  if (/[?&]stage=production(?:&|$)/.test(link)) return "View Production";
+  if (/[?&]stage=designing(?:&|$)/.test(link)) return "Open DFM";
+  if (/[?&]stage=po_review(?:&|$)/.test(link)) return "View PO";
   if (link.startsWith("/orders/")) return "View order";
   return "Open";
 }

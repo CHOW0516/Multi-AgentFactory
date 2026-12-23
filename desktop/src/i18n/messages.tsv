@@ -2002,6 +2002,7 @@ Update	进展	Kemas kini
 View Materials	查看物料	Lihat Bahan
 View schedule	查看排程	Lihat jadual
 View order	查看订单	Lihat pesanan
+View PO	查看 PO	Lihat PO
 Mark as read	标为已读	Tandakan sebagai dibaca
 Decision for {order}	为 {order} 做决定	Keputusan untuk {order}
 Choose a conversation	选择会话	Pilih perbualan
@@ -2427,3 +2428,53 @@ This order took out {quantity} {unit}.	该订单已领出 {quantity} {unit}。	P
 Customer name	客户名称	Nama pelanggan
 Sent by sales	由销售发送	Dihantar oleh jualan
 Sent by gmail	通过 Gmail 发送	Dihantar melalui Gmail
+Watch the tutorial	观看教程	Tonton tutorial
+How the app works	应用使用教程	Cara aplikasi ini berfungsi
+The video could not be loaded. Check your connection and try again.	视频无法加载。请检查网络后重试。	Video tidak dapat dimuatkan. Semak sambungan anda dan cuba lagi.
+Play the video	播放视频	Mainkan video
+Tutorials	教程	Tutorial
+Short videos that show how to use the app.	用短视频了解如何使用本应用。	Video pendek yang menunjukkan cara menggunakan aplikasi.
+Follow one order from the customer's PO to production. About 2 minutes, no sound needed.	跟着一张订单，从客户的采购订单一直到生产。约 2 分钟，无需声音。	Ikuti satu pesanan daripada PO pelanggan hingga pengeluaran. Kira-kira 2 minit, tanpa bunyi.
+It finishes {count} day(s) later than the normal plan.	比正常方案晚 {count} 天完成。	Ia siap {count} hari lebih lewat daripada pelan biasa.
+It finishes {count} day(s) later than the normal plan, so it is offered but not recommended.	比正常方案晚 {count} 天完成，因此仅供选择，不作推荐。	Ia siap {count} hari lebih lewat daripada pelan biasa, jadi ia ditawarkan tetapi tidak disyorkan.
+Why Ping wants to order {quantity} {unit} of {code}	Ping 为什么要订购 {quantity} {unit} {code}	Sebab Ping mahu memesan {quantity} {unit} {code}
+Needed by {order}	{order} 需要	Diperlukan oleh {order}
+Usable	可用	Boleh guna
+Already ordered	已订购	Sudah dipesan
+To order	需订购	Perlu dipesan
+{quantity} {unit} reserved for other orders	{quantity} {unit} 已为其他订单预留	{quantity} {unit} disimpan untuk pesanan lain
+fastest, {days} days	最快，{days} 天	paling cepat, {days} hari
+Numbers from {date}, when Ping drafted this. Nothing is ordered until a person approves it.	数据为 {date} Ping 起草时的数字。经人工批准后才会下单。	Angka pada {date}, semasa Ping membuat draf ini. Tiada apa dipesan sehingga seseorang meluluskannya.
+Needs {needed}, has {usable}	需要 {needed}，可用 {usable}	Perlu {needed}, ada {usable}
+Minimum {needed}, has {usable}	最低 {needed}，可用 {usable}	Minimum {needed}, ada {usable}
+Orders finished by the planned date	按计划日期完成的订单	Pesanan siap mengikut tarikh dirancang
+Recommended plans that people approved	获人工批准的推荐方案	Pelan disyorkan yang diluluskan
+PO fields nobody had to correct	无需人工更正的采购单字段	Medan PO yang tidak perlu dibetulkan
+{right} of {total} in 90 days	90 天内 {total} 项中的 {right} 项	{right} daripada {total} dalam 90 hari
+No results yet	暂无结果	Belum ada keputusan
+{order} lost material it needs	{order} 失去了所需物料	{order} kehilangan bahan yang diperlukan
+Purchase drafted for low stock	已为低库存起草采购	Draf belian dibuat untuk stok rendah
+Short: {materials}.	短缺：{materials}。	Kurang: {materials}.
+Below minimum: {materials}.	低于最低库存：{materials}。	Di bawah minimum: {materials}.
+Short: {materials}. Ping drafted the purchase for approval. The new finish date is not known yet.	短缺：{materials}。Ping 已起草采购，等待批准。新的完成日期尚不清楚。	Kurang: {materials}. Ping telah membuat draf belian untuk kelulusan. Tarikh siap baharu belum diketahui.
+Short: {materials}. Ping drafted the purchase for approval. Planning expects it to finish on {finish}, later than the agreed {target}.	短缺：{materials}。Ping 已起草采购，等待批准。排程预计 {finish} 完成，晚于约定的 {target}。	Kurang: {materials}. Ping telah membuat draf belian untuk kelulusan. Perancangan menjangka ia siap pada {finish}, lewat daripada {target} yang dipersetujui.
+Short: {materials}. Ping drafted the purchase for approval. Planning expects it to finish on {finish}, still on time.	短缺：{materials}。Ping 已起草采购，等待批准。排程预计 {finish} 完成，仍然准时。	Kurang: {materials}. Ping telah membuat draf belian untuk kelulusan. Perancangan menjangka ia siap pada {finish}, masih tepat pada masa.
+Checking the finish date of {order} after a stock loss	库存减少后正在检查 {order} 的完成日期	Menyemak tarikh siap {order} selepas kehilangan stok
+The plan for {order} still holds	{order} 的计划仍然有效	Pelan untuk {order} masih sah
+New finish date estimated for {order}	已估算 {order} 的新完成日期	Tarikh siap baharu dianggarkan untuk {order}
+Checking the finish date	正在检查完成日期	Menyemak tarikh siap
+This plan waits for material	此计划在等待物料	Pelan ini menunggu bahan
+{quantity} of {material}: the purchase is not sent yet. If it is sent today, it should arrive on {date}.	{material} {quantity}：采购尚未发送。如果今天发送，预计 {date} 到货。	{quantity} {material}: belian belum dihantar. Jika dihantar hari ini, ia dijangka tiba pada {date}.
+{quantity} of {material}: the purchase is sent and should arrive on {date}.	{material} {quantity}：采购已发送，预计 {date} 到货。	{quantity} {material}: belian telah dihantar dan dijangka tiba pada {date}.
+Approve opens after the store sends the purchase to the supplier and enters its arrival date.	仓库将采购发送给供应商并填写到货日期后，才能批准。	Kelulusan dibuka selepas stor menghantar belian kepada pembekal dan memasukkan tarikh tibanya.
+{material}: {quantity} on the way, expected {date}.	{material}：{quantity} 正在运送，预计 {date} 到货。	{material}: {quantity} dalam perjalanan, dijangka tiba {date}.
+Send the purchase for {materials} to the supplier and enter its arrival date. Then this plan can be approved.	请将 {materials} 的采购发送给供应商并填写到货日期，然后才能批准此计划。	Hantar belian untuk {materials} kepada pembekal dan masukkan tarikh tibanya. Kemudian pelan ini boleh diluluskan.
+Send the purchase for {materials} to the supplier and enter its arrival date before approving.	批准前，请将 {materials} 的采购发送给供应商并填写到货日期。	Hantar belian untuk {materials} kepada pembekal dan masukkan tarikh tibanya sebelum meluluskan.
+The material is now expected on {date}. The last plan used {planned}.	物料现预计 {date} 到货。上一个计划使用的是 {planned}。	Bahan kini dijangka tiba pada {date}. Pelan terakhir menggunakan {planned}.
+The material is now expected on {date}, after the booked start on {start}.	物料现预计 {date} 到货，晚于已预订的开工日期 {start}。	Bahan kini dijangka tiba pada {date}, selepas tarikh mula yang ditempah pada {start}.
+The material has arrived, so this plan can start earlier.	物料已到货，因此此计划可以提前开始。	Bahan telah tiba, jadi pelan ini boleh bermula lebih awal.
+{order} has no purchase for its material	{order} 的物料没有采购单	{order} tiada belian untuk bahannya
+The purchase was cancelled, but this order still needs {materials}. Order it again or change the plan.	采购已取消，但此订单仍需要 {materials}。请重新采购或更改计划。	Belian telah dibatalkan, tetapi pesanan ini masih memerlukan {materials}. Pesan semula atau ubah pelan.
+Open Materials	打开物料	Buka Bahan
+Material for this order is short now, so the plan must wait for it.	此订单的物料现在短缺，因此计划必须等待物料。	Bahan untuk pesanan ini kini tidak mencukupi, jadi pelan mesti menunggunya.
+Someone else changed this design. Reload the page to see the newest version, then add your changes again.	其他人已更改此设计。请重新加载页面查看最新版本，然后再次添加您的更改。	Orang lain telah mengubah reka bentuk ini. Muat semula halaman untuk melihat versi terkini, kemudian tambah semula perubahan anda.

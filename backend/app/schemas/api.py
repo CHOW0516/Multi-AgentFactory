@@ -361,6 +361,7 @@ class MaterialNeed(ApiModel):
     available: Decimal
     held: Decimal
     short: Decimal
+    on_the_way: Decimal = Decimal(0)  # part of the shortage that purchases sent for this order will cover
     arrives: date | None
     last_counted_at: datetime | None
 
@@ -433,6 +434,17 @@ class StockHoldOut(ApiModel):
     expires_at: datetime | None
 
 
+class PurchaseReason(BaseModel):
+    """Why the material agent drafted a purchase, in the numbers it saw at that moment."""
+
+    kind: Literal["order", "low_stock"]
+    needed: Decimal  # what the order needs, or the minimum stock
+    stock: Decimal  # on the shelf, reserved or not
+    usable: Decimal  # the part of it that this order (or the minimum) can count on
+    already_ordered: Decimal = Decimal(0)  # earlier purchases for the same order
+    lead_time_days: int | None = None  # of the chosen supplier, the fastest one
+
+
 class PurchaseRequestOut(ApiModel):
     id: uuid.UUID
     material_id: uuid.UUID
@@ -456,6 +468,7 @@ class PurchaseRequestOut(ApiModel):
     is_late: bool = False
     arrival_if_sent_today: date | None = None  # drafts: today + supplier lead time
     made_by: str | None = None  # a person's name, or "Ping" when the material agent drafted it
+    reason: PurchaseReason | None = None  # only for purchases drafted by the material agent
 
 
 class PurchaseRequestIn(BaseModel):
@@ -963,7 +976,7 @@ class CustomerReplyHandleIn(BaseModel):
 StageKey = Literal["po_review", "designing", "materials", "schedule", "production"]
 StageState = Literal["pending", "active", "done", "waiting", "blocked", "failed", "not_required"]
 BlockerCode = Literal[
-    "sender_review", "fields_need_review", "material_shortage", "material_arrival_unknown", "hold_expired",
+    "sender_review", "fields_need_review", "material_shortage", "material_on_the_way", "material_arrival_unknown", "hold_expired",
     "reservation_incomplete", "stock_restored_plan_outdated", "no_plan_options", "plan_review_waiting",
     "replanning", "customer_answer_waiting", "customer_reply_needs_review", "reply_draft_unsent",
     "background_processing", "worker_timeout", "workflow_failed", "workflow_inconsistent",

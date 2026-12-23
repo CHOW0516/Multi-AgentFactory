@@ -54,7 +54,7 @@ export interface ImpactedOrder { order_id: Uuid; order_number: string; old_finis
 export type PlanOptionType = "as_requested" | "delay" | "split" | "overtime" | "move_other_order" | "cheaper_energy";
 export interface DeliveryConfidence { chance_on_time: number | null; likely_date: IsoDate; safe_date: IsoDate; runs: number; low_history?: boolean }
 export interface PlanOptionOut { id: Uuid; option_type: PlanOptionType; finish_date: IsoDate; split_quantity_first: DecimalString | null; split_finish_date_first: IsoDate | null; overtime_hours: DecimalString; extra_cost: DecimalString; energy_kwh?: DecimalString | null; energy_cost?: DecimalString | null; margin: DecimalString | null; machine_load: Record<string, number> | null; impacted_orders: ImpactedOrder[]; explanation: string | null; is_recommended: boolean; status: string; confidence?: DeliveryConfidence | null }
-export interface MaterialNeed { material_id: Uuid; material_code: string; material_name: string; unit: string; needed: DecimalString; available: DecimalString; held: DecimalString; short: DecimalString; arrives: IsoDate | null; last_counted_at: IsoDateTime | null }
+export interface MaterialNeed { material_id: Uuid; material_code: string; material_name: string; unit: string; needed: DecimalString; available: DecimalString; held: DecimalString; short: DecimalString; on_the_way?: DecimalString; arrives: IsoDate | null; last_counted_at: IsoDateTime | null }
 export interface MaterialStatusOut { material_ready_date: IsoDate | null; hold_expires_at: IsoDateTime | null; needs: MaterialNeed[]; data_warnings: string[]; predicted_finish_date?: IsoDate | null; predicted_late?: boolean }
 export interface CustomerMessageOut { id: Uuid; order_id: Uuid; plan_option_id: Uuid | null; subject: string; draft_text: string; status: "draft" | "sent_by_sales" | "sent_by_gmail"; sent_at: IsoDateTime | null; send_to?: string | null; can_send_by_gmail?: boolean; requires_gmail?: boolean }
 
@@ -70,7 +70,12 @@ export interface PurchaseRequestOut {
   created_at?: IsoDateTime | null; sent_at?: IsoDateTime | null; expected_on?: IsoDate | null; received_at?: IsoDateTime | null; received_quantity?: DecimalString | null;
   material_code?: string | null; material_unit?: string | null; supplier_name?: string | null; order_number?: string | null;
   expected_arrival?: IsoDate | null; arrival_is_estimate?: boolean; is_late?: boolean;
-  arrival_if_sent_today?: IsoDate | null; made_by?: string | null;
+  arrival_if_sent_today?: IsoDate | null; made_by?: string | null; reason?: PurchaseReason | null;
+}
+/** The numbers the material agent saw when it drafted a purchase. */
+export interface PurchaseReason {
+  kind: "order" | "low_stock"; needed: DecimalString; stock: DecimalString; usable: DecimalString;
+  already_ordered: DecimalString; lead_time_days: number | null;
 }
 export interface PurchaseRequestIn { material_id: Uuid; supplier_id?: Uuid | null; order_id?: Uuid | null; quantity: DecimalString | number; needed_by?: IsoDate | null; send?: boolean; expected_on?: IsoDate | null }
 export interface SupplierChoice { supplier_id: Uuid; supplier_name: string; lead_time_days: number; unit_price: DecimalString | null }
@@ -241,6 +246,8 @@ export interface AiImpactOut {
   verified_huddles: number;
   huddles_resolved_conflicts: number;
   plc_profiles_learned: number;
+  /** [right, total] in the last 90 days */
+  track_record?: Record<"finish_dates" | "plans_followed" | "po_fields", [number, number]>;
   plc_drift_alerts: number;
   factory_memories_count: number;
 }
@@ -289,6 +296,7 @@ export interface DesignPlan {
   inspection: string;
   missing_information: string;
   proposed_changes: string;
+  version?: number;
   missing_resolved: boolean;
   customer_approved: boolean;
   drawings_reviewed: boolean;
@@ -308,7 +316,7 @@ export type StageState = "pending" | "active" | "done" | "waiting" | "blocked" |
 export type StageAgent = "order" | "material" | "planning" | "plc";
 export type BlockerCode =
   | "design_review" | "schedule_prerequisite" | "design_reuse_review"
-  | "sender_review" | "fields_need_review" | "material_shortage" | "material_arrival_unknown" | "hold_expired"
+  | "sender_review" | "fields_need_review" | "material_shortage" | "material_on_the_way" | "material_arrival_unknown" | "hold_expired"
   | "reservation_incomplete" | "stock_restored_plan_outdated" | "no_plan_options" | "plan_review_waiting"
   | "replanning" | "customer_answer_waiting" | "customer_reply_needs_review" | "reply_draft_unsent"
   | "background_processing" | "worker_timeout" | "workflow_failed" | "workflow_inconsistent";

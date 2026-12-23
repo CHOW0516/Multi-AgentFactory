@@ -10,9 +10,11 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.material.service import (
+    APPROVED_STATES,
     ZERO,
     active_holds,
     balances,
+    hold_arrived,
     load_materials,
     material_statuses,
     stock_warnings,
@@ -40,6 +42,7 @@ from app.schemas.api import (
     MaterialOut,
     MaterialSupplyOut,
     OrderNeed,
+    PurchaseReason,
     PurchaseReceiveIn,
     PurchaseRequestIn,
     PurchaseRequestOut,
@@ -324,7 +327,8 @@ async def purchase_rows(session: AsyncSession, rows: list[PurchaseRequest]) -> l
         out.material_unit = material.unit if material else None
         out.supplier_name = suppliers.get(row.supplier_id)
         out.order_number = orders.get(row.order_id)
-        out.made_by = makers.get(str(row.id))
+        out.made_by, reason = makers.get(str(row.id), (None, None))
+        out.reason = PurchaseReason.model_validate(reason) if reason else None
         if row.status == "draft" and row.supplier_id:
             lead = leads.get((row.material_id, row.supplier_id))
             out.arrival_if_sent_today = today + timedelta(days=lead) if lead is not None else None
@@ -342,16 +346,16 @@ async def purchase_rows(session: AsyncSession, rows: list[PurchaseRequest]) -> l
     return result
 
 
-async def purchase_makers(session: AsyncSession, request_ids: list[UUID]) -> dict[str, str]:
-    """Who made each purchase request, from the audit log: a person's name, or Ping for the material agent."""
+async def purchase_makers(session: AsyncSession, request_ids: list[UUID]) -> dict[str, tuple[str, dict | None]]:
+    """Who made each purchase request and why, from the audit log: a person's name, or Ping for the material agent."""
     rows = await session.execute(
-        select(AuditLog.entity_id, AuditLog.agent, User.name)
+        select(AuditLog.entity_id, AuditLog.agent, User.name, AuditLog.after)
         .outerjoin(User, User.id == AuditLog.user_id)
         .where(AuditLog.entity == "purchase_requests", AuditLog.action == "create",
                AuditLog.entity_id.in_([str(request_id) for request_id in request_ids]))
     )
-    return {entity_id: name or ("Ping" if agent == "material" else agent or "System")
-            for entity_id, agent, name in rows}
+    return {entity_id: (name or ("Ping" if agent == "material" else agent or "System"), (after or {}).get("reason"))
+            for entity_id, agent, name, after in rows}
 
 
 async def supplier_choices(session: AsyncSession, material_id: UUID, user: User) -> list[SupplierChoice]:
@@ -502,6 +506,9 @@ async def receive_purchase_request(
     session: AsyncSession = Depends(get_session),
     user: User = Depends(require("materials.manage")),
 ):
+    # Order before purchase, like the rest of the workflow.
+    order_id = await session.scalar(select(PurchaseRequest.order_id).where(PurchaseRequest.id == request_id))
+    order = await session.get(Order, order_id, with_for_update=True) if order_id else None
     row = await lock_request(session, request_id)
     if row.status not in ("draft", "sent"):
         raise HTTPException(409, f"This purchase is already {row.status}")
@@ -529,6 +536,9 @@ async def receive_purchase_request(
     row.received_at = datetime.now(UTC)
     row.received_quantity = quantity
     row.sent_at = row.sent_at or row.received_at
+    await session.flush()
+    if order is not None and order.status in ("MATERIALS_WAITING", "WAITING_APPROVAL", "WAITING_CUSTOMER", *APPROVED_STATES):
+        await hold_arrived(session, order.id)
     await audit_request(session, user, "receive", row, before)
     await session.commit()
     return (await purchase_rows(session, [row]))[0]

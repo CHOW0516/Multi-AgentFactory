@@ -22,6 +22,7 @@ Run with mock data: `cd desktop && VITE_USE_MOCKS=true npm run dev:web`. Log in 
 | Dashboards | `/dashboards` | manager, planner | KPI tiles and 7 charts with a date range. Each chart has a table view. |
 | Quality | `/quality` | manager, qc | Orders in production, checklist per order with pass or fail and a measured value, and missing-check alerts. |
 | History | `/history` | manager | Audit search (text, user or agent, record type, dates), before/after diff, CSV export. |
+| Tutorials | `/tutorials` | everyone | Tutorial videos in the app language, listed in `tutorials.ts`. To update one, replace its files and keep the names. Nothing is downloaded before play is pressed. |
 | Settings | `/settings` | admin | Users and roles, backup approver, machines (including floor x and y), shifts, holidays, business rules, and demo reset (demo mode only). |
 
 **The store role never sees prices.** `Money` renders nothing for store users, and price columns and tiles are hidden.
@@ -30,6 +31,7 @@ Run with mock data: `cd desktop && VITE_USE_MOCKS=true npm run dev:web`. Log in 
 - **chat:** the chat button in the top bar, or "Ask orchestrator", opens a side panel that stays open while you work. Replies stream in, tool use shows as chips, and the panel remembers which order it is about. Enter sends; Stop cancels.
 - **notifications:** a bell with the unread count and a list, where clicking marks an item read and opens its link. Live events show a toast and a native desktop notification.
 - **live-refresh:** `order_state_changed`, `approval_created` and `machine_status_changed` events invalidate the affected queries.
+- **tutorial:** the "?" button in the top bar, which opens the Tutorials page.
 
 ## Building blocks (`src/components/`)
 `DataTable` (sticky header, sort, loading/error/empty), `QueryState`, `Dialog`/`ConfirmDialog`/`Drawer`, `PdfViewer` (Chromium's built-in viewer in an iframe), `MiniGantt`, `StatusBadge`, `KpiTile`, `Money`, `PageHeader`, role helpers, format helpers, `chat-store`, and shared `mock-data.ts` plus `mocks.ts` (8 machines, 10 customers, orders in every state; mocks change the data in place).

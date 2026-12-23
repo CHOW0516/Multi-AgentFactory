@@ -42,6 +42,7 @@ export default defineConfig(({ mode }) => {
     base: "./",
     server: { port: 5173, strictPort: true },
     build: { outDir: "dist", emptyOutDir: true },
+    worker: { format: "es" }, // pdf.js starts its worker as a module
     test: {
       environment: "jsdom",
       globals: true,

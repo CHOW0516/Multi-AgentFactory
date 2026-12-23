@@ -1,7 +1,8 @@
 """State transitions are persisted before the worker dispatches the next task."""
 
+import logging
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import func, select
@@ -27,9 +28,12 @@ from app.models import (
 )
 from app.schemas.contracts import ACTIONS, EVENTS
 
+from . import stock_watch
 from .cleanup import release_order_resources
 from .finish import finish_order
 from .outbox import emit, notify, notify_once
+
+logger = logging.getLogger(__name__)
 
 # Orders that are being made or are finished. A revised or duplicate PO never releases these
 # automatically; sales and the manager decide.
@@ -161,9 +165,13 @@ async def verify_reuse_candidates(session, order, run, now):
 async def plan_schedule(session, order, run, ready_date):
     from .chat_threads import record_po_update
 
+    waits = bool((run.attempts or {}).get("material_incoming"))
     update(run, schedule_blockers=[], planned_twice=False)
-    await transition(session, order, run, "MATERIAL_CHECKED" if run.state == "VERIFIED" else "REPLAN_NEEDED")
-    await record_po_update(session, order, "materials_ready")
+    await transition(session, order, run,
+                     "MATERIAL_CHECKED" if run.state in ("VERIFIED", "MATERIALS_WAITING") else "REPLAN_NEEDED",
+                     details={"waits_for_material": True} if waits else None)
+    if not waits:
+        await record_po_update(session, order, "materials_ready")
     order_task(run, "planning", "plan_order", material_ready_date=ready_date)
 
 
@@ -239,6 +247,12 @@ async def release(session, order, run, purpose):
 
 
 async def fail(session, order, run, error):
+    if (run.attempts or {}).get("lost_material"):
+        # A side check on a confirmed order. Report what is known; the order itself did not fail.
+        logger.warning("Lost material check for %s stopped: %s", order.order_number, error)
+        clear(run)
+        await stock_watch.announce(session, order, run, None)
+        return
     # Keep the failed task so a manager can retry it. Holds and slots stay until a retry or cancel.
     update(run, failed_task=run.attempts.get("task"), failed_from=run.state)
     clear(run)
@@ -321,6 +335,9 @@ async def apply_decision(session, order, run, approval):
         fact = (await load_facts(session, [order]))[order.id]
         if fact.restored:
             raise HTTPException(409, 'Stock was restored after the material check. Re-plan with current stock before approving.')
+        if fact.not_ordered:
+            codes = ", ".join(need.material_code for need in fact.not_ordered)
+            raise HTTPException(409, f"Send the purchase for {codes} to the supplier and enter its arrival date before approving.")
     update(
         run,
         selected_option=approval.chosen_option_id,
@@ -364,7 +381,14 @@ async def apply_result(session, order, run, action, data):
         else:
             await advance_po_review(session, order, run, review_complete=True)
     elif action == "check_and_hold":
-        if data["shortages"] or not data["material_ready_date"]:
+        # Set while the plan is made for material that is still on its way: the day it should arrive.
+        update(run, material_incoming=data["material_ready_date"] if data["shortages"] else None)
+        if data["shortages"] and data["material_ready_date"]:
+            update(run, material_ready_date=date.fromisoformat(data["material_ready_date"]) + timedelta(days=1))
+            if run.state != "REPLAN_NEEDED":
+                await transition(session, order, run, "MATERIALS_WAITING", details={"shortages": data["shortages"]})
+            order_task(run, "material", "create_purchase_requests")
+        elif data["shortages"] or not data["material_ready_date"]:
             if run.state == "REPLAN_NEEDED":
                 await block_schedule(session, order, run, ["Required materials are no longer fully available."])
             else:
@@ -400,7 +424,7 @@ async def apply_result(session, order, run, action, data):
         else:
             order_task(run, "material", "confirm_holds")
     elif action == "confirm_holds":
-        if run.state in ("VERIFIED", "REPLAN_NEEDED"):
+        if run.state in ("VERIFIED", "MATERIALS_WAITING", "REPLAN_NEEDED"):
             await plan_schedule(session, order, run, meta["material_ready_date"])
         else:
             order_task(run, "planning", "lock_plan", plan_option_id=selected)
@@ -414,6 +438,11 @@ async def apply_result(session, order, run, action, data):
         else:
             # Finish the existing procurement handoff for orders already on legacy plans.
             order_task(run, "material", "create_purchase_requests")
+    elif action == "create_purchase_requests" and meta.get("lost_material"):
+        await stock_watch.purchases_made(session, order, run)
+    elif action == "estimate_finish":
+        await stock_watch.announce(session, order, run, date.fromisoformat(data["finish_date"])
+                                   if data["finish_date"] else None)
     elif action == "create_purchase_requests":
         if data["purchase_request_ids"]:
             # Retries reuse the same IDs. A short delivery can generate a new batch.
@@ -428,7 +457,9 @@ async def apply_result(session, order, run, action, data):
                 dedupe_key=f"purchase_drafted:{order.id}:{batch}",
                 actionable=True,
             )
-        if run.state == "MATERIALS_WAITING":
+        if run.state in ("MATERIALS_WAITING", "REPLAN_NEEDED") and meta.get("material_incoming"):
+            order_task(run, "material", "confirm_holds")
+        elif run.state == "MATERIALS_WAITING":
             run.next_timeout_at = datetime.now(UTC) + timedelta(seconds=15)
         else:
             await transition(session, order, run, "CONFIRMED")
@@ -803,7 +834,9 @@ async def tick(now=None, order_ids=None):
                         .order_by(PurchaseRequest.created_at, PurchaseRequest.id)
                     )
                     latest = {material_id: status for material_id, status in purchases}
-                    if "received" in latest.values():
+                    # Once the arrival date is known, the plan can be made. A cancelled purchase waits for a person.
+                    planable = stock.material_ready_date and "cancelled" not in latest.values()
+                    if "received" in latest.values() or planable:
                         await check_material(session, order, run)
                     else:
                         run.next_timeout_at = now + timedelta(seconds=15)

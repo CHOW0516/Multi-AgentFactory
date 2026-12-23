@@ -41,6 +41,7 @@ const ROUTE_GROUP: Record<string, NavGroupKey> = {
   "/approvals": "production",
   "/agent-map": "intelligence",
   "/line-simulator": "intelligence",
+  "/tutorials": "system",
   "/history": "system",
   "/settings": "system",
 };

@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 
+from app.agents.material.service import not_ordered
 from app.agents.monitoring.energy import energy_alerts
 from app.agents.plc import telemetry
 from app.agents.plc.modbus import PlcSettings
@@ -154,9 +155,12 @@ async def attention_items(session, now=None) -> list[dict]:
         Order.status.not_in((*CLOSED_ORDER_STATES, 'FAILED'))).order_by(Order.order_number)))
     facts = await load_facts(session, material_orders, now)
     for order in material_orders:
-        if any(need.short > 0 for need in facts[order.id].material.needs):
+        short = not_ordered(facts[order.id].material.needs)
+        if short:
+            numbers = "; ".join(f"{need.material_code} needs {need.needed.normalize():f} {need.unit}, "
+                                f"has {(need.needed - need.short).normalize():f}" for need in short)
             items.append(item('medium', 'material_short', f'{order.order_number} is short of material',
-                'Check the material requirements for this order.', f'/orders/{order.id}?stage=materials', 'Open order'))
+                f'Short: {numbers}.', f'/orders/{order.id}?stage=materials', 'Open order'))
         if facts[order.id].restored:
             items.append(item('medium', 'stock_restored_plan_outdated', f'Stock restored for {order.order_number}',
                 'The plan may be outdated. Re-plan with current stock.', f'/orders/{order.id}?stage=schedule', 'Re-plan'))

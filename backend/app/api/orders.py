@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import String, and_, case, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents.material.service import material_status
+from app.agents.material.service import material_status, start_after
 from app.agents.order.documents import ensure_document
 from app.agents.order.events import flush_events, stage_event
 from app.agents.order.extraction import (
@@ -777,7 +777,8 @@ async def get_material_status(
     if status.material_ready_date and any(need.short > 0 for need in status.needs):
         from app.agents.planning.service import predicted_finish
 
-        status.predicted_finish_date = await predicted_finish(session, order_id, status.material_ready_date)
+        status.predicted_finish_date = await predicted_finish(
+            session, order_id, start_after(status.material_ready_date, status.needs))
         order = await session.get(Order, order_id)
         status.predicted_late = bool(status.predicted_finish_date and order.due_date
                                      and status.predicted_finish_date > order.due_date)

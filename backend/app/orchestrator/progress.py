@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import aliased
 
+from app.agents.material.service import APPROVED_STATES, not_ordered
 from app.core.config import settings
 from app.models import (
     AgentMessage,
@@ -63,6 +64,7 @@ TASK_STAGES = {
     "release_holds": "materials",
     "create_purchase_requests": "schedule",
     "plan_order": "schedule",
+    "estimate_finish": "schedule",
     "recheck_plan": "schedule",
     "lock_plan": "schedule",
     "release_plan": "schedule",
@@ -94,6 +96,7 @@ TASK_LABELS = {
     "confirm_holds": "Confirming material holds",
     "release_holds": "Releasing material holds",
     "create_purchase_requests": "Preparing purchase requests",
+    "estimate_finish": "Checking the finish date",
     "plan_order": "Calculating schedule options",
     "recheck_plan": "Rechecking the approved schedule",
     "lock_plan": "Locking the approved schedule",
@@ -132,6 +135,9 @@ def task_stage(state, task):
     return stage_for(state=state, action=task.get("action"), agent=task.get("agent"))
 
 
+PLAN_AGREED = ("WAITING_CUSTOMER", "RECHECKING", *APPROVED_STATES, "IN_PRODUCTION")
+
+
 @dataclass
 class OrderFacts:
     order: Order
@@ -155,7 +161,14 @@ class OrderFacts:
         return self.run.attempts or {} if self.run else {}
 
     @property
+    def not_ordered(self):
+        """A plan to approve waits for material that is not ordered yet, so its dates are still a guess."""
+        return not_ordered(self.material.needs) if self.order.status == "WAITING_APPROVAL" else []
+
+    @property
     def restored(self):
+        if self.order.status in PLAN_AGREED:  # the material this plan waited for came in
+            return []
         original = {str(item["material_id"]) for item in self.check.get("shortages", [])}
         return [
             need
@@ -371,7 +384,15 @@ def project(fact, now=None):
     material_needs = fact.material.needs if current in ("materials", "schedule") or check_production_stock else []
     if active:
         for need in material_needs:
-            if need.short:
+            if need.short and need.short <= need.on_the_way:
+                block(
+                    "material_on_the_way",
+                    material_stage,
+                    f"{need.material_code}: {need.short.normalize():f} {need.unit} on the way, expected {need.arrives:%d %b %Y}.",
+                    owner="system",
+                    state="waiting",
+                )
+            elif need.short:
                 block(
                     "material_shortage",
                     material_stage,
@@ -446,7 +467,12 @@ def project(fact, now=None):
                 block(
                     "plan_review_waiting",
                     "schedule",
-                    "A plan needs a decision.",
+                    (
+                        f"Send the purchase for {', '.join(need.material_code for need in fact.not_ordered)} "
+                        "to the supplier and enter its arrival date. Then this plan can be approved."
+                        if fact.not_ordered
+                        else "A plan needs a decision."
+                    ),
                     evidence={"approval_id": str(fact.approval.id), "options": len(fact.options)},
                     state="waiting",
                 )
@@ -674,7 +700,7 @@ async def actions_for(session, fact, user, progress):
                     ),
                     None,
                 )
-                if recommended and not fact.restored:
+                if recommended and not fact.restored and not fact.not_ordered:
                     add(
                         "approve_plan",
                         "Approve recommended plan",
@@ -701,7 +727,7 @@ async def actions_for(session, fact, user, progress):
                     ),
                     None,
                 )
-                if later and not fact.restored:
+                if later and not fact.restored and not fact.not_ordered:
                     add(
                         "counter_offer",
                         "Offer the later date",
@@ -806,7 +832,9 @@ async def notify_restored_stock(session, material_id):
     facts = await load_facts(session, orders)
     recipients = await users_with(session, "approvals.decide") if facts else []
     for fact in facts.values():
-        if not fact.restored or fact.order.status in ("VERIFIED", "MATERIALS_WAITING"):
+        # A plan that waits for this material is made again by itself (stock_watch.py).
+        if (not fact.restored or fact.order.status in ("VERIFIED", "MATERIALS_WAITING")
+                or fact.meta.get("material_incoming")):
             continue
         approvers = list(recipients)
         if fact.approval and fact.approval.escalated_at and fact.approval.approver_id:

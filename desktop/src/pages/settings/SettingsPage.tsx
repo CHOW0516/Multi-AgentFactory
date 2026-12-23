@@ -261,7 +261,7 @@ function CalendarTab() {
     ) },
   ];
   return (
-    <div className="grid-2">
+    <div className="grid-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 480px), 1fr))" }}>
       <section className="stack" aria-label={t("Shifts")}>
         <DataTable columns={shiftColumns} rows={shiftsQuery.data} rowKey={(row) => row.id} isLoading={shiftsQuery.isPending} error={shiftsQuery.error} onRetry={() => void shiftsQuery.refetch()} caption={t("Shifts")} />
         <div className="card compact"><ShiftForm /></div>

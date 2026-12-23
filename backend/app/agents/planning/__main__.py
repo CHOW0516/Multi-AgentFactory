@@ -6,6 +6,7 @@ from app.core.logging import setup_logging
 from app.messaging import publish_result, run_consumer
 from app.schemas.contracts import (
     Empty,
+    EstimateFinishPayload,
     LockOrReleasePlanPayload,
     LockPlanResult,
     PlanOptionRef,
@@ -40,6 +41,9 @@ async def handle(task: Envelope) -> None:
         elif task.action == "replan_for_machine":
             payload = ReplanForMachinePayload.model_validate(task.payload)
             result = await service.replan_for_machine(session, payload, task.message_id)
+        elif task.action == "estimate_finish":
+            payload = EstimateFinishPayload.model_validate(task.payload)
+            result = await service.estimate_finish(session, payload.order_id, payload.material_ready_date)
         else:
             raise ValueError(f"Unsupported planning action: {task.action}")
     await publish_result(task, "ok", result)

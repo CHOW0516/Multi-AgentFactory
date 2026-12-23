@@ -3,12 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, NavLink } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { dropKeptCampus } from "../../src/pages/factory-floor/campus/kept-campus";
 import { installFloorMocks } from "../../src/pages/factory-floor/mocks";
 import { logInAs } from "./helpers";
 
 const campus = vi.hoisted(() => ({
   startOpen: vi.fn(),
-  view: Object.fromEntries(["setFloor", "setDark", "setMotion", "setCovered", "setRoof", "playOpening", "standBefore", "stepBack", "deliverTo", "zoom", "turn", "reset", "destroy"]
+  view: Object.fromEntries(["setFloor", "setDark", "setMotion", "setCovered", "setRoof", "playOpening", "standBefore", "stepBack", "deliverTo", "zoom", "turn", "reset", "pause", "destroy"]
     .map((name) => [name, vi.fn()])),
 }));
 vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-api")).mockedClient(importOriginal));
@@ -18,14 +19,14 @@ vi.mock("../../src/pages/factory-floor/campus/campus-view", () => ({
 
 async function openFloor(address: string) {
   const { FactoryFloor } = await import("../../src/pages/factory-floor/FactoryFloor");
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <MemoryRouter initialEntries={[address]}><NavLink to="/">Menu entry</NavLink><FactoryFloor /></MemoryRouter>
   </QueryClientProvider>);
-  await waitFor(() => expect(campus.startOpen).toHaveBeenCalledOnce());
 }
 
 beforeEach(() => {
   vi.stubGlobal("WebGL2RenderingContext", class {});
+  dropKeptCampus();
   vi.clearAllMocks();
   installFloorMocks();
   logInAs("manager");
@@ -34,6 +35,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 it("plays the opening on every press of the menu entry and closes an open machine", async () => {
   await openFloor("/");
+  await waitFor(() => expect(campus.startOpen).toHaveBeenCalledOnce());
   expect(campus.startOpen).toHaveBeenCalledWith(false);
   expect(campus.view.playOpening).not.toHaveBeenCalled();
   await userEvent.click(screen.getAllByRole("button", { name: /LASER-01/ })[0]);
@@ -46,6 +48,7 @@ it("plays the opening on every press of the menu entry and closes an open machin
 
 it("walks up to a pressed machine and steps back when it is closed", async () => {
   await openFloor("/");
+  await waitFor(() => expect(campus.startOpen).toHaveBeenCalledOnce());
   await userEvent.click(screen.getAllByRole("button", { name: /LASER-01/ })[0]);
   await screen.findByTestId("machine-drawer");
   expect(campus.view.standBefore).toHaveBeenCalledOnce();
@@ -58,7 +61,22 @@ it("walks up to a pressed machine and steps back when it is closed", async () =>
 
 it("goes straight to the machine when a link names one", async () => {
   await openFloor("/?machine=LASER-01");
+  await waitFor(() => expect(campus.startOpen).toHaveBeenCalledOnce());
   expect(campus.startOpen).toHaveBeenCalledWith(true);
   expect(await screen.findByTestId("machine-drawer")).toBeInTheDocument();
   expect(campus.view.playOpening).not.toHaveBeenCalled();
+});
+
+it("keeps the factory while another page is open instead of building it again", async () => {
+  const firstVisit = await openFloor("/");
+  await waitFor(() => expect(campus.startOpen).toHaveBeenCalledOnce());
+  const canvas = document.querySelector("canvas");
+  firstVisit.unmount();
+  expect(campus.view.pause).toHaveBeenCalledOnce();
+  await openFloor("/");
+  await waitFor(() => expect(document.querySelector("canvas")).toBe(canvas));
+  await userEvent.click((await screen.findAllByRole("button", { name: /LASER-01/ }))[0]);
+  expect(campus.view.standBefore).toHaveBeenCalledOnce();
+  expect(campus.startOpen).toHaveBeenCalledOnce();
+  expect(campus.view.destroy).not.toHaveBeenCalled();
 });

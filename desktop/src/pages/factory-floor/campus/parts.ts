@@ -26,6 +26,8 @@ export function createPaints() {
     ground: matte("#cfd6e0", 0.95), road: matte("#aab4c3", 0.9), lawn: matte("#79b86a", 0.9), parking: matte("#efd75c"),
     floor: matte("#dfe6ef", 0.5), aisle: matte("#cfe3f3", 0.7), trunk: matte("#b9936c"),
     lowLeaf: matte("#4c9b52"), middleLeaf: matte("#5cac5b"), topLeaf: matte("#7bbf6c"),
+    // Their colours come from the season
+    crown: matte("#58a854"), paleCrown: matte("#7cc266"), litter: matte("#f5c63c"), paleLitter: matte("#ffffff"), snow: matte("#fafcff", 0.9),
   };
 }
 

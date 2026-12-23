@@ -16,7 +16,7 @@ from app.core.db import session_scope
 from app.core.http_guard import MAX_BODY_BYTES
 from app.main import create_app
 from app.messaging import broker as broker_module
-from app.models import ActionProposal, AuditLog
+from app.models import ActionProposal, AuditLog, SourceDocument
 from app.orchestrator.outbox import next_stamp
 from tests.conftest import run_alembic
 
@@ -120,14 +120,19 @@ async def test_oversized_bodies_are_refused_before_login(client):
     assert (await client.get("/api/health")).headers["x-content-type-options"] == "nosniff"
 
 
-async def test_upload_refuses_a_file_that_is_not_what_its_name_says(client, auth_headers):
+async def test_upload_refuses_a_file_that_is_not_what_its_name_says(client, auth_headers, db_session):
     bomb = io.BytesIO()
     with zipfile.ZipFile(bomb, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("[Content_Types].xml", "")
         archive.writestr("word/document.xml", b"\0" * (101 * 1024 * 1024))
-    for name, content in (("po.docx", bomb.getvalue()), ("po.pdf", b"<html>"), ("p" * 400 + ".pdf", b"%PDF-1.7")):
+    for name, content in (("po.docx", bomb.getvalue()), ("po.pdf", b"<html>")):
         response = await client.post("/api/orders/upload", headers=auth_headers("sales"), files={"file": (name, content)})
         assert response.status_code == 422, name[:20]
+    # A real PDF with a very long name is taken, with the name cut to what the database holds.
+    long_name = {"file": ("p" * 400 + ".pdf", b"%PDF-1.7")}
+    response = await client.post("/api/orders/upload", headers=auth_headers("sales"), files=long_name)
+    assert response.status_code == 201
+    assert await db_session.scalar(select(SourceDocument.file_name)) == "p" * 296 + ".pdf"
 
 
 def test_api_description_is_only_public_in_the_demo(monkeypatch):

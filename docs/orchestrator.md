@@ -11,7 +11,8 @@ stateDiagram-v2
     NEEDS_FIELD_CHECK --> DESIGNING: Sales confirms fields
     DESIGNING --> VERIFIED: Manufacturing plan reviewed
     VERIFIED --> MATERIALS_WAITING: Draft purchases for shortages
-    MATERIALS_WAITING --> VERIFIED: Recheck after receipt
+    MATERIALS_WAITING --> VERIFIED: Recheck after receipt or a new arrival date
+    MATERIALS_WAITING --> MATERIAL_CHECKED: Arrival date known, plan for it
     VERIFIED --> MATERIAL_CHECKED: Confirm holds
     MATERIAL_CHECKED --> PLANNED
     PLANNED --> WAITING_APPROVAL
@@ -47,3 +48,24 @@ stateDiagram-v2
 ## Verification
 
 Run `python -m pytest tests/orchestrator` from `backend` with P1's PostgreSQL fixtures. The suite covers successful approval and drafting, field corrections, all rejection routes, rechecks, revisions, retries, restart recovery, reminders and escalation, duplicate results, machine replans, chat tool permissions, live event filtering, KPI calculations, QC gating, machine events, and delay detection. P2 results and Claude calls are faked. See [P3 integration requests](requests/p3.md) for shared dependencies and handoff details.
+
+## Orders that wait for material
+
+A short order with a known arrival date is planned right away. Work starts the day after the arrival
+(`start_after`), and `attempts["material_incoming"]` keeps the date the plan used. Approve and counter-offer stay
+closed until purchases sent for this order cover the whole shortage; other orders' purchases never count.
+If the arrival date is unknown, the order stays in `MATERIALS_WAITING`.
+
+`stock_watch.advance()` follows these orders:
+
+- Before approval: a new arrival date, early arrival or lost stock makes a new plan.
+- After approval: a delivery later than the booked start makes a new plan for approval. The old booking and promised
+  date stay until a manager decides. A cancelled purchase gives one alert.
+- Received material is held for the order in the same transaction as the receipt.
+
+## Stock lost on a confirmed order
+
+`stock_watch.advance()` runs every 30 seconds. When a confirmed order that has not started is short of material it
+already had (a count, damage), the material agent drafts the purchase, the planning agent checks the finish date
+(`estimate_finish`), and managers and the store get one `material_lost` alert with the numbers. The order keeps its state.
+A purchase a person cancelled is not drafted again. A failure of this check never fails the order.

@@ -5,7 +5,7 @@ const FILES = new URL(import.meta.env.DEV ? "/node_modules/pdfjs-dist/" : "./pdf
 
 export async function firstPageOf(pdf: Blob): Promise<Blob | null> {
   const [{ getDocument, GlobalWorkerOptions }, { default: worker }] = await Promise.all([
-    import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")]);
+    import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?worker&url")]);
   GlobalWorkerOptions.workerSrc = worker;
   // The library never runs the scripts in a PDF, and forms made with XFA stay off.
   const folder = (name: string) => new URL(`${name}/`, FILES).href;

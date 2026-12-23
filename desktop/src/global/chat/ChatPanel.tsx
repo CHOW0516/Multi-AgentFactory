@@ -39,7 +39,7 @@ function PurchaseOrderUpdate({ entry, onNavigate, compact }: {
   const t = useText();
   const timezone = useLocale((state) => state.timezone);
   const timestamp = <time className="small muted" dateTime={entry.created_at}>{formatDateTime(entry.created_at, timezone)}</time>;
-  if (compact) return <WorkflowUpdate update={entry} />;
+  if (compact) return <WorkflowUpdate update={entry} orderId={entry.order_id} onNavigate={onNavigate} />;
   if (entry.kind === "dfm_completed" || entry.kind === "materials_ready") {
     return <NoticeCard category="Update" title={t(entry.kind === "dfm_completed" ? "DFM completed" : "Materials ready")}>
       {timestamp}
@@ -224,7 +224,7 @@ function chatTimeline(entries: ChatEntry[], notices: POChatNotice[], updates: PO
   return items.sort((first, second) => Date.parse(first.time) - Date.parse(second.time));
 }
 
-export function ChatPanel({ threadId, onNavigate, standalone = false, compactUpdates, includeNotices = false, quick,
+export function ChatPanel({ threadId, onNavigate, standalone = false, compactUpdates, includeNotices = false, orderId, quick,
   readOnly = false, prompt, targetMessage, targetNavigation }: {
   threadId: string | null;
   quick?: {
@@ -237,6 +237,7 @@ export function ChatPanel({ threadId, onNavigate, standalone = false, compactUpd
   standalone?: boolean;
   compactUpdates?: boolean;
   includeNotices?: boolean;
+  orderId?: string | null;
   readOnly?: boolean;
   prompt?: { message: string; request_id: string };
   targetMessage?: string;
@@ -418,8 +419,8 @@ export function ChatPanel({ threadId, onNavigate, standalone = false, compactUpd
       {(threadId === null || messages.isSuccess) && !timeline.length && <p className="muted">{t("Ask about orders, machine availability, stock, or the schedule.")}</p>}
       {jump && messages.isSuccess && !hasNextPage && !targetFound && <p className="muted" role="status">{t("Linked message not found.")}</p>}
       {timeline.map((item) => {
-        const message = "notice" in item ? <OrderNotice key={item.key} notice={item.notice} />
-          : "update" in item ? <WorkflowUpdate key={item.key} update={item.update} />
+        const message = "notice" in item ? <OrderNotice key={item.key} notice={item.notice} orderId={orderId} onNavigate={onNavigate} />
+          : "update" in item ? <WorkflowUpdate key={item.key} update={item.update} orderId={orderId} onNavigate={onNavigate} />
           : <ConversationEntry key={item.key} entry={item.entry} part={item.part} live={liveProgress[item.entry.id]}
               compactUpdates={compactUpdates} onNavigate={onNavigate} quick={Boolean(quick)}
               onRetry={canRetry && item.entry.id === lastTurn?.id ? () => retry(item.entry) : undefined} retryDisabled={isWorking} />;
