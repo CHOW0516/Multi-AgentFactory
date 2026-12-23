@@ -1,10 +1,11 @@
 """Ordering short material from a supplier, tracking when it arrives, and receiving it."""
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
 
+from app.agents.material.service import material_status, material_statuses
 from app.api.materials import local_today
 from app.models import BomLine, PurchaseRequest, StockMovement, Supplier, SupplierItem
 
@@ -160,3 +161,60 @@ async def test_shows_who_made_it_and_arrival_if_sent_today(catalog, db_session, 
     created = await client.post("/api/purchase-requests", headers=auth_headers("store"), json={
         "material_id": str(catalog.material.id), "supplier_id": str(supplier.id), "quantity": "3"})
     assert created.json()["made_by"]  # the store person's name
+
+
+async def short_order(catalog, make_order, db_session, quantity=10):
+    db_session.add(BomLine(part_id=catalog.part.id, material_id=catalog.material.id, quantity_per_part=1, scrap_rate=0))
+    await db_session.commit()
+    return await make_order(quantity, status="MATERIALS_WAITING")
+
+
+async def arrival(db_session, order_id):
+    """The arrival on the order page and in lists must be the same date."""
+    one = await material_status(db_session, order_id)
+    many = (await material_statuses(db_session, [order_id]))[order_id]
+    assert one.needs[0].arrives == many.needs[0].arrives and one.material_ready_date == many.material_ready_date
+    return one.needs[0].arrives
+
+
+async def test_order_waits_for_the_date_the_supplier_gave(catalog, make_order, db_session):
+    supplier = await add_supplier(db_session, catalog, lead_days=7)
+    order = await short_order(catalog, make_order, db_session)
+    today = local_today()
+    purchase = PurchaseRequest(material_id=catalog.material.id, supplier_id=supplier.id, order_id=order.id,
+                               quantity=Decimal("10"), status="draft")
+    db_session.add(purchase)
+    await db_session.commit()
+    assert await arrival(db_session, order.id) == today + timedelta(days=7)  # not sent yet: ordered today at best
+
+    purchase.status, purchase.expected_on = "sent", today + timedelta(days=28)
+    await db_session.commit()
+    assert await arrival(db_session, order.id) == today + timedelta(days=28)
+
+    purchase.expected_on = today - timedelta(days=3)  # overdue and still not here
+    await db_session.commit()
+    assert await arrival(db_session, order.id) == today + timedelta(days=1)
+
+    purchase.expected_on, purchase.quantity = today + timedelta(days=2), Decimal("4")  # covers only a part
+    await db_session.commit()
+    assert await arrival(db_session, order.id) == today + timedelta(days=7)
+
+    purchase.expected_on, purchase.quantity = None, Decimal("10")
+    purchase.sent_at = datetime.now(UTC) - timedelta(days=5)
+    await db_session.commit()
+    assert await arrival(db_session, order.id) == today + timedelta(days=2)
+
+
+async def test_stock_purchases_help_every_order_but_other_orders_purchases_do_not(catalog, make_order, db_session):
+    supplier = await add_supplier(db_session, catalog, lead_days=7)
+    order = await short_order(catalog, make_order, db_session)
+    other = await make_order(10)
+    today = local_today()
+    purchase = PurchaseRequest(material_id=catalog.material.id, supplier_id=supplier.id, order_id=other.id,
+                               quantity=Decimal("50"), status="sent", expected_on=today + timedelta(days=3))
+    db_session.add(purchase)
+    await db_session.commit()
+    assert await arrival(db_session, order.id) == today + timedelta(days=7)
+    purchase.order_id = None
+    await db_session.commit()
+    assert await arrival(db_session, order.id) == today + timedelta(days=3)

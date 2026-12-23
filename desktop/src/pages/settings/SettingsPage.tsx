@@ -30,6 +30,7 @@ const TAB_ICONS: Record<Tab, string> = {
   energy: "bolt", users: "agents", permissions: "quality", thresholds: "filter", mailbox: "mail", demo: "play",
 };
 const ROLES: AssignableRole[] = ["manager", "sales", "planner", "store", "admin"];
+// The server counts weekdays from 0 = Monday.
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 function useSave(path: string, method: "POST" | "PATCH", invalidate: string) {
@@ -233,10 +234,10 @@ function CalendarTab() {
   const holidaysQuery = useQuery({ queryKey: ["holidays"], queryFn: () => apiFetch<HolidayOut[]>("/holidays") });
   const createShift = useSave("/shifts", "POST", "shifts");
   const createHoliday = useSave("/holidays", "POST", "holidays");
-  const [shift, setShift] = useState({ name: "Day", weekday: "1", start_time: "08:00", end_time: "17:00" });
+  const [shift, setShift] = useState({ name: "Day", weekday: "0", start_time: "08:00", end_time: "17:00" });
   const [holiday, setHoliday] = useState({ holiday_date: "", name: "" });
   const shiftColumns: Column<ShiftOut>[] = [
-    { key: "day", header: "Day", render: (row) => WEEKDAYS[row.weekday - 1] ?? row.weekday, sortValue: (row) => row.weekday * 10000 + Number(row.start_time.replace(":", "")) },
+    { key: "day", header: "Day", render: (row) => WEEKDAYS[row.weekday] ?? row.weekday, sortValue: (row) => row.weekday * 10000 + Number(row.start_time.replace(":", "")) },
     { key: "name", header: "Shift", render: (row) => row.name },
     { key: "time", header: "Time", render: (row) => `${row.start_time.slice(0, 5)}–${row.end_time.slice(0, 5)}` },
   ];
@@ -254,7 +255,7 @@ function CalendarTab() {
         }}>
           <div className="grid-2">
             <div className="field"><label htmlFor="shift-day">{t("Day")}</label><Select id="shift-day" value={shift.weekday} onChange={(event) => setShift({ ...shift, weekday: event.target.value })}>
-              {WEEKDAYS.map((day, index) => <option key={day} value={index + 1}>{day}</option>)}</Select></div>
+              {WEEKDAYS.map((day, index) => <option key={day} value={index}>{day}</option>)}</Select></div>
             <div className="field"><label htmlFor="shift-name">{t("Name")}</label><input id="shift-name" value={shift.name} onChange={(event) => setShift({ ...shift, name: event.target.value })} /></div>
             <div className="field"><label htmlFor="shift-start">{t("Start")}</label><TimePicker id="shift-start" value={shift.start_time} required onChange={(start_time) => setShift({ ...shift, start_time })} /></div>
             <div className="field"><label htmlFor="shift-end">{t("End")}</label><TimePicker id="shift-end" value={shift.end_time} required onChange={(end_time) => setShift({ ...shift, end_time })} /></div>

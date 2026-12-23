@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import or_, select
 
+from app.agents.order.extraction import active_duplicates
 from app.agents.planning.confidence import as_dict, confidence_for_option
 from app.core.audit import write_audit
 from app.core.db import get_session
@@ -178,6 +179,7 @@ async def pack(approval_id: uuid.UUID, session=Depends(get_session), user=Depend
         gantt_slots=gantt,
         customer_message=draft,
         what_changed=row.what_changed,
+        duplicate_orders=await active_duplicates(session, order),
     )
 
 

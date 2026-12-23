@@ -58,6 +58,7 @@ interface ChangeByKind {
     finish_date: string;
     due_date: string | null;
     overtime_hours: string;
+    duplicate_orders?: string[];
     other_options: { option_type: string; finish_date: string }[];
   };
   replan: { reason: string };

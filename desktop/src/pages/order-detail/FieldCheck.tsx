@@ -1,6 +1,8 @@
 // Extracted PO fields. In field-check mode only flagged fields can be edited.
 import { useEffect, useState } from "react";
-import type { ExtractedFieldOut, FieldCorrection } from "../../api/types";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiFetch } from "../../api/client";
+import type { CustomerOut, ExtractedFieldOut, FieldCorrection } from "../../api/types";
 import { formatNumber, nameLabel } from "../../components/format";
 import { translate, useText } from "../../i18n/locale";
 import { serverText } from "../../components/server-text";
@@ -27,6 +29,34 @@ function readDraft(orderId?: string): Record<string, string> {
 export function clearFieldDraft(orderId: string) { localStorage.removeItem(draftKey(orderId)); }
 // Confirm works with these left empty (many POs have no revision or notes).
 const OPTIONAL_FIELDS = new Set(["po_revision", "notes", "delivery_address"]);
+
+/** For a customer that is not in the system yet: one button instead of a dead end. */
+function NewCustomer({ orderId, name, disabled }: { orderId: string; name: string; disabled?: boolean }) {
+  const t = useText();
+  const queryClient = useQueryClient();
+  const customersQuery = useQuery({ queryKey: ["customers"], queryFn: () => apiFetch<CustomerOut[]>("/customers") });
+  const add = useMutation({
+    mutationFn: () => apiFetch<CustomerOut>(`/orders/${orderId}/new-customer`, { method: "POST", body: { name } }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["customers"] });
+      void queryClient.invalidateQueries({ queryKey: ["orders", orderId] });
+    },
+  });
+  if (add.isSuccess && add.data.name === name) {
+    return <div className="corrected-note" role="status">{t("{name} was added as customer {code}. Now confirm the fields.", { name, code: add.data.code })}</div>;
+  }
+  const known = customersQuery.data?.some((customer) => [customer.name, customer.code].some((text) => text.trim().toLowerCase() === name.toLowerCase()));
+  if (!name || !customersQuery.data || known) return null;
+  return (
+    <div className="corrected-note">
+      {t("“{name}” is not a customer yet. Check the spelling first.", { name })}{" "}
+      <button type="button" className="button button-small" data-testid="add-new-customer" disabled={disabled || add.isPending} onClick={() => add.mutate()}>
+        {add.isPending ? t("Saving…") : t("Add as new customer")}
+      </button>
+      {add.isError ? <p className="error-text" role="alert">{serverText(add.error.message)}</p> : null}
+    </div>
+  );
+}
 
 export function FieldCheck({ orderId, fields, editable, saving, error, onConfirm, userName }: {
   orderId?: string;
@@ -87,6 +117,9 @@ export function FieldCheck({ orderId, fields, editable, saving, error, onConfirm
                   ) : (
                     <span data-field={field.field_name}>{shownValue || "—"}</span>
                   )}
+                  {orderId && editable && field.needs_check && field.field_name === "customer_name" ? (
+                    <NewCustomer orderId={orderId} name={(edits[field.id] ?? shownValue).trim()} disabled={saving} />
+                  ) : null}
                   {field.corrected_by ? (
                     <div className="corrected-note">{t("Corrected by")} {userName?.(field.corrected_by) ?? "a user"} {t("(was “")}{field.value ?? "—"}”)</div>
                   ) : null}

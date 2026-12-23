@@ -1,10 +1,10 @@
 import "./order-progress.css";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type {
-  ActionOut, BlockerOut, OrderDetail, OrderProgress as OrderProgressModel, StageKey, StageOut, StageState,
+  ActionOut, ApprovalPack, BlockerOut, OrderDetail, OrderProgress as OrderProgressModel, StageKey, StageOut, StageState,
   TimelineEntry,
 } from "../../api/types";
 import { AgentBadge } from "../../components/AgentBadge";
@@ -13,6 +13,7 @@ import { Dialog } from "../../components/Dialog";
 import { formatDate, formatDateTime, nameLabel } from "../../components/format";
 import { serverText } from "../../components/server-text";
 import { useText } from "../../i18n/locale";
+import { DuplicateWarning } from "../approval-detail/ApprovalPackView";
 import { Timeline } from "./Timeline";
 import { DesignReview } from "./DesignReview";
 import { MaterialSummary } from "./MaterialSummary";
@@ -159,6 +160,16 @@ function useNarrowViewport(): boolean {
     return () => query.removeEventListener?.("change", sync);
   }, []);
   return narrow;
+}
+
+/** The plan can be approved from here without opening the review, so the duplicate warning shows here too. */
+function ApprovalWarning({ approvalId }: { approvalId: string }) {
+  const packQuery = useQuery({
+    queryKey: ["approvals", "pack", approvalId],
+    queryFn: () => apiFetch<ApprovalPack>(`/approvals/${approvalId}`),
+    retry: false,
+  });
+  return <DuplicateWarning orders={packQuery.data?.duplicate_orders} />;
 }
 
 export function OrderProgress({
@@ -365,6 +376,7 @@ export function OrderProgress({
   const stageBlockers: BlockerOut[] = progress.blockers.filter((blocker) => blocker.stage === inspected.key);
   const otherBlockers: BlockerOut[] = progress.blockers.filter((blocker) => blocker.stage !== inspected.key);
   const stageActions: ActionOut[] = progress.actions.filter((action) => action.stage === inspected.key);
+  const approveAction = stageActions.find((action) => action.code === "approve_plan");
   const otherActionStages = [...new Set(
     progress.actions.filter((action) => action.stage !== inspected.key).map((action) => action.stage),
   )];
@@ -560,6 +572,7 @@ export function OrderProgress({
           ) : null}
 
           <div className="stage-panel-foot">
+            {approveAction?.approval_id ? <ApprovalWarning approvalId={approveAction.approval_id} /> : null}
             {stageActions.length > 0 ? (
               <div className="stage-actions" data-testid="stage-actions">
                 {stageActions.map((action) => {

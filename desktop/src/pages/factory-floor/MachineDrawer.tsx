@@ -180,6 +180,9 @@ export function MachineDrawer({
                 <label>{t("Total made so far for this job")}<input type="number" min="0" step="1" required value={made} onChange={(event) => setMade(event.target.value)} /></label>
               ) : (
                 <>
+                  {current?.current_job && machine.telemetry?.source !== "plc" ? (
+                    <p className="small muted">{t("Report the output first if some pieces are finished. The new plan then makes only the rest.")}</p>
+                  ) : null}
                   <label>{t("Breakdown note")}<textarea value={note} onChange={(event) => setNote(event.target.value)} rows={3} /></label>
                   <label>{t("Estimated downtime (hours)")}<input type="number" min="0.25" step="0.25" value={hours} onChange={(event) => setHours(event.target.value)} /></label>
                 </>

@@ -113,12 +113,17 @@ export function ProposalChanges({ proposal }: { proposal: ActionProposal }) {
   }
   if (proposal.kind === "approve_plan") {
     const { change } = proposal;
-    return <dl className="row">
+    return <div className="stack">
+      {change.duplicate_orders?.length ? (
+        <p className="banner banner-warning">{t("Possible duplicate: {orders} has the same customer and PO number.", { orders: change.duplicate_orders.join(", ") })}</p>
+      ) : null}
+      <dl className="row">
       <div><dt>{t("Option")}</dt><dd>{stateLabel(change.option_type)}{change.recommended ? ` (${t("recommended")})` : ""}</dd></div>
       <div><dt>{t("Expected finish")}</dt><dd>{formatDate(change.finish_date)}</dd></div>
       <div><dt>{t("Due date")}</dt><dd>{formatDate(change.due_date)}</dd></div>
       <div><dt>{t("Overtime")}</dt><dd>{formatNumber(change.overtime_hours, 2)} h</dd></div>
-    </dl>;
+      </dl>
+    </div>;
   }
   if (proposal.kind === "replan") {
     return <div className="stack">

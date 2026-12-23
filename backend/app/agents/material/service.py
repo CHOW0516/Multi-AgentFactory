@@ -169,6 +169,52 @@ async def subtract_issued(session: AsyncSession, required: dict[UUID, dict[UUID,
         required[order_id].clear()
 
 
+@dataclass
+class Incoming:
+    """A purchase that was sent to the supplier and has not arrived yet."""
+
+    order_id: UUID | None  # None: ordered for stock, any order can use it
+    quantity: Decimal
+    arrives: date
+
+
+async def incoming_purchases(session: AsyncSession, material_ids, today: date) -> dict[UUID, list[Incoming]]:
+    """Sent purchases per material: on the date the supplier gave, else the sent date plus the lead time."""
+    rows = await session.execute(
+        select(PurchaseRequest, SupplierItem.lead_time_days)
+        .outerjoin(SupplierItem, (SupplierItem.supplier_id == PurchaseRequest.supplier_id)
+                   & (SupplierItem.material_id == PurchaseRequest.material_id) & (SupplierItem.lead_time_days >= 0))
+        .where(PurchaseRequest.material_id.in_(material_ids), PurchaseRequest.status == "sent")
+    )
+    incoming: dict[UUID, list[Incoming]] = defaultdict(list)
+    for row, lead_time in rows:
+        arrives = row.expected_on
+        if arrives is None and lead_time is not None:
+            sent_on = (row.sent_at or row.created_at).astimezone(ZoneInfo(settings.app_timezone)).date()
+            arrives = sent_on + timedelta(days=lead_time)
+        if arrives is not None:
+            # An overdue delivery is not here yet, so tomorrow is the earliest it can be used.
+            incoming[row.material_id].append(
+                Incoming(row.order_id, row.quantity, arrives if arrives >= today else today + timedelta(days=1)))
+    return incoming
+
+
+def arrival_date(short: Decimal, incoming: list[Incoming], order_id: UUID | None, today: date,
+                 supplier: SupplierItem | None) -> date | None:
+    """When the whole shortage is covered: by purchases on the way first, then by a new order placed today."""
+    usable = [item for item in incoming if item.order_id is None or item.order_id == order_id]
+    latest = None
+    for item in sorted(usable, key=lambda item: (item.order_id is None, item.arrives)):
+        latest = max(latest or item.arrives, item.arrives)
+        short -= item.quantity
+        if short <= 0:
+            return latest
+    if supplier is None:
+        return None
+    new_order = today + timedelta(days=supplier.lead_time_days)
+    return max(latest or new_order, new_order)
+
+
 async def forecast(
     session: AsyncSession,
     needed: dict[UUID, Decimal],
@@ -202,12 +248,14 @@ async def forecast(
     suppliers: dict[UUID, SupplierItem] = {}
     for row in rows:
         suppliers.setdefault(row.material_id, row)
+    incoming = await incoming_purchases(session, needed, today)
 
     needs, warnings = [], []
     for material in sorted(materials, key=lambda row: row.code):
         available = max(stock.get(material.id, ZERO) - held.get(material.id, ZERO) + firm[material.id], ZERO)
         need, messages = material_need(material, needed[material.id], stock.get(material.id, ZERO), available,
-                                       own[material.id], suppliers.get(material.id), now, config['stock_count_warning_days'])
+                                       own[material.id], suppliers.get(material.id), now, config['stock_count_warning_days'],
+                                       incoming=incoming[material.id], order_id=order_id)
         needs.append(need)
         warnings.extend(messages)
     return Forecast(needs, warnings, suppliers, today)
@@ -478,15 +526,16 @@ async def huddle_facts(session: AsyncSession, order_ids: list[UUID]) -> dict[str
     return facts
 
 
-def material_need(material, needed, stock, available, held, supplier, now, warning_days):
+def material_need(material, needed, stock, available, held, supplier, now, warning_days, *, incoming, order_id):
     today = now.astimezone(ZoneInfo(settings.app_timezone)).date()
     short = max(needed - available, ZERO)
     warnings = stock_warnings(material, stock, now, warning_days)
-    if short and supplier is None:
+    arrives = arrival_date(short, incoming, order_id, today, supplier) if short else None
+    if short and arrives is None:
         warnings.append(f'{material.code}: there is no supplier lead time for this shortage.')
     return MaterialNeed(material_id=material.id, material_code=material.code, material_name=material.name,
         unit=material.unit, needed=needed, available=available, held=held, short=short,
-        arrives=today + timedelta(days=supplier.lead_time_days) if short and supplier else None,
+        arrives=arrives,
         last_counted_at=material.last_counted_at), warnings
 
 
@@ -525,6 +574,7 @@ async def material_statuses(session, order_ids, now=None):
     for supplier in await session.scalars(select(SupplierItem).where(SupplierItem.material_id.in_(ids),
             SupplierItem.lead_time_days >= 0).order_by(SupplierItem.lead_time_days, SupplierItem.supplier_id)):
         suppliers.setdefault(supplier.material_id, supplier)
+    incoming = await incoming_purchases(session, ids, today)
     config = await effective_settings(session)
     total, own, expires = defaultdict(Decimal), defaultdict(Decimal), defaultdict(list)
     for hold in holds:
@@ -542,7 +592,8 @@ async def material_statuses(session, order_ids, now=None):
             available = max(stock.get(material.id, Decimal(0)) - total[material.id]
                             + own[order_id, material.id], Decimal(0))
             need, messages = material_need(material, needed, stock.get(material.id, ZERO), available,
-                own[order_id, material.id], suppliers.get(material.id), now, config['stock_count_warning_days'])
+                own[order_id, material.id], suppliers.get(material.id), now, config['stock_count_warning_days'],
+                incoming=incoming[material.id], order_id=order_id)
             needs.append(need)
             warnings.extend(messages)
         arrivals = [need.arrives for need in needs if need.short > 0]

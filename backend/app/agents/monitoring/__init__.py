@@ -71,6 +71,32 @@ class OpcUaSource:
         raise RuntimeError("OPC UA not configured")
 
 
+async def reported_output(session, slot) -> int | None:
+    """The latest part count reported for this job, or None when nobody reported any."""
+    next_start = await session.scalar(
+        select(ScheduleSlot.start_at)
+        .where(
+            ScheduleSlot.machine_id == slot.machine_id,
+            ScheduleSlot.start_at > slot.start_at,
+            ScheduleSlot.status.in_(("locked", "done")),
+        )
+        .order_by(ScheduleSlot.start_at)
+        .limit(1)
+    )
+    filters = [
+        MachineEvent.machine_id == slot.machine_id,
+        MachineEvent.order_id == slot.order_id,
+        MachineEvent.event_type == "count",
+        MachineEvent.happened_at >= slot.start_at,
+    ]
+    if next_start:
+        filters.append(MachineEvent.happened_at < next_start)
+    count = await session.scalar(
+        select(MachineEvent.value).where(*filters).order_by(MachineEvent.happened_at.desc()).limit(1)
+    )
+    return int(count) if count is not None else None
+
+
 async def slot_for(session, machine_id, at):
     """The job a machine event belongs to: the active job currently occupying the machine.
 

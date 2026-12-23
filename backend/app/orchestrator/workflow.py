@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import func, select
 
+from app.agents.monitoring import reported_output
 from app.api.settings import effective_settings
 from app.core.audit import write_audit
 from app.core.config import settings
@@ -18,7 +19,6 @@ from app.models import (
     AgentMessage,
     Approval,
     AuditLog,
-    MachineEvent,
     Order,
     PurchaseRequest,
     ScheduleSlot,
@@ -670,29 +670,9 @@ async def production_progress(session, order, run, now):
         if slot.status == "done":
             started = True
             continue
-        next_slot = await session.scalar(
-            select(ScheduleSlot.start_at)
-            .where(
-                ScheduleSlot.machine_id == slot.machine_id,
-                ScheduleSlot.start_at > slot.start_at,
-                ScheduleSlot.status.in_(("locked", "done")),
-            )
-            .order_by(ScheduleSlot.start_at)
-            .limit(1)
-        )
-        filters = (
-            MachineEvent.machine_id == slot.machine_id,
-            MachineEvent.order_id == order.id,
-            MachineEvent.event_type == "count",
-            MachineEvent.happened_at >= slot.start_at,
-        )
-        if next_slot:
-            filters = (*filters, MachineEvent.happened_at < next_slot)
-        reported = await session.scalar(
-            select(MachineEvent.value).where(*filters).order_by(MachineEvent.happened_at.desc()).limit(1)
-        )
-        started |= reported is not None and int(reported) > 0
-        finished &= reported is not None and int(reported) >= slot.quantity
+        reported = await reported_output(session, slot)
+        started |= reported is not None and reported > 0
+        finished &= reported is not None and reported >= slot.quantity
     if started:
         await transition(session, order, run, "IN_PRODUCTION")
     # Quality checks and delivery happen outside the app: reaching the quantity completes the order.

@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import type { ApprovalPack, HuddleOut, MachineOut, PlanOptionOut } from "../../api/types";
 import { HuddleCard } from "../../components/AgentHuddle";
 import { confidenceLevel, ConfidenceText } from "../../components/DeliveryConfidence";
-import { formatDate, formatDateTime, formatNumber, nameLabel, timeSince } from "../../components/format";
+import { formatDate, formatDateTime, formatNumber, nameLabel, stateLabel, timeSince } from "../../components/format";
 import { serverText } from "../../components/server-text";
 import { MiniGantt, type GanttBar } from "../../components/MiniGantt";
 import { Money } from "../../components/Money";
@@ -31,6 +31,23 @@ export interface DecisionHandlers {
   onReject: (reason: RejectReason, comment: string) => void;
   onAsk: () => void;
   busy?: boolean;
+}
+
+/** Inside the decision bar, which stays on screen, so nobody approves the same PO twice by accident. */
+export function DuplicateWarning({ orders }: { orders: ApprovalPack["duplicate_orders"] }) {
+  const t = useText();
+  if (!orders?.length) return null;
+  return (
+    <div className="banner banner-warning duplicate-warning" role="alert" data-testid="duplicate-warning">
+      <strong>{t("This PO may be a duplicate")}</strong>
+      <div>{t("Same customer, PO number and revision as:")}{" "}
+        {orders.map((order, index) => (
+          <span key={order.id}>{index > 0 ? ", " : ""}<Link to={`/orders/${order.id}`}>{order.order_number}</Link> ({stateLabel(order.status)})</span>
+        ))}
+      </div>
+      <div>{t("Check that order first. If this PO was sent twice, cancel this order instead of approving it.")}</div>
+    </div>
+  );
 }
 
 export function RecommendedPlanSummary({
@@ -219,6 +236,7 @@ export function ApprovalPackView({ pack, machines, userName, handlers, huddle }:
 
       {waiting ? (
         <div className="decision-bar">
+          <DuplicateWarning orders={pack.duplicate_orders} />
           <Link to={`/orders/${pack.order_id}`} className="small">{t("Open order")}</Link>
           <span className="spacer" />
           <button type="button" className="button" onClick={handlers.onAsk}>{t("Ask a question")}</button>

@@ -14,7 +14,7 @@ import { PlanComparison } from "../../components/PlanComparison";
 import { QueryState } from "../../components/QueryState";
 import { useText } from "../../i18n/locale";
 import { Icon } from "../../shell/icons";
-import { OPTION_TITLES, packGantt, RecommendedPlanSummary } from "../approval-detail/ApprovalPackView";
+import { DuplicateWarning, OPTION_TITLES, packGantt, RecommendedPlanSummary } from "../approval-detail/ApprovalPackView";
 import { RejectDialog, type RejectReason } from "../approval-detail/RejectDialog";
 import { WhatIf } from "./WhatIf";
 import { nameText } from "../../i18n/names";
@@ -239,6 +239,7 @@ export function SchedulePlanReview({
 
               {waiting && hasAnyDecision ? (
                 <div className="decision-bar" data-testid="schedule-decision-bar">
+                  <DuplicateWarning orders={pack.duplicate_orders} />
                   <span className="spacer" />
                   {canAsk ? (
                     <button type="button" className="button" onClick={() => openChat({ id: pack.order_id })}>

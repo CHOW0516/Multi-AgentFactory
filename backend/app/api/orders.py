@@ -10,14 +10,21 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
-from sqlalchemy import and_, func, or_, select
+from pydantic import BaseModel, Field
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.material.service import material_status
 from app.agents.order.documents import ensure_document
 from app.agents.order.events import flush_events, stage_event
-from app.agents.order.extraction import add_customer_for_review, explain_blocking, link_previous, reconcile
+from app.agents.order.extraction import (
+    add_customer,
+    add_customer_for_review,
+    explain_blocking,
+    link_previous,
+    match_customer,
+    reconcile,
+)
 from app.agents.order.intake import (
     DOCUMENT_TYPES,
     MAX_DOCUMENT_BYTES,
@@ -62,6 +69,7 @@ from app.orchestrator.design import (
 from app.orchestrator.progress import LABELS, OUTCOMES, STATE_STAGE, order_progress, summarize
 from app.schemas.api import (
     CustomerMessageOut,
+    CustomerOut,
     DesignMatch,
     ExtractedFieldOut,
     FieldCorrection,
@@ -506,6 +514,34 @@ async def review_fields(
 ):
     order = await confirm_field_review(session, order_id, user, review=review)
     return await finish_field_review(session, order)
+
+
+class NewCustomer(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+
+
+@router.post("/orders/{order_id}/new-customer", response_model=CustomerOut, status_code=201)
+async def add_new_customer(
+    order_id: UUID,
+    body: NewCustomer,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("orders.review")),
+):
+    """Add the customer a PO names, when it is not in the system yet. Confirm fields then finds it by name."""
+    await review_order(session, order_id)
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(422, "The customer name is empty")
+    # Two people pressing the button at once must not add the customer twice.
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": f"customer.name:{name.lower()}"}
+    )
+    same_name = await session.scalar(select(Customer.id).where(func.lower(func.trim(Customer.name)) == name.lower()).limit(1))
+    if same_name or await match_customer(session, name):
+        raise HTTPException(409, f"{name} is already a customer. Type its customer code instead.")
+    customer = await add_customer(session, name, source="po_review", actor=user)
+    await session.commit()
+    return customer
 
 
 @router.post("/orders/{order_id}/fields/confirm", response_model=OrderSummary)
