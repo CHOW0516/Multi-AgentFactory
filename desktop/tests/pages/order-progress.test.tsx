@@ -426,27 +426,20 @@ it("shows a single Master Sheet row with the reused drawing revision and source 
   registerMock("GET", "/master-sheet", () => ({
     page: 1, page_size: 25, total: 1, items: [{
       order_id: "current", order_number: "SO-REUSE", po_number: "PO-REUSE", customer: "Sample Customer",
-      status: "VERIFIED", current_stage: "materials", due_date: null, lines: [],
-      stage_states: { po_review: "done", designing: "not_required", materials: "active", schedule: "pending", production: "pending" }, design_method: "reused_design", drawing_id: "drawing",
-      drawing_revision: "A", source_order_id: "previous", materials: [], purchase_requests: [],
+      status: "VERIFIED", due_date: null,
+      lines: [{ line_number: 1, part: "GRN-1", revision: "B", quantity: "200" }, { line_number: 2, part: "GRN-2", revision: null, quantity: "1000" }], design_method: "reused_design", drawing_id: "drawing",
+      drawing_revision: "A", source_order_id: "previous",
+      materials: [{ material_id: "m1", material_code: "AL-1", unit: "kg", needed: "10", held: "10" }, { material_id: "m2", material_code: "AL-2", unit: "kg", needed: "10", held: "4" }], purchase_requests: [],
       plan_count: 0, approval_status: null, reply_status: null, production_slots: 0, production_slots_done: 0, issues: [],
     }],
   }));
   renderPage(<MasterSheet />);
   const table = await screen.findByRole("table");
   expect(within(table).getAllByRole("row")).toHaveLength(2);
-  expect(within(table).getByText("Existing design reused")).toBeInTheDocument();
-  expect(within(table).getByRole("link", { name: "Recorded revision A" })).toHaveAttribute("href", "/orders/current?stage=designing");
-  expect(within(table).getByRole("link", { name: "Source order" })).toHaveAttribute("href", "/orders/previous?stage=designing");
-});
-
-it("marks each order's steps on the Master Sheet line", async () => {
-  logInAs("manager");
-  renderPage(<MasterSheet />);
-  const table = await screen.findByRole("table");
-  const cells = within(table).getAllByRole("cell");
-  expect(cells.map((cell) => cell.dataset.stageState)).toEqual(["done", "not_required", "active", "pending", "pending"]);
-  expect(cells[2]).toHaveAttribute("data-current", "true");
+  expect(within(table).getByRole("link", { name: "Reused · A" })).toHaveAttribute("href", "/orders/current?stage=designing");
+  expect(within(table).getByTitle("Existing design reused")).toBeInTheDocument();
+  expect(within(table).getAllByRole("cell").map((cell) => cell.textContent)).toEqual(
+    ["Sample Customer", "PO-REUSE", "GRN-1 B +1", "1,200", "—", expect.any(String), "Reused · A", "1 / 2", "—", "—"]);
 });
 
 it("slides the cards backwards when an earlier step is pressed", async () => {

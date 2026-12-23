@@ -1,15 +1,15 @@
 import "./master-sheet.css";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../../api/client";
-import type { MaterialStatusOut, OrderState, Page, StageKey, StageState } from "../../api/types";
+import type { MaterialStatusOut, OrderState, Page } from "../../api/types";
 import { formatDate, formatNumber, nameLabel } from "../../components/format";
 import { PageHeader } from "../../components/PageHeader";
 import { QueryState } from "../../components/QueryState";
-import { OrderStatusBadge } from "../../components/StatusBadge";
+import { orderLabel, orderTone } from "../../components/StatusBadge";
 import { useText } from "../../i18n/locale";
-import { STAGE_STATE_LABELS } from "../order-detail/OrderProgress";
+import { Icon } from "../../shell/icons";
 
 type MasterRecord = {
   order_id: string;
@@ -18,8 +18,6 @@ type MasterRecord = {
   customer: string | null;
   due_date: string | null;
   status: OrderState;
-  current_stage?: StageKey | null;
-  stage_states?: Partial<Record<StageKey, StageState>>;
   lines: { line_number: number; part: string | null; revision: string | null; quantity: string }[];
   design_method: keyof typeof designLabels;
   drawing_id: string | null;
@@ -44,73 +42,63 @@ const designLabels = {
   not_recorded: "No design recorded",
 };
 
-const materialsShown = 3;
+const pageSize = 50;
+const closedStates: OrderState[] = ["COMPLETED", "CANCELLED", "DECLINED", "REJECTED"]; // these hold no material any more
 
-/** One step of one order: its place on the order's progress line, and what was recorded for it. */
-function Step({ row, stage, children }: { row: MasterRecord; stage: StageKey; children: ReactNode }) {
-  const t = useText();
-  const state = row.stage_states?.[stage] ?? "pending";
-  return <td data-stage-state={state} data-current={row.current_stage === stage || undefined}>
-    <i className="stage-dot" aria-hidden="true" />
-    <span className="sr-only">{t(STAGE_STATE_LABELS[state])}</span>
-    {children}
-  </td>;
-}
+const designShort: Record<keyof typeof designLabels, string> = {
+  new_dfm: "New DFM", reused_design: "Reused", reuse_selected: "In review", new_dfm_pending: "In progress", legacy_dfm: "Earlier DFM", not_recorded: "—",
+};
 
-function Share({ done, total, label }: { done: number; total: number; label: string }) {
-  return <progress className="master-share" value={total ? Math.min(done, total) : 1} max={total || 1} aria-label={label} data-full={done >= total || undefined} />;
-}
-
+/** One order on one line. What does not fit is in the tooltip of its cell, and on the order page. */
 function MasterRow({ row }: { row: MasterRecord }) {
   const t = useText();
   const path = `/orders/${row.order_id}`;
-  const moreMaterials = row.materials.length - materialsShown;
+  const [firstLine, ...otherLines] = row.lines;
+  const partOf = (line: MasterRecord["lines"][number]) => `${line.part ?? "—"}${line.revision ? ` ${line.revision}` : ""}`;
+  const holdsMaterial = row.materials.length > 0 && !closedStates.includes(row.status);
+  const ready = row.materials.filter((item) => Number(item.held) >= Number(item.needed)).length;
+  const materialNotes = [
+    ...row.materials.map((item) => `${item.material_code}: ${t("Held {held} of {needed} needed", { held: formatNumber(item.held), needed: formatNumber(item.needed) })} ${item.unit}`),
+    ...(row.purchase_requests.length ? [`${t("Purchase requests")}: ${row.purchase_requests.map(nameLabel).join(", ")}`] : []),
+  ].join("\n");
+  const scheduleNotes = [
+    row.plan_count === 1 ? t("1 plan option") : t("{count} plan options", { count: row.plan_count }),
+    ...(row.reply_status ? [`${t("Customer reply")}: ${nameLabel(row.reply_status)}`] : []),
+  ].join("\n");
   return <tr>
     <th scope="row">
-      <Link className="master-number" to={path}>{row.order_number}</Link>
-      <span>{row.customer ?? "—"}</span>
-      <OrderStatusBadge state={row.status} />
-      {row.issues.map((issue) => <p key={issue} className="error-text small">{t(issue)}</p>)}
+      <Link to={path}>{row.order_number}</Link>
+      {row.issues.length ? <span className="error-text" role="img" aria-label={row.issues.map((issue) => t(issue)).join(" ")} title={row.issues.map((issue) => t(issue)).join("\n")}> <Icon name="warning" size={13} /></span> : null}
     </th>
-    <Step row={row} stage="po_review">
-      <strong>{row.po_number ?? "—"}</strong>
-      {row.due_date ? <span>{t("Due")} {formatDate(row.due_date)}</span> : null}
-      <ul>{row.lines.map((line, index) => <li key={`${line.line_number}-${index}`}>
-        {line.part ?? "—"}{line.revision ? ` · ${line.revision}` : ""} <span className="nowrap">× {formatNumber(line.quantity)}</span>
-      </li>)}</ul>
-    </Step>
-    <Step row={row} stage="designing">
-      {row.design_method === "not_recorded" ? <span>{t(designLabels.not_recorded)}</span> : <strong>{t(designLabels[row.design_method])}</strong>}
-      {row.drawing_id && row.drawing_revision ? <Link to={`${path}?stage=designing`}>{t("Recorded revision")} {row.drawing_revision}</Link> : null}
-      {row.source_order_id ? <Link to={`/orders/${row.source_order_id}?stage=designing`}>{t("Source order")}</Link> : null}
-    </Step>
-    <Step row={row} stage="materials">
-      {row.materials.length ? <ul className="master-materials">{row.materials.slice(0, materialsShown).map((item) => <li key={item.material_id}>
-        <div><strong>{item.material_code}</strong><span>{formatNumber(item.held)} / {formatNumber(item.needed)} {item.unit}</span></div>
-        <Share done={Number(item.held)} total={Number(item.needed)} label={t("Held {held} of {needed} needed", { held: item.held, needed: item.needed })} />
-      </li>)}</ul> : <span>—</span>}
-      {moreMaterials > 0 ? <Link to={`${path}?stage=materials`}>{t("and {count} more", { count: moreMaterials })}</Link> : null}
-      {row.purchase_requests.length ? <span>{t("Purchase requests")}: {row.purchase_requests.map(nameLabel).join(", ")}</span> : null}
-    </Step>
-    <Step row={row} stage="schedule">
-      {row.plan_count ? <strong>{row.plan_count === 1 ? t("1 plan option") : t("{count} plan options", { count: row.plan_count })}</strong> : <span>{t("No plan yet.")}</span>}
-      {row.approval_status ? <span>{t("Approval")}: {nameLabel(row.approval_status)}</span> : null}
-      {row.reply_status ? <span>{t("Customer reply")}: {nameLabel(row.reply_status)}</span> : null}
-    </Step>
-    <Step row={row} stage="production">
-      {row.production_slots ? <>
-        <div><strong>{row.production_slots_done} / {row.production_slots}</strong> <span>{t("Machine steps")}</span></div>
-        <Share done={row.production_slots_done} total={row.production_slots} label={t("Machine steps")} />
-      </> : <span>—</span>}
-    </Step>
+    <td title={row.customer ?? undefined}>{row.customer ?? "—"}</td>
+    <td title={row.po_number ?? undefined}>{row.po_number ?? "—"}</td>
+    <td title={row.lines.map((line) => `${partOf(line)} × ${formatNumber(line.quantity)}`).join("\n")}>
+      {firstLine ? partOf(firstLine) : "—"}{otherLines.length ? ` +${otherLines.length}` : ""}
+    </td>
+    <td className="numeric">{firstLine ? formatNumber(row.lines.reduce((sum, line) => sum + Number(line.quantity), 0)) : "—"}</td>
+    <td>{formatDate(row.due_date)}</td>
+    <td><span className="master-status" data-tone={orderTone(row.status)}>{orderLabel(row.status)}</span></td>
+    <td title={t(designLabels[row.design_method])}>
+      {row.drawing_id && row.drawing_revision
+        ? <Link to={`${path}?stage=designing`}>{t(designShort[row.design_method])} · {row.drawing_revision}</Link> : t(designShort[row.design_method])}
+    </td>
+    <td className="numeric" title={(holdsMaterial && materialNotes) || undefined}>{holdsMaterial ? `${ready} / ${row.materials.length}` : "—"}</td>
+    <td title={scheduleNotes}>{row.approval_status ? nameLabel(row.approval_status) : "—"}</td>
+    <td className="numeric">{row.production_slots ? `${row.production_slots_done} / ${row.production_slots}` : "—"}</td>
   </tr>;
 }
+
+const columns: { label: string; note?: string; numeric?: boolean }[] = [
+  { label: "Order" }, { label: "Customer" }, { label: "PO" }, { label: "Part" }, { label: "Quantity", numeric: true }, { label: "Due" }, { label: "Status" },
+  { label: "Design" }, { label: "Materials", note: "Materials fully held", numeric: true }, { label: "Plan" },
+  { label: "Production", note: "Machine steps finished", numeric: true },
+];
 
 export function MasterSheet() {
   const t = useText();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
-  const params = new URLSearchParams({ page: String(page), search });
+  const params = new URLSearchParams({ page: String(page), page_size: String(pageSize), search });
   const query = useQuery({
     queryKey: ["orders", "master-sheet", page, search],
     queryFn: () => apiFetch<Page<MasterRecord>>(`/master-sheet?${params}`),
@@ -130,9 +118,9 @@ export function MasterSheet() {
     <QueryState query={query}>{(data) => data.items.length ? <>
       <div className="table-scroll master-scroll">
         <table className="master-sheet" aria-busy={query.isPlaceholderData || undefined}>
-          <thead><tr>
-            {["Order", "PO review", "Design", "Materials", "Schedule", "Production"].map((label) => <th key={label} scope="col">{t(label)}</th>)}
-          </tr></thead>
+          <thead><tr>{columns.map(({ label, note, numeric }) => (
+            <th key={label} scope="col" className={numeric ? "numeric" : undefined} title={note && t(note)}>{t(label)}</th>
+          ))}</tr></thead>
           <tbody>{data.items.map((row) => <MasterRow key={row.order_id} row={row} />)}</tbody>
         </table>
       </div>
