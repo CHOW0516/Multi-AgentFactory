@@ -70,36 +70,6 @@ function purchaseOrder(facts: OrderFacts): Object3D {
   return board;
 }
 
-function drawing(): Object3D {
-  const board = new Group();
-  const sheet = paper(1200, 860, (pen) => {
-    pen.fillStyle = BLUE;
-    pen.fillRect(0, 0, 1200, 860);
-    pen.strokeStyle = "#ffffff22";
-    for (let line = 0; line < 1200; line += 60) {
-      pen.beginPath();
-      pen.moveTo(line, 0); pen.lineTo(line, 860);
-      pen.moveTo(0, line); pen.lineTo(1200, line);
-      pen.stroke();
-    }
-    pen.strokeStyle = "#fff";
-    pen.lineWidth = 9;
-    pen.strokeRect(210, 300, 300, 240);
-    pen.strokeRect(510, 340, 260, 160);
-    pen.strokeRect(770, 370, 220, 100);
-    pen.lineWidth = 4;
-    pen.setLineDash([26, 12]);
-    pen.beginPath();
-    pen.moveTo(150, 420);
-    pen.lineTo(1050, 420);
-    pen.stroke();
-  });
-  block(board, [3.4, 2.5, 0.1], [0, 1.4, 0], paint("#f3f5f8"), 0.06);
-  face(board, 3.2, 2.3, [0, 1.4, 0.056], sheet);
-  board.rotation.x = -0.2;
-  return board;
-}
-
 function storeShelf(): Object3D {
   const shelf = new Group();
   const [blue, white, steel, bright] = [paint(BLUE, 0.35), paint("#f3f5f8"), paint("#cfd5dd", 0.26, 1), paint("#e9edf2", 0.16, 1)];
@@ -270,10 +240,9 @@ function machine(facts: OrderFacts): Object3D {
   return lathe;
 }
 
-export function stepObject(stage: StageKey, facts: OrderFacts): SolidItem {
+export function stepObject(stage: Exclude<StageKey, "designing">, facts: OrderFacts): SolidItem {
   switch (stage) {
     case "po_review": return { object: purchaseOrder(facts), middle: 1.85, ground: [3, 0.9] };
-    case "designing": return { object: drawing(), middle: 1.4, ground: [3.8, 1.1] };
     case "materials": return { object: storeShelf(), middle: 1.55, ground: [4, 1.7] };
     case "schedule": return { object: calendar(facts), middle: 1.55, ground: [4, 1.9] };
     case "production": return { object: machine(facts), middle: 1.35, ground: [4, 2.2] };
