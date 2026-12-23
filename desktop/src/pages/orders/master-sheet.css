@@ -28,3 +28,8 @@
 .master-status[data-tone="problem"]::before { background: var(--status-down); }
 .master-status[data-tone="done"]::before { background: var(--status-running); }
 .master-pages { align-items: center; justify-content: center; gap: var(--space-4); margin-top: var(--space-3); }
+.master-sort { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--color-text-muted); white-space: nowrap; }
+.master-sort select {
+  min-height: 36px; padding: 7px 34px 7px 14px; border: 1px solid transparent; border-radius: var(--radius-medium);
+  background-color: var(--color-surface); box-shadow: var(--shadow-button); color: var(--color-text); font: inherit; font-size: var(--text-callout);
+}

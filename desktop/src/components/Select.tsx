@@ -84,7 +84,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
   }, [disabled]);
   useEffect(() => {
     if (open) popup.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView?.({ block: "nearest" });
-  }, [active, open]);
+  }, [active, open, position.width]); // again once the list has its real width, because lines wrap differently before
 
   function keyDown(event: KeyboardEvent<HTMLSelectElement>) {
     onKeyDown?.(event);

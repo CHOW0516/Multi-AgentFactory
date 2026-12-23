@@ -1506,3 +1506,19 @@ Reused	复用	Guna semula
 In review	审核中	Dalam semakan
 Materials fully held	已全部预留的物料	Bahan yang dipegang sepenuhnya
 Machine steps finished	已完成的机器工序	Langkah mesin yang selesai
+Sort by	排序方式	Susun mengikut
+Newest first	最新的在前	Terbaharu dahulu
+Due date: soonest first	交期：最早的在前	Tarikh akhir: paling awal dahulu
+Due date: latest first	交期：最晚的在前	Tarikh akhir: paling lewat dahulu
+Customer: A to Z	客户：A 到 Z	Pelanggan: A ke Z
+Customer: Z to A	客户：Z 到 A	Pelanggan: Z ke A
+Status: first step first	状态：从第一步开始	Status: langkah pertama dahulu
+Status: last step first	状态：从最后一步开始	Status: langkah terakhir dahulu
+Quantity: largest first	数量：从多到少	Kuantiti: terbanyak dahulu
+Quantity: smallest first	数量：从少到多	Kuantiti: paling sedikit dahulu
+Order number: low to high	订单号：从小到大	Nombor pesanan: rendah ke tinggi
+Order number: high to low	订单号：从大到小	Nombor pesanan: tinggi ke rendah
+PO number: A to Z	PO 编号：A 到 Z	Nombor PO: A ke Z
+PO number: Z to A	PO 编号：Z 到 A	Nombor PO: Z ke A
+Part: A to Z	零件：A 到 Z	Bahagian: A ke Z
+Part: Z to A	零件：Z 到 A	Bahagian: Z ke A

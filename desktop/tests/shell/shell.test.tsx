@@ -1,7 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { Link, MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { lazy } from "react";
 import { emitMockEvent, queryClient, registerMock, useLiveEvents, apiFetch } from "../../src/api/client";
@@ -120,6 +120,18 @@ describe("App", () => {
     expect(approvals).toHaveAttribute("data-tooltip", "Approvals");
     await userEvent.click(approvals);
     expect(screen.getByRole("heading", { name: "Approvals page" })).toBeInTheDocument();
+  });
+
+  it("stays in place when only the address options change, and starts a new page at the top", async () => {
+    useAuthStore.setState({ token: "t", user: manager, ready: true });
+    const StepLink = () => <><Link to="/orders/1?stage=materials" replace>Next step</Link><Link to="/">Leave</Link></>;
+    renderApp("/orders/1", [...routes.slice(0, 3), { ...routes[3], element: <StepLink /> }]);
+    const page = screen.getByRole("main");
+    page.scrollTop = 300;
+    await userEvent.click(screen.getByRole("link", { name: "Next step" }));
+    expect(page.scrollTop).toBe(300);
+    await userEvent.click(screen.getByRole("link", { name: "Leave" }));
+    expect(page.scrollTop).toBe(0);
   });
 
   it("logs out on a 401 from the API", async () => {

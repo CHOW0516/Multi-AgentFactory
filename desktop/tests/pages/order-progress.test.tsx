@@ -451,6 +451,11 @@ it("shows a single Master Sheet row with the reused drawing revision and source 
   }
   await userEvent.click(screen.getByRole("button", { name: "Status" }));
   await waitFor(() => expect(sorts).toEqual(["null null page 1", "due false page 1", "due true page 1", "null null page 1", "status false page 1"]));
+  // "Sort by" shows what the headings chose, and choosing there does the same.
+  expect(screen.getByLabelText("Sort by")).toHaveDisplayValue("Status: first step first");
+  await userEvent.selectOptions(screen.getByLabelText("Sort by"), "Quantity: largest first");
+  await waitFor(() => expect(sorts.at(-1)).toBe("quantity true page 1"));
+  expect(screen.getByRole("columnheader", { name: "Quantity" })).toHaveAttribute("aria-sort", "descending");
 });
 
 it("slides the cards backwards when an earlier step is pressed", async () => {

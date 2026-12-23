@@ -16,7 +16,7 @@ import { Timeline } from "./Timeline";
 import { DesignReview } from "./DesignReview";
 import { MaterialSummary } from "./MaterialSummary";
 import { ProductionCounts, stepCounts } from "./ProductionCounts";
-import { moveCards, StandingPanels } from "./step-move";
+import { moveCards } from "./step-move";
 
 export const STAGE_KEYS: StageKey[] = ["po_review", "designing", "materials", "schedule", "production"];
 
@@ -203,7 +203,6 @@ export function OrderProgress({
   const previousCurrentStage = useRef(progress.current_stage);
   const panelRef = useRef<HTMLDivElement>(null);
   const shownStage = useRef(selected);
-  const [passing, setPassing] = useState(0); // steps that stand behind while cards move
 
   // The steps stand side by side: the next one turns in from the right, an earlier one from the left.
   useLayoutEffect(() => {
@@ -297,11 +296,10 @@ export function OrderProgress({
     setSearchParams(next, { replace: true });
   }
 
-  /** A pressed step comes forward as a card, from the side where it stands on the line. */
+  /** A pressed step slides in as a card, from the side where it stands on the line. */
   function slideTo(key: StageKey) {
     const [from, to] = [selected, key].map((stage) => progress.stages.findIndex((entry) => entry.key === stage));
-    const slides = from !== to && moveCards(to < from ? "back" : "forward",
-      () => { setPassing(Math.min(from, to)); selectStage(key); }, () => setPassing(0));
+    const slides = from !== to && moveCards(to < from ? "back" : "forward", () => selectStage(key));
     if (!slides) selectStage(key);
   }
 
@@ -402,7 +400,6 @@ export function OrderProgress({
 
   return (
     <section className="order-progress" aria-label={t("Order progress")} data-testid="order-progress">
-      {passing > 0 ? <StandingPanels stages={progress.stages} count={passing} /> : null}
       <div className="sr-only" aria-live="polite" aria-atomic="true" data-testid="order-progress-live">
         {announcement}
       </div>

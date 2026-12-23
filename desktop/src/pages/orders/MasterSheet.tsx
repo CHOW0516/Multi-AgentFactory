@@ -7,6 +7,7 @@ import type { MaterialStatusOut, OrderState, Page } from "../../api/types";
 import { formatDate, formatNumber, nameLabel } from "../../components/format";
 import { PageHeader } from "../../components/PageHeader";
 import { QueryState } from "../../components/QueryState";
+import { Select } from "../../components/Select";
 import { orderLabel, orderTone } from "../../components/StatusBadge";
 import { useText } from "../../i18n/locale";
 import { Icon } from "../../shell/icons";
@@ -96,6 +97,18 @@ const columns: { label: string; sort?: string; note?: string; numeric?: boolean 
   { label: "Production", note: "Machine steps finished", numeric: true },
 ];
 
+/** What "Sort by" offers. The value is the column and its direction; empty is newest first. */
+const sortChoices = [
+  { value: "", label: "Newest first" },
+  { value: "due up", label: "Due date: soonest first" }, { value: "due down", label: "Due date: latest first" },
+  { value: "customer up", label: "Customer: A to Z" }, { value: "customer down", label: "Customer: Z to A" },
+  { value: "status up", label: "Status: first step first" }, { value: "status down", label: "Status: last step first" },
+  { value: "quantity down", label: "Quantity: largest first" }, { value: "quantity up", label: "Quantity: smallest first" },
+  { value: "order up", label: "Order number: low to high" }, { value: "order down", label: "Order number: high to low" },
+  { value: "po up", label: "PO number: A to Z" }, { value: "po down", label: "PO number: Z to A" },
+  { value: "part up", label: "Part: A to Z" }, { value: "part down", label: "Part: Z to A" },
+];
+
 export function MasterSheet() {
   const t = useText();
   const [page, setPage] = useState(1);
@@ -134,6 +147,15 @@ export function MasterSheet() {
         setSearch(event.target.value);
         setPage(1);
       }} />
+      <label className="master-sort">{t("Sort by")}
+        <Select value={sorting ? `${sorting.column} ${sorting.descending ? "down" : "up"}` : ""} onChange={(event) => {
+          const [column, direction] = event.target.value.split(" ");
+          setSorting(column ? { column, descending: direction === "down" } : null);
+          setPage(1);
+        }}>
+          {sortChoices.map((choice) => <option key={choice.value} value={choice.value}>{t(choice.label)}</option>)}
+        </Select>
+      </label>
     </div>
     <QueryState query={query}>{(data) => data.items.length ? <>
       <div className="table-scroll master-scroll" ref={scrollBox}>

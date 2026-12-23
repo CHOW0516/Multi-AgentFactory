@@ -1,6 +1,6 @@
 // When an order moves on to its next step while you look at it, the page tilts back and stands in a row with the
-// finished steps, the row moves one place, and the next step comes forward. Pressing a step on the progress line moves the
-// same cards, faster, and backwards for an earlier step. The movement is in step-move.css.
+// finished steps, the row moves one place, and the next step comes forward. Pressing a step on the progress line
+// slides only the step itself, as two equal cards side by side. The movement is in step-move.css.
 import "./step-move.css";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
@@ -31,11 +31,11 @@ export type StepMove = "next" | "forward" | "back";
 let newestMovement: ViewTransition | null = null;
 
 /** Runs `change` as a movement of cards. False when this computer shows no movement; then nothing was changed yet. */
-export function moveCards(kind: StepMove, change: () => void, finished: () => void): boolean {
+export function moveCards(kind: StepMove, change: () => void, finished?: () => void): boolean {
   const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   if (still || !document.startViewTransition || document.visibilityState !== "visible") return false;
   const root = document.documentElement;
-  const pageTop = document.querySelector(".order-page")?.getBoundingClientRect().top ?? 0;
+  const pageTop = document.querySelector(kind === "next" ? ".order-page" : ".order-step")?.getBoundingClientRect().top ?? 0;
   root.dataset.stepMove = kind;
   root.style.setProperty("--step-middle", `${Math.round(window.innerHeight / 2 - pageTop)}px`); // the cards stand in the middle of the window
   const movement = document.startViewTransition(() => flushSync(change));
@@ -44,7 +44,7 @@ export function moveCards(kind: StepMove, change: () => void, finished: () => vo
   void movement.finished.finally(() => {
     if (newestMovement !== movement) return;
     delete root.dataset.stepMove;
-    finished();
+    finished?.();
   });
   return true;
 }
