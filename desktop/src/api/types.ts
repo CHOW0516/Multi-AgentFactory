@@ -392,3 +392,24 @@ export interface StageSummary {
   label: string;
   blocker: string | null;
 }
+
+export type SitePoint = [x: number, z: number];
+export interface SiteBuilding { outline: SitePoint[]; levels: number | null; height: number | null; kind: "industrial" | "house" | "tower" | "other" }
+export interface SiteRoad { line: SitePoint[]; kind: "main" | "street" | "path" | "rail" }
+export interface SiteGround { outline: SitePoint[]; kind: "green" | "trees" | "water" | "parking" }
+/** A rectangle on the ground: its middle, its size in metres and how far it is turned, in degrees clockwise seen from above. */
+export interface SiteRect { x: number; z: number; width: number; depth: number; angle: number }
+/** What stands around the factory, in metres from the middle of its own building, already turned: x along the hall, z towards its front. */
+export interface FloorSite {
+  version: string; label: string; latitude: number; longitude: number;
+  building: { width: number; depth: number };
+  buildings: SiteBuilding[]; roads: SiteRoad[]; grounds: SiteGround[];
+}
+/** The map to pick a building from, in metres from its middle: x to the east, z to the south. */
+export interface SiteArea {
+  latitude: number; longitude: number; radius: number;
+  buildings: (SiteBuilding & { id: string; rect: SiteRect })[]; roads: SiteRoad[]; grounds: SiteGround[];
+}
+export interface SitePlace { label: string; latitude: number; longitude: number }
+/** `front` is how many quarter turns clockwise the front of the hall is away from the side that faces most to the south. */
+export interface SiteChoice { label: string; latitude: number; longitude: number; building_id: string | null; rect: SiteRect; front: 0 | 1 | 2 | 3 }

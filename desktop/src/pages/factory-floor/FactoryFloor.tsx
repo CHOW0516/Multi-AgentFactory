@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { apiFetch, useLiveEvents } from "../../api/client";
-import type { FloorLayout, FloorMachine, FloorOut, LiveEventDataMap, MachineOverview, MachineStatus } from "../../api/types";
+import type { FloorSite, FloorLayout, FloorMachine, FloorOut, LiveEventDataMap, MachineOverview, MachineStatus } from "../../api/types";
 import { useRole } from "../../components/roles";
 import { QueryNotice } from "../../figures/figure-ui";
 import { useDemoEvents } from "../../figures/demo-events";
@@ -11,15 +11,19 @@ import { useThemeStore } from "../../theme/theme-store";
 import { LoadingSkeleton } from "../../components/QueryState";
 import { SceneSkeleton } from "../../components/SceneSkeleton";
 import { FactoryCampus } from "./campus/FactoryCampus";
+import type { CampusView } from "./campus/campus-view";
 import { FloorScene, type CartArrival, type FocusRequest } from "./FloorScene";
 import { MachineDrawer } from "./MachineDrawer";
-import { FloorEditor } from "./FloorEditor";
+import type { FloorEditor } from "./FloorEditor";
 import { floorKey, issueDestination, overviewKey, statusNames, withMachineStatus } from "./model";
 import { createRefresher } from "./refresh-scheduler";
 import "./factory-floor.css";
 import "./campus/campus.css";
 import { useText } from "../../i18n/locale";
 import { nameText } from "../../i18n/names";
+
+/** Only people who edit need this code. */
+const loadEditor = () => import("./FloorEditor");
 
 const emptyMachines: FloorOut["machines"] = [];
 
@@ -85,11 +89,19 @@ export function FactoryFloor() {
   const deepLinkedMachine = useRef<string | null>(null);
   const [editing, setEditing] = useState(() => role === "admin" && new URLSearchParams(search).get("edit") === "floor");
   const [editingLayout, setEditingLayout] = useState<FloorLayout | null>(null);
+  const site = useQuery({ queryKey: ["floor-site"], queryFn: ({ signal }) => apiFetch<FloorSite | null>("/floor/site", { signal }), staleTime: Infinity });
   const layout = useQuery({ queryKey: ["floor-layout"], queryFn: ({ signal }) => apiFetch<FloorLayout>("/floor/layout", { signal }),
     enabled: editing && role === "admin", staleTime: 0, refetchOnWindowFocus: false });
   useEffect(() => {
     if (editing && !editingLayout && layout.data && !layout.isFetching && !layout.isError) setEditingLayout(layout.data);
   }, [editing, editingLayout, layout.data, layout.isFetching, layout.isError]);
+  const [Editor, setEditor] = useState<typeof FloorEditor | null>(null);
+  const [editorMissing, setEditorMissing] = useState(false);
+  const openEditor = () => { setEditorMissing(false); loadEditor().then((code) => setEditor(() => code.FloorEditor), () => setEditorMissing(true)); };
+  useEffect(() => { if (editing && role === "admin") openEditor(); }, [editing, role]);
+  const editor = editing && role === "admin" && editingLayout && Editor ? { Editor, layout: editingLayout } : null;
+  const [campusView, setCampusView] = useState<CampusView | null>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
   const theme = useThemeStore((state) => state.theme);
   const page = useRef<HTMLElement>(null);
   const restoreFocus = useRef<HTMLElement | SVGElement | null>(null);
@@ -97,7 +109,6 @@ export function FactoryFloor() {
     gcTime: Infinity }); // kept like the 3D factory, so both are there at once after a long time on other pages
   const [selected, setSelected] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
-  const panel = useRef<HTMLElement>(null);
   const [covered, setCovered] = useState({ left: 0, right: 0 });
   const [drawnFloor, setDrawnFloor] = useState(typeof WebGL2RenderingContext === "undefined"); // no 3D on this computer
   const [arrival, setArrival] = useState<CartArrival | null>(null);
@@ -127,7 +138,7 @@ export function FactoryFloor() {
       .catch(() => {});
   }, [machineParam, wantsGuide, machines, searchParams, setSearchParams, startGuide]);
   // Pressing Factory floor in the menu while already here starts the page afresh.
-  useEffect(() => { if (!search) { setSelected(null); setFocus(null); } }, [search, visitKey]);
+  useEffect(() => { if (!search) { setSelected(null); setFocus(null); setEditing(false); setEditingLayout(null); } }, [search, visitKey]);
   const inspect = useCallback((id: string) => {
     const trigger = document.activeElement;
     if ((trigger instanceof HTMLElement || trigger instanceof SVGElement) && trigger !== document.body &&
@@ -146,7 +157,7 @@ export function FactoryFloor() {
   };
 
   // The hall stays centred in what the panels leave free.
-  const inspecting = Boolean(machine);
+  const inspecting = Boolean(machine) && !editor;
   const hasFloor = Boolean(floor.data);
   useEffect(() => {
     const workspace = page.current;
@@ -155,14 +166,14 @@ export function FactoryFloor() {
       const whole = workspace.getBoundingClientRect();
       // Offsets, because both panels may still be sliding. The list is folded away while a machine is open.
       const beside = (element: HTMLElement | null) => (element && element.offsetWidth < whole.width * 0.6 ? element : null);
-      const left = inspecting ? null : beside(panel.current);
+      const left = inspecting ? null : beside(workspace.querySelector<HTMLElement>(".floor-side"));
       const right = beside(workspace.querySelector<HTMLElement>(".floor-inspector"));
       setCovered({ left: left ? left.offsetLeft + left.offsetWidth : 0, right: right ? Math.round(whole.width) - right.offsetLeft : 0 });
     };
     const observer = new ResizeObserver(measure);
     observer.observe(workspace);
     return () => observer.disconnect();
-  }, [inspecting, hasFloor, editing]);
+  }, [inspecting, hasFloor, Boolean(editor)]);
 
   useDemoEvents();
   const floorRefresh = useMemo(() => createRefresher(client, floorKey), [client]);
@@ -200,27 +211,34 @@ export function FactoryFloor() {
     }
   });
 
-  if (editing && role === "admin") {
-    if (editingLayout) return <FloorEditor initial={editingLayout} liveMachines={machines} onClose={() => { setEditing(false); setEditingLayout(null); void floor.refetch(); }} />;
-    return <section className="p5-page"><h1>{t("Edit floor")}</h1><QueryNotice pending={layout.isFetching} error={layout.isError} retry={() => void layout.refetch()} />
-      <button className="button" type="button" onClick={() => setEditing(false)}>{t("Cancel")}</button></section>;
-  }
+  const closeEditor = () => {
+    setEditing(false);
+    setEditingLayout(null);
+    void floor.refetch();
+    requestAnimationFrame(() => editButton.current?.focus({ preventScroll: true }));
+  };
+  const cannotEdit = editing && role === "admin" && (layout.isError || editorMissing);
 
   return <section ref={page} className="floor-workspace p5-page iso" data-theme={theme}
-    data-inspecting={Boolean(machine) || undefined} onKeyDown={(event) => {
+    data-inspecting={inspecting || undefined} onKeyDown={(event) => {
       if (event.key === "Escape" && machine) { event.stopPropagation(); closeInspector(); }
     }}>
-    {floor.isPending && <SceneSkeleton />}
+    {floor.isPending && !editor && <SceneSkeleton />}
     {floor.data && (drawnFloor
-      ? <FloorScene machines={machines} approvals={floor.data.pending_approvals} active={selected ?? hover}
+      ? !editor && <FloorScene machines={machines} approvals={floor.data.pending_approvals} active={selected ?? hover}
           onInspect={inspect} onHover={setHover} arrival={arrival} focus={focus} inspecting={inspecting} layout={floor.data.layout} />
-      : <FactoryCampus machines={machines} active={hover ?? selected} onInspect={inspect} onHover={setHover} arrival={arrival} focus={focus}
-          inspecting={inspecting} onLeave={closeInspector} covered={covered} visit={search ? null : visitKey} layout={floor.data.layout} onUnavailable={() => setDrawnFloor(true)} />)}
-    <aside ref={panel} className="floor-side" aria-label={t("Factory floor")}>
+      : <FactoryCampus machines={machines} site={site.isError ? null : site.data} active={hover ?? selected} onInspect={inspect} onHover={setHover} arrival={arrival} focus={focus}
+          inspecting={inspecting} editing={Boolean(editor)} onView={setCampusView} onLeave={closeInspector} covered={covered} visit={search ? null : visitKey} layout={floor.data.layout} onUnavailable={() => setDrawnFloor(true)} />)}
+    {editor ? <editor.Editor initial={editor.layout} liveMachines={machines} onClose={closeEditor}
+      campus={drawnFloor ? undefined : { view: campusView, site: site.isError ? null : site.data }} />
+    : <aside className="floor-side" aria-label={t("Factory floor")}>
       <header>
         <h1>{t("Factory floor")}</h1>
-        {role === "admin" && <button type="button" className="button button-small" onClick={() => { setEditingLayout(null); setEditing(true); }}>{t("Edit floor")}</button>}
+        {role === "admin" && <button ref={editButton} type="button" className="button button-small" disabled={editing && !cannotEdit} onPointerEnter={() => void loadEditor().catch(() => undefined)}
+          onClick={() => { setSelected(null); setEditingLayout(null); setEditing(true); if (layout.isError) void layout.refetch(); if (editorMissing) openEditor(); }}>{t("Edit floor")}</button>}
       </header>
+      {cannotEdit && <div><QueryNotice pending={false} error retry={() => { if (layout.isError) void layout.refetch(); if (editorMissing) openEditor(); }} />
+        <button className="button button-small" type="button" onClick={() => setEditing(false)}>{t("Cancel")}</button></div>}
       <dl className="floor-numbers">
         <FloorNumber label={t("Machines running")} value={floor.data ? <>{running}<span> / {machines.length}</span></> : "—"} to="/schedule" />
         <FloorNumber label={t("Orders in production")} value={floor.data?.orders_in_production ?? "—"} to="/orders?status=IN_PRODUCTION" />
@@ -230,7 +248,7 @@ export function FactoryFloor() {
       <QueryNotice pending={false} error={floor.isError} retry={() => void floor.refetch()} />
       {floor.data && machines.length === 0 && <p className="p5-notice">{t("No machines are registered.")}</p>}
       {machines.length > 0 && <MachineList machines={machines} selected={selected} onInspect={inspect} onHover={setHover} />}
-    </aside>
-    {machine && <MachineDrawer key={machine.id} machine={machine} machines={machines} onSelectMachine={inspect} onLocate={() => setFocus({ id: machine.id })} onClose={closeInspector} />}
+    </aside>}
+    {machine && !editor && <MachineDrawer key={machine.id} machine={machine} machines={machines} onSelectMachine={inspect} onLocate={() => setFocus({ id: machine.id })} onClose={closeInspector} />}
   </section>;
 }

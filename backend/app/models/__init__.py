@@ -6,6 +6,7 @@ from app.models.chat import ChatEntry, ChatReadState, ChatThread
 from app.models.factory import (
     FloorLayout,
     FloorPlacement,
+    FloorSite,
     Holiday,
     Machine,
     MachineEvent,
@@ -68,6 +69,7 @@ __all__ = [
     "Machine",
     "FloorLayout",
     "FloorPlacement",
+    "FloorSite",
     "MachineEvent",
     "MachinePerformanceProfile",
     "MaintenanceEvent",

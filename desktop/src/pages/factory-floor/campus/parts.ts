@@ -23,7 +23,7 @@ export function createPaints() {
     band: satin("#4a9fd8", 0.3), greenBand: satin("#7cc08b", 0.35), shutter: satin("#dce6f0", 0.4), orange: satin("#ee9a5b", 0.5), mint: satin("#a6e3d3", 0.4),
     solar: satin("#2b62c4", 0.25, 0.2),
     // Ground
-    ground: matte("#cfd6e0", 0.95), road: matte("#aab4c3", 0.9), lawn: matte("#79b86a", 0.9), parking: matte("#efd75c"),
+    ground: matte("#cfd6e0", 0.95), road: matte("#aab4c3", 0.9), lawn: matte("#79b86a", 0.9), water: matte("#8fc4e6", 0.25), parking: matte("#efd75c"),
     floor: matte("#dfe6ef", 0.5), aisle: matte("#cfe3f3", 0.7), trunk: matte("#b9936c"),
     lowLeaf: matte("#4c9b52"), middleLeaf: matte("#5cac5b"), topLeaf: matte("#7bbf6c"),
     // Their colours come from the season

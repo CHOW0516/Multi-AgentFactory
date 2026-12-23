@@ -3,10 +3,10 @@ import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { chromium, expect } from "@playwright/test";
 
-// Run against a VITE_USE_MOCKS=true dev server. Exercises actual pointer capture and SVG hit testing.
+// Run against a fresh VITE_USE_MOCKS=true dev server. Exercises actual pointers in the live 3D factory.
 const output = resolve("dist/floor-editor-qa");
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ channel: "chromium", args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"] });
 const context = await browser.newContext({ viewport: { width: 1440, height: 970 }, reducedMotion: "reduce" });
 const page = await context.newPage();
 const errors = [];
@@ -26,19 +26,35 @@ async function login(role) {
   await page.getByRole("heading", { name: "Factory floor", exact: true }).waitFor();
 }
 async function cell(x, y, layout) {
-  return page.locator(".floor-model").evaluate((svg, { x, y, layout }) => {
-    const a = Number(svg.dataset.azimuth) * Math.PI / 180;
-    const e = Number(svg.dataset.elevation) * Math.PI / 180;
-    const k = .73 * Math.sqrt(1.6);
-    const cx = (501 * Math.sin(a) - 320 * Math.cos(a)) * k;
-    const cy = ((501 * Math.cos(a) + 320 * Math.sin(a)) * Math.sin(e) - 20 * Math.cos(e)) * k;
-    const wx = layout.origin_x + (x + .5) * 10, wy = layout.origin_y + (y + .5) * 10;
-    const point = new DOMPoint(620 - cx + (wx * Math.sin(a) - wy * Math.cos(a)) * k,
-      367 - cy + (wx * Math.cos(a) + wy * Math.sin(a)) * Math.sin(e) * k)
-      .matrixTransform(svg.querySelector(":scope > g").getScreenCTM());
-    return { x: point.x, y: point.y };
+  return page.evaluate(({ x, y, layout }) => {
+    const { camera, canvas } = window.editStage;
+    const box = canvas.getBoundingClientRect();
+    const point = camera.position.clone().set((layout.origin_x + (x + .5) * 10) / 100, .08, (layout.origin_y + (y + .5) * 10) / 100).project(camera);
+    return { x: box.left + (point.x + 1) / 2 * box.width, y: box.top + (1 - point.y) / 2 * box.height };
   }, { x, y, layout });
 }
+/** The camera and the models are only reachable from inside, so keep hold of what the editor gets. */
+const watchEditor = () => page.evaluate(async () => {
+  const { keptCampus } = await import("/src/pages/factory-floor/campus/kept-campus.ts");
+  const { view } = keptCampus();
+  const { setEditor } = view;
+  view.setEditor = (start) => setEditor(start && ((stage) => { window.editStage = stage; return start(stage); }));
+});
+/** The middle of the model of an item, in cells, and its turn. */
+const drawn = (id) => page.evaluate(async (id) => {
+  const { standsAt } = await import("/src/pages/factory-floor/campus/poses.ts");
+  const thing = window.editStage.things.get(id);
+  const { origin_x, origin_y } = window.editStage.layout();
+  const { x, z, angle } = standsAt(thing);
+  const cells = (value, origin) => Math.round((value * 100 - origin) * 10) / 100;
+  return { x: cells(x, origin_x), y: cells(z, origin_y), angle: (Math.round(-angle * 180 / Math.PI) + 360) % 360 };
+}, id);
+function middleOf(item, catalog) {
+  const size = item.machine_type ? catalog.find((entry) => entry.kind === item.machine_type) : item;
+  const [w, h] = item.rotation % 180 ? [size.height, size.width] : [size.width, size.height];
+  return { x: item.x + w / 2, y: item.y + h / 2, angle: item.rotation };
+}
+const drawnMachines = () => page.evaluate(() => window.editStage.things.all().filter(({ item }) => "machine_type" in item).length);
 async function mouseCell(x, y, layout) { const point = await cell(x, y, layout); await page.mouse.move(point.x, point.y); return point; }
 async function clickCell(x, y, layout) { const point = await mouseCell(x, y, layout); await page.mouse.click(point.x, point.y); }
 
@@ -59,57 +75,63 @@ try {
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   const collapse = page.getByRole("button", { name: "Collapse sidebar" });
   if (await collapse.isVisible()) await collapse.click();
+  await watchEditor();
   await page.getByRole("button", { name: "Edit floor", exact: true }).click();
   await page.getByRole("heading", { name: "Edit floor", exact: true }).waitFor();
   const initial = await api("/floor/layout");
   const scene = page.locator(".floor-model");
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
-  await expect(page.locator(".floor-edit-grid")).toBeVisible();
+  const away = () => page.evaluate(() => { const { x, y, z } = window.editStage.camera.position; return Math.hypot(x, y, z); });
+  await page.waitForTimeout(600);
+  const whole = await away();
   await page.getByRole("button", { name: "Zoom in", exact: true }).click();
-  await expect(scene).toHaveAttribute("data-zoom", "1.22");
-  await page.getByRole("button", { name: "Reset camera", exact: true }).click();
-  await expect(scene).toHaveAttribute("data-zoom", "1.00");
+  await expect.poll(away).toBeLessThan(whole * .9);
+  await page.getByRole("button", { name: "Whole factory", exact: true }).click();
+  await expect.poll(async () => Math.abs(await away() - whole)).toBeLessThan(.1);
   await shot("editor-initial-light");
 
   await page.getByRole("button", { name: "Add Work table", exact: true }).click();
   await mouseCell(initial.machines[0].x + 1, initial.machines[0].y + 1, initial);
-  await expect(page.locator('[data-placement-valid="false"]')).toBeVisible();
+  await expect(page.locator(".floor-item-tag[data-shown]")).toContainText("Overlap");
   await clickCell(initial.machines[0].x + 1, initial.machines[0].y + 1, initial);
-  assert.equal(await page.locator("[data-machine]").count(), initial.machines.length, "invalid placement must not move or remove an existing machine");
-  await mouseCell(65, 72, initial);
-  await expect(page.locator('[data-placement-valid="true"]')).toBeVisible();
-  await clickCell(65, 72, initial);
+  assert.equal(await drawnMachines(), initial.machines.length, "invalid placement must not move or remove an existing machine");
+  await mouseCell(85, 78, initial);
+  await expect(page.locator(".floor-item-tag[data-shown]")).toHaveCount(0);
+  await clickCell(85, 78, initial);
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Work table");
   const table = page.getByRole("button", { name: "Work table", exact: true });
   const tableId = await table.getAttribute("data-floor-item");
-  const originalPosition = await table.getAttribute("transform");
-  await mouseCell(66, 73, initial);
+  const originalPosition = await drawn(tableId);
+  await mouseCell(86, 78, initial);
   await page.mouse.down();
-  const destination = await cell(71, 73, initial);
+  const destination = await cell(91, 78, initial);
   await page.mouse.move(destination.x, destination.y, { steps: 8 });
   await page.mouse.up();
-  const movedPosition = await table.getAttribute("transform");
-  assert.notEqual(movedPosition, originalPosition);
+  await expect.poll(async () => (await drawn(tableId)).x).not.toBe(originalPosition.x);
+  const movedPosition = await drawn(tableId);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await expect(table).toHaveAttribute("transform", originalPosition);
+  await expect.poll(() => drawn(tableId)).toEqual(originalPosition);
   await scene.focus(); await page.keyboard.press("Control+y");
-  await expect(table).toHaveAttribute("transform", movedPosition);
+  await expect.poll(() => drawn(tableId)).toEqual(movedPosition);
   await page.getByRole("button", { name: "Rotate 90°", exact: true }).click();
   await expect(page.getByText("Rotation: 90°", { exact: true })).toBeVisible();
   await page.getByLabel("Name", { exact: true }).fill("Assembly table");
   await page.getByLabel("Name", { exact: true }).press("Tab");
 
-  await page.getByRole("button", { name: "Add Cnc Mill", exact: true }).click();
+  await page.getByRole("button", { name: "Add CNC mill", exact: true }).click();
   await clickCell(70, 85, initial);
-  await expect(page.getByRole("button", { name: "Cnc Mill, Idle", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "CNC mill, Idle", exact: true })).toBeVisible();
   await expect(page.getByLabel("Machine code", { exact: true })).toHaveValue("CNCMILL-1");
   await page.getByRole("button", { name: "Undo", exact: true }).click();
-  assert.equal(await page.locator("[data-machine]").count(), initial.machines.length);
+  await expect.poll(drawnMachines).toBe(initial.machines.length);
 
   const chairTarget = await cell(80, 70, initial);
   const sceneBox = await scene.boundingBox();
-  await page.getByRole("button", { name: "Add Chair", exact: true }).dragTo(scene,
-    { targetPosition: { x: chairTarget.x - sceneBox.x, y: chairTarget.y - sceneBox.y } });
+  assert(chairTarget.x > sceneBox.x && chairTarget.y > sceneBox.y);
+  await page.getByRole("button", { name: "Add Chair", exact: true }).hover();
+  await page.mouse.down();
+  await page.mouse.move(chairTarget.x, chairTarget.y, { steps: 10 });
+  await page.mouse.up();
   await expect(page.getByRole("button", { name: "Chair", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(page.getByRole("button", { name: "Chair", exact: true })).toHaveCount(0);
@@ -124,6 +146,7 @@ try {
   await page.getByRole("button", { name: "Redo", exact: true }).click();
   await expect(page.getByRole("button", { name: "Wall run", exact: true })).toHaveCount(1);
 
+  await page.getByText("Floor size").click();
   await page.getByLabel("Width (cells)", { exact: true }).fill("30");
   await page.getByRole("button", { name: "Resize floor", exact: true }).click();
   await expect(page.getByText(/Resize blocked/)).toBeVisible();
@@ -143,7 +166,8 @@ try {
   const saved = await api("/floor/layout");
   assert.equal(saved.columns, 140);
   assert.equal(saved.machines.length, 8);
-  assert.deepEqual(saved.decor.find((item) => item.id === tableId), { id: tableId, kind: "table", name: "Assembly table", x: 70, y: 72, rotation: 90, width: 9, height: 5 });
+  assert.deepEqual(saved.decor.find((item) => item.id === tableId), { id: tableId, kind: "table", name: "Assembly table", x: movedPosition.x - 4.5, y: movedPosition.y - 2.5, rotation: 90, width: 9, height: 5 });
+  for (const item of [...saved.machines, ...saved.decor]) assert.deepEqual(await drawn(item.id), middleOf(item, saved.catalog), `${item.name} is drawn where it was saved`);
   await shot("editor-saved-light");
   await page.getByRole("button", { name: "Switch to dark theme" }).click();
   await shot("editor-saved-dark");
@@ -159,7 +183,7 @@ try {
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByRole("button", { name: "Edit floor", exact: true })).toBeVisible();
-  assert.equal(await page.locator("[data-machine]").count(), 7);
+  await expect(page.locator(".campus-spot[data-spot]")).toHaveCount(7);
 
   await page.getByRole("button", { name: "Edit floor", exact: true }).click();
   await page.getByRole("button", { name: "Add Chair", exact: true }).click();

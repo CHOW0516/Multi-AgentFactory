@@ -33,9 +33,12 @@ export function hallSize(layout: (FloorDocument & { catalog?: FloorCatalogItem[]
   return size;
 }
 
+/** What is only drawn while editing when it lies outside the hall. */
+export const ROADSIDE = ["road", "road_mark", "curb"];
+
 /** Roads and kerbs of the drawn floor lie outside, where the campus already has its own. */
 export function isOutside(item: { kind: string }, x: number, z: number, size: HallSize): boolean {
-  return ["road", "road_mark", "curb"].includes(item.kind) && (z >= size.front || x >= size.right || x < size.left || z < size.back);
+  return ROADSIDE.includes(item.kind) && (z >= size.front || x >= size.right || x < size.left || z < size.back);
 }
 
 export interface Hall {

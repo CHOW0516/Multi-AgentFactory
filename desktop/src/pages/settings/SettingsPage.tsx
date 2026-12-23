@@ -19,6 +19,7 @@ import { Icon } from "../../shell/icons";
 import { useAuthStore } from "../../shell/auth-store";
 import { useText } from "../../i18n/locale";
 import { PreferencesTab, TeamApprovalsTab } from "./AccountSettings";
+import { FactoryLocationTab } from "./FactoryLocation";
 import { PermissionsTab } from "./PermissionsTab";
 import { MailboxTab } from "./MailboxTab";
 import { MemoriesTab } from "./MemoriesTab";
@@ -26,10 +27,10 @@ import { RowActions } from "./RowActions";
 import { PlcTab } from "./PlcTab";
 import { nameText } from "../../i18n/names";
 
-type Tab = "preferences" | "approvals" | "factory" | "users" | "permissions" | "machines" | "plc" | "calendar" | "thresholds" | "energy" | "demo" | "mailbox" | "memories";
-const ALL_TABS = new Set<Tab>(["preferences", "approvals", "factory", "users", "permissions", "machines", "plc", "calendar", "thresholds", "energy", "demo", "mailbox", "memories"]);
+type Tab = "preferences" | "approvals" | "factory" | "users" | "permissions" | "machines" | "plc" | "calendar" | "location" | "thresholds" | "energy" | "demo" | "mailbox" | "memories";
+const ALL_TABS = new Set<Tab>(["preferences", "approvals", "factory", "users", "permissions", "machines", "plc", "calendar", "location", "thresholds", "energy", "demo", "mailbox", "memories"]);
 const TAB_ICONS: Record<Tab, string> = {
-  preferences: "settings", approvals: "approvals", factory: "factory", machines: "factory", plc: "line", calendar: "schedule",
+  preferences: "settings", approvals: "approvals", factory: "factory", machines: "factory", plc: "line", calendar: "schedule", location: "home",
   energy: "bolt", users: "agents", permissions: "quality", thresholds: "filter", mailbox: "mail", demo: "play", memories: "history",
 };
 const ROLES: AssignableRole[] = ["manager", "sales", "planner", "store", "admin"];
@@ -62,7 +63,7 @@ export function SettingsPage() {
   }, [requestedTab, role]);
   const t = useText();
   const settingsQuery = useQuery({ queryKey: ["settings"], queryFn: () => apiFetch<SettingsOut>("/settings"), enabled: role === "admin" });
-  const floorTabs: [Tab, string][] = [["machines", "Machines"], ["plc", "PLC"], ["calendar", "Shifts and holidays"], ["energy", "Energy"]];
+  const floorTabs: [Tab, string][] = [["machines", "Machines"], ["plc", "PLC"], ["calendar", "Shifts and holidays"], ["location", "Factory location"], ["energy", "Energy"]];
   const governanceTabs: [Tab, string][] = [["users", "Users"], ["permissions", "Permissions"], ["thresholds", "Business rules"], ["mailbox", "Mailbox"], ["memories", "What Ping remembers"]];
   if (settingsQuery.data?.app_mode === "demo") governanceTabs.push(["demo", "Demo"]);
   const factoryTabs = [...floorTabs, ...governanceTabs];
@@ -107,6 +108,7 @@ export function SettingsPage() {
               {tab === "machines" && <MachinesTab />}
               {tab === "plc" && <PlcTab />}
               {tab === "calendar" && <CalendarTab />}
+              {tab === "location" && <FactoryLocationTab />}
               {tab === "thresholds" && <QueryState query={settingsQuery}>{(settings) => <ThresholdsTab settings={settings} />}</QueryState>}
               {tab === "energy" && <QueryState query={settingsQuery}>{(settings) => <EnergyTab settings={settings} />}</QueryState>}
               {tab === "demo" && <DemoTab />}

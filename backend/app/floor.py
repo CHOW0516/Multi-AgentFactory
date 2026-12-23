@@ -69,7 +69,8 @@ async def read_layout_with_machines(session) -> tuple[LayoutOut, list[Machine]]:
     machines = list(await session.scalars(select(Machine).order_by(Machine.code)))
     kinds = set(MACHINE_SIZES) | {machine.machine_type for machine in machines}
     kinds.update(await session.scalars(select(Routing.machine_type).distinct()))
-    catalog = [CatalogItem(kind=kind, label=kind.replace("_", " ").title(), category="Machines",
+    catalog = [CatalogItem(kind=kind, category="Machines",
+                           label=kind.replace("_", " ").capitalize().replace("Cnc", "CNC").replace("Qc", "QC"),
                            width=machine_size(kind)[0], height=machine_size(kind)[1]) for kind in sorted(kinds)] + DECOR
     if layout:
         by_id = {machine.id: machine for machine in machines}

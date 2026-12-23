@@ -2478,3 +2478,55 @@ The purchase was cancelled, but this order still needs {materials}. Order it aga
 Open Materials	打开物料	Buka Bahan
 Material for this order is short now, so the plan must wait for it.	此订单的物料现在短缺，因此计划必须等待物料。	Bahan untuk pesanan ini kini tidak mencukupi, jadi pelan mesti menunggunya.
 Someone else changed this design. Reload the page to see the newest version, then add your changes again.	其他人已更改此设计。请重新加载页面查看最新版本，然后再次添加您的更改。	Orang lain telah mengubah reka bentuk ini. Muat semula halaman untuk melihat versi terkini, kemudian tambah semula perubahan anda.
+The map service did not answer. Try again in a minute.	地图服务没有响应。请一分钟后再试。	Perkhidmatan peta tidak menjawab. Cuba lagi dalam seminit.
+The map service sent an answer we cannot read. Try again in a minute.	地图服务的回复无法读取。请一分钟后再试。	Perkhidmatan peta menghantar jawapan yang tidak dapat dibaca. Cuba lagi dalam seminit.
+There is too much on the map around this place. Try a point nearby.	这个地点周围的地图内容太多。请试试附近的点。	Terlalu banyak butiran peta di sekitar tempat ini. Cuba titik berdekatan.
+Latitude must be from -85 to 85 and longitude from -180 to 180.	纬度必须在 -85 到 85 之间，经度必须在 -180 到 180 之间。	Latitud mesti dari -85 hingga 85 dan longitud dari -180 hingga 180.
+Choose a building within 300 metres of the point.	请选择距该点 300 米以内的建筑。	Pilih bangunan dalam lingkungan 300 meter dari titik itu.
+This building is not on the map here any more. Choose it again.	此建筑已不在这里的地图上。请重新选择。	Bangunan ini tiada lagi pada peta di sini. Pilih semula.
+Items on the floor	工厂布局中的项目	Item di atas lantai
+Drag an item to move it, or the floor to turn the view. Right-drag pans, scrolling zooms.	拖动项目即可移动，拖动地面可旋转视图。右键拖动平移，滚动缩放。	Seret item untuk mengalihkannya, atau lantai untuk memusing paparan. Seret klik kanan mengalih paparan, tatal mengezum.
+Column {column}, row {row}	第 {column} 列，第 {row} 行	Lajur {column}, baris {row}
+Drag along the floor to draw the wall.	在地面上拖动以绘制墙体。	Seret di atas lantai untuk melukis dinding.
+Rotate	旋转	Putar
+Stop placing	停止放置	Berhenti meletakkan
+{size} cells	{size} 格	{size} petak
+Size: {size}	尺寸：{size}	Saiz: {size}
+Wait for the save to finish before leaving.	请等待保存完成后再离开。	Tunggu sehingga simpanan selesai sebelum keluar.
+Outside the hall this shows only while you edit. The surroundings are drawn separately.	在厂房外，此项目仅在编辑时显示。周边环境另行绘制。	Di luar dewan, item ini hanya kelihatan semasa anda menyunting. Kawasan sekitar dilukis secara berasingan.
+© OpenStreetMap contributors	© OpenStreetMap 贡献者	© Penyumbang OpenStreetMap
+About the map	关于地图	Tentang peta
+Map of the buildings. Arrow keys move it, plus and minus zoom.	建筑物地图。方向键移动，加号和减号缩放。	Peta bangunan. Kekunci anak panah menggerakkannya, tambah dan tolak mengezum.
+Factory location	工厂位置	Lokasi kilang
+Find your building on the map. The factory floor then shows the real streets and buildings around it.	在地图上找到您的建筑物。工厂车间随后会显示周围真实的街道和建筑物。	Cari bangunan anda pada peta. Lantai kilang kemudian menunjukkan jalan dan bangunan sebenar di sekelilingnya.
+Drag a box between 8 and 600 metres on each side.	请拖出每边 8 到 600 米的方框。	Seret kotak antara 8 hingga 600 meter pada setiap sisi.
+This is too far from the middle of the map. Press Search around here first.	此处离地图中心太远。请先按“在此处附近搜索”。	Ini terlalu jauh dari tengah peta. Tekan Cari di sekitar sini dahulu.
+The factory floor shows	工厂车间显示	Lantai kilang menunjukkan
+See it on the factory floor	在工厂车间查看	Lihat di lantai kilang
+Use the drawn scenery	使用绘制的景观	Guna pemandangan lukisan
+Use the drawn scenery?	使用绘制的景观？	Guna pemandangan lukisan?
+Address or coordinates	地址或坐标	Alamat atau koordinat
+Search an address, or paste coordinates	搜索地址，或粘贴坐标	Cari alamat, atau tampal koordinat
+Searching…	正在搜索…	Mencari…
+The place you search for is sent to OpenStreetMap.	您搜索的地点会发送给 OpenStreetMap。	Tempat yang anda cari dihantar kepada OpenStreetMap.
+Nothing found. Try the street and town, or paste coordinates such as 3.0555, 101.5320.	未找到结果。请尝试街道和城镇名称，或粘贴坐标，例如 3.0555, 101.5320。	Tiada yang ditemui. Cuba jalan dan bandar, atau tampal koordinat seperti 3.0555, 101.5320.
+Loading the map. This can take some seconds…	正在加载地图，可能需要几秒钟…	Memuatkan peta. Ini mungkin mengambil beberapa saat…
+Search around here	在此处附近搜索	Cari di sekitar sini
+Draw your building	绘制您的建筑物	Lukis bangunan anda
+Choose your building	选择您的建筑物	Pilih bangunan anda
+Drag a box over the place where your building stands. With the keyboard, move the map and press Enter.	在您的建筑物所在位置拖出一个方框。使用键盘时，移动地图并按回车键。	Seret kotak di tempat bangunan anda berdiri. Dengan papan kekunci, gerakkan peta dan tekan Enter.
+Few buildings are mapped here. Draw your own, and the streets around it still show.	此处地图上的建筑物很少。您可以自行绘制，周围的街道仍会显示。	Tidak banyak bangunan dipetakan di sini. Lukis bangunan anda, dan jalan di sekelilingnya tetap ditunjukkan.
+Click it on the map, or choose from the ones nearest to the middle.	在地图上点击它，或从最靠近中心的建筑物中选择。	Klik pada peta, atau pilih daripada yang paling dekat dengan tengah.
+Buildings near the middle	靠近中心的建筑物	Bangunan berhampiran tengah
+My building is not on the map	我的建筑物不在地图上	Bangunan saya tiada pada peta
+Which side is the front?	哪一侧是正面？	Sisi mana ialah hadapan?
+Your own box	您绘制的方框	Kotak anda sendiri
+The arrow points out of the front. On the factory floor this side faces you.	箭头从正面指向外。在工厂车间中，这一侧面向您。	Anak panah menunjuk keluar dari hadapan. Di lantai kilang, sisi ini menghadap anda.
+Turn front	转动正面	Pusing hadapan
+Choose another building	选择其他建筑物	Pilih bangunan lain
+Saved. The factory floor now shows this place.	已保存。工厂车间现在显示此地点。	Disimpan. Lantai kilang kini menunjukkan tempat ini.
+The real surroundings will be removed for everyone. To get them back, choose the building again.	所有人的真实周边环境都将被移除。如需恢复，请重新选择建筑物。	Kawasan sekitar sebenar akan dibuang untuk semua orang. Untuk mendapatkannya semula, pilih bangunan itu sekali lagi.
+Industrial building	工业建筑	Bangunan perindustrian
+House	房屋	Rumah
+Tower	高楼	Menara
+Building	建筑物	Bangunan

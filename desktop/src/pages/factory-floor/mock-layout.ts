@@ -15,7 +15,7 @@ const decor: [string, string, FloorCatalogItem["category"], number, number, bool
 
 export function initialMockLayout(): FloorLayout {
   const catalog: FloorCatalogItem[] = [...new Set([...Object.keys(sizes), ...demoMachines.map((m) => m.machine_type)])].sort().map((kind) => ({
-    kind, label: kind.split("_").map((word) => word[0].toUpperCase() + word.slice(1)).join(" "), category: "Machines",
+    kind, label: (kind[0].toUpperCase() + kind.slice(1)).replace(/_/g, " ").replace("Cnc", "CNC").replace("Qc", "QC"), category: "Machines",
     width: sizes[kind]?.[0] ?? 12, height: sizes[kind]?.[1] ?? 9, solid: true, resizable: false,
   }));
   catalog.push(...decor.map(([kind, label, category, width, height, solid, resizable]) => ({ kind, label, category, width, height, solid, resizable })));

@@ -65,3 +65,4 @@ it("undoes and redoes add, move, property, delete and resize; Save preserves his
   expect(state.past).toEqual([]);
   expect(state.future).toEqual([]);
 });
+

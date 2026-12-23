@@ -1,5 +1,5 @@
 import { ApiError, registerMock } from "../../api/client";
-import type { FloorLayout, FloorOut, JobRef, MachineOverview, MachineStatus, Role, TokenResponse } from "../../api/types";
+import type { FloorLayout, FloorOut, FloorSite, JobRef, MachineOverview, MachineStatus, Role, SiteChoice, TokenResponse } from "../../api/types";
 import { changeDemoMachine, demoMachineLog, demoMachines, demoMaintenanceHistory, demoOrders } from "../../figures/demo-events";
 import { useAuthStore } from "../../shell/auth-store";
 import { initialMockLayout } from "./mock-layout";
@@ -9,6 +9,7 @@ const statuses = new Set<MachineStatus>(["running", "setup", "idle", "down", "ma
 
 let installed = false;
 let savedLayout: FloorLayout | null = null;
+let savedSite: FloorSite | null = null;
 const currentLayout = () => structuredClone(savedLayout ?? initialMockLayout());
 
 // Route discovery runs this after the shared client's eager mock imports have evaluated.
@@ -44,6 +45,18 @@ export function installFloorMocks() {
     orders_in_production: demoOrders.filter((order) => order.status === "IN_PRODUCTION").length,
     pending_approvals: demoOrders.filter((order) => order.status === "WAITING_APPROVAL").length,
   }));
+
+  registerMock("GET", "/floor/site", () => savedSite);
+  registerMock("POST", "/floor/site/search", async () => (await import("./demo-site")).demoPlaces);
+  registerMock("POST", "/floor/site/area", async () => (await import("./demo-site")).demoArea);
+  registerMock("PUT", "/floor/site", async ({ body }) => {
+    if (useAuthStore.getState().user?.role !== "admin") throw new ApiError(403, "Your role cannot do this");
+    return savedSite = (await import("./demo-site")).demoFloorSite(body as SiteChoice, crypto.randomUUID());
+  });
+  registerMock("DELETE", "/floor/site", () => {
+    if (useAuthStore.getState().user?.role !== "admin") throw new ApiError(403, "Your role cannot do this");
+    savedSite = null;
+  });
 
   registerMock("GET", "/machines/:id/overview", ({ params }): MachineOverview => {
     const machine = demoMachines.find((entry) => entry.id === params.id);

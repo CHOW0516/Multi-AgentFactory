@@ -1,8 +1,9 @@
 // What has fallen stays on the ground: snow on the roads and walls, petals or leaves along the kerbs, and flowers in summer.
 // It builds up slowly while people watch.
 import {
-  Color, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry,
+  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, Mesh, MeshStandardMaterial, Object3D,
 } from "three";
+import type { SitePoint } from "../../../api/types";
 import type { HallSize } from "./hall";
 import { block, joined, type Paints } from "./parts";
 import { PIECE_COLORS, pieceShape, type Season } from "./season";
@@ -14,7 +15,9 @@ export interface Settled {
   free: () => void;
 }
 
-interface Roads { front: number; side: number }
+interface DrawnRoads { front: number; side: number }
+interface RealRoads { lines: { line: SitePoint[]; width: number }[] }
+export type Roads = DrawnRoads | RealRoads;
 const HALF_FRONT_ROAD = 0.85;
 const HALF_SIDE_ROAD = 0.75;
 const REACH = 13; // how far along the roads, from the hall
@@ -22,15 +25,43 @@ const PIECES: Record<Exclude<Season, "winter">, { count: number; size: number }>
   spring: { count: 1300, size: 0.075 }, summer: { count: 420, size: 0.085 }, autumn: { count: 680, size: 0.11 },
 };
 
+type Place = [x: number, z: number, turn: number];
 const between = (low: number, high: number) => low + Math.random() * (high - low);
 
+/** A flat strip over a road. It knows how far along the road each point lies and how far from its middle. */
+function strips(lines: RealRoads["lines"], y: number): BufferGeometry {
+  const [places, onRoad]: [number[], number[]] = [[], []];
+  lines.forEach(({ line, width }, road) => {
+    let gone = road * 17.3; // every road gets its own pattern
+    for (let index = 1; index < line.length; index++) {
+      const [[ax, az], [bx, bz]] = [line[index - 1], line[index]];
+      const long = Math.hypot(bx - ax, bz - az);
+      if (long < 1e-4) continue;
+      const [sideX, sideZ] = [((bz - az) / long) * (width / 2), (-(bx - ax) / long) * (width / 2)];
+      const corners = [[ax + sideX, az + sideZ, gone, HALF_FRONT_ROAD], [bx + sideX, bz + sideZ, gone + long, HALF_FRONT_ROAD],
+        [bx - sideX, bz - sideZ, gone + long, -HALF_FRONT_ROAD], [ax - sideX, az - sideZ, gone, -HALF_FRONT_ROAD]];
+      for (const corner of [0, 2, 1, 0, 3, 2]) {
+        const [x, z, along, across] = corners[corner];
+        places.push(x, y, z);
+        onRoad.push(along, across);
+      }
+      gone += long;
+    }
+  });
+  const shape = new BufferGeometry();
+  shape.setAttribute("position", new Float32BufferAttribute(places, 3));
+  shape.setAttribute("normal", new Float32BufferAttribute(places.map((_, index) => (index % 3 === 1 ? 1 : 0)), 3));
+  shape.setAttribute("road", new Float32BufferAttribute(onRoad, 2));
+  return shape;
+}
+
 /** Snow lies thick at the kerbs and in the middle of the road, and thin where the lorries drive. */
-function snowOnRoad(length: number, halfWidth: number, amount: { value: number }): Mesh<PlaneGeometry, MeshStandardMaterial> {
+function snowOnRoad(shape: BufferGeometry, amount: { value: number }): Mesh<BufferGeometry, MeshStandardMaterial> {
   const material = new MeshStandardMaterial({ color: "#fbfdff", roughness: 0.95, transparent: true, depthWrite: false });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.amount = amount;
-    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 onRoad;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nonRoad = position.xy;");
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 road;\nvarying vec2 onRoad;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nonRoad = road;");
     shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>
 varying vec2 onRoad;
 uniform float amount;
@@ -48,8 +79,7 @@ float depth = rough - driven * 0.78 + amount * 0.88 - 0.6;
 diffuseColor.a = smoothstep(0.0, 0.3, depth) * 0.96;
 diffuseColor.rgb *= mix(0.94, 1.0, smoothstep(0.1, 0.5, depth));`);
   };
-  const snow = new Mesh(new PlaneGeometry(length, halfWidth * 2), material);
-  snow.rotation.x = -Math.PI / 2;
+  const snow = new Mesh(shape, material);
   snow.receiveShadow = true;
   return snow;
 }
@@ -57,37 +87,70 @@ diffuseColor.rgb *= mix(0.94, 1.0, smoothstep(0.1, 0.5, depth));`);
 export function buildSettled(hall: HallSize, roads: Roads, season: Season, paints: Paints): Settled {
   const object = new Group();
   const [west, east, north, south] = [hall.left - REACH, hall.right + REACH, hall.back - REACH, hall.front + REACH];
-  const onFrontRoad = (z: number) => Math.abs(z - roads.front) < HALF_FRONT_ROAD;
-  const onSideRoad = (x: number) => Math.abs(x - roads.side) < HALF_SIDE_ROAD;
   const isPavement = (x: number, z: number) => x > hall.left - 0.7 && x < hall.right + 0.65 && z > hall.back - 1.9 && z < hall.front + 0.5;
-  const heightAt = (x: number, z: number) => (onFrontRoad(z) || onSideRoad(x) ? 0.045 : isPavement(x, z) ? 0.08 : -0.015);
+  const { onRoad, besideRoad, snow } = "lines" in roads ? realRoads(roads) : drawnRoads(roads);
+  const heightAt = (x: number, z: number) => (onRoad(x, z) ? 0.045 : isPavement(x, z) ? 0.08 : "lines" in roads ? 0 : -0.015);
 
-  /** A place along one of the four kerbs, `aside` from it, or null where the roads cross. */
-  function besideRoad(aside: number): [x: number, z: number, alongX: boolean] | null {
-    const farSide = Math.random() < 0.5 ? 1 : -1;
-    if (Math.random() < 0.55) {
-      const x = between(west, east);
-      return Math.abs(x - roads.side) < HALF_SIDE_ROAD + 0.15 ? null : [x, roads.front + farSide * (HALF_FRONT_ROAD - aside), true];
-    }
-    const z = between(north, south);
-    return Math.abs(z - roads.front) < HALF_FRONT_ROAD + 0.15 ? null : [roads.side + farSide * (HALF_SIDE_ROAD - aside), z, false];
+  /** `besideRoad` is a place along a kerb, `aside` from it, and the way the kerb runs, or null where roads cross. */
+  function drawnRoads({ front: frontRoad, side: sideRoad }: DrawnRoads) {
+    return {
+      onRoad: (x: number, z: number) => Math.abs(z - frontRoad) < HALF_FRONT_ROAD || Math.abs(x - sideRoad) < HALF_SIDE_ROAD,
+      besideRoad(aside: number): Place | null {
+        const farSide = Math.random() < 0.5 ? 1 : -1;
+        if (Math.random() < 0.55) {
+          const x = between(west, east);
+          return Math.abs(x - sideRoad) < HALF_SIDE_ROAD + 0.15 ? null : [x, frontRoad + farSide * (HALF_FRONT_ROAD - aside), 0];
+        }
+        const z = between(north, south);
+        return Math.abs(z - frontRoad) < HALF_FRONT_ROAD + 0.15 ? null : [sideRoad + farSide * (HALF_SIDE_ROAD - aside), z, Math.PI / 2];
+      },
+      snow: () => [
+        strips([{ line: [[-60, frontRoad], [70, frontRoad]], width: HALF_FRONT_ROAD * 2 }], 0.04),
+        strips([{ line: [[sideRoad, -60], [sideRoad, 70]], width: HALF_SIDE_ROAD * 2 }], 0.041),
+      ],
+    };
+  }
+
+  function realRoads({ lines }: RealRoads) {
+    const pieces = lines.flatMap(({ line, width }) => line.slice(1).map((to, index) => ({ line, half: width / 2, from: line[index], to, long: Math.hypot(to[0] - line[index][0], to[1] - line[index][1]) })))
+      .filter(({ from, to, long }) => long > 0.01 && Math.min(from[0], to[0]) < east && Math.max(from[0], to[0]) > west && Math.min(from[1], to[1]) < south && Math.max(from[1], to[1]) > north);
+    const whole = pieces.reduce((sum, { long }) => sum + long, 0);
+    const covers = (x: number, z: number, but?: SitePoint[]) => pieces.some((piece) => {
+      const { from, half, long } = piece;
+      if (Math.abs(x - from[0]) > long + half || Math.abs(z - from[1]) > long + half || piece.line === but) return false;
+      const [[ax, az], [bx, bz]] = [from, piece.to];
+      const along = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / long;
+      return along > -half && along < long + half && Math.abs((x - ax) * (bz - az) - (z - az) * (bx - ax)) / long < half;
+    });
+    return {
+      onRoad: (x: number, z: number) => covers(x, z),
+      besideRoad(aside: number): Place | null {
+        let at = Math.random() * whole;
+        const piece = pieces.find(({ long }) => (at -= long) <= 0);
+        if (!piece) return null;
+        const { from, to, half, long, line } = piece;
+        const [dx, dz] = [(to[0] - from[0]) / long, (to[1] - from[1]) / long];
+        const [share, side] = [Math.random() * long, (Math.random() < 0.5 ? 1 : -1) * (half - Math.min(aside, half))];
+        const [x, z] = [from[0] + dx * share + dz * side, from[1] + dz * share - dx * side];
+        return x < west || x > east || z < north || z > south || covers(x, z, line) ? null : [x, z, Math.atan2(-dz, dx)];
+      },
+      snow: () => [strips(lines, 0.052)],
+    };
   }
 
   if (season === "winter") {
     const amount = { value: 0 };
-    const front = snowOnRoad(130, HALF_FRONT_ROAD, amount);
-    front.position.set(5, 0.04, roads.front);
-    const side = snowOnRoad(130, HALF_SIDE_ROAD, amount);
-    side.rotation.z = Math.PI / 2;
-    side.position.set(roads.side, 0.041, 5);
+    const covers = snow().map((shape) => snowOnRoad(shape, amount));
 
     const heaps = new Group();
+    const ball = new IcosahedronGeometry(1, 2);
     // Long and low, so that they flow together into one bank of snow
-    const heap = (x: number, z: number, alongX: boolean) => {
-      const lump = new Mesh(new IcosahedronGeometry(1, 2), paints.snow);
+    const heap = (x: number, z: number, turn: number) => {
+      const lump = new Mesh(ball, paints.snow);
       const [long, wide] = [between(0.6, 1.2), between(0.13, 0.22)];
       lump.position.set(x, heightAt(x, z) - 0.02, z);
-      lump.scale.set(alongX ? long : wide, between(0.07, 0.12), alongX ? wide : long);
+      lump.scale.set(long, between(0.07, 0.12), wide);
+      lump.rotation.y = turn;
       heaps.add(lump);
     };
     for (let count = 0; count < 230; count++) {
@@ -95,37 +158,39 @@ export function buildSettled(hall: HallSize, roads: Roads, season: Season, paint
       if (place) heap(...place);
     }
     // Along the foot of the hall
-    for (let x = hall.left; x < hall.right; x += 0.6) heap(x, hall.front + between(0.2, 0.26), true);
-    for (let z = hall.back; z < hall.front; z += 0.6) heap(hall.right + between(0.3, 0.36), z, false);
+    for (let x = hall.left; x < hall.right; x += 0.6) heap(x, hall.front + between(0.2, 0.26), 0);
+    for (let z = hall.back; z < hall.front; z += 0.6) heap(hall.right + between(0.3, 0.36), z, Math.PI / 2);
     const piles = joined(heaps);
     piles.traverse((part) => { part.castShadow = false; });
-    object.add(front, side, piles);
+    object.add(...covers, piles);
     return {
       object,
       grow(share) {
         amount.value = share;
         piles.scale.y = Math.max(0.01, share);
       },
-      free: () => { front.material.dispose(); side.material.dispose(); },
+      free: () => { for (const cover of covers) cover.material.dispose(); },
     };
   }
 
   const { count, size } = PIECES[season];
   const pieces = new InstancedMesh(pieceShape(season), new MeshStandardMaterial({ roughness: 0.85, side: DoubleSide }), count);
+  pieces.instanceMatrix.array.fill(0);
   const colors = PIECE_COLORS[season].map((color) => new Color(color));
   const piece = new Object3D();
   piece.rotation.order = "YXZ";
   for (let index = 0; index < count; index++) {
     // Most lie along the kerbs, some anywhere on the road or around the hall. Flowers grow only beside the road.
     const away = Math.random() ** 2;
-    let place: ReturnType<typeof besideRoad> = null;
-    while (!place) {
+    let place: Place | null = null;
+    for (let tries = 0; !place && tries < 40; tries++) {
       const kind = Math.random();
       if (season === "summer") place = besideRoad(-0.12 - away * 0.3);
       else if (kind < 0.62) place = besideRoad(0.04 + away * 0.55);
-      else if (kind < 0.8) place = [between(hall.left - 0.4, hall.right + 0.5), hall.front + 0.22 + away * 0.8, true];
-      else place = [hall.right + 0.32 + away * 0.9, between(hall.back, hall.front), false];
+      else if (kind < 0.8) place = [between(hall.left - 0.4, hall.right + 0.5), hall.front + 0.22 + away * 0.8, 0];
+      else place = [hall.right + 0.32 + away * 0.9, between(hall.back, hall.front), 0];
     }
+    if (!place) continue; // no road to lie beside; the piece stays unseen
     const [x, z] = place;
     piece.position.set(x, heightAt(x, z) + 0.004 + Math.random() * 0.012, z);
     piece.rotation.set(-Math.PI / 2 + between(-0.25, 0.25), Math.random() * Math.PI * 2, 0);

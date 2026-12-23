@@ -98,6 +98,21 @@ class FloorPlacement(TableBase):
     rotation: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class FloorSite(TableBase):
+    """What stands around the factory, taken from the map once and kept."""
+
+    __tablename__ = "floor_site"
+    __table_args__ = (CheckConstraint("singleton = 1", name="singleton"),)
+
+    singleton: Mapped[int] = mapped_column(Integer, unique=True, default=1)
+    version: Mapped[uuid.UUID]
+    label: Mapped[str] = mapped_column(String(200))
+    latitude: Mapped[float]
+    longitude: Mapped[float]
+    choice: Mapped[dict] = mapped_column(JSONB)
+    shapes: Mapped[dict] = mapped_column(JSONB)
+
+
 class Shift(TableBase):
     __tablename__ = "shifts"
 
