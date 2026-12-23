@@ -51,7 +51,7 @@ async def order_what_if(session: AsyncSession, order: Order, request: OrderWhatI
 
     async def scenario_for(due: date | None, outage: ReplanForMachinePayload | None = None) -> Scenario:
         scenario = await load_scenario(
-            session, items, material.ready_date, due, order=order,
+            session, items, material.start_date, due, order=order,
             approval_lead_minutes=settings.plan_approval_lead_minutes, outage=outage,
         )
         # Someone is waiting on the screen. With one worker an overtime search often runs out of time.
@@ -114,7 +114,7 @@ async def rush_windows(
     if material.ready_date == UNKNOWN_READY_DATE:
         raise ValueError("The rush order needs a material with no known arrival date.")
     rush = await load_scenario(
-        session, items, material.ready_date, None, approval_lead_minutes=settings.plan_approval_lead_minutes
+        session, items, material.start_date, None, approval_lead_minutes=settings.plan_approval_lead_minutes
     )
     rush.locked = scenario.locked  # leaves out this order's own bookings, which the rush order goes ahead of
     candidates, reasons = await asyncio.to_thread(propose, rush, what_if=True)

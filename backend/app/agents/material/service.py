@@ -34,6 +34,8 @@ from app.schemas.contracts import CheckAndHoldResult, CreatePurchaseRequestsResu
 
 ZERO = Decimal(0)
 UNKNOWN_READY_DATE = date.max
+# Plan approved and not started. Material that arrives now belongs to this order.
+APPROVED_STATES = ("CONFIRMED", "REPLY_DRAFTED", "CUSTOMER_REPLIED")
 CANCELLED_REORDER_PAUSE = timedelta(days=7)
 
 
@@ -159,6 +161,18 @@ async def lock_order(session: AsyncSession, order_id: UUID, *, open_only: bool =
     return order
 
 
+def not_ordered(needs: list[MaterialNeed]) -> list[MaterialNeed]:
+    """Short materials that no sent purchase of this order covers yet."""
+    return [need for need in needs if need.short > need.on_the_way]
+
+
+def start_after(ready: date, needs: list[MaterialNeed]) -> date:
+    """First day work can start. A delivery can come late in the day, so work starts the day after it."""
+    if ready == UNKNOWN_READY_DATE or not any(need.short > 0 for need in needs):
+        return ready
+    return ready + timedelta(days=1)
+
+
 @dataclass
 class Forecast:
     needs: list[MaterialNeed]
@@ -172,6 +186,10 @@ class Forecast:
         if any(arrival is None for arrival in arrivals):
             return UNKNOWN_READY_DATE
         return max((arrival for arrival in arrivals if arrival is not None), default=self.today)
+
+    @property
+    def start_date(self) -> date:
+        return start_after(self.ready_date, self.needs)
 
     @property
     def shortages(self) -> list[Shortage]:
@@ -432,8 +450,24 @@ async def confirm_holds(session: AsyncSession, order_id: UUID) -> None:
     refreshed = await check_and_hold(session, order_id)
     if refreshed.shortages:
         run = await session.scalar(select(WorkflowRun).where(WorkflowRun.order_id == order_id))
-        if run and (approved_design(run) or (run.attempts or {}).get("dfm_needed") is False):
-            raise ValueError("Required materials are no longer fully available.")
+        meta = (run.attempts or {}) if run else {}
+        if run and (approved_design(run) or meta.get("dfm_needed") is False):
+            # The plan may wait for material, but machine time is booked only once that material is ordered.
+            booking = run.state in ("RECHECKING", "WAITING_APPROVAL")
+            if not meta.get("material_incoming") or (
+                booking and not_ordered((await material_status(session, order_id)).needs)
+            ):
+                raise ValueError("Required materials are no longer fully available.")
+    await make_holds_firm(session, order_id)
+
+
+async def hold_arrived(session: AsyncSession, order_id: UUID) -> None:
+    """Material came in for an order that waits for it: keep it for this order before another order takes it."""
+    await check_and_hold(session, order_id)
+    await make_holds_firm(session, order_id)
+
+
+async def make_holds_firm(session: AsyncSession, order_id: UUID) -> None:
     for hold in await order_holds(session, order_id):
         if hold.hold_type == "temporary":
             hold.hold_type, hold.expires_at = "firm", None
@@ -639,8 +673,10 @@ def material_need(material, needed, stock, available, held, supplier, now, warni
     arrives = arrival_date(short, incoming, order_id, today, supplier) if short else None
     if short and arrives is None:
         warnings.append(f'{material.code}: there is no supplier lead time for this shortage.')
+    own_purchases = sum((item.quantity for item in incoming if item.order_id == order_id), ZERO) if order_id else ZERO
     return MaterialNeed(material_id=material.id, material_code=material.code, material_name=material.name,
         unit=material.unit, needed=needed, available=available, held=held, short=short,
+        on_the_way=min(short, own_purchases),
         arrives=arrives,
         last_counted_at=material.last_counted_at), warnings
 

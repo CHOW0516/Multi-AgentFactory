@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 
+from app.agents.material.service import not_ordered
 from app.agents.monitoring.energy import energy_alerts
 from app.agents.plc import telemetry
 from app.agents.plc.modbus import PlcSettings
@@ -153,7 +154,7 @@ async def attention_items(session, now=None) -> list[dict]:
         Order.status.not_in((*CLOSED_ORDER_STATES, 'FAILED'))).order_by(Order.order_number)))
     facts = await load_facts(session, material_orders, now)
     for order in material_orders:
-        short = [need for need in facts[order.id].material.needs if need.short > 0]
+        short = not_ordered(facts[order.id].material.needs)
         if short:
             numbers = "; ".join(f"{need.material_code} needs {need.needed.normalize():f} {need.unit}, "
                                 f"has {(need.needed - need.short).normalize():f}" for need in short)

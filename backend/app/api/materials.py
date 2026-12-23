@@ -10,9 +10,11 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.material.service import (
+    APPROVED_STATES,
     ZERO,
     active_holds,
     balances,
+    hold_arrived,
     load_materials,
     material_statuses,
     stock_warnings,
@@ -487,6 +489,9 @@ async def receive_purchase_request(
     session: AsyncSession = Depends(get_session),
     user: User = Depends(require("materials.manage")),
 ):
+    # Order before purchase, like the rest of the workflow.
+    order_id = await session.scalar(select(PurchaseRequest.order_id).where(PurchaseRequest.id == request_id))
+    order = await session.get(Order, order_id, with_for_update=True) if order_id else None
     row = await lock_request(session, request_id)
     if row.status not in ("draft", "sent"):
         raise HTTPException(409, f"This purchase is already {row.status}")
@@ -514,6 +519,9 @@ async def receive_purchase_request(
     row.received_at = datetime.now(UTC)
     row.received_quantity = quantity
     row.sent_at = row.sent_at or row.received_at
+    await session.flush()
+    if order is not None and order.status in ("MATERIALS_WAITING", "WAITING_APPROVAL", "WAITING_CUSTOMER", *APPROVED_STATES):
+        await hold_arrived(session, order.id)
     await audit_request(session, user, "receive", row, before)
     await session.commit()
     return (await purchase_rows(session, [row]))[0]

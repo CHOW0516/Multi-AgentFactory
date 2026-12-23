@@ -7,6 +7,13 @@ const SENTENCES = [
   // Stock warnings and task states (orchestrator/progress.py)
   "{material}: short {quantity}.",
   "{material}: arrival date unknown.",
+  "{material}: {quantity} on the way, expected {date}.",
+  "Send the purchase for {materials} to the supplier and enter its arrival date. Then this plan can be approved.",
+  "Send the purchase for {materials} to the supplier and enter its arrival date before approving.",
+  "The material is now expected on {date}. The last plan used {planned}.",
+  "The material is now expected on {date}, after the booked start on {start}.",
+  "Material for this order is short now, so the plan must wait for it.",
+  "The material has arrived, so this plan can start earlier.",
   "{material}: stock is sufficient but not fully reserved.",
   "{material}: stock is negative ({stock}).",
   "{material}: no stock count is recorded.",
