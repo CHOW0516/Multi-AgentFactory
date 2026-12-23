@@ -40,6 +40,7 @@ from app.schemas.api import (
     MaterialOut,
     MaterialSupplyOut,
     OrderNeed,
+    PurchaseReason,
     PurchaseReceiveIn,
     PurchaseRequestIn,
     PurchaseRequestOut,
@@ -309,7 +310,8 @@ async def purchase_rows(session: AsyncSession, rows: list[PurchaseRequest]) -> l
         out.material_unit = material.unit if material else None
         out.supplier_name = suppliers.get(row.supplier_id)
         out.order_number = orders.get(row.order_id)
-        out.made_by = makers.get(str(row.id))
+        out.made_by, reason = makers.get(str(row.id), (None, None))
+        out.reason = PurchaseReason.model_validate(reason) if reason else None
         if row.status == "draft" and row.supplier_id:
             lead = leads.get((row.material_id, row.supplier_id))
             out.arrival_if_sent_today = today + timedelta(days=lead) if lead is not None else None
@@ -327,16 +329,16 @@ async def purchase_rows(session: AsyncSession, rows: list[PurchaseRequest]) -> l
     return result
 
 
-async def purchase_makers(session: AsyncSession, request_ids: list[UUID]) -> dict[str, str]:
-    """Who made each purchase request, from the audit log: a person's name, or Ping for the material agent."""
+async def purchase_makers(session: AsyncSession, request_ids: list[UUID]) -> dict[str, tuple[str, dict | None]]:
+    """Who made each purchase request and why, from the audit log: a person's name, or Ping for the material agent."""
     rows = await session.execute(
-        select(AuditLog.entity_id, AuditLog.agent, User.name)
+        select(AuditLog.entity_id, AuditLog.agent, User.name, AuditLog.after)
         .outerjoin(User, User.id == AuditLog.user_id)
         .where(AuditLog.entity == "purchase_requests", AuditLog.action == "create",
                AuditLog.entity_id.in_([str(request_id) for request_id in request_ids]))
     )
-    return {entity_id: name or ("Ping" if agent == "material" else agent or "System")
-            for entity_id, agent, name in rows}
+    return {entity_id: (name or ("Ping" if agent == "material" else agent or "System"), (after or {}).get("reason"))
+            for entity_id, agent, name, after in rows}
 
 
 async def supplier_choices(session: AsyncSession, material_id: UUID, user: User) -> list[SupplierChoice]:

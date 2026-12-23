@@ -47,6 +47,11 @@ async def expire_periodically() -> None:
                 await service.expire_holds(session)
         except Exception:
             logger.exception("Could not expire temporary stock holds")
+        try:
+            async with session_scope() as session:
+                await service.reorder_low_stock(session)
+        except Exception:
+            logger.exception("Could not check for low stock")
         await asyncio.sleep(60)
 
 

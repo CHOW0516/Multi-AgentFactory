@@ -41,6 +41,8 @@ const SENTENCES = [
   "Overtime is {hours} hours, costing {cost}.",
   "Electricity is about {energy} kWh, costing {cost}.",
   "That is {cost} less than the normal plan.",
+  "It finishes {count} day(s) later than the normal plan.",
+  "It finishes {count} day(s) later than the normal plan, so it is offered but not recommended.",
   "{machine} stopped during step {step} with {finished} of {total} pieces finished, so this plan makes the other {rest}.",
   "{machine} stopped during step {step} and no count was reported, so this plan makes all {total} pieces of that job again.",
   "This option moves {count} other order(s).",

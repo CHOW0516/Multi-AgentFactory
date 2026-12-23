@@ -3,22 +3,23 @@
 import asyncio
 import logging
 from collections import defaultdict
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import delete, or_, select, text, update
+from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.maintenance.repair import expected_end, typical_repair_hours
 from app.agents.material.service import UNKNOWN_READY_DATE, forecast, order_requirements, requirements
 from app.agents.monitoring import reported_output
 from app.agents.monitoring.performance import load_profiles
-from app.agents.planning.calendar import Window, calendar, overlaps
+from app.agents.planning.calendar import Window, calendar, overlaps, utc
 from app.agents.planning.confidence import SimJob, as_dict, confidence_for, promise_date
 from app.agents.planning.options import (
     HOUR,
+    MAX_DAYS_LATER_TO_SAVE,
     OUT_OF_TIME,
     Candidate,
     InterruptedJob,
@@ -48,6 +49,7 @@ from app.models import (
 from app.orchestrator.outbox import emit, notify
 from app.schemas.api import WhatIfRequest, WhatIfResult
 from app.schemas.contracts import (
+    EstimateFinishResult,
     PlanOrderResult,
     RecheckResult,
     ReplanForMachinePayload,
@@ -298,6 +300,10 @@ def explanation_parts(
         )
     if candidate.energy_saving:
         detail.append(f"That is {candidate.energy_saving:.2f} {settings.currency} less than the normal plan.")
+    if candidate.days_later > 0:
+        later = f"It finishes {candidate.days_later} day(s) later than the normal plan"
+        detail.append(f"{later}, so it is offered but not recommended."
+                      if candidate.days_later > MAX_DAYS_LATER_TO_SAVE else f"{later}.")
     if candidate.impacted:
         detail.append(f"This option moves {len(candidate.impacted)} other order(s).")
     if candidate.adaptive_notes:
@@ -947,6 +953,21 @@ async def predicted_finish(session: AsyncSession, order_id: UUID, ready: date) -
     except ValueError:
         return None
     return options[0].finish_date if options else None
+
+
+async def estimate_finish(session: AsyncSession, order_id: UUID, ready: date) -> EstimateFinishResult:
+    """A confirmed order lost material that is back on `ready`: does its booked plan still hold? Saves nothing."""
+    zone = ZoneInfo(settings.app_timezone)
+    first_start, last_end = (await session.execute(
+        select(func.min(ScheduleSlot.start_at), func.max(ScheduleSlot.end_at))
+        .where(ScheduleSlot.order_id == order_id, ScheduleSlot.status == "locked")
+    )).one()
+    if first_start is not None and first_start >= utc(ready, time.min, zone):
+        config = await effective_settings(session)
+        finish = (last_end + timedelta(hours=config["qc_buffer_hours"])).astimezone(zone).date()
+        return EstimateFinishResult(
+            finish_date=finish + timedelta(days=config["shipping_buffer_days"]), plan_holds=True)
+    return EstimateFinishResult(finish_date=await predicted_finish(session, order_id, ready), plan_holds=False)
 
 
 async def what_if(session: AsyncSession, request: WhatIfRequest) -> WhatIfResult:
