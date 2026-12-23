@@ -4,7 +4,7 @@ productName: Factory Commit
 # before `npm run dist`, e.g. VITE_API_BASE_URL=http://factory-server:8000
 directories:
   output: release
-  buildResources: build # build/icon.png (1024x1024 placeholder) becomes the app icon on every platform
+  buildResources: build # build/icon.png (1024x1024, made from src/shell/logo.svg) becomes the app icon on every platform
 files:
   - dist/**
   - dist-electron/**
