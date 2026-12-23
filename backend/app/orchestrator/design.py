@@ -1,6 +1,7 @@
 """Prepare and approve the order-specific inputs for Materials and Schedule."""
 
 import asyncio
+import re
 from datetime import UTC, datetime
 from decimal import ROUND_CEILING, Decimal
 from hashlib import sha256
@@ -82,6 +83,7 @@ async def order_lines(session, order_id):
     ))
 
 
+REVISION_PREFIX = re.compile(r"^rev(?:ision)?(?:[\s.:#-]+(?=\S)|(?=[a-z0-9]{1,2}$))")
 DRAWING_MIME_TYPES = ("application/pdf", "image/png", "image/jpeg")
 
 
@@ -127,7 +129,24 @@ async def verify_drawing(document, expected=None):
 
 
 def normalized_revision(value):
-    return (value or "").strip().casefold()
+    """"Rev B", "Revision: b" and "B" are the same revision. Keep in step with revisionCode in DesignReview.tsx."""
+    return REVISION_PREFIX.sub("", (value or "").strip().casefold())
+
+
+def confirmed_revision(lines) -> str | None:
+    """The revision confirmed in PO review, when all order lines that name one agree."""
+    revisions = {normalized_revision(line.revision_text): line.revision_text.strip()
+                 for line in lines if normalized_revision(line.revision_text)}
+    return next(iter(revisions.values())) if len(revisions) == 1 else None
+
+
+def revision_problem(drawing_revision, lines) -> str | None:
+    confirmed = confirmed_revision(lines)
+    entered = (drawing_revision or "").strip()
+    if not confirmed or not entered or normalized_revision(entered) == normalized_revision(confirmed):
+        return None
+    return (f'The Revision box says "{entered}", but PO review confirmed "{confirmed}". '
+            "Check the drawing, then correct the Revision box or upload the right drawing")
 
 
 def product_key(lines, *, reviewed_revision=None):
@@ -331,7 +350,7 @@ DESIGN_NOTES = (
 
 
 async def design_problems(session, record, lines, parts) -> list[str]:
-    """Each thing that stops Complete DFM, in plain words, so the person knows exactly what to fix."""
+    """Each thing that stops Continue to Materials, in plain words, so the person knows exactly what to fix."""
     # The note fields (steps, tooling, tolerances, finishes, inspection) are optional.
     problems = []
     if not record.drawings_reviewed:
@@ -340,6 +359,8 @@ async def design_problems(session, record, lines, parts) -> list[str]:
         problems.append("tick \"Missing information has been resolved\" (or clear Missing information)")
     if record.proposed_changes.strip() and not record.customer_approved:
         problems.append("tick \"Customer approval has been recorded\" (or clear the customer changes)")
+    if problem := revision_problem(record.drawing_revision, lines):
+        problems.append(problem)
     if not lines:
         problems.append("the order has no lines")
     elif any(line.part_id is None for line in lines):
@@ -401,12 +422,8 @@ async def save_design(session, order, run, body, user):
         raise HTTPException(422, "Before completing DFM: " + "; ".join(problems) + ".")
     if not record.drawing_id:
         raise HTTPException(422, "Select the reviewed drawing.")
-    revisions = {normalized_revision(line.revision_text) for line in lines if line.revision_text}
-    if not record.drawing_revision.strip():
-        # Revision is optional: take the one confirmed in PO review, if there is exactly one.
-        record.drawing_revision = next(iter(revisions)) if len(revisions) == 1 else "Not recorded"
-    elif len(revisions) == 1 and normalized_revision(record.drawing_revision) not in revisions:
-        raise HTTPException(422, "The drawing revision must match the revision confirmed in PO review.")
+    # Revision is optional: take the one confirmed in PO review, if there is exactly one.
+    record.drawing_revision = confirmed_revision(lines) or record.drawing_revision.strip() or "Not recorded"
     drawings = await drawing_documents(session, order, run, include_email=True, document_id=record.drawing_id)
     digest = await verify_drawing(drawings[0] if drawings else None)
     if not digest:

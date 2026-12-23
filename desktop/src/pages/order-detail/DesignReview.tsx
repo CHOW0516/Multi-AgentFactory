@@ -32,6 +32,11 @@ export function joinSize(parts: string[]): string {
   return kept.join(" x ");
 }
 
+/** "Rev B", "Revision: b" and "B" are the same revision. Keep in step with normalized_revision in design.py. */
+export function revisionCode(revision?: string | null): string {
+  return (revision ?? "").trim().toUpperCase().replace(/^REV(?:ISION)?(?:[\s.:#-]+(?=\S)|(?=[A-Z0-9]{1,2}$))/, "");
+}
+
 /** "Before completing DFM: a; b." -> ["a", "b"], so each problem gets its own line. */
 function problemList(message: string): string[] | null {
   const prefix = "Before completing DFM: ";
@@ -166,7 +171,11 @@ function DesignForm({ orderId, initial, lines, editable, heading }: {
 }) {
   const t = useText();
   const queryClient = useQueryClient();
-  const [plan, setPlan] = useState(initial);
+  const revisions = [...new Set(lines.map((line) => revisionCode(line.revision_text)).filter(Boolean))];
+  const confirmedRevision = revisions.length === 1 ? revisions[0] : "";
+  const [firstPlan] = useState(() => editable && confirmedRevision && !initial.drawing_revision?.trim()
+    ? { ...initial, drawing_revision: confirmedRevision } : initial);
+  const [plan, setPlan] = useState(firstPlan);
   const parts = [...new Map(lines.filter((line) => line.part_id).map((line) => [
     line.part_id!, line.part_number_text ?? line.part_id!,
   ])).entries()];
@@ -182,7 +191,7 @@ function DesignForm({ orderId, initial, lines, editable, heading }: {
   const machineTypes = new Map<string, string[]>();
   for (const machine of machines.data ?? []) machineTypes.set(machine.machine_type, [...(machineTypes.get(machine.machine_type) ?? []), machine.code]);
   // Drafts save themselves shortly after typing stops, so leaving the page loses nothing.
-  const lastSaved = useRef(JSON.stringify(initial));
+  const lastSaved = useRef(JSON.stringify(firstPlan));
   const autosave = useMutation({
     mutationFn: (draft: DesignPlan) => apiFetch<DesignPlan>(`/orders/${orderId}/design`, {
       method: "PATCH", body: { ...draft, complete: false },
@@ -207,6 +216,12 @@ function DesignForm({ orderId, initial, lines, editable, heading }: {
       queryClient.setQueryData(["orders", orderId, "design"], record);
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
     },
+    onError: () => {
+      if (!revisionMismatch) return;
+      void queryClient.invalidateQueries({ queryKey: ["orders", orderId, "guide"] });  // Ping names the same reason
+      revisionBox.current?.scrollIntoView?.({ block: "center" });
+      revisionBox.current?.focus({ preventScroll: true });
+    },
   });
   function addStep() {
     const part = parts.find(([id]) => id === partId);
@@ -227,8 +242,10 @@ function DesignForm({ orderId, initial, lines, editable, heading }: {
   }
   const record = editable ? plan : initial;
   const revisionHintId = useId();
-  const revisions = [...new Set(lines.map((line) => line.revision_text?.trim().toUpperCase())
-    .filter((revision): revision is string => Boolean(revision)))];
+  const revisionBox = useRef<HTMLInputElement>(null);
+  const enteredRevision = revisionCode(record.drawing_revision);
+  const revisionMismatch = Boolean(confirmedRevision && enteredRevision && enteredRevision !== confirmedRevision);
+  const showMismatch = save.isError && revisionMismatch;
   const problems = save.isError ? problemList(save.error.message) : null;
   const draftStatus = autosave.isPending || (save.isPending && !save.variables) ? t("Saving draft…")
     : autosave.isError && !(save.isSuccess && !save.variables) ? t("Draft not saved: {error}", { error: autosave.error.message })
@@ -250,18 +267,20 @@ function DesignForm({ orderId, initial, lines, editable, heading }: {
           {check("drawings_reviewed", "I reviewed the drawings and specifications")}
           <Drawings orderId={orderId} editable={editable} reviewedId={record.drawing_id}
             onReview={(drawing_id) => setPlan((current) => current.drawing_id === drawing_id ? current : ({
-              ...current, drawing_id, drawing_revision: "", drawings_reviewed: false,
+              ...current, drawing_id, drawing_revision: confirmedRevision, drawings_reviewed: false,
             }))}>
             <div className="dfm-review-fields">
-              <label className="field">
+              <label className="field" data-guide="design-revision">
                 {t("Revision")}
-                <input value={record.drawing_revision ?? ""} readOnly={!editable} maxLength={200}
+                <input ref={revisionBox} aria-invalid={showMismatch || undefined} value={record.drawing_revision ?? ""} readOnly={!editable} maxLength={200}
                   aria-describedby={editable ? revisionHintId : undefined}
                   onChange={(event) => setPlan({ ...plan, drawing_revision: event.target.value })} />
               </label>
-              {editable && <small className="muted dfm-revision-hint" id={revisionHintId}>
-                {revisions.length === 1
-                  ? t("Match PO review revision {revision}.", { revision: revisions[0] })
+              {editable && <small className={showMismatch ? "error-text" : "muted"} id={revisionHintId}>
+                {showMismatch ? t("PO review confirmed revision {revision}. Check the drawing, then correct this box or upload the right drawing.", { revision: confirmedRevision })
+                  : confirmedRevision && enteredRevision === confirmedRevision
+                  ? t("PO review confirmed revision {revision}. Check that the drawing shows the same.", { revision: confirmedRevision })
+                  : confirmedRevision ? t("Match PO review revision {revision}.", { revision: confirmedRevision })
                   : t("Enter the revision shown on the drawing.")}
               </small>}
             </div>

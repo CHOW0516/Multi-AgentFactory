@@ -73,7 +73,7 @@ FIXES = {
     ),
     "design_review": (
         "DFM is waiting for you",
-        "{message} Then press Complete DFM.",
+        "{message} Then press Continue to Materials.",
         "orders.review", "designing", "design-complete",
     ),
     "plan_review_waiting": (
@@ -210,6 +210,8 @@ async def order_guide(session: AsyncSession, order: Order, progress) -> Guide | 
         fix = ("{message} This step cannot be run again. Press Cancel order, then ask the customer "
                "to send the PO again (or ask your admin to look at it).")
         target = "action:cancel"
+    if code == "design_review" and blocker.evidence.get("revision_mismatch"):
+        target = "design-revision"
     if code == "material_shortage":
         message = " ".join(item.message for item in progress.blockers if item.code == "material_shortage")
     else:

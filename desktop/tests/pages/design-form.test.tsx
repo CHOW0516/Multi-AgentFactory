@@ -2,8 +2,8 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { ApiError, registerMock } from "../../src/api/client";
-import type { DesignPlan } from "../../src/api/types";
-import { DesignReview, joinSize, sizeParts } from "../../src/pages/order-detail/DesignReview";
+import type { DesignPlan, OrderLineOut } from "../../src/api/types";
+import { DesignReview, joinSize, revisionCode, sizeParts } from "../../src/pages/order-detail/DesignReview";
 import { fieldLabel } from "../../src/pages/order-detail/FieldCheck";
 import { logInAs, renderPage } from "./helpers";
 
@@ -18,6 +18,9 @@ const plan: DesignPlan = {
 const saved = vi.fn((body: unknown) => body);
 registerMock("GET", "/orders/d1/design", () => plan);
 registerMock("GET", "/orders/d1/design/drawings", () => []);
+registerMock("GET", "/orders/d2/design", () => plan);
+registerMock("GET", "/orders/d2/design/drawings", () => []);
+registerMock("PATCH", "/orders/d2/design", () => { throw new ApiError(422, "Before completing DFM: revision."); });
 registerMock("GET", "/materials", () => []);
 registerMock("GET", "/machines", () => [
   { id: "a", code: "CNC-01", name: "CNC 1", machine_type: "cnc_mill", status: "idle", floor_x: 0, floor_y: 0 },
@@ -59,4 +62,29 @@ it("offers machine types and grades, saves drafts by itself and lists what block
   const problems = await screen.findByTestId("dfm-problems");
   expect(problems.querySelectorAll("li")).toHaveLength(2);
   expect(problems).toHaveTextContent("fill in Tooling or fixtures");
+});
+
+it("reads Rev B, revision: b and B as the same revision", () => {
+  expect(["Rev B", "Revision: b", "revb", " B "].map(revisionCode)).toEqual(["B", "B", "B", "B"]);
+  expect(["Rev", "Reverse", "", null].map(revisionCode)).toEqual(["REV", "REVERSE", "", ""]);
+});
+
+it("fills in the confirmed revision, and marks and focuses the box when it does not match", async () => {
+  logInAs("planner");
+  const lines = [{ id: "l1", part_id: "p1", line_number: 1, part_number_text: "GAMMA-1042", revision_text: "Rev B", quantity: "200" }] as OrderLineOut[];
+  renderPage(<DesignReview orderId="d2" lines={lines} active matches={[]} />);
+  const box = await screen.findByLabelText("Revision");
+  expect(box).toHaveValue("B");
+  expect(box).toHaveAccessibleDescription(/Check that the drawing shows the same/);
+
+  await userEvent.clear(box);
+  await userEvent.type(box, "C");
+  expect(box).not.toHaveAttribute("aria-invalid");
+  await userEvent.click(screen.getByRole("button", { name: "Continue to Materials" }));
+  await waitFor(() => expect(box).toHaveAttribute("aria-invalid", "true"));
+  expect(box).toHaveFocus();
+  expect(box).toHaveAccessibleDescription(/upload the right drawing/);
+  await userEvent.clear(box);
+  await userEvent.type(box, "rev b");
+  expect(box).not.toHaveAttribute("aria-invalid");
 });
