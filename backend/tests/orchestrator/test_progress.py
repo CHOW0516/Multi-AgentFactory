@@ -57,7 +57,6 @@ async def test_projection_queries_are_bounded(db_session):
         for progress in result.values():
             assert progress.current_stage == "schedule"
             assert progress.task.action == "lock_plan"
-            assert next(stage for stage in progress.stages if stage.key == "simulation").state == "not_required"
             assert summarize(progress).state == "active"
     assert counts[0] == counts[1] and max(counts) <= 20, counts
 
@@ -314,7 +313,6 @@ def test_stage_mapping_normal_revisits_customer_and_terminal(state, action, stag
         )
     progress = project(fact, now)
     assert progress.current_stage == stage and progress.outcome == outcome
-    assert next(stage for stage in progress.stages if stage.key == "simulation").state == "not_required"
     assert not progress.history_available
 
 

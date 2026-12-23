@@ -11,8 +11,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.models.base import Money, Quantity, TableBase
 
 RELEASED_FOR_PRODUCTION = ("CUSTOMER_REPLIED", "IN_PRODUCTION")
-# The machines are finished; people still check the parts, record the material and deliver.
-FINISHING_STATES = ("FINAL_CHECK", "READY_TO_DELIVER")
+# Steps removed in migration 0021. An order still in one of them is completed on the next tick.
+RETIRED_STATES = ("FINAL_CHECK", "READY_TO_DELIVER")
 
 ORDER_STATES = (
     "RECEIVED",
@@ -29,8 +29,6 @@ ORDER_STATES = (
     "REPLY_DRAFTED",
     "CUSTOMER_REPLIED",
     "IN_PRODUCTION",
-    "FINAL_CHECK",
-    "READY_TO_DELIVER",
     "COMPLETED",
     "REJECTED",
     "DECLINED",
@@ -222,7 +220,7 @@ class QcRecord(TableBase):
 
 
 class FinalCheck(TableBase):
-    """Finished parts a person counted. An order line's good total limits what can be delivered."""
+    """No longer recorded (migration 0021), like Delivery below. Kept so the saved records are not lost."""
 
     __tablename__ = "final_checks"
 

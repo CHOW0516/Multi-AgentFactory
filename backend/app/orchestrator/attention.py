@@ -40,8 +40,6 @@ PERSON_STEPS = {
     "NEEDS_FIELD_CHECK": ("Check the fields read from the PO", "Check fields"),
     "SENDER_REVIEW": ("PO came from an unknown sender. Accept or reject it", "Review sender"),
     "FAILED": ("Workflow failed. Retry or cancel the order", "Open order"),
-    "FINAL_CHECK": ("Machines are finished. Count the good and rejected parts", "Record check"),
-    "READY_TO_DELIVER": ("Checked. Finish the delivery and the material record", "Open order"),
     "REPLY_DRAFTED": ("Customer reply is drafted and not sent yet", "Send reply"),
 }
 

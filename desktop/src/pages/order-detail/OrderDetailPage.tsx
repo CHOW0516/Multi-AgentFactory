@@ -18,7 +18,6 @@ import { clearFieldDraft, FieldCheck } from "./FieldCheck";
 import { OrderGuideBanner } from "./OrderGuideBanner";
 import { OrderActions } from "./OrderActions";
 import { OrderProgress } from "./OrderProgress";
-import { Fulfilment, hasFulfilment } from "./Fulfilment";
 import { SchedulePlanReview } from "./SchedulePlanReview";
 import { CustomerReplies, useCustomerReplies } from "./CustomerReplies";
 import { HuddleCard, useOrderHuddle } from "../../components/AgentHuddle";
@@ -170,8 +169,6 @@ export function OrderDetailPage() {
                 ) : null}
               />
             ) : null}
-
-            {hasFulfilment(order.status) ? <Fulfilment order={order} /> : null}
 
             <div className="segment-bar" role="group" aria-label={t("Order sections")}>
               <button type="button" className="segment-pill" aria-pressed={detailFocus === "all"} onClick={() => setDetailFocus("all")}>{t("All sections")}</button>
