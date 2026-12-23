@@ -8,6 +8,7 @@ import { cancelGoogleMail, connectGoogleMail } from "./google-mail.cjs";
 const DEV_SERVER_URL = app.isPackaged ? undefined : process.env.VITE_DEV_SERVER_URL;
 const RENDERER_DIR = path.join(__dirname, "..", "dist");
 const BUILT_IN_UI_URL = "app://./index.html";
+const SERVER_WAIT_MS = 60_000;
 const SECURE_STORE_FILE = () => path.join(app.getPath("userData"), "secure-store.json");
 
 // The production renderer is served from app://./ so the backend can allow the "app://." origin.
@@ -22,12 +23,27 @@ async function findServerUiUrl(): Promise<string | null> {
     const versionFile = JSON.parse(await fs.readFile(path.join(RENDERER_DIR, "version.json"), "utf8")) as { apiBaseUrl?: unknown };
     if (typeof versionFile.apiBaseUrl !== "string" || !/^https?:\/\//.test(versionFile.apiBaseUrl)) return null;
     const serverUiUrl = new URL("/app/", versionFile.apiBaseUrl).href;
-    const response = await net.fetch(`${serverUiUrl}version.json`, { signal: AbortSignal.timeout(5000), redirect: "error" });
-    return response.ok ? serverUiUrl : null;
+    // A sleeping free-tier server can take up to a minute to wake, so keep trying until then.
+    const giveUpAt = Date.now() + SERVER_WAIT_MS;
+    while (Date.now() < giveUpAt) {
+      try {
+        const timeout = Math.max(1000, Math.min(15_000, giveUpAt - Date.now()));
+        const response = await net.fetch(`${serverUiUrl}version.json`, { signal: AbortSignal.timeout(timeout), redirect: "error" });
+        if (response.ok) return serverUiUrl;
+      } catch {
+        // not awake yet
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+    return null;
   } catch {
     return null;
   }
 }
+
+const CONNECTING_PAGE = "data:text/html;charset=utf-8," + encodeURIComponent(
+  `<!doctype html><title>Factory Commit</title><body style="margin:0;height:100vh;display:flex;align-items:center;
+  justify-content:center;background:#f7f7f5;font:16px system-ui,sans-serif;color:#444">Connecting to server…</body>`);
 
 async function createWindow(): Promise<void> {
   const window = new BrowserWindow({
@@ -74,6 +90,7 @@ async function createWindow(): Promise<void> {
     void window.loadURL(DEV_SERVER_URL);
     return;
   }
+  void window.loadURL(CONNECTING_PAGE);
   serverUiUrl = await findServerUiUrl();
   if (window.isDestroyed()) return;
   window.webContents.on("did-fail-load", (_event, _code, _description, url, isMainFrame) => {
