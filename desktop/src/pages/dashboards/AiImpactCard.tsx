@@ -34,7 +34,7 @@ export function AiImpactCard() {
         </div>
       </header>
       {data.track_record ? (
-        <div className="grid-tiles" data-testid="agent-track-record">
+        <div className="grid-tiles" style={{ marginBottom: "var(--space-4)" }} data-testid="agent-track-record">
           {TRACK_RECORD.map(([key, label]) => {
             const [right, total] = data.track_record![key];
             return (
