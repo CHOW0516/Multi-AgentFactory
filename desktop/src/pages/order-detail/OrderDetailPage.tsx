@@ -160,7 +160,7 @@ export function OrderDetailPage() {
           orderNumber: order.order_number,
           quantityText: t("{count} parts", { count: formatNumber(quantity) }),
         };
-        const picture = (stage: StageKey) => stage === "po_review" && order.source_document_id ? (
+        const picture = (stage: StageKey) => stage === "designing" ? null : stage === "po_review" && order.source_document_id ? (
           <div className="step-side">
             {showPoFile ? <div className="step-po-file">{poFile}</div> : <StepPicture stage={stage} facts={facts} />}
             <button type="button" className="button button-small" aria-pressed={showPoFile} onClick={() => setShowPoFile(!showPoFile)}>

@@ -401,6 +401,43 @@ export function OrderProgress({
     </>
   );
 
+  const showDesign = inspected.key === "designing"
+    && (inspected.state !== "not_required" || inspected.summary === "Existing design reused.");
+  const stageHeading = (
+    <>
+      <div className="stage-panel-head">
+        <div>
+          <div className="stage-panel-title">
+            <h2>{t(STAGE_LABELS[inspected.key])}</h2>
+            <span className="stage-state-pill" data-stage-state={inspected.state}>{t(stageStateLabel(inspected))}</span>
+            {progress.outcome ? (
+              <span className={`badge ${progress.outcome === "completed" ? "badge-done" : "badge-problem"}`}
+                data-testid="order-progress-outcome">{t(OUTCOME_LABELS[progress.outcome])}</span>
+            ) : null}
+          </div>
+          <div className="stage-panel-meta">
+            <span>
+              {t("Responsible")}: <AgentBadge agent={inspected.agent} />
+              {showPersonHint ? <> · <strong>{t("Needs a person")}</strong></> : null}
+            </span>
+            {inspected.updated_at ? (
+              <span>{t("Updated")} {formatDateTime(inspected.updated_at)}</span>
+            ) : null}
+            {inspected.visits > 1 ? (
+              <span>{t("Visited {count} times", { count: inspected.visits })}</span>
+            ) : null}
+            <span className="order-progress-freshness" data-testid="order-progress-freshness">
+              {t("Data as of")} {formatDateTime(progress.data_as_of)}
+            </span>
+          </div>
+        </div>
+      </div>
+      {!counts && !(inspected.key === "designing" && order.status === "DESIGNING") && (
+        <p className="stage-panel-summary">{defaultStageExplanation(inspected, progress.history_available, t)}</p>
+      )}
+    </>
+  );
+
   return (
     <section className="order-progress" aria-label={t("Order progress")} data-testid="order-progress">
       <div className="sr-only" aria-live="polite" aria-atomic="true" data-testid="order-progress-live">
@@ -436,45 +473,15 @@ export function OrderProgress({
           role="tabpanel"
           id={`stage-panel-${inspected.key}`}
           aria-labelledby={`stage-tab-${inspected.key}`}
-          className="stage-panel"
+          className={inspected.key === "designing" ? "stage-panel dfm-stage-panel" : "stage-panel"}
           data-stage-state={inspected.state}
           data-testid="stage-panel"
         >
-          <div className="stage-panel-head">
-            <div>
-              <div className="stage-panel-title">
-                <h2>{t(STAGE_LABELS[inspected.key])}</h2>
-                <span className="stage-state-pill" data-stage-state={inspected.state}>{t(stageStateLabel(inspected))}</span>
-                {progress.outcome ? (
-                  <span className={`badge ${progress.outcome === "completed" ? "badge-done" : "badge-problem"}`}
-                    data-testid="order-progress-outcome">{t(OUTCOME_LABELS[progress.outcome])}</span>
-                ) : null}
-              </div>
-              <div className="stage-panel-meta">
-                <span>
-                  {t("Responsible")}: <AgentBadge agent={inspected.agent} />
-                  {showPersonHint ? <> · <strong>{t("Needs a person")}</strong></> : null}
-                </span>
-                {inspected.updated_at ? (
-                  <span>{t("Updated")} {formatDateTime(inspected.updated_at)}</span>
-                ) : null}
-                {inspected.visits > 1 ? (
-                  <span>{t("Visited {count} times", { count: inspected.visits })}</span>
-                ) : null}
-                <span className="order-progress-freshness" data-testid="order-progress-freshness">
-                  {t("Data as of")} {formatDateTime(progress.data_as_of)}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {counts ? <ProductionCounts counts={counts} /> : !(inspected.key === "designing" && order.status === "DESIGNING") &&
-            <p className="stage-panel-summary">{defaultStageExplanation(inspected, progress.history_available, t)}</p>}
-
-          {inspected.key === "designing" && (inspected.state !== "not_required" || inspected.summary === "Existing design reused.") ? (
+          {showDesign ? (
             <DesignReview orderId={order.id} lines={order.lines} active={order.status === "DESIGNING"}
-              matches={progress.design_matches ?? []} selection={progress.design_selection} />
-          ) : null}
+              matches={progress.design_matches ?? []} selection={progress.design_selection} heading={stageHeading} />
+          ) : stageHeading}
+          {counts ? <ProductionCounts counts={counts} /> : null}
 
           {inspected.key === "materials" && !["pending", "not_required"].includes(inspected.state) ? (
             <MaterialSummary orderId={order.id} />
