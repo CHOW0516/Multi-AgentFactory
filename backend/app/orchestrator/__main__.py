@@ -8,7 +8,7 @@ from app.agents.monitoring.watchdog import scan_silent_delays
 from app.core.logging import setup_logging
 from app.messaging import RESULT_ROUTING_KEY, RESULTS_QUEUE, get_broker, run_consumer
 
-from . import action_reminders, attention, huddles, machine_replans, stuck_orders, workflow
+from . import action_reminders, attention, huddles, machine_replans, stock_watch, stuck_orders, workflow
 from .outbox import drain_events
 from .quick_check import QuickCheck, Work
 
@@ -66,7 +66,8 @@ async def poll():
     slow_interval = 30.0
     next_slow = 0.0
     slow_operations = (
-        action_reminders.advance, attention.send_morning_briefing, stuck_orders.advance, scan_silent_delays
+        action_reminders.advance, attention.send_morning_briefing, stuck_orders.advance, scan_silent_delays,
+        stock_watch.advance,
     )
     check = QuickCheck()
     while True:

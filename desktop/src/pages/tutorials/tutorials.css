@@ -1,0 +1,9 @@
+.tutorial-card { width: min(100%, 1040px, calc((100vh - 290px) * 16 / 9)); min-width: 480px; }
+.tutorial-card p { margin: 0; }
+.tutorial-frame { position: relative; }
+.tutorial-frame video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius-medium); background: #0f1b3d; }
+/* The whole picture starts the video; the round mark shows where to press. */
+.tutorial-play { position: absolute; inset: 0; display: grid; place-items: end center; padding-bottom: 5%; border: 0; border-radius: var(--radius-medium); background: transparent; color: #fff; cursor: pointer; }
+.tutorial-play svg { box-sizing: content-box; padding: 20px 18px 20px 22px; border-radius: 50%; background: #1c50eb; fill: currentColor; }
+.tutorial-play:hover svg { background: #3b6bff; }
+.tutorial-play:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }

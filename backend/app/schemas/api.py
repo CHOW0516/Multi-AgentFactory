@@ -404,6 +404,17 @@ class StockHoldOut(ApiModel):
     expires_at: datetime | None
 
 
+class PurchaseReason(BaseModel):
+    """Why the material agent drafted a purchase, in the numbers it saw at that moment."""
+
+    kind: Literal["order", "low_stock"]
+    needed: Decimal  # what the order needs, or the minimum stock
+    stock: Decimal  # on the shelf, reserved or not
+    usable: Decimal  # the part of it that this order (or the minimum) can count on
+    already_ordered: Decimal = Decimal(0)  # earlier purchases for the same order
+    lead_time_days: int | None = None  # of the chosen supplier, the fastest one
+
+
 class PurchaseRequestOut(ApiModel):
     id: uuid.UUID
     material_id: uuid.UUID
@@ -427,6 +438,7 @@ class PurchaseRequestOut(ApiModel):
     is_late: bool = False
     arrival_if_sent_today: date | None = None  # drafts: today + supplier lead time
     made_by: str | None = None  # a person's name, or "Ping" when the material agent drafted it
+    reason: PurchaseReason | None = None  # only for purchases drafted by the material agent
 
 
 class PurchaseRequestIn(BaseModel):

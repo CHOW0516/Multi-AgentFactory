@@ -5,6 +5,12 @@ import { useCanSeePrices } from "../../components/roles";
 import { useText } from "../../i18n/locale";
 import { Icon } from "../../shell/icons";
 
+const TRACK_RECORD = [
+  ["finish_dates", "Orders finished by the planned date"],
+  ["plans_followed", "Recommended plans that people approved"],
+  ["po_fields", "PO fields nobody had to correct"],
+] as const;
+
 export function AiImpactCard() {
   const t = useText();
   const canSeePrices = useCanSeePrices();
@@ -27,6 +33,21 @@ export function AiImpactCard() {
           <p>{t("Live PLC learning, autonomous auto-ripple shifts, verified huddles, and Ping efficiency.")}</p>
         </div>
       </header>
+      {data.track_record ? (
+        <div className="grid-tiles" style={{ marginBottom: "var(--space-4)" }} data-testid="agent-track-record">
+          {TRACK_RECORD.map(([key, label]) => {
+            const [right, total] = data.track_record![key];
+            return (
+              <article key={key} className="card compact kpi-tile">
+                <span className="kpi-label">{t(label)}</span>
+                <div className="kpi-value">{total ? `${Math.round((right / total) * 100)}%` : "—"}</div>
+                <small className="kpi-sub">{total
+                  ? t("{right} of {total} in 90 days", { right, total }) : t("No results yet")}</small>
+              </article>
+            );
+          })}
+        </div>
+      ) : null}
       <div className="grid-tiles">
         <article className="card compact kpi-tile">
           <span className="kpi-label">{t("Auto-rippled shifts")}</span>

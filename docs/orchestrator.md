@@ -47,3 +47,10 @@ stateDiagram-v2
 ## Verification
 
 Run `python -m pytest tests/orchestrator` from `backend` with P1's PostgreSQL fixtures. The suite covers successful approval and drafting, field corrections, all rejection routes, rechecks, revisions, retries, restart recovery, reminders and escalation, duplicate results, machine replans, chat tool permissions, live event filtering, KPI calculations, QC gating, machine events, and delay detection. P2 results and Claude calls are faked. See [P3 integration requests](requests/p3.md) for shared dependencies and handoff details.
+
+## Stock lost on a confirmed order
+
+`stock_watch.advance()` runs every 30 seconds. When a confirmed order that has not started is short of material it
+already had (a count, damage), the material agent drafts the purchase, the planning agent checks the finish date
+(`estimate_finish`), and managers and the store get one `material_lost` alert with the numbers. The order keeps its state.
+A purchase a person cancelled is not drafted again. A failure of this check never fails the order.
