@@ -1529,3 +1529,11 @@ Working	工作中	Sedang bekerja
 Planning tool	规划工具	Alat perancangan
 {count} queued	{count} 项排队	{count} dalam giliran
 Messages of {name}	{name} 的消息	Mesej {name}
+Try in simulator	在仿真器中试运行	Cuba dalam simulator
+Built from order {number}. The order and its plan do not change.	根据订单 {number} 生成。订单和计划不会改变。	Dibina daripada pesanan {number}. Pesanan dan pelannya tidak berubah.
+Machines here run 24 hours a day with no other orders, so the real finish is later.	这里的机器每天运行 24 小时，且没有其他订单，因此实际完成时间会更晚。	Mesin di sini berjalan 24 jam sehari tanpa pesanan lain, jadi siap sebenar adalah lebih lewat.
+The order's plan finishes on {date}.	订单计划的完成日期为 {date}。	Pelan pesanan siap pada {date}.
+Building the line from the order…	正在根据订单生成产线…	Membina barisan daripada pesanan…
+Could not build the line from the order:	无法根据订单生成产线：	Tidak dapat membina barisan daripada pesanan:
+This order has no known part yet.	此订单还没有已识别的零件。	Pesanan ini belum ada bahagian yang dikenali.
+This part has no machine steps yet.	此零件还没有机器工序。	Bahagian ini belum ada langkah mesin.

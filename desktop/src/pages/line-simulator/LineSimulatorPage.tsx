@@ -4,18 +4,19 @@ import "./line-simulator.css";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "../../api/client";
-import type { MachineOut } from "../../api/types";
+import type { MachineOut, OrderDetail, OrderLineOut, PlanOptionOut, RoutingStepOut } from "../../api/types";
 import { Dialog } from "../../components/Dialog";
+import { formatDate } from "../../components/format";
 import { PageHeader } from "../../components/PageHeader";
 import { Select } from "../../components/Select";
 import { Icon } from "../../shell/icons";
 import {
   MACHINE_TYPES, formatSimTime, queueAt, simulate, stateAt, unreachableBlocks, validateDesign,
-  type DesignProblem, type LineDesign, type MachineState, type SimulationResult,
+  MAX_SIM_DAYS, type DesignProblem, type LineDesign, type MachineState, type SimulationResult,
 } from "./engine";
 import { LineCanvas, type PlaybackView, type Selection } from "./LineCanvas";
 import {
-  designFromMachines, freeSpot, makeBlock, newDesign, paletteLabel,
+  designFromMachines, designFromOrder, freeSpot, makeBlock, newDesign, paletteLabel,
   CANVAS_WIDTH, CANVAS_HEIGHT, type CanvasBounds, type PaletteItem, type SimLineOut, type SimLineSummary,
 } from "./model";
 import { JobsPanel, ResultsPanel, SettingsPanel } from "./Panels";
@@ -35,6 +36,7 @@ const MAX_DOTS = 80;
 const MAX_NEW_DOTS_PER_FRAME = 12;
 
 type Tab = "settings" | "jobs" | "results";
+interface OrderSource { order: OrderDetail; line: OrderLineOut; planFinish: string | null }
 interface Dot { id: number; from: string; to: string; jobIndex: number; bornAt: number }
 interface Confirm { title: string; message: string; confirmLabel: string; danger?: boolean; run: () => void }
 
@@ -50,6 +52,7 @@ export function LineSimulatorPage() {
   const [problems, setProblems] = useState<DesignProblem[]>([]);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [orderSource, setOrderSource] = useState<OrderSource | null>(null);
   const [canvasSession, setCanvasSession] = useState(0);
   const viewport = useRef<CanvasBounds>({ x: 0, y: 0, width: CANVAS_WIDTH, height: CANVAS_HEIGHT });
   const trackViewport = useCallback((bounds: CanvasBounds) => { viewport.current = bounds; }, []);
@@ -91,6 +94,7 @@ export function LineSimulatorPage() {
     setSelection(null);
     setProblems([]);
     setTab("settings");
+    setOrderSource(null);
   }
 
   /** Ask before throwing away unsaved changes. */
@@ -133,6 +137,12 @@ export function LineSimulatorPage() {
   const [search, setSearch] = useSearchParams();
   const autorunLine = useRef<string | null>(null);
   useEffect(() => {
+    const orderId = search.get("order");
+    if (orderId) {
+      fromOrder.mutate({ orderId });
+      setSearch({}, { replace: true });
+      return;
+    }
     const requested = search.get("line");
     if (!requested) return;
     autorunLine.current = search.get("autorun") === "1" ? requested : null;
@@ -149,6 +159,40 @@ export function LineSimulatorPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lineId, design]);
+
+  // Opened from an order: /line-simulator?order=<id> builds the line from the part's real route and runs it.
+  const runOrderLine = useRef(false);
+  const fromOrder = useMutation({
+    mutationFn: async ({ orderId, orderLineId }: { orderId: string; orderLineId?: string }) => {
+      const order = await apiFetch<OrderDetail>(`/orders/${orderId}`);
+      const line = order.lines.find((entry) => orderLineId ? entry.id === orderLineId : entry.part_id);
+      if (!line?.part_id) throw new Error(t("This order has no known part yet."));
+      const [steps, machines, plans] = await Promise.all([
+        apiFetch<RoutingStepOut[]>(`/parts/${line.part_id}/routing`),
+        apiFetch<MachineOut[]>("/machines"),
+        // Only used to pick the same machines as the plan, so the line also opens without it.
+        apiFetch<PlanOptionOut[]>(`/orders/${orderId}/plan-options`).catch(() => []),
+      ]);
+      if (steps.length === 0) throw new Error(t("This part has no machine steps yet."));
+      const plan = plans.find((option) => option.status === "chosen" || option.status === "locked") ?? plans.find((option) => option.is_recommended);
+      const longest = MAX_SIM_DAYS * 24;
+      const hoursLeft = order.due_date ? (new Date(`${order.due_date}T23:59:59`).getTime() - Date.now()) / 3_600_000 : longest;
+      const dueHour = Math.min(longest, Math.max(0, Math.floor(hoursLeft)));
+      return { order, line, planFinish: plan?.finish_date ?? null, design: designFromOrder({ line, steps, machines, plannedCodes: Object.keys(plan?.machine_load ?? {}), dueHour }) };
+    },
+    onSuccess: ({ order, line, planFinish, design: orderDesign }) => {
+      runOrderLine.current = true;
+      loadDesign(orderDesign, [order.order_number, line.part_number_text].filter(Boolean).join(" · "), null);
+      setOrderSource({ order, line, planFinish });
+      setMessage(null);
+    },
+  });
+  useEffect(() => {
+    if (!runOrderLine.current) return;
+    runOrderLine.current = false;
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [design]);
 
   const fromFactory = useMutation({
     mutationFn: () => apiFetch<MachineOut[]>("/machines"),
@@ -307,6 +351,25 @@ export function LineSimulatorPage() {
       </div>
 
       {message ? <p className="small muted" role="status" style={{ margin: "0 0 8px" }}>{message}</p> : null}
+      {orderSource ? (
+        <div className="banner ls-order" role="status" data-testid="line-order">
+          <span>{t("Built from order {number}. The order and its plan do not change.", { number: orderSource.order.order_number })}{" "}
+            {t("Machines here run 24 hours a day with no other orders, so the real finish is later.")}{" "}
+            {orderSource.planFinish ? <strong>{t("The order's plan finishes on {date}.", { date: formatDate(orderSource.planFinish) })}</strong> : null}</span>
+          {orderSource.order.lines.filter((line) => line.part_id).length > 1 ? (
+            <Select aria-label={t("Part")} className="ls-select" value={orderSource.line.id} disabled={fromOrder.isPending}
+              onChange={(event) => {
+                const orderLineId = event.target.value;
+                guardUnsaved(() => fromOrder.mutate({ orderId: orderSource.order.id, orderLineId }));
+              }}>
+              {orderSource.order.lines.filter((line) => line.part_id).map((line) =>
+                <option key={line.id} value={line.id}>{line.line_number}. {line.part_number_text}</option>)}
+            </Select>
+          ) : null}
+        </div>
+      ) : null}
+      {fromOrder.isPending ? <p className="small muted" role="status">{t("Building the line from the order…")}</p> : null}
+      {fromOrder.isError ? <p className="error-text" role="alert">{t("Could not build the line from the order:")} {fromOrder.error.message}</p> : null}
       {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {save.error.message}</p> : null}
       {open.isError ? <p className="error-text" role="alert">{t("Could not open the line:")} {open.error.message}</p> : null}
       {fromFactory.isError ? <p className="error-text" role="alert">{t("Could not load machines:")} {fromFactory.error.message}</p> : null}
@@ -351,7 +414,7 @@ export function LineSimulatorPage() {
           ) : tab === "jobs" ? (
             <JobsPanel design={design} onChange={changeDesign} />
           ) : (
-            <ResultsPanel result={result} design={design} unreachableNames={unreachableNames} />
+            <ResultsPanel result={result} design={design} unreachableNames={unreachableNames} showDue={!orderSource} />
           )}
         </aside>
       </div>
