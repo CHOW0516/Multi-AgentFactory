@@ -12,6 +12,7 @@ import { decorModel, forkliftModel, truckModel } from "./furniture";
 import { buildHall, hallSize, isOutside, type Hall, type HallSize } from "./hall";
 import { machineBody, machineState, type MachineBody } from "./machines";
 import { createPaints } from "./parts";
+import { robotArm, type RobotArm } from "./robot-arm";
 import { buildSurroundings, type Surroundings } from "./surroundings";
 
 export type CampusLayout = FloorDocument & { catalog?: FloorCatalogItem[] };
@@ -108,9 +109,11 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   let surroundings: Surroundings | null = null;
   let furniture = new Group();
   let furnitureKey = "";
+  let armsKey = "";
   let tallFurniture: { object: Object3D; bounds: Box3 }[] = [];
+  let solidFurniture: Box3[] = []; // not the lines and lanes on the floor
   let aisle: { from: number; to: number; z: number } | null = null;
-  interface Standing { group: Group; body: MachineBody; state: Group; bodyKey: string; stateKey: string; bounds: Box3; running: boolean }
+  interface Standing { group: Group; body: MachineBody; state: Group; bodyKey: string; stateKey: string; bounds: Box3; running: boolean; arm: RobotArm | null; armWorking: number }
   const standing = new Map<string, Standing>();
 
   // Camera
@@ -156,12 +159,16 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   const shortWay = (around: number) => around + Math.round((goal.around - around) / (Math.PI * 2)) * Math.PI * 2;
 
   /** Eye height in front of a machine, near enough to fill the uncovered part. */
-  function frontOf({ group, bounds }: Standing): View {
+  function frontOf({ group, bounds, arm }: Standing): View {
     const centre = bounds.getCenter(new Vector3());
     const extent = bounds.getSize(new Vector3());
     const facing = group.rotation.y;
+    // The robot arm on its left belongs in the picture too, so look a little to that side.
+    const besideIt = arm ? 0.2 : 0;
+    centre.x -= Math.cos(facing) * besideIt;
+    centre.z += Math.sin(facing) * besideIt;
     const sideways = Math.abs(Math.sin(facing)) > 0.5;
-    const [wide, deep] = sideways ? [extent.z, extent.x] : [extent.x, extent.z];
+    const [wide, deep] = sideways ? [extent.z + besideIt * 2, extent.x] : [extent.x + besideIt * 2, extent.z];
     const down = Math.tan((FRONT_LENS / 2) * RADIANS);
     const distance = deep / 2 + Math.max(0.85 / down, (wide / 2 + 0.3) / (down * (width / height) * clearShare()));
     const around = facing + FRONT_ANGLE.aside;
@@ -234,6 +241,8 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   /** Hide what stands between the person and the machine they walked up to. */
   function clearTheView() {
     const machine = closeTo ? standing.get(closeTo) : undefined;
+    // The arm of the machine next to it would reach into the picture.
+    for (const entry of standing.values()) if (entry.arm) entry.arm.object.visible = !machine || entry === machine;
     const others = [...[...standing.values()].map(({ group, bounds }) => ({ object: group as Object3D, bounds })), ...tallFurniture];
     if (!machine) {
       for (const { object } of others) object.visible = true;
@@ -306,7 +315,14 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     seconds += passed;
     surroundings?.rotors.forEach((rotor, index) => { rotor.rotation.z = -seconds * 1.4 + index; });
     truck.position.set(((seconds * 1.7 + 14) % 62) - 26, 0.03, (surroundings?.frontRoad ?? 9) - 0.4);
-    for (const { body, running } of standing.values()) if (running) body.work(seconds);
+    let place = 0;
+    for (const machine of standing.values()) {
+      if (machine.running) machine.body.work(seconds);
+      const working = clamp(machine.armWorking + (machine.running ? passed : -passed), 0, 1); // a second to start and to fold up
+      if (working > 0 || machine.armWorking > 0) machine.arm?.move(seconds + place * 1.9, working);
+      machine.armWorking = working;
+      place++;
+    }
     driveForklift(passed);
   }
 
@@ -547,6 +563,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
         furniture = new Group();
         aisle = null;
         tallFurniture = [];
+        solidFurniture = [];
         lift.ready = false;
         for (const item of layout?.decor ?? []) {
           const [x, z] = [(layout!.origin_x + item.x * 10) / 100, (layout!.origin_y + item.y * 10) / 100];
@@ -555,6 +572,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
           place(model, item);
           furniture.add(model);
           const bounds = new Box3().setFromObject(model);
+          if (bounds.max.y > 0.12) solidFurniture.push(bounds);
           if (bounds.max.y > 0.4) tallFurniture.push({ object: model, bounds });
           // The forklift keeps to the longest aisle that runs along the hall.
           const [columns, rows] = footprint(item, catalog);
@@ -590,7 +608,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
           scene.add(group);
           group.updateMatrixWorld(true);
           const bounds = new Box3(new Vector3(0, 0, 0), new Vector3(columns / 10, MACHINE_HEIGHT, rows / 10)).applyMatrix4(group.matrixWorld);
-          entry = { group, body, state: new Group(), bodyKey, stateKey: "", bounds, running: false };
+          entry = { group, body, state: new Group(), bodyKey, stateKey: "", bounds, running: false, arm: null, armWorking: machine.status === "running" ? 1 : 0 };
           standing.set(machine.id, entry);
           renderer.shadowMap.needsUpdate = true;
         }
@@ -599,6 +617,34 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
         entry.group.add(entry.state);
         entry.stateKey = stateKey;
         entry.running = machine.status === "running";
+      }
+
+      // An arm stands beside each machine where there is room for it, so it is placed after everything else.
+      const nextArms = JSON.stringify([furnitureKey, size, [...standing.values()].map((entry) => entry.bodyKey)]);
+      if (nextArms !== armsKey) {
+        armsKey = nextArms;
+        const taken = [...[...standing.values()].map((entry) => entry.bounds), ...solidFurniture];
+        for (const machine of machines) {
+          const entry = standing.get(machine.id)!;
+          if (entry.arm) removeShapes(entry.arm.object);
+          entry.arm = null;
+          const depth = footprint({ ...asItem(machine), rotation: 0 }, catalog)[1] * 10;
+          for (const binSide of ["front", "left"] as const) {
+            const arm = robotArm(machine.machine_type, depth, binSide, paints);
+            if (!arm) break;
+            const [left, back, right, front] = arm.room;
+            const room = new Box3(new Vector3(left / 100, 0, back / 100), new Vector3(right / 100, 1, front / 100)).applyMatrix4(entry.group.matrixWorld);
+            const fits = room.min.x > size.left && room.max.x < size.right && room.min.z > size.back && room.max.z < size.front
+              && !taken.some((other) => other.intersectsBox(room));
+            if (!fits) { removeShapes(arm.object); continue; }
+            entry.arm = arm;
+            entry.group.add(arm.object);
+            arm.move(seconds, entry.armWorking);
+            taken.push(room);
+            break;
+          }
+        }
+        renderer.shadowMap.needsUpdate = true;
       }
       animate(0);
       redraw();
