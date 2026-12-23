@@ -36,6 +36,7 @@ const WALL_HEIGHT = 1.75;
 const EYE_HEIGHT = 0.68; // what the camera looks at in front of a machine
 const LOW_WALL_SIGHT = 0.6;
 const ARM_LENGTH = 1.1; // anything nearer than this in front of a machine is in the way
+const BREATH_SECONDS = 4; // for the light under a running machine, once in or once out, as on the Dashboards page
 const CALM_FRAME = 31; // ms between pictures while only machines and vehicles move
 const SLOW_FRAME = 70; // ms, a computer that needs longer gets a lighter picture
 
@@ -317,7 +318,10 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     truck.position.set(((seconds * 1.7 + 14) % 62) - 26, 0.03, (surroundings?.frontRoad ?? 9) - 0.4);
     let place = 0;
     for (const machine of standing.values()) {
-      if (machine.running) machine.body.work(seconds);
+      if (machine.running) {
+        machine.body.work(seconds);
+        machine.state.userData.bayPaint.opacity = 0.34 - 0.2 * Math.cos((seconds * Math.PI) / BREATH_SECONDS);
+      }
       const working = clamp(machine.armWorking + (machine.running ? passed : -passed), 0, 1); // a second to start and to fold up
       if (working > 0 || machine.armWorking > 0) machine.arm?.move(seconds + place * 1.9, working);
       machine.armWorking = working;

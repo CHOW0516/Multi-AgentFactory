@@ -108,6 +108,12 @@ input[list]::-webkit-calendar-picker-indicator { opacity: 0.55; width: 16px; hei
 .solid-picture canvas:active { cursor: grabbing; }
 .solid-picture figcaption { text-align: center; color: var(--color-text-muted); font-size: var(--text-footnote); }
 .on-time-picture canvas { height: 300px; }
+.factory-engine header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); }
+.factory-engine h2 { margin: 0; font-size: var(--text-title-2); font-weight: var(--weight-semibold); letter-spacing: -0.015em; }
+.factory-engine header p { margin: 2px 0 0; color: var(--color-text-muted); }
+.factory-engine .engine-count { flex: none; font-variant-numeric: tabular-nums; }
+.engine-count strong { font: var(--weight-semibold) var(--text-large)/1.1 var(--font-display); color: var(--color-text); }
+.factory-engine canvas { height: auto; aspect-ratio: 3.3; }
 
 /* A card that shows one of its sections at a time */
 .tabbed-card { padding: 0 26px 24px; }
