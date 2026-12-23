@@ -8,6 +8,7 @@ import { AgentBadge, messageText } from "../../components/AgentBadge";
 import { CompactList } from "../../components/CompactList";
 import { QueryState } from "../../components/QueryState";
 import { useText } from "../../i18n/locale";
+import { serverText } from "../../components/server-text";
 
 type SeverityFilter = "all" | "high" | "normal";
 
@@ -64,9 +65,9 @@ export function NeedsAttention() {
                     {t(item.severity === "high" ? "Urgent" : "To do")}
                   </span>
                   <div className="attention-text">
-                    <strong>{item.message_template ? messageText(item.message_template) : t(item.title)}</strong>
+                    <strong>{item.message_template ? messageText(item.message_template) : serverText(item.title)}</strong>
                     <div className="attention-meta">
-                      {item.detail ? <small>{item.detail_template ? messageText(item.detail_template) : t(item.detail)}</small> : null}
+                      {item.detail ? <small>{item.detail_template ? messageText(item.detail_template) : serverText(item.detail)}</small> : null}
                       <AgentBadge agent={item.agent} />
                     </div>
                   </div>

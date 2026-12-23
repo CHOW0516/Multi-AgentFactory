@@ -46,28 +46,6 @@ export function stateLabel(state: OrderState | string): string {
   return translate(words.charAt(0).toUpperCase() + words.slice(1));
 }
 
-// Server sentences that carry a material code, a number or a task name.
-const SERVER_SENTENCES: [RegExp, string][] = [
-  [/^(?<material>\S+): short (?<quantity>.+)\.$/, "{material}: short {quantity}."],
-  [/^(?<material>\S+): arrival date unknown\.$/, "{material}: arrival date unknown."],
-  [/^(?<material>\S+): stock is sufficient but not fully reserved\.$/, "{material}: stock is sufficient but not fully reserved."],
-  [/^(?<material>\S+): stock is negative \((?<stock>.+)\)\.$/, "{material}: stock is negative ({stock})."],
-  [/^(?<material>\S+): no stock count is recorded\.$/, "{material}: no stock count is recorded."],
-  [/^(?<material>\S+): last stock count is older than (?<days>\S+) days\.$/, "{material}: last stock count is older than {days} days."],
-  [/^(?<task>.+) failed after (?<count>\d+) attempts\.$/, "{task} failed after {count} attempts."],
-  [/^(?<task>.+)\. Background processing; no decision is needed\.$/, "{task}. Background processing; no decision is needed."],
-  [/^(?<task>.+)\. Waiting for a worker retry\.$/, "{task}. Waiting for a worker retry."],
-];
-
-/** A sentence the server wrote in English, in the chosen language when it is a known one. */
-export function serverText(message: string): string {
-  for (const [pattern, template] of SERVER_SENTENCES) {
-    const values = pattern.exec(message)?.groups;
-    if (values) return translate(template, { ...values, ...(values.task ? { task: translate(values.task) } : {}) });
-  }
-  return translate(message);
-}
-
 /** "on_time_delivery" -> "On time delivery" */
 export function nameLabel(name: string): string {
   return stateLabel(name);

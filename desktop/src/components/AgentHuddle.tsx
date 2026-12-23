@@ -5,6 +5,7 @@ import type { HuddleOut } from "../api/types";
 import { AgentBadge } from "./AgentBadge";
 import { formatDateTime } from "./format";
 import { translate, useLocale, useText, type Language } from "../i18n/locale";
+import { serverText } from "../components/server-text";
 
 export const HUDDLE_SPEAKERS = ["planning", "material", "order"] as const;
 
@@ -40,7 +41,7 @@ export function HuddleCard({ huddle, orderId, optionName }: {
   const others = huddle.orders.filter((order) => order.order_id !== orderId).map((order) => order.order_number);
   return (
     <div className="huddle-card" data-testid="huddle-card">
-      <p className="small muted">{formatDateTime(huddle.created_at)} · {huddle.reason}
+      <p className="small muted">{formatDateTime(huddle.created_at)} · {serverText(huddle.reason)}
         {others.length ? ` · ${t("also about {orders}", { orders: others.join(", ") })}` : ""} · {huddleStatusText(huddle)}</p>
       <ul className="huddle-lines">
         {HUDDLE_SPEAKERS.map((agent) => {
@@ -49,7 +50,7 @@ export function HuddleCard({ huddle, orderId, optionName }: {
           const facts = view.facts[orderId] ?? [];
           const words = view.view ?? (facts.length ? facts.join(" · ") : t(view.failed ? "Could not answer." : "Nothing to report."));
           return <li key={agent}><AgentBadge agent={agent} />
-            <span>{agent === "planning" ? facts.join(" · ") || words : localized?.views[agent] ?? words}</span>
+            <span>{agent === "planning" ? facts.map(serverText).join(" · ") || words : localized?.views[agent] ?? words}</span>
           </li>;
         })}
         {huddle.summary ? <li><AgentBadge agent="orchestrator" /><span>{localized?.summary ?? t(huddle.summary)}</span></li> : null}

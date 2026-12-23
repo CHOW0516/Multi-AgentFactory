@@ -4,7 +4,8 @@ import { Link } from "react-router-dom";
 import type { ApprovalPack, HuddleOut, MachineOut, PlanOptionOut } from "../../api/types";
 import { HuddleCard } from "../../components/AgentHuddle";
 import { confidenceLevel, ConfidenceText } from "../../components/DeliveryConfidence";
-import { formatDate, formatDateTime, formatNumber, nameLabel, serverText, timeSince } from "../../components/format";
+import { formatDate, formatDateTime, formatNumber, nameLabel, timeSince } from "../../components/format";
+import { serverText } from "../../components/server-text";
 import { MiniGantt, type GanttBar } from "../../components/MiniGantt";
 import { Money } from "../../components/Money";
 import { PlanComparison } from "../../components/PlanComparison";
@@ -13,6 +14,7 @@ import { useText } from "../../i18n/locale";
 import { Icon } from "../../shell/icons";
 import { FieldCheck } from "../order-detail/FieldCheck";
 import { RejectDialog, type RejectReason } from "./RejectDialog";
+import { nameText } from "../../i18n/names";
 
 export const OPTION_TITLES: Record<PlanOptionOut["option_type"], string> = {
   as_requested: "As requested",
@@ -74,7 +76,7 @@ export function RecommendedPlanSummary({
       {option.explanation || option.confidence ? (
         <details className="plan-why">
           <summary className="small">{t("Why this plan")}</summary>
-          {option.explanation ? <p className="explanation">{option.explanation}</p> : null}
+          {option.explanation ? <p className="explanation">{serverText(option.explanation)}</p> : null}
           {option.confidence ? <p className="explanation"><ConfidenceText confidence={option.confidence} /></p> : null}
         </details>
       ) : null}
@@ -165,7 +167,7 @@ export function ApprovalPackView({ pack, machines, userName, handlers, huddle }:
             <tbody>
               {pack.material.needs.map((need) => (
                 <tr key={need.material_id}>
-                  <td data-tooltip={need.material_name}>{need.material_code}</td>
+                  <td data-tooltip={nameText(need.material_name)}>{need.material_code}</td>
                   <td className="align-right">{formatNumber(need.needed)} {need.unit}</td>
                   <td className="align-right">{formatNumber(need.available)}</td>
                   <td className="align-right">{formatNumber(need.held)}</td>

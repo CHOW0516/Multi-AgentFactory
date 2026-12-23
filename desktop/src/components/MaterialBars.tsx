@@ -3,6 +3,7 @@ import type { MaterialNeed } from "../api/types";
 import { useText } from "../i18n/locale";
 import { Icon } from "../shell/icons";
 import { formatDate, formatNumber } from "./format";
+import { nameText } from "../i18n/names";
 
 export function MaterialBars({ needs }: { needs: MaterialNeed[] }) {
   const t = useText();
@@ -14,7 +15,7 @@ export function MaterialBars({ needs }: { needs: MaterialNeed[] }) {
         const covered = needed > 0 ? ((needed - short) / needed) * 100 : 100;
         return (
           <li key={need.material_id} data-short={short > 0 || undefined}>
-            <span className="mono" data-tooltip={need.material_name}>{need.material_code}</span>
+            <span className="mono" data-tooltip={nameText(need.material_name)}>{need.material_code}</span>
             <span className="material-bar" aria-hidden="true"><i style={{ width: `${covered}%` }} /></span>
             <span className="inline-icon">
               <Icon name={short > 0 ? "warning" : "check"} size={14} />

@@ -27,6 +27,7 @@ import { Timeline } from "./Timeline";
 import { formatLocale, useText } from "../../i18n/locale";
 import type { OrderFacts } from "../../solid/step-objects";
 import { useGuide } from "../../global/guide/guide-store";
+import { serverText } from "../../components/server-text";
 
 type DetailTab = "po" | "lines" | "comms" | "history";
 
@@ -233,7 +234,7 @@ export function OrderDetailPage() {
                         <dt className="muted">{t("Option")}</dt><dd>{nameLabel(chosenPlan.option_type)}</dd>
                         <dt className="muted">{t("Finish")}</dt><dd className="mono">{formatDate(chosenPlan.finish_date)}</dd>
                         {Number(chosenPlan.overtime_hours) > 0 ? <><dt className="muted">{t("Overtime")}</dt><dd className="mono">{chosenPlan.overtime_hours} h</dd></> : null}
-                        {chosenPlan.explanation ? <><dt className="muted">{t("Why")}</dt><dd>{chosenPlan.explanation}</dd></> : null}
+                        {chosenPlan.explanation ? <><dt className="muted">{t("Why")}</dt><dd>{serverText(chosenPlan.explanation)}</dd></> : null}
                       </dl>
                     ) : <p className="muted small">{t("No plan yet.")}</p>}
                   </section>

@@ -12,7 +12,7 @@ import { formatDate, formatDateTime, formatMoney, formatNumber, stateLabel } fro
 import { Avatar, avatarColour } from "../../components/Avatar";
 import { useCan } from "../../components/roles";
 import { OrderStatusBadge, orderTone } from "../../components/StatusBadge";
-import { translate, useText } from "../../i18n/locale";
+import { languages, translate, useLocale, useText, type Language } from "../../i18n/locale";
 import { Icon } from "../../shell/icons";
 import { VERDICT_TEXT } from "../order-detail/CustomerReplies";
 
@@ -349,6 +349,7 @@ function MessageView({ message }: { message: ThreadMessage }) {
           {message.kind === "received" ? t("to sales") : message.kind === "sent" ? `${t("to")} ${message.recipient}` : t("to the customer")}
         </div>
         <div className="fmail-text">{message.body}</div>
+        {message.body.trim() ? <Translation message={message} /> : null}
         {message.kind === "received" && message.attachments.length ? (
           <div className="fmail-files">
             {message.attachments.map((file) => (
@@ -366,6 +367,43 @@ function MessageView({ message }: { message: ThreadMessage }) {
         ) : null}
       </div>
     </article>
+  );
+}
+
+interface TranslatedEmail { text: string; shortened: boolean; numbers_match: boolean }
+
+/** The email in the app's language, below the original. The AI is asked only when someone presses the button. */
+function Translation({ message }: { message: ThreadMessage }) {
+  const t = useText();
+  const language = useLocale((state) => state.language);
+  const [shownIn, setShownIn] = useState<Language | null>(null);
+  const shown = shownIn === language;
+  const query = useQuery({
+    queryKey: ["mail-translation", message.kind, message.id, language], retry: false,
+    enabled: false, gcTime: Infinity, // each call costs money: only the button asks, and the answer is kept
+    queryFn: () => apiFetch<TranslatedEmail>(
+      `/mailbox/messages/${message.kind}/${encodeURIComponent(message.id)}/translation?language=${language}`, { method: "POST" }),
+  });
+  if (language === "en") return null;
+  return (
+    <div className="fmail-translation">
+      <button type="button" className="link-button small" aria-expanded={shown} disabled={shown && query.isFetching}
+        onClick={() => {
+          setShownIn(shown && query.data ? null : language);
+          if (!query.data) void query.refetch();
+        }}>
+        {shown && query.isFetching ? t("Translating…") : shown && query.data ? t("Hide translation") : t("Translate to {language}", { language: languages[language] })}
+      </button>
+      {shown && query.isError && !query.isFetching ? <p className="error-text" role="alert">{t("Could not translate this email. Try again.")}</p> : null}
+      {shown && query.data ? (
+        <div className="fmail-translated" data-testid="mail-translation">
+          <div className="fmail-text">{query.data.text}</div>
+          {query.data.numbers_match ? null : <p className="fmail-status red" role="alert">{t("Some numbers in this translation differ from the original. Check the original email.")}</p>}
+          {query.data.shortened ? <p className="fmail-status amber">{t("Only the first part of this long email was translated.")}</p> : null}
+          <p className="fmail-muted">{t("Translated by AI. The original email above is the one that counts.")}</p>
+        </div>
+      ) : null}
+    </div>
   );
 }
 

@@ -9,6 +9,7 @@ import { useText } from "../i18n/locale";
 import { stateLabel } from "../components/format";
 import { Icon } from "./icons";
 import type { PageRoute } from "./routes";
+import { nameText } from "../i18n/names";
 
 interface PaletteItem {
   id: string;
@@ -100,12 +101,12 @@ export function CommandPalette({
       const machines = floorQuery.data?.machines ?? [];
       let added = 0;
       for (const machine of machines) {
-        const hay = `${machine.code} ${machine.name} ${machine.status}`.toLowerCase();
+        const hay = `${machine.code} ${machine.name} ${nameText(machine.name)} ${machine.status}`.toLowerCase();
         if (!q || hay.includes(q)) {
           out.push({
             id: `machine:${machine.id}`,
             group: t("Machines"),
-            label: `${machine.code} — ${machine.name}`,
+            label: `${machine.code} — ${nameText(machine.name)}`,
             sub: stateLabel(machine.status),
             icon: "factory",
             to: `/?machine=${encodeURIComponent(machine.code)}`,
@@ -119,12 +120,12 @@ export function CommandPalette({
       const mats = itemsOf(materialsQuery.data);
       let added = 0;
       for (const mat of mats) {
-        const hay = `${mat.code} ${mat.name}`.toLowerCase();
+        const hay = `${mat.code} ${mat.name} ${nameText(mat.name)}`.toLowerCase();
         if (!q || hay.includes(q)) {
           out.push({
             id: `mat:${mat.id}`,
             group: t("Materials"),
-            label: `${mat.code} — ${mat.name}`,
+            label: `${mat.code} — ${nameText(mat.name)}`,
             sub: `${mat.available} ${mat.unit}`,
             icon: "materials",
             to: `/materials/${mat.id}`,

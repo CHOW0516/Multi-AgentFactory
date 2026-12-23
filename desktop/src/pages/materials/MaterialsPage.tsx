@@ -7,7 +7,8 @@ import type { MaterialOut, OrderSummary, Page, PurchaseRequestOut, StockHoldOut 
 import { itemsOf } from "../../components/api-helpers";
 import { DataTable, type Column } from "../../components/DataTable";
 import { Drawer } from "../../components/Dialog";
-import { formatDateTime, formatNumber, timeSince, serverText } from "../../components/format";
+import { formatDateTime, formatNumber, timeSince } from "../../components/format";
+import { serverText } from "../../components/server-text";
 import { Money } from "../../components/Money";
 import { useListPlace, useUrlSearch } from "../../components/list-place";
 import { PageHeader } from "../../components/PageHeader";
@@ -18,6 +19,7 @@ import { MaterialUsedTab } from "./MaterialUsed";
 import { MovementForm } from "./MovementForm";
 import { PurchaseTable } from "./Purchases";
 import { useText } from "../../i18n/locale";
+import { nameText } from "../../i18n/names";
 
 type Tab = "stock" | "holds" | "used" | "shortages" | "count";
 const TAB_LABELS: Record<Tab, string> = { stock: "Stock", holds: "Holds", used: "Material used", shortages: "Shortages and purchases", count: "Cycle count" };
@@ -42,11 +44,11 @@ export function MaterialsPage() {
   const materialsQuery = useQuery({ queryKey: ["materials"], queryFn: () => apiFetch<MaterialOut[] | Page<MaterialOut>>("/materials") });
   const materials = itemsOf(materialsQuery.data);
   const codeOf = (materialId: string) => materials.find((material) => material.id === materialId)?.code ?? "—";
-  const visibleMaterials = materials.filter((material) => `${material.code} ${material.name}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const visibleMaterials = materials.filter((material) => `${material.code} ${material.name} ${nameText(material.name)}`.toLowerCase().includes(search.trim().toLowerCase()));
 
   const stockColumns: Column<MaterialOut>[] = [
     { key: "code", header: "Code", render: (material) => <strong className="mono">{material.code}</strong>, sortValue: (material) => material.code },
-    { key: "name", header: "Name", render: (material) => material.name, sortValue: (material) => material.name },
+    { key: "name", header: "Name", render: (material) => nameText(material.name), sortValue: (material) => nameText(material.name) },
     { key: "stock", header: "Stock", align: "right", render: (material) => `${formatNumber(material.stock)} ${material.unit}`, sortValue: (material) => Number(material.stock) },
     { key: "available", header: "Available", render: (material) => <StockBar material={material} />, sortValue: (material) => Number(material.available) },
     { key: "cost", header: "Unit cost", align: "right", hidden: !canSeePrices, render: (material) => <Money value={material.unit_cost} /> },
@@ -113,7 +115,7 @@ function StockHealth({ materials }: { materials: MaterialOut[] }) {
         {levels.flatMap((level) => materials.filter((material) => stockLevel(material) === level).map((material) => (
           <Link key={material.id} to={`/materials/${material.id}`} data-level={level}
             aria-label={`${material.code}: ${t(LEVEL_LABELS[level])}${material.warnings.length ? `, ${t("count warning")}` : ""}`}
-            data-tooltip={[`${material.code} · ${material.name}`, ...material.warnings.map(serverText)].join(" · ")}>
+            data-tooltip={[`${material.code} · ${nameText(material.name)}`, ...material.warnings.map(serverText)].join(" · ")}>
             {material.warnings.length ? <Icon name="warning" size={18} /> : null}
           </Link>
         )))}
@@ -157,7 +159,7 @@ function ShortagesTab({ materials }: { materials: MaterialOut[] }) {
         {short.length === 0 ? <p className="muted small">{t("Every material is above its minimum.")}</p> : (
           <ul className="shortage-list">{short.map((material) => (
             <li key={material.id}>
-              <span><Link to={`/materials/${material.id}`}><strong className="mono">{material.code}</strong></Link> <small className="muted">{material.name}</small></span>
+              <span><Link to={`/materials/${material.id}`}><strong className="mono">{material.code}</strong></Link> <small className="muted">{nameText(material.name)}</small></span>
               <StockBar material={material} />
             </li>
           ))}</ul>
@@ -215,7 +217,7 @@ function CycleCountTab({ materials }: { materials: MaterialOut[] }) {
           <option value="">{t("Choose…")}</option>
           {byOldestCount.map((candidate) => (
             <option key={candidate.id} value={candidate.id}>
-              {candidate.code} · {candidate.name} {t("· counted")} {candidate.last_counted_at ? t("{time} ago", { time: timeSince(candidate.last_counted_at) }) : t("never")}
+              {candidate.code} · {nameText(candidate.name)} {t("· counted")} {candidate.last_counted_at ? t("{time} ago", { time: timeSince(candidate.last_counted_at) }) : t("never")}
             </option>
           ))}
         </Select>

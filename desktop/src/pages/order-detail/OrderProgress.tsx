@@ -10,7 +10,8 @@ import type {
 import { AgentBadge } from "../../components/AgentBadge";
 import { useChatPanel } from "../../components/chat-store";
 import { Dialog } from "../../components/Dialog";
-import { formatDate, formatDateTime, nameLabel, serverText } from "../../components/format";
+import { formatDate, formatDateTime, nameLabel } from "../../components/format";
+import { serverText } from "../../components/server-text";
 import { useText } from "../../i18n/locale";
 import { Timeline } from "./Timeline";
 import { DesignReview } from "./DesignReview";

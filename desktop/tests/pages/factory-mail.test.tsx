@@ -6,6 +6,7 @@ import * as api from "../../src/api/client";
 import { orders } from "../../src/components/mock-data";
 import { displayName, MailboxPage, threadChip, type ThreadSummary } from "../../src/pages/mailbox/MailboxPage";
 import "../../src/pages/mailbox/mocks";
+import { useLocale } from "../../src/i18n/locale";
 import { logInAs, renderPage } from "./helpers";
 
 vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-api")).mockedClient(importOriginal));
@@ -84,4 +85,36 @@ it("shows older server matches even if the latest snippet does not contain the s
   } finally {
     fetch.mockRestore();
   }
+});
+
+it("translates one email only when the button is pressed, and keeps the original", async () => {
+  const real = api.apiFetch;
+  const translation = vi.fn(async () => ({ text: "请查收附件", shortened: false, numbers_match: false }));
+  const fetch = vi.spyOn(api, "apiFetch").mockImplementation((path, options) =>
+    path.includes("/translation?language=zh-Hans") ? translation() : real(path, options));
+  useLocale.getState().select("zh-Hans");
+  try {
+    renderPage(<MailboxPage />, { path: "/mailbox?thread=mail-2", route: "/mailbox" });
+    const button = await screen.findByRole("button", { name: "翻译成简体中文" });
+    expect(translation).not.toHaveBeenCalled();
+    await userEvent.click(button);
+    const translated = await screen.findByTestId("mail-translation");
+    expect(translated).toHaveTextContent("请查收附件");
+    expect(within(translated).getByRole("alert")).toHaveTextContent("译文中有些数字与原文不同");
+    expect(screen.getByTestId("mail-received")).toHaveTextContent("Please find attached our PO");
+    await userEvent.click(screen.getByRole("button", { name: "隐藏译文" }));
+    expect(screen.queryByTestId("mail-translation")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "翻译成简体中文" }));
+    expect(screen.getByTestId("mail-translation")).toBeInTheDocument();
+    expect(translation).toHaveBeenCalledTimes(1); // shown again without a second AI call
+  } finally {
+    fetch.mockRestore();
+    useLocale.getState().select("en");
+  }
+});
+
+it("has no translate button in English", async () => {
+  renderPage(<MailboxPage />, { path: "/mailbox?thread=mail-2", route: "/mailbox" });
+  await screen.findByTestId("mail-received");
+  expect(screen.queryByRole("button", { name: /Translate to/ })).not.toBeInTheDocument();
 });

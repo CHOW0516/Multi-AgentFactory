@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { ExtractedFieldOut, FieldCorrection } from "../../api/types";
 import { formatNumber, nameLabel } from "../../components/format";
 import { translate, useText } from "../../i18n/locale";
+import { serverText } from "../../components/server-text";
 
 const LOW_CONFIDENCE = 0.85;
 const FIELD_LABELS: Record<string, string> = {
@@ -71,7 +72,7 @@ export function FieldCheck({ orderId, fields, editable, saving, error, onConfirm
               <tr key={field.id} className={field.needs_check ? "flagged" : undefined} data-guide={`field:${field.field_name}`}>
                 <td>
                   {fieldLabel(field.field_name, t)}
-                  {field.check_reason ? <div className="corrected-note">{field.check_reason}</div> : null}
+                  {field.check_reason ? <div className="corrected-note">{serverText(field.check_reason)}</div> : null}
                   {editable && field.needs_check && OPTIONAL_FIELDS.has(field.field_name) ? (
                     <div className="corrected-note">{t("Optional. Leave empty if the PO has none.")}</div>
                   ) : null}

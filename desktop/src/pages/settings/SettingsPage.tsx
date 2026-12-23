@@ -21,6 +21,7 @@ import { PreferencesTab, TeamApprovalsTab } from "./AccountSettings";
 import { PermissionsTab } from "./PermissionsTab";
 import { MailboxTab } from "./MailboxTab";
 import { PlcTab } from "./PlcTab";
+import { nameText } from "../../i18n/names";
 
 type Tab = "preferences" | "approvals" | "factory" | "users" | "permissions" | "machines" | "plc" | "calendar" | "thresholds" | "energy" | "demo" | "mailbox";
 const ALL_TABS = new Set<Tab>(["preferences", "approvals", "factory", "users", "permissions", "machines", "plc", "calendar", "thresholds", "energy", "demo", "mailbox"]);
@@ -185,7 +186,7 @@ function MachinesTab() {
   const machinesQuery = useQuery({ queryKey: ["machines"], queryFn: () => apiFetch<MachineOut[]>("/machines") });
   const columns: Column<MachineOut>[] = [
     { key: "code", header: "Code", render: (machine) => <strong>{machine.code}</strong>, sortValue: (machine) => machine.code },
-    { key: "name", header: "Name", render: (machine) => machine.name },
+    { key: "name", header: "Name", render: (machine) => nameText(machine.name) },
     { key: "type", header: "Type", render: (machine) => nameLabel(machine.machine_type) },
     { key: "status", header: "Status", render: (machine) => <MachineStatusBadge status={machine.status} /> },
     { key: "power", header: "Power use (kW)", render: (machine) => <MachinePowerForm machine={machine} /> },

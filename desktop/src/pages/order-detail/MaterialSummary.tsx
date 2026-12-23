@@ -2,9 +2,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "../../api/client";
 import type { MaterialStatusOut } from "../../api/types";
-import { formatDate, formatNumber, serverText } from "../../components/format";
+import { formatDate, formatNumber } from "../../components/format";
+import { serverText } from "../../components/server-text";
 import { useText } from "../../i18n/locale";
 import { DelayEmail } from "./DelayEmail";
+import { nameText } from "../../i18n/names";
 
 export function MaterialSummary({ orderId }: { orderId: string }) {
   const t = useText();
@@ -40,7 +42,7 @@ export function MaterialSummary({ orderId }: { orderId: string }) {
           <tbody>
             {needs.map((need) => (
               <tr key={need.material_id} className={Number(need.short) > 0 ? "flagged" : undefined}>
-                <th scope="row">{need.material_code} · {need.material_name}</th>
+                <th scope="row">{need.material_code} · {nameText(need.material_name)}</th>
                 <td>{formatNumber(Number(need.needed))} {need.unit}</td>
                 <td>{formatNumber(Number(need.held))} {need.unit}</td>
                 <td>{formatNumber(Number(need.available))} {need.unit}</td>

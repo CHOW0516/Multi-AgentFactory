@@ -7,6 +7,7 @@ import { PdfViewer } from "../../components/PdfViewer";
 import { QueryState } from "../../components/QueryState";
 import { Select } from "../../components/Select";
 import { useText } from "../../i18n/locale";
+import { nameText } from "../../i18n/names";
 
 const notes = [
   ["manufacturing_steps", "Manufacturing steps"],
@@ -395,7 +396,7 @@ function DesignForm({ orderId, initial, lines, editable, heading }: {
         {editable && availableMaterials.length ? <div className="row">
           <Select aria-label={t("Material")} value={materialId} onChange={(event) => setMaterialId(event.target.value)}>
             <option value="">{t("Choose an inventory material")}</option>
-            {availableMaterials.map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}
+            {availableMaterials.map((item) => <option key={item.id} value={item.id}>{item.code} · {nameText(item.name)}</option>)}
           </Select>
           <button type="button" className="button" disabled={!materialId} onClick={addMaterial}>{t("Add material")}</button>
         </div> : null}

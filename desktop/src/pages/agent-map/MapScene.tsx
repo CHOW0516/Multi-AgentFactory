@@ -101,7 +101,7 @@ const StationUnit = memo(function StationUnit({ name, stats, failed, active, onI
       data-working={active || undefined}
       role="button"
       tabIndex={0}
-      aria-label={`${item.label} station`}
+      aria-label={translate("{name} station", { name: translate(item.label) })}
       onClick={show}
       onKeyDown={(event) => activateOnKey(event, show)}
       onPointerEnter={(event) => onHover(name, event.pointerType === "touch")}
@@ -113,7 +113,7 @@ const StationUnit = memo(function StationUnit({ name, stats, failed, active, onI
       <g transform={item.plate} aria-hidden="true">
         <rect className="p5-station-plate" width={name === "orchestrator" ? 75 : 58} height="11" rx="1.3" />
         <circle className="p5-station-lamp" cx="4.5" cy="5.5" r="1.7" />
-        <text className="p5-display-text" x="8.5" y="7.5" fontSize="6.1">{plateLabel}</text>
+        <text className="p5-display-text" x="8.5" y="7.5" fontSize="6.1">{translate(plateLabel)}</text>
         <rect className="p5-station-plate" x="77" width="31" height="11" rx="1.3" />
         <text className="p5-display-text" x="80" y="7.5" fontSize={Math.min(6.4, 40 / counter.length)}>{counter}</text>
       </g>
@@ -149,9 +149,9 @@ const ToolUnit = memo(function ToolUnit({ name, art, selected, onInspect, onHove
       <g dangerouslySetInnerHTML={{ __html: item.body }} />
       <g transform={item.plate} aria-hidden="true">
         <rect className="p5-station-plate p5-tool-plate" width="58" height="11" rx="1.3" />
-        <text className="p5-display-text" x="5" y="7.5" fontSize="6.1">{item.plateLabel ?? item.label}</text>
+        <text className="p5-display-text" x="5" y="7.5" fontSize="6.1">{translate(item.plateLabel ?? item.label)}</text>
         <rect className="p5-station-plate p5-tool-plate" x="62" width="26" height="11" rx="1.3" />
-        <text className="p5-display-text" x="66" y="7.5" fontSize="5.8">TOOL</text>
+        <text className="p5-display-text" x="66" y="7.5" fontSize="5.8">{translate("TOOL")}</text>
       </g>
     </g>
   );
@@ -313,7 +313,7 @@ export const MapScene = memo(function MapScene({ names, summaries, live, replay,
     <g transform={matrix}>
     <Ground names={names} art={art} activeNode={activeNode} />
     {names.map((name) => <path key={name} className="p5-rail-hit" d={railArt[name].hit} role="button" tabIndex={0}
-      aria-label={`${stationArt[name].label} rail`} onClick={() => onRail(name)}
+      aria-label={translate("{name} rail", { name: translate(stationArt[name].label) })} onClick={() => onRail(name)}
       onKeyDown={(event) => activateOnKey(event, () => onRail(name))} />)}
     <ParcelPool groupRef={parcelGroup} />
     {sorted.map((name) => {
@@ -330,8 +330,8 @@ export const MapScene = memo(function MapScene({ names, summaries, live, replay,
       <rect x="-76" y="-27" width="152" height="25" rx="7" />
       <path d="M-4-2 0 3 4-2Z" />
       <circle cx="-63" cy="-14.5" r="3.5" />
-      <text x="6" y="-10.5" textAnchor="middle" textLength={highlightedStation.label.length > 14 ? 118 : undefined}
-        lengthAdjust="spacingAndGlyphs">{highlightedStation.label}</text>
+      <text x="6" y="-10.5" textAnchor="middle" textLength={translate(highlightedStation.label).length > 14 ? 118 : undefined}
+        lengthAdjust="spacingAndGlyphs">{translate(highlightedStation.label)}</text>
     </g>}
     </g>
   </svg></div><CameraControls controls={controls} /></>;

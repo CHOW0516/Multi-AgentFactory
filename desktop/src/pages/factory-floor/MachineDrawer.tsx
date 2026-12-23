@@ -13,6 +13,7 @@ import { Icon } from "../../shell/icons";
 import { statusColor } from "../../theme/theme-store";
 import { floorKey, overviewKey, statusNames, withMachineStatus } from "./model";
 import { useText } from "../../i18n/locale";
+import { nameText } from "../../i18n/names";
 
 function Job({ job }: { job: JobRef }) {
   const t = useText();
@@ -117,7 +118,7 @@ export function MachineDrawer({
   }
 
   return (
-    <Inspector title={machine.name} code={machine.code} icon="factory" onLocate={onLocate} onClose={onClose} testId="machine-drawer">
+    <Inspector title={nameText(machine.name)} code={machine.code} icon="factory" onLocate={onLocate} onClose={onClose} testId="machine-drawer">
       {/* Quick Machine Switcher Strip */}
       {machines.length > 1 && onSelectMachine ? (
         <div className="floor-switcher" role="group" aria-label={t("Switch machine")}>

@@ -9,6 +9,7 @@ import { FloorScene, type FloorSceneEditing } from "./FloorScene";
 import { draftReducer, isMachine, layoutProblems, newItem, placementProblems, removeItem, replaceItem, sameDocument, startDraft, wallRun, type FloorItem } from "./editor-model";
 import { floorKey, statusNames } from "./model";
 import { useText } from "../../i18n/locale";
+import { nameText } from "../../i18n/names";
 
 type Cell = [number, number];
 type Armed = { entry: FloorCatalogItem; existing?: LayoutMachine; item: FloorItem };
@@ -188,7 +189,7 @@ export function FloorEditor({ initial, liveMachines, onClose }: { initial: Floor
         return <button key={machine.id} type="button" className="floor-palette-item" disabled={save.isPending} draggable={!save.isPending}
           aria-label={t("Place {name}", { name: machine.code })}
           onClick={() => arm(entry, existing)} onDragStart={(event) => { arm(entry, existing); event.dataTransfer.setData("text/plain", machine.id); }}>
-          <span>{machine.code}</span><small>{machine.name}</small></button>;
+          <span>{machine.code}</span><small>{nameText(machine.name)}</small></button>;
       })}</section>}
     </aside>
     <aside className="floor-editor-properties floor-panel" aria-label={t("Layout properties")}>

@@ -7,6 +7,7 @@ import { useThemeStore } from "../../../theme/theme-store";
 import type { CartArrival, FocusRequest } from "../FloorScene";
 import { statusNames } from "../model";
 import type { CampusLayout, CampusView, Spot } from "./campus-view";
+import { nameText } from "../../../i18n/names";
 
 export function FactoryCampus({ machines, layout, active, onInspect, onHover, arrival, focus, inspecting, onLeave, covered, visit, onUnavailable }: {
   machines: FloorMachine[];
@@ -106,12 +107,12 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
         const stopped = machine.status === "down";
         return <div key={machine.id}>
           <button type="button" data-spot={machine.id} data-guide={`machine:${machine.code}`} className="campus-spot" data-active={pointedAt || undefined}
-            aria-label={`${machine.name}, ${t(statusNames[machine.status])}`} onClick={() => onInspect(machine.id)}
+            aria-label={`${nameText(machine.name)}, ${t(statusNames[machine.status])}`} onClick={() => onInspect(machine.id)}
             onFocus={() => onHover(machine.id)} onBlur={() => onHover(null)} />
           {roofOpen && !inspecting && (pointedAt || stopped || plc) ? (
             <div className="campus-label" data-spot={machine.id} data-kind="label" data-status={machine.status} data-front={pointedAt || undefined} aria-hidden="true">
               {pointedAt || stopped ? <>
-                <strong><i />{stopped ? t("{name} is down", { name: machine.name }) : machine.name}</strong>
+                <strong><i />{stopped ? t("{name} is down", { name: nameText(machine.name) }) : nameText(machine.name)}</strong>
                 <span>{machine.current_order_number ?? t("No current order")} · {t("{count} parts", { count: machine.part_count })}</span>
               </> : null}
               {plc ? <span className="floor-plc-pill" data-plc-state={plc} data-testid={`plc-badge-${machine.code}`}>

@@ -93,3 +93,6 @@
   .fmail-from { width: 120px; }
   .fmail-thread-title, .fmail-box, .fmail-actions { margin-left: 24px; }
 }
+.fmail-translation { margin-top: var(--space-3); }
+.fmail-translated { max-width: 76ch; margin-top: var(--space-2); padding: 12px 14px; border-left: 3px solid var(--color-border); border-radius: var(--radius-small); background: var(--color-surface-muted); }
+.fmail-translated .fmail-muted { margin: 10px 0 0; }

@@ -3,6 +3,7 @@ import type { MachineOut } from "../../api/types";
 import { Icon } from "../../shell/icons";
 import { bookingLabels, hour, hourHeight, placeBookings, type Booking, type ScheduledBooking } from "./calendar";
 import { formatLocale, useText } from "../../i18n/locale";
+import { nameText } from "../../i18n/names";
 
 function BookingCard({ block, start, time, machine, onSelect }: {
   block: ScheduledBooking; start: number; time: Intl.DateTimeFormat; machine: MachineOut; onSelect: () => void;
@@ -75,7 +76,7 @@ export function ScheduleCalendar({ machines, bookings, start, end, now, timeZone
         <div className="schedule-time-heading"><Icon name="clock" size={15} /><span>{t("Time")}</span></div>
         {machines.map((machine) => <div className="schedule-machine" key={machine.id}>
           <span className="schedule-machine-icon"><Icon name="factory" size={16} /></span>
-          <span><strong>{machine.code}</strong><small>{machine.name}</small>
+          <span><strong>{machine.code}</strong><small>{nameText(machine.name)}</small>
             <span className="schedule-day-strip" aria-hidden="true">
               {placements.get(machine.id)?.map((block) => <i key={block.booking.id} data-tone={block.booking.tone}
                 style={{ left: `${(block.start - start) / (end - start) * 100}%`, width: `${(block.end - block.start) / (end - start) * 100}%` }} />)}
@@ -92,7 +93,7 @@ export function ScheduleCalendar({ machines, bookings, start, end, now, timeZone
           {isToday && <time className="schedule-now-label" style={{ top: nowPosition }}
             dateTime={new Date(now).toISOString()} aria-label={t("Current time {time}", { time: time.format(now) })}>{time.format(now)}</time>}
         </div>
-        {machines.map((machine) => <div key={machine.id} className="schedule-lane" aria-label={machine.name}>
+        {machines.map((machine) => <div key={machine.id} className="schedule-lane" aria-label={nameText(machine.name)}>
           {placements.get(machine.id)?.map((block) =>
             <BookingCard key={block.booking.id} block={block} start={start} time={time} machine={machine}
               onSelect={() => onSelect(block.booking, machine)} />)}

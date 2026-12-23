@@ -8,6 +8,7 @@ import { MachineStatusBadge } from "../../components/StatusBadge";
 import { formatDateTime } from "../../figures/figure-ui";
 import { useText } from "../../i18n/locale";
 import { floorKey } from "../factory-floor/model";
+import { nameText } from "../../i18n/names";
 
 const SOURCES: Array<{ value: "plc" | "simulator" | "manual"; label: string }> = [
   { value: "plc", label: "PLC" },
@@ -74,7 +75,7 @@ export function PlcTab() {
   const columns: Column<PlcAdminMachine>[] = [
     {
       key: "code", header: "Machine", sortValue: (m) => m.code,
-      render: (m) => <><strong>{m.code}</strong><div className="small muted">{m.name}</div></>,
+      render: (m) => <><strong>{m.code}</strong><div className="small muted">{nameText(m.name)}</div></>,
     },
     {
       key: "channel", header: "Channel", sortValue: (m) => m.channel ?? 99,

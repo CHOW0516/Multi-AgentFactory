@@ -58,6 +58,194 @@ Users	用户	Pengguna
 Machines	设备	Mesin
 Energy	能源	Tenaga
 Demo	演示	Demo
+{task} failed.	{task}失败。	{task} gagal.
+Reason: {reason}.	原因：{reason}。	Sebab: {reason}.
+Required materials are no longer fully available.	所需物料已不再全部可用。	Bahan yang diperlukan tidak lagi tersedia sepenuhnya.
+In production · no counts recorded	生产中 · 尚无产量记录	Dalam pengeluaran · tiada kiraan direkodkan
+Step {step}: {made} / {quantity}	工序 {step}：{made} / {quantity}	Langkah {step}: {made} / {quantity}
+the due date has already passed; the other choices aim to finish at least a day sooner	交期已过；其他方案力求至少提前一天完成	tarikh akhir telah berlalu; pilihan lain bertujuan siap sekurang-kurangnya sehari lebih awal
+one or more parts have no routing	有零件没有加工工序	satu atau lebih bahagian tiada langkah mesin
+The tentative schedule starts in the past.	暂定排程的开始时间已过。	Jadual sementara bermula pada masa lalu.
+Material prices changed. Recalculate the margin before approval.	物料价格有变动。批准前请重新计算利润。	Harga bahan berubah. Kira semula margin sebelum kelulusan.
+Schedule slot {slot} changed before it could be replaced.	排程时段 {slot} 在替换前已变动。	Slot jadual {slot} berubah sebelum dapat diganti.
+This order acquired new locked work after this plan was prepared.	此计划生成后，订单又有了新的已锁定工作。	Pesanan ini mendapat kerja terkunci baharu selepas pelan ini disediakan.
+Calendar changed for machine {machine}.	设备 {machine} 的日历已变动。	Kalendar berubah untuk mesin {machine}.
+Machine {machine} is unavailable during a proposed slot.	设备 {machine} 在建议的时段内不可用。	Mesin {machine} tidak tersedia semasa slot yang dicadangkan.
+Another order took a proposed slot on machine {machine}.	另一张订单占用了设备 {machine} 上建议的时段。	Pesanan lain telah mengambil slot yang dicadangkan pada mesin {machine}.
+The selected plan option was not found.	找不到所选的计划方案。	Pilihan pelan yang dipilih tidak ditemui.
+Not started	未开始	Belum bermula
+The workflow	流程	Aliran kerja
+the AI service or an agent could not be reached (connection timed out)	无法连接 AI 服务或智能体（连接超时）	perkhidmatan AI atau ejen tidak dapat dihubungi (sambungan tamat masa)
+the app lost track of the running step	应用丢失了正在运行的步骤	aplikasi kehilangan jejak langkah yang sedang berjalan
+the agent could not use the data it was given	智能体无法使用收到的数据	ejen tidak dapat menggunakan data yang diberikan
+Mark reply sent	标记回复已发送	Tandakan balasan dihantar
+Decline order	拒绝订单	Tolak pesanan
+Offer the later date	提供较晚的日期	Tawarkan tarikh lebih lewat
+Review a matching design	查看匹配的设计	Semak reka bentuk yang sepadan
+PLC connection lost	PLC 连接已断开	Sambungan PLC terputus
+PLC telemetry is stale	PLC 数据已过时	Data PLC lapuk
+Min margin	最低利润率	Margin minimum
+Overtime cost per hour	每小时加班费	Kos kerja lebih masa sejam
+Coordinates order workflows, approvals and chat.	协调订单流程、审批和聊天。	Menyelaras aliran kerja pesanan, kelulusan dan sembang.
+Extracts purchase orders and drafts customer replies.	读取采购订单并起草客户回复。	Membaca pesanan belian dan merangka balasan pelanggan.
+Checks inventory, holds materials and prepares purchase requests.	检查库存、预留物料并准备采购申请。	Menyemak inventori, menempah bahan dan menyediakan permintaan belian.
+Schedules orders and explains options and their impact.	安排订单排程，并说明各方案及其影响。	Menjadualkan pesanan dan menerangkan pilihan serta kesannya.
+Reads machine signals from the PLC over Modbus TCP (read-only) and reports them.	通过 Modbus TCP 从 PLC 读取设备信号（只读）并上报。	Membaca isyarat mesin daripada PLC melalui Modbus TCP (baca sahaja) dan melaporkannya.
+Records machine data and detects delays.	记录设备数据并检测延误。	Merekod data mesin dan mengesan kelewatan.
+Publishes machine unavailability from maintenance windows.	根据维护时段发布设备停用信息。	Menyiarkan ketiadaan mesin daripada tempoh penyelenggaraan.
+Line simulator scenario tool under Planning. Simulates what-if runs without changing live data.	计划下的生产线模拟工具。模拟假设情况，不改动实际数据。	Alat senario pensimulasi barisan di bawah Perancangan. Mensimulasikan keadaan andaian tanpa mengubah data sebenar.
+The full order can ship by {date}.	整张订单可在 {date} 前发货。	Seluruh pesanan boleh dihantar sebelum atau pada {date}.
+The first {quantity} units can ship by {first} and the rest by {date}.	首批 {quantity} 件可在 {first} 前发货，其余在 {date} 前发货。	{quantity} unit pertama boleh dihantar sebelum atau pada {first} dan selebihnya sebelum atau pada {date}.
+This plan meets the requested date with normal shifts.	此计划使用正常班次即可满足要求的交期。	Pelan ini memenuhi tarikh yang diminta dengan syif biasa.
+This is the earliest date the current machine time and material allow.	这是目前设备时间和物料允许的最早日期。	Ini tarikh paling awal yang dibenarkan oleh masa mesin dan bahan semasa.
+This plan ships part of the order early and the rest later.	此计划先发一部分货，其余稍后发货。	Pelan ini menghantar sebahagian pesanan lebih awal dan selebihnya kemudian.
+This plan meets the date by adding overtime.	此计划通过加班来满足交期。	Pelan ini memenuhi tarikh dengan menambah kerja lebih masa.
+This plan meets the date by moving other orders later.	此计划通过推后其他订单来满足交期。	Pelan ini memenuhi tarikh dengan melewatkan pesanan lain.
+This plan still meets the date but keeps heavy machines out of peak tariff hours.	此计划仍能满足交期，并让高耗电设备避开用电高峰时段。	Pelan ini masih memenuhi tarikh tetapi mengelakkan mesin berat daripada waktu tarif puncak.
+Overtime is {hours} hours, costing {cost}.	加班 {hours} 小时，费用 {cost}。	Kerja lebih masa ialah {hours} jam, berharga {cost}.
+Electricity is about {energy} kWh, costing {cost}.	用电约 {energy} kWh，费用 {cost}。	Elektrik kira-kira {energy} kWh, berharga {cost}.
+That is {cost} less than the normal plan.	比正常计划少 {cost}。	Itu {cost} kurang daripada pelan biasa.
+This option moves {count} other order(s).	此方案会移动 {count} 张其他订单。	Pilihan ini mengalihkan {count} pesanan lain.
+Adjusted from PLC telemetry: {notes}.	已根据 PLC 数据调整：{notes}。	Dilaraskan daripada data PLC: {notes}.
+Material cost was estimated as zero for {list}.	{list} 的物料成本按零估算。	Kos bahan dianggarkan sifar untuk {list}.
+The solver returned a feasible schedule before it could establish optimality.	系统找到了可行的排程，但未能确认它是最优的。	Sistem menemui jadual yang boleh dilaksanakan sebelum dapat memastikan ia yang terbaik.
+The due date has already passed, so no plan can be on time; overtime, a split or moving other orders is offered only when it finishes at least a day sooner.	交期已过，任何计划都无法准时；只有能至少提前一天完成时，才会提供加班、分批或移动其他订单的方案。	Tarikh akhir telah berlalu, jadi tiada pelan boleh menepati masa; kerja lebih masa, pecahan atau pengalihan pesanan lain hanya ditawarkan apabila ia siap sekurang-kurangnya sehari lebih awal.
+Other options were skipped because {reasons}.	其他方案被跳过，原因：{reasons}。	Pilihan lain dilangkau kerana {reasons}.
+Earliest delivery is {date}.	最早交货日期是 {date}。	Penghantaran paling awal ialah {date}.
+Best feasible delivery found within the solver time limit is {date}.	在计算时限内找到的最佳可行交货日期是 {date}。	Penghantaran terbaik yang ditemui dalam had masa pengiraan ialah {date}.
+a material shortage has no supplier lead time	短缺物料没有供应商交货时间	bahan yang kurang tiada tempoh penghantaran pembekal
+no unstarted locked work remains to reschedule	没有尚未开始的工作可以重新排程	tiada kerja yang belum bermula untuk dijadualkan semula
+an interrupted operation requires a production count before replanning	工序中断，重新排程前需要先确认产量	operasi yang terganggu memerlukan kiraan pengeluaran sebelum dirancang semula
+the solver reached its time limit before establishing feasibility	计算超时，未能确认是否可行	pengiraan mencapai had masa sebelum memastikan ia boleh dilaksanakan
+the solver reached its time limit	计算超时	pengiraan mencapai had masa
+no feasible schedule was found in the planning window	在排程范围内找不到可行的排程	tiada jadual yang boleh dilaksanakan ditemui dalam tempoh perancangan
+no lower-priority order needed to move	无需移动优先级较低的订单	tiada pesanan berkeutamaan rendah perlu dialihkan
+the regular schedule finishes after the due date	正常排程会在交期之后完成	jadual biasa siap selepas tarikh akhir
+a regular schedule that meets the due date could not be established	无法确定能满足交期的正常排程	jadual biasa yang memenuhi tarikh akhir tidak dapat ditentukan
+started orders keep their previously planned batch quantities	已开始的订单保持原计划的批量	pesanan yang telah bermula mengekalkan kuantiti kelompok yang dirancang
+a split requires a due date and a remaining quantity that cannot ship together	分批需要有交期，并且剩余数量无法一起发货	pecahan memerlukan tarikh akhir dan baki kuantiti yang tidak boleh dihantar bersama
+the normal shift already meets the due date	正常班次已能满足交期	syif biasa sudah memenuhi tarikh akhir
+an overtime option requires a due date	加班方案需要有交期	pilihan kerja lebih masa memerlukan tarikh akhir
+there is no later lower-priority work to move for an unmet due date	没有可以推后的低优先级工作来满足交期	tiada kerja berkeutamaan rendah yang boleh dialihkan untuk memenuhi tarikh akhir
+it needs a due date, a peak rate above the off-peak rate, and a heavy machine	需要有交期、高峰电价高于非高峰电价，并且有高耗电设备	ia memerlukan tarikh akhir, kadar puncak yang lebih tinggi daripada kadar luar puncak, dan mesin berat
+the normal plan does not meet the due date, so there is no time to spare	正常计划无法满足交期，没有多余时间	pelan biasa tidak memenuhi tarikh akhir, jadi tiada masa lebihan
+the normal plan already keeps heavy machines out of peak hours	正常计划已让高耗电设备避开高峰时段	pelan biasa sudah mengelakkan mesin berat daripada waktu puncak
+keeping heavy machines out of peak hours does not save money here	在这里让高耗电设备避开高峰时段并不省钱	mengelakkan mesin berat daripada waktu puncak tidak menjimatkan wang di sini
+there is not enough off-peak shift time before the due date	交期前没有足够的非高峰班次时间	masa syif luar puncak tidak mencukupi sebelum tarikh akhir
+Printed and extracted line counts differ. Check for missing or duplicated lines.	PO 上的行数与读取的行数不同。请检查是否有遗漏或重复的行。	Bilangan baris bercetak dan yang dibaca berbeza. Semak baris yang hilang atau berganda.
+Cannot match this part to a unique printed line	无法将此零件对应到 PO 上唯一的一行	Bahagian ini tidak dapat dipadankan dengan satu baris bercetak yang unik
+Printed quantity times unit price differs from the line total	PO 上的数量乘以单价与该行总额不符	Kuantiti bercetak darab harga seunit berbeza daripada jumlah baris
+Value differs from the printed row for this part	数值与 PO 上此零件的那一行不同	Nilai berbeza daripada baris bercetak untuk bahagian ini
+Number was not found in the document	文件中找不到此数字	Nombor tidak ditemui dalam dokumen
+Number differs from its source quote	数字与引用的原文不同	Nombor berbeza daripada petikan sumber
+Value is not a number	数值不是数字	Nilai bukan nombor
+Value was not found in the document	文件中找不到此数值	Nilai tidak ditemui dalam dokumen
+Quoted source text was not found in the document	文件中找不到引用的原文	Teks sumber yang dipetik tidak ditemui dalam dokumen
+Could not compare email body with attachment	无法比较邮件正文和附件	Tidak dapat membandingkan kandungan e-mel dengan lampiran
+Cannot uniquely match email items to the attachment. Review both sources.	无法将邮件中的项目与附件一一对应。请核对两个来源。	Item e-mel tidak dapat dipadankan secara unik dengan lampiran. Semak kedua-dua sumber.
+Email body and attachment disagree; review both source quotes	邮件正文与附件不一致；请核对两处原文	Kandungan e-mel dan lampiran tidak sepadan; semak kedua-dua petikan sumber
+Email comparison quote could not be verified; review both sources	无法核实邮件中的引用；请核对两个来源	Petikan perbandingan e-mel tidak dapat disahkan; semak kedua-dua sumber
+Ambiguous delivery date. Confirm day and month with the buyer.	交货日期不明确。请与买家确认日和月。	Tarikh penghantaran tidak jelas. Sahkan hari dan bulan dengan pembeli.
+Multiple delivery dates. Confirm the schedule before planning.	有多个交货日期。排程前请先确认。	Terdapat beberapa tarikh penghantaran. Sahkan jadual sebelum merancang.
+Delivery date differs from the printed date	交货日期与 PO 上的日期不同	Tarikh penghantaran berbeza daripada tarikh bercetak
+Order is linked to {code} ({name}) but the PO names {other}	订单已关联到 {code}（{name}），但 PO 上写的是 {other}	Pesanan dipautkan kepada {code} ({name}) tetapi PO menamakan {other}
+Matched by sender email to customer {code}	已按发件人邮箱匹配到客户 {code}	Dipadankan dengan pelanggan {code} melalui e-mel penghantar
+New customer {code} added from this email. Check the details in Master data	已根据此邮件新增客户 {code}。请在主数据中检查资料	Pelanggan baharu {code} ditambah daripada e-mel ini. Semak butirannya dalam Data induk
+Value exceeds its maximum length	数值超过最大长度	Nilai melebihi panjang maksimum
+Low extraction confidence	读取把握较低	Keyakinan bacaan rendah
+Customer could not be matched	找不到匹配的客户	Pelanggan tidak dapat dipadankan
+PO number is required	必须填写 PO 编号	Nombor PO diperlukan
+An ISO delivery date is required	必须填写 YYYY-MM-DD 格式的交货日期	Tarikh penghantaran dalam format YYYY-MM-DD diperlukan
+No purchase order lines were found	找不到 PO 行项目	Tiada baris pesanan belian ditemui
+Part could not be uniquely matched	找不到唯一匹配的零件	Bahagian tidak dapat dipadankan secara unik
+{part} rev {revision} exists under another customer. Verify customer {code}, then ask Ping to add this part for {customer}.	{part} 版本 {revision} 属于另一个客户。请核实客户 {code}，然后让 Ping 为 {customer} 添加此零件。	{part} semakan {revision} wujud di bawah pelanggan lain. Sahkan pelanggan {code}, kemudian minta Ping tambah bahagian ini untuk {customer}.
+Verify the revision to identify a part	请核实版本以确定零件	Sahkan semakan untuk mengenal pasti bahagian
+Revision differs from master data	版本与主数据不同	Semakan berbeza daripada data induk
+A positive quantity is required	数量必须大于零	Kuantiti mesti lebih daripada sifar
+Invalid unit price	单价无效	Harga seunit tidak sah
+Differs from the open quotation	与未结报价不同	Berbeza daripada sebut harga terbuka
+Confirm against the emailed PO	请与邮件中的 PO 核对	Sahkan dengan PO yang dihantar melalui e-mel
+Possible duplicate of {order} (same PO number and revision)	可能与 {order} 重复（PO 编号和版本相同）	Mungkin pendua {order} (nombor PO dan semakan sama)
+Revision of {order}, which is already {status}; change that order by hand	这是 {order} 的修订版，该订单状态已是“{status}”；请手动修改该订单	Semakan bagi {order}, yang sudah {status}; ubah pesanan itu secara manual
+Check who sent this PO. If it is a real customer, press “Sender checked, read this PO”. If not, cancel the order.	请检查是谁发送了此 PO。如果是真实客户，请按“已核对发件人，读取此采购订单”。如果不是，请取消订单。	Semak siapa yang menghantar PO ini. Jika pelanggan sebenar, tekan “Pengirim disemak, baca PO ini”. Jika tidak, batalkan pesanan.
+Reply “reuse drawing” in this PO chat to review the drawing and DFM. Tap Apply to continue to Materials, or open Previous DFM to start a new design.	在此 PO 聊天中回复“reuse drawing”来查看图纸和 DFM。点按“应用”继续到物料，或打开以前的 DFM 开始新设计。	Balas “reuse drawing” dalam sembang PO ini untuk menyemak lukisan dan DFM. Ketik Guna untuk teruskan ke Bahan, atau buka DFM terdahulu untuk memulakan reka bentuk baharu.
+Then press Complete DFM.	然后按“完成 DFM”。	Kemudian tekan Lengkapkan DFM.
+Open the plan and approve the recommended option, or ask Ping to approve it for you.	打开计划并批准推荐方案，或让 Ping 帮你批准。	Buka pelan dan luluskan pilihan yang disyorkan, atau minta Ping luluskannya untuk anda.
+Fix that, then press Re-plan.	先解决这个问题，然后按“重新排程”。	Selesaikan perkara itu, kemudian tekan Rancang semula.
+Stock came back after this plan was made. Press Re-plan to use it.	此计划生成后库存已恢复。按“重新排程”来使用。	Stok telah kembali selepas pelan ini dibuat. Tekan Rancang semula untuk menggunakannya.
+A draft purchase request was made. Order it from your supplier, then record the arrival under Materials.	已创建采购申请草稿。请向供应商订购，到货后在“物料”中登记。	Draf permintaan belian telah dibuat. Pesan daripada pembekal anda, kemudian rekodkan ketibaan di bawah Bahan.
+Read the customer's reply and press Review customer reply.	阅读客户回复，然后按“审核客户回复”。	Baca balasan pelanggan dan tekan Semak balasan pelanggan.
+Review the recipient and customer reply. Approve and send by Gmail after checking the promised date.	检查收件人和客户回复。核对承诺日期后，批准并通过 Gmail 发送。	Semak penerima dan balasan pelanggan. Luluskan dan hantar melalui Gmail selepas menyemak tarikh yang dijanjikan.
+Review the customer reply. Send it yourself, then mark it sent.	检查客户回复。请自行发送，然后标记为已发送。	Semak balasan pelanggan. Hantar sendiri, kemudian tandakan sebagai dihantar.
+Press Retry the failed step. If it fails again, ask Ping why.	按“重试失败步骤”。如果再次失败，请问 Ping 原因。	Tekan Cuba semula langkah gagal. Jika gagal lagi, tanya Ping sebabnya.
+This step cannot be run again. Press Cancel order, then ask the customer to send the PO again (or ask your admin to look at it).	此步骤无法再次运行。请按“取消订单”，然后请客户重新发送 PO（或请管理员查看）。	Langkah ini tidak boleh dijalankan semula. Tekan Batalkan pesanan, kemudian minta pelanggan menghantar PO semula (atau minta admin anda menyemaknya).
+The agents or Docker have probably stopped. Start them again (docker compose up -d) or ask your admin.	智能体或 Docker 可能已停止。请重新启动（docker compose up -d）或联系管理员。	Ejen atau Docker mungkin telah berhenti. Mulakan semula (docker compose up -d) atau hubungi admin anda.
+The order and its background workflow disagree. Ask Ping “why is this order stuck” or ask your admin.	订单与后台流程不一致。请问 Ping“此订单为什么卡住”，或联系管理员。	Pesanan dan aliran kerja latarnya tidak sepadan. Tanya Ping “kenapa pesanan ini tersekat” atau hubungi admin anda.
+Check the customer and revision for {part}. If this customer needs a new part, press “Ask Ping to do it”. Check the customer code and any copied steps before pressing Apply.	检查 {part} 的客户和版本。如果此客户需要新零件，请按“让 Ping 来做”。按“应用”之前，请检查客户代码和复制的工序。	Semak pelanggan dan semakan untuk {part}. Jika pelanggan ini memerlukan bahagian baharu, tekan “Minta Ping lakukannya”. Semak kod pelanggan dan langkah yang disalin sebelum menekan Guna.
+Customer “{name}” is not in the system. Type the customer's code or exact name as it is in Master data.	系统中没有客户“{name}”。请输入主数据中的客户代码或完整名称。	Pelanggan “{name}” tiada dalam sistem. Taip kod pelanggan atau nama tepat seperti dalam Data induk.
+Compare the highlighted fields with the PO, correct any that are wrong, then press Confirm fields.	将突出显示的字段与 PO 对照，改正错误，然后按“确认字段”。	Bandingkan medan yang diserlahkan dengan PO, betulkan yang salah, kemudian tekan Sahkan medan.
+Compare the highlighted fields with the PO and correct any that are wrong.	将突出显示的字段与 PO 对照，并改正错误。	Bandingkan medan yang diserlahkan dengan PO dan betulkan yang salah.
+When the steps above are done, press Confirm fields.	完成以上步骤后，按“确认字段”。	Apabila langkah di atas selesai, tekan Sahkan medan.
+Then press Confirm fields.	然后按“确认字段”。	Kemudian tekan Sahkan medan.
+Press Confirm fields.	按“确认字段”。	Tekan Sahkan medan.
+Fix: {hint}.	解决方法：{hint}。	Cara betulkan: {hint}.
+add the customer under Master data, or type its exact name or code	在主数据中添加客户，或输入其完整名称或代码	tambah pelanggan di bawah Data induk, atau taip nama atau kod yang tepat
+check the customer code and revision, then ask Ping to add the part for this customer if missing	检查客户代码和版本，如果缺少零件，请让 Ping 为此客户添加	semak kod pelanggan dan semakan, kemudian minta Ping tambah bahagian untuk pelanggan ini jika tiada
+type the date as YYYY-MM-DD	按 YYYY-MM-DD 格式输入日期	taip tarikh sebagai YYYY-MM-DD
+{machine} lost its PLC connection (the displayed status is the last known value, not a machine breakdown).	{machine} 的 PLC 连接已断开（显示的是最后已知状态，并非设备故障）。	{machine} terputus sambungan PLC (status yang dipaparkan ialah nilai terakhir diketahui, bukan kerosakan mesin).
+{machine} PLC heartbeat stopped advancing; the displayed status may be out of date (not a machine breakdown).	{machine} 的 PLC 信号已停止更新；显示的状态可能已过时（并非设备故障）。	Isyarat PLC {machine} berhenti dikemas kini; status yang dipaparkan mungkin lapuk (bukan kerosakan mesin).
+Last error: {error}.	最近的错误：{error}。	Ralat terakhir: {error}.
+Open Settings -> PLC and press Test connection (Probe) to check OpenPLC.	打开“设置”中的 PLC，按“测试连接”来检查 OpenPLC。	Buka Tetapan -> PLC dan tekan Uji sambungan untuk memeriksa OpenPLC.
+A job of this order was stopped part-way, so the planner does not know how many pieces are left.	此订单的一个作业中途停止，系统不知道还剩多少件。	Satu kerja pesanan ini berhenti separuh jalan, jadi perancang tidak tahu berapa keping yang tinggal.
+Do not re-plan yet: that would plan the full quantity again. Check with the factory floor how many pieces are finished, and ask your admin to correct the order.	先不要重新排程，否则会按全部数量重新计划。请向车间确认已完成多少件，并请管理员更正订单。	Jangan rancang semula lagi: itu akan merancang kuantiti penuh sekali lagi. Semak dengan lantai kilang berapa keping yang siap, dan minta admin anda membetulkan pesanan.
+All the machine work of this order has already started, so there is nothing left to move.	此订单的所有加工都已开始，没有可以移动的工作。	Semua kerja mesin pesanan ini telah bermula, jadi tiada apa lagi yang boleh dialihkan.
+Do not re-plan: that would plan the full quantity again. Check with the factory floor whether the running job can finish, and ask your admin to correct the order.	不要重新排程，否则会按全部数量重新计划。请向车间确认正在进行的作业能否完成，并请管理员更正订单。	Jangan rancang semula: itu akan merancang kuantiti penuh sekali lagi. Semak dengan lantai kilang sama ada kerja yang berjalan boleh siap, dan minta admin anda membetulkan pesanan.
+Part {parts} has no machine steps, so the planner does not know how to make it.	零件 {parts} 没有加工工序，系统不知道如何生产。	Bahagian {parts} tiada langkah mesin, jadi perancang tidak tahu cara membuatnya.
+Ask your admin to add the machine steps for this part, then press Re-plan.	请管理员为此零件添加加工工序，然后按“重新排程”。	Minta admin anda menambah langkah mesin untuk bahagian ini, kemudian tekan Rancang semula.
+No working shifts are set, so there is no machine time to plan.	没有设置班次，因此没有可安排的设备时间。	Tiada syif kerja ditetapkan, jadi tiada masa mesin untuk dirancang.
+Ask your admin to add the factory's shifts, then press Re-plan.	请管理员添加工厂班次，然后按“重新排程”。	Minta admin anda menambah syif kilang, kemudian tekan Rancang semula.
+A step needs a machine of type “{type}”, but no machine has that type.	有一道工序需要“{type}”类型的设备，但没有这种设备。	Satu langkah memerlukan mesin jenis “{type}”, tetapi tiada mesin jenis itu.
+The closest is {machine}, which has type “{type}”.	最接近的是 {machine}，类型为“{type}”。	Yang paling hampir ialah {machine}, yang berjenis “{type}”.
+On the Factory floor, edit the right machine and set its type to “{type}”, then press Re-plan.	在“工厂布局”中编辑正确的设备，将类型设为“{type}”，然后按“重新排程”。	Di Lantai kilang, edit mesin yang betul dan tetapkan jenisnya kepada “{type}”, kemudian tekan Rancang semula.
+This order needs {machines}, which is in maintenance with no end date, and no other machine can do that step.	此订单需要 {machines}，它正在维护且没有结束日期，也没有其他设备能完成该工序。	Pesanan ini memerlukan {machines}, yang sedang diselenggara tanpa tarikh tamat, dan tiada mesin lain boleh melakukan langkah itu.
+This order needs {machines}, which are in maintenance with no end date, and no other machine can do that step.	此订单需要 {machines}，它们正在维护且没有结束日期，也没有其他设备能完成该工序。	Pesanan ini memerlukan {machines}, yang semuanya sedang diselenggara tanpa tarikh tamat, dan tiada mesin lain boleh melakukan langkah itu.
+Ask your admin to set an end date for the maintenance, then press Re-plan.	请管理员设置维护的结束日期，然后按“重新排程”。	Minta admin anda menetapkan tarikh tamat penyelenggaraan, kemudian tekan Rancang semula.
+If {machine} is working again, set it back to Idle. Then press Re-plan.	如果 {machine} 已恢复正常，请将其设回“空闲”，然后按“重新排程”。	Jika {machine} berfungsi semula, tetapkannya kembali kepada Terbiar. Kemudian tekan Rancang semula.
+A material was short and its supplier has no delivery time, so the planner had no start date.	有物料短缺，而供应商没有交货时间，因此无法确定开始日期。	Satu bahan kurang dan pembekalnya tiada tempoh penghantaran, jadi perancang tiada tarikh mula.
+Check that the material has arrived or is on order under Materials, then press Re-plan.	请在“物料”中确认物料已到货或已订购，然后按“重新排程”。	Pastikan bahan telah tiba atau telah dipesan di bawah Bahan, kemudian tekan Rancang semula.
+The planner ran out of time before it found a plan. The order itself may be fine.	计算超时，没有找到计划。订单本身可能没有问题。	Perancang kehabisan masa sebelum menemui pelan. Pesanan itu sendiri mungkin tiada masalah.
+Press Re-plan to try again. It gets a second, longer try by itself.	按“重新排程”再试一次。系统会自动进行第二次更长时间的计算。	Tekan Rancang semula untuk cuba lagi. Ia akan mencuba kali kedua dengan masa lebih panjang secara automatik.
+This order had a plan, but it was removed when other jobs on the machine changed.	此订单原有计划，但因设备上的其他作业变动而被移除。	Pesanan ini mempunyai pelan, tetapi ia dibuang apabila kerja lain pada mesin berubah.
+Press Re-plan to make a new one.	按“重新排程”生成新计划。	Tekan Rancang semula untuk membuat yang baharu.
+The planner found no free machine time for this order last time.	上次没有为此订单找到空闲的设备时间。	Kali terakhir, perancang tidak menemui masa mesin yang kosong untuk pesanan ini.
+Press Re-plan to try again with today's schedule. If it fails again, free some machine time under Schedule first.	按“重新排程”，用今天的排程再试一次。如果再次失败，请先在“排程”中腾出一些设备时间。	Tekan Rancang semula untuk cuba lagi dengan jadual hari ini. Jika gagal lagi, kosongkan sedikit masa mesin di bawah Jadual dahulu.
+{machine} is busy longer because a running job is late	{machine} 因正在进行的作业延迟而占用更久	{machine} sibuk lebih lama kerana kerja yang berjalan lewat
+{machine} is unavailable: {reason}	{machine} 不可用：{reason}	{machine} tidak tersedia: {reason}
+{machine} typical historical repair time: {hours} h.	{machine} 以往的维修时间一般为 {hours} 小时。	Masa pembaikan lazim {machine}: {hours} jam.
+CP-SAT conflict check flagged:	冲突检查发现：	Semakan konflik mendapati:
+Machine conflict on {machine}: {first} ({start}) overlaps {second} ({end}).	{machine} 上有冲突：{first}（{start}）与 {second}（{end}）时间重叠。	Konflik pada {machine}: {first} ({start}) bertindih dengan {second} ({end}).
+Re-negotiated in Round 2.	已在第二轮重新协商。	Dirundingkan semula dalam Pusingan 2.
+{percent} cycle speed	加工速度 {percent}	kelajuan kitaran {percent}
+{minutes} min setup	准备时间 {minutes} 分钟	masa persediaan {minutes} min
+no customer	没有客户	tiada pelanggan
+breakdown	故障	kerosakan
+Line {number} {field}	第 {number} 行{field}	Baris {number} {field}
+PLC	PLC	PLC
+TOOL	工具	ALAT
+{name} station	{name}站点	Stesen {name}
+{name} rail	{name}通道	Laluan {name}
+{active} in progress · {queued} queued	{active} 项进行中 · {queued} 项排队	{active} sedang berjalan · {queued} dalam giliran
+event exchange	事件总线	pertukaran acara
+task	任务	tugas
+result	结果	hasil
+event	事件	acara
+Translate to {language}	翻译成{language}	Terjemah ke {language}
+Translating…	正在翻译…	Sedang menterjemah…
+Hide translation	隐藏译文	Sembunyikan terjemahan
+Translated by AI. The original email above is the one that counts.	由 AI 翻译。以上方的原始邮件为准。	Diterjemah oleh AI. E-mel asal di atas ialah rujukan yang sah.
+Some numbers in this translation differ from the original. Check the original email.	译文中有些数字与原文不同。请查看原始邮件。	Sesetengah nombor dalam terjemahan ini berbeza daripada asal. Semak e-mel asal.
+Only the first part of this long email was translated.	此邮件较长，只翻译了前面部分。	Hanya bahagian pertama e-mel panjang ini diterjemah.
+Could not translate this email. Try again.	无法翻译此邮件。请重试。	Tidak dapat menterjemah e-mel ini. Cuba lagi.
 1 field needs a check. Compare with the PO and correct if needed.	1 个字段需要复核，请与采购订单对比并更正。	1 medan perlu disemak. Bandingkan dengan PO dan betulkan jika perlu.
 {count} fields need a check. Compare with the PO and correct if needed.	{count} 个字段需要复核，请与采购订单对比并更正。	{count} medan perlu disemak. Bandingkan dengan PO dan betulkan jika perlu.
 1 layout issue to resolve before Save	保存前需解决 1 个布局问题	1 masalah susun atur perlu diselesaikan sebelum Simpan
@@ -927,7 +1115,7 @@ Agents in the control room	控制室内的智能体	Ejen dalam bilik kawalan
 Agents	智能体	Ejen
 Find an agent	查找智能体	Cari ejen
 No matching agents.	没有符合条件的智能体。	Tiada ejen sepadan.
-Order replay and huddles	订单回放和协作会议	Ulang tayang pesanan dan perbincangan
+Order replay and huddles	订单回放和协作会议	Ulang tayang & perbincangan
 Order replay	订单回放	Ulang tayang pesanan
 Live traffic	实时消息	Trafik langsung
 Speed	速度	Kelajuan
@@ -1798,7 +1986,7 @@ Plan is out of date	计划已过时	Pelan sudah lapuk
 Material is short	物料不足	Bahan tidak mencukupi
 Reply to customer not sent	给客户的回复未发送	Balasan kepada pelanggan belum dihantar
 A step failed	某个步骤失败	Satu langkah gagal
-An agent is not answering	有代理没有响应	Satu ejen tidak menjawab
+An agent is not answering	有智能体没有响应	Satu ejen tidak menjawab
 Order records are out of step	订单记录不一致	Rekod pesanan tidak selari
 PO can't be confirmed yet	PO 暂时无法确认	PO belum boleh disahkan
 PO fields need a check	PO 字段需要检查	Medan PO perlu disemak
