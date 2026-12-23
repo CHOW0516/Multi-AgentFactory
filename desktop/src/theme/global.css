@@ -136,13 +136,8 @@ button { font: inherit; }
   color: var(--color-text);
 }
 .shell-brand-icon {
-  display: grid;
-  place-items: center;
   height: 29px;
   width: 29px;
-  border-radius: var(--radius-small);
-  color: var(--on-accent);
-  background: var(--color-accent);
   flex: none;
 }
 

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- The app logo: a factory with Ping's eyes. build/icon.png is made from this file. -->
+  <rect width="100" height="100" rx="23" fill="#1d4ed8"/>
+  <path d="M23.00 80.00Q17.00 80.00 17.00 74.00L17.00 24.00Q17.00 22.00 19.00 22.00L27.00 22.00Q29.00 22.00 29.00 24.00L29.00 40.00Q29.00 41.00 29.82 40.43L36.95 35.43Q39.00 34.00 39.00 36.50L39.00 45.50Q39.00 47.00 40.29 46.24L58.85 35.27Q61.00 34.00 61.00 36.50L61.00 45.50Q61.00 47.00 62.29 46.24L80.85 35.27Q83.00 34.00 83.00 36.50L83.00 74.00Q83.00 80.00 77.00 80.00Z" fill="#fff"/>
+  <ellipse cx="39.7" cy="61.5" rx="9" ry="12" fill="#1d4ed8"/>
+  <ellipse cx="40.96" cy="62.94" rx="3.78" ry="5.04" fill="#fff"/>
+  <ellipse cx="60.3" cy="61.5" rx="9" ry="12" fill="#1d4ed8"/>
+  <ellipse cx="59.04" cy="62.94" rx="3.78" ry="5.04" fill="#fff"/>
+</svg>

@@ -16,6 +16,7 @@ import { useAuthStore } from "./auth-store";
 import { BackButton } from "../global/guide/BackButton";
 import { CommandPalette } from "./CommandPalette";
 import { Icon } from "./icons";
+import logo from "./logo.svg";
 import { arriveOnPage } from "./page-travel";
 import { sidebarRoutes, type PageRoute } from "./routes";
 
@@ -179,7 +180,7 @@ export function Layout({ routes, children }: { routes: PageRoute[]; children: Re
             <Icon name="sidebar" size={18} />
           </button>
           <div className="shell-brand">
-            <span className="shell-brand-icon"><Icon name="factory" size={17} /></span>
+            <img className="shell-brand-icon" src={logo} alt="" />
             Factory Commit
           </div>
           <ConnectionStatus />

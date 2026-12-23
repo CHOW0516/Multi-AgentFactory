@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { ApiError, apiFetch } from "../../api/client";
 import type { TokenResponse } from "../../api/types";
 import { useAuthStore } from "../../shell/auth-store";
-import { Icon } from "../../shell/icons";
+import logo from "../../shell/logo.svg";
 import { formatLocale, languages, useLocale, useText, type Language } from "../../i18n/locale";
 import { WalkingPing } from "./WalkingPing";
 import "./login.css";
@@ -84,7 +84,7 @@ export function LoginPage() {
       <div className="login-lamps" aria-hidden="true"><i data-colour="red" /><i data-colour="amber" /><i data-colour="green" /></div>
       <form className="login-plate" onSubmit={submit} aria-label={t("Log in")}>
         <header>
-          <span className="login-brand"><span className="shell-brand-icon"><Icon name="factory" size={18} /></span>Factory Commit</span>
+          <span className="login-brand"><img className="shell-brand-icon" src={logo} alt="" />Factory Commit</span>
           <span className="login-engraving">{t("Operator panel")}</span>
         </header>
         <div className="login-display">
