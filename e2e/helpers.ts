@@ -128,6 +128,8 @@ export async function launchDesktop(profile?: string): Promise<{ app: ElectronAp
 }
 
 export async function logIn(page: Page, email: string): Promise<void> {
+  // The tutorial video opens on a first login and would cover the page.
+  await api(await apiToken(email), "PATCH", "/me/preferences", { tutorial_seen: true });
   // The desktop app keeps its session between launches, so an earlier test may have left it logged in.
   const emailInput = page.getByLabel("Email");
   const logOutButton = page.getByRole("button", { name: "Log out" });

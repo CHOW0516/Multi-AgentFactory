@@ -30,6 +30,7 @@ Run with mock data: `cd desktop && VITE_USE_MOCKS=true npm run dev:web`. Log in 
 - **chat:** the chat button in the top bar, or "Ask orchestrator", opens a side panel that stays open while you work. Replies stream in, tool use shows as chips, and the panel remembers which order it is about. Enter sends; Stop cancels.
 - **notifications:** a bell with the unread count and a list, where clicking marks an item read and opens its link. Live events show a toast and a native desktop notification.
 - **live-refresh:** `order_state_changed`, `approval_created` and `machine_status_changed` events invalidate the affected queries.
+- **tutorial:** the tutorial video (one file per language, no sound). It opens once after a person's first login (`tutorial_seen` in their preferences) and again from the "?" button. Nothing is downloaded before play is pressed.
 
 ## Building blocks (`src/components/`)
 `DataTable` (sticky header, sort, loading/error/empty), `QueryState`, `Dialog`/`ConfirmDialog`/`Drawer`, `PdfViewer` (Chromium's built-in viewer in an iframe), `MiniGantt`, `StatusBadge`, `KpiTile`, `Money`, `PageHeader`, role helpers, format helpers, `chat-store`, and shared `mock-data.ts` plus `mocks.ts` (8 machines, 10 customers, orders in every state; mocks change the data in place).

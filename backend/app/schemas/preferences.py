@@ -15,6 +15,7 @@ class Preferences(BaseModel):
     show_ping_mascot: bool = True
     all_alerts: bool = True  # admins only: also get every department's alerts
     ping_guide: bool = True  # problem spots glow and Ping's badge shakes
+    tutorial_seen: bool = False  # false: the app offers the tutorial video after login
 
 
 class PreferencesPatch(BaseModel):
@@ -27,6 +28,7 @@ class PreferencesPatch(BaseModel):
     show_ping_mascot: bool | None = None
     all_alerts: bool | None = None
     ping_guide: bool | None = None
+    tutorial_seen: bool | None = None
 
 
 class ApprovalPolicyPatch(BaseModel):
