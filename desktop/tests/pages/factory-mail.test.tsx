@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -6,6 +7,7 @@ import * as api from "../../src/api/client";
 import { orders } from "../../src/components/mock-data";
 import { displayName, MailboxPage, threadChip, type ThreadSummary } from "../../src/pages/mailbox/MailboxPage";
 import "../../src/pages/mailbox/mocks";
+import messages from "../../src/i18n/messages.tsv?raw";
 import { useLocale } from "../../src/i18n/locale";
 import { logInAs, renderPage } from "./helpers";
 
@@ -59,6 +61,27 @@ it("lets sales send a not-a-PO email back for reading", async () => {
   renderPage(<MailboxPage />, { path: "/mailbox?thread=mail-not-po", route: "/mailbox" });
   await userEvent.click(await screen.findByRole("button", { name: "This is a PO, read it" }));
   expect(treat).toHaveBeenCalledTimes(1);
+});
+
+it("keeps filtered emails in their own folder, with the reason and a way back", async () => {
+  renderPage(<MailboxPage />, { path: "/mailbox", route: "/mailbox" });
+  await screen.findAllByTestId("mail-row");
+  expect(screen.queryByText("Test PO")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Filtered out" }));
+  await userEvent.click(await screen.findByText("Test PO"));
+  const box = await screen.findByTestId("mail-screening");
+  expect(box).toHaveTextContent("Empty or test message with no order, question or file");
+  await userEvent.click(within(box).getByRole("button", { name: "Not junk, move to inbox" }));
+  await userEvent.click(await screen.findByRole("button", { name: /^Inbox/ }));
+  expect(await screen.findByText("Test PO")).toBeInTheDocument();
+});
+
+it("has a translation for every reason the server can give", () => {
+  const source = readFileSync("../backend/app/mail/screening.py", "utf8");
+  const reasons = [...source.matchAll(/^[A-Z_]+ = '(.+)'\r?$/gm)].map((match) => match[1]);
+  const known = new Set(messages.split("\n").map((line) => line.split("\t")[0]));
+  expect(reasons.length).toBeGreaterThan(10);
+  expect(reasons.filter((reason) => !known.has(reason))).toEqual([]);
 });
 
 it("names senders and picks one tag per thread", () => {

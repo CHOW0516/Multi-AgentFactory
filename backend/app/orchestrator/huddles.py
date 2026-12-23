@@ -491,11 +491,20 @@ async def decide(session, huddle: Huddle, now: datetime) -> None:
     )
     huddle.finished_at = now
     if huddle.status == "done" and machine_obj is not None:
+        # Only facts from our own records. The AI's sentence can repeat text from a PO (the customer's name),
+        # and a memory comes back in later huddles and chats.
+        chosen = await session.scalars(
+            select(PlanOption).where(PlanOption.id.in_([uuid.UUID(pick["option_id"]) for pick in picks.values()]))
+        )
+        lesson = "; ".join(sorted(
+            f"{numbers[str(option.order_id)]} {option.option_type.replace('_', ' ')}, finish {option.finish_date:%d %b}"
+            for option in chosen
+        ))
         await record_memory(
             session,
             scope_type="machine",
             scope_key=machine_obj.code,
-            summary=f"Huddle ({huddle.reason}): {huddle.summary}",
+            summary=f"Huddle ({huddle.reason}) recommended: {lesson}",
             source_type="huddle",
             source_id=huddle.id,
             confidence=0.80,

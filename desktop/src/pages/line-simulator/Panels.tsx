@@ -5,7 +5,7 @@ import {
   type DesignProblem, type LineBlock, type LineDesign, type LineJob, type SimulationResult,
 } from "./engine";
 import type { Selection } from "./LineCanvas";
-import { makeJob, removeBlock, updateBlock } from "./model";
+import { makeJob, paletteLabel, removeBlock, updateBlock } from "./model";
 import { useText } from "../../i18n/locale";
 import { Select } from "../../components/Select";
 
@@ -25,7 +25,7 @@ function NumberInput({ id, value, onChange, min = 0, max, step = "any", integer 
         let next = Math.max(min, parsed);
         if (max !== undefined) next = Math.min(max, next);
         onChange(integer ? Math.round(next) : next);
-      }} />
+      }} onBlur={() => setText(String(value))} />
   );
 }
 
@@ -74,7 +74,8 @@ export function SettingsPanel({ design, selection, onChange, onSelect, problems 
   return (
     <div>
       <Field id="ls-name" label={t("Name")}>
-        <input id="ls-name" value={block.name} maxLength={60} onChange={(event) => change({ name: event.target.value })} />
+        <input id="ls-name" value={block.name} maxLength={60} onChange={(event) => change({ name: event.target.value })}
+          onBlur={() => { if (!block.name.trim()) change({ name: t(paletteLabel(block.kind === "machine" ? block.machineType : block.kind)) }); }} />
       </Field>
       {block.kind === "machine" ? (
         <>
@@ -126,7 +127,8 @@ export function JobsPanel({ design, onChange }: { design: LineDesign; onChange: 
           <div className="row" style={{ justifyContent: "space-between" }}>
             <span className={`ls-job-swatch ls-job-${index % 6}`} aria-hidden="true" />
             <input aria-label={t("Job name")} className="inline-input" style={{ flex: 1 }} value={job.name} maxLength={60}
-              onChange={(event) => change(job.id, { name: event.target.value })} />
+              onChange={(event) => change(job.id, { name: event.target.value })}
+              onBlur={() => { if (!job.name.trim()) change(job.id, { name: `${t("Job")} ${index + 1}` }); }} />
             <button type="button" className="button button-small" aria-label={t("Remove {name}", { name: job.name })}
               onClick={() => onChange({ ...design, jobs: design.jobs.filter((item) => item.id !== job.id) })}>{t("Remove")}</button>
           </div>

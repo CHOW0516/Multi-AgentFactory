@@ -8,12 +8,21 @@ import type { FloorMachine, FloorOut, JobRef, MachineOverview, MachineStatus } f
 import { formatDateTime, percent, QueryNotice } from "../../figures/figure-ui";
 import { Inspector } from "../../components/Inspector";
 import { CompactList } from "../../components/CompactList";
+import { errorText } from "../../components/server-text";
 import { useChatPanel } from "../../components/chat-store";
 import { Icon } from "../../shell/icons";
 import { statusColor } from "../../theme/theme-store";
 import { floorKey, overviewKey, statusNames, withMachineStatus } from "./model";
-import { useText } from "../../i18n/locale";
+import { formatLocale, useLocale, useText } from "../../i18n/locale";
 import { nameText } from "../../i18n/names";
+
+/** "14:05" for today, with the date for an earlier day. */
+function reportedAt(startAt: string): string {
+  const start = new Date(startAt), timeZone = useLocale.getState().timezone;
+  const day = (date: Date) => date.toLocaleDateString("en-CA", { timeZone });
+  return day(start) === day(new Date())
+    ? start.toLocaleTimeString(formatLocale(), { timeZone, hour: "2-digit", minute: "2-digit", hour12: false }) : formatDateTime(startAt);
+}
 
 function Job({ job }: { job: JobRef }) {
   const t = useText();
@@ -111,6 +120,8 @@ export function MachineDrawer({
   }, [current?.recent_events]);
   const latestPower = powerReadings.length > 0 ? powerReadings[powerReadings.length - 1] : null;
   const perf = current?.performance;
+  const openBreakdown = current?.maintenance_history.find((entry) => entry.maintenance_type === "breakdown"
+    && new Date(entry.start_at).getTime() <= Date.now() && (!entry.end_at || new Date(entry.end_at).getTime() > Date.now()));
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -157,7 +168,7 @@ export function MachineDrawer({
             </button>
             <button type="button" className="button button-small" disabled={update.isPending}
               onClick={() => { setNote(""); setHours(""); setAction(action === "breakdown" ? null : "breakdown"); update.reset(); setSaved(false); }}>
-              {t("Log breakdown")}
+              {t(openBreakdown ? "Update breakdown" : "Log breakdown")}
             </button>
             {current?.current_job && machine.telemetry?.source !== "plc" ? (
               <button type="button" className="button button-small" disabled={update.isPending}
@@ -166,6 +177,7 @@ export function MachineDrawer({
               </button>
             ) : null}
           </div>
+          {openBreakdown && <p className="p5-notice" role="status">{t("Breakdown already reported at {time}", { time: reportedAt(openBreakdown.start_at) })}</p>}
           {saved && <p className="p5-notice" role="status">{t("Machine updated.")}</p>}
           {action && (
             <form className="p5-edit" onSubmit={submit}>
@@ -187,7 +199,7 @@ export function MachineDrawer({
                   <label>{t("Estimated downtime (hours)")}<input type="number" min="0.25" step="0.25" value={hours} onChange={(event) => setHours(event.target.value)} /></label>
                 </>
               )}
-              {update.isError && <p className="error-text" role="alert">{update.error.message}</p>}
+              {update.isError && <p className="error-text" role="alert">{errorText(update.error)}</p>}
               <button className="button button-primary button-small" disabled={update.isPending} type="submit">
                 {update.isPending ? t("Saving…") : t("Save")}
               </button>

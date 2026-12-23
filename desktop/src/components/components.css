@@ -90,25 +90,6 @@ input[list]::-webkit-calendar-picker-indicator { opacity: 0.55; width: 16px; hei
 .radio-list { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-4); }
 .radio-list label { display: flex; gap: var(--space-2); align-items: center; }
 
-/* A 3D object that spins when pressed and comes closer under the pointer */
-.solid-picture { margin: 0; }
-.solid-picture canvas {
-  display: block;
-  width: 100%;
-  height: clamp(320px, 50vh, 470px);
-  cursor: grab;
-  touch-action: pan-y;
-  opacity: 0;
-  transition: opacity 320ms ease;
-  /* Close up, the object fades out at the edges instead of being cut off. */
-  mask: linear-gradient(90deg, transparent, #000 5% 95%, transparent), linear-gradient(transparent, #000 5% 95%, transparent);
-  mask-composite: intersect;
-}
-.solid-picture canvas[data-ready] { opacity: 1; }
-.solid-picture canvas:active { cursor: grabbing; }
-.solid-picture figcaption { text-align: center; color: var(--color-text-muted); font-size: var(--text-footnote); }
-.on-time-picture canvas { height: 300px; }
-
 /* A card that shows one of its sections at a time */
 .tabbed-card { padding: 0 26px 24px; }
 .card-tabs { display: flex; flex-wrap: wrap; gap: 4px 30px; margin: 0 -26px 20px; padding: 0 26px; border-bottom: 1px solid var(--color-border); }
@@ -1053,6 +1034,7 @@ button.gantt-bar { cursor: pointer; }
 
 /* Orders list: readable name with the order code underneath. */
 .order-name { display: flex; flex-direction: column; gap: 2px; }
+.order-name-hint { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* DFM material size: L x W x T boxes. */
 .size-boxes { display: inline-flex; align-items: center; gap: 4px; }

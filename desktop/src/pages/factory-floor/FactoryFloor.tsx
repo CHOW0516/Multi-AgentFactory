@@ -8,6 +8,8 @@ import { QueryNotice } from "../../figures/figure-ui";
 import { useDemoEvents } from "../../figures/demo-events";
 import { useGuide, type OrderGuide } from "../../global/guide/guide-store";
 import { useThemeStore } from "../../theme/theme-store";
+import { LoadingSkeleton } from "../../components/QueryState";
+import { SceneSkeleton } from "../../components/SceneSkeleton";
 import { FactoryCampus } from "./campus/FactoryCampus";
 import { FloorScene, type CartArrival, type FocusRequest } from "./FloorScene";
 import { MachineDrawer } from "./MachineDrawer";
@@ -207,6 +209,7 @@ export function FactoryFloor() {
     data-inspecting={Boolean(machine) || undefined} onKeyDown={(event) => {
       if (event.key === "Escape" && machine) { event.stopPropagation(); closeInspector(); }
     }}>
+    {floor.isPending && <SceneSkeleton />}
     {floor.data && (drawnFloor
       ? <FloorScene machines={machines} approvals={floor.data.pending_approvals} active={selected ?? hover}
           onInspect={inspect} onHover={setHover} arrival={arrival} focus={focus} inspecting={inspecting} layout={floor.data.layout} />
@@ -222,7 +225,8 @@ export function FactoryFloor() {
         <FloorNumber label={t("Orders in production")} value={floor.data?.orders_in_production ?? "—"} to="/orders?status=IN_PRODUCTION" />
         <FloorNumber label={t("Pending approvals")} value={floor.data?.pending_approvals ?? "—"} to="/orders?needs_decision=1" tone={(floor.data?.pending_approvals ?? 0) > 0 ? "warn" : undefined} />
       </dl>
-      <QueryNotice pending={floor.isPending} error={floor.isError} retry={() => void floor.refetch()} />
+      {floor.isPending && <LoadingSkeleton rows={7} />}
+      <QueryNotice pending={false} error={floor.isError} retry={() => void floor.refetch()} />
       {floor.data && machines.length === 0 && <p className="p5-notice">{t("No machines are registered.")}</p>}
       {machines.length > 0 && <MachineList machines={machines} selected={selected} onInspect={inspect} onHover={setHover} />}
     </aside>

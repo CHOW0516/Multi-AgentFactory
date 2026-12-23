@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pymodbus.client import AsyncModbusTcpClient
 from pymodbus.exceptions import ModbusException
 from sqlalchemy import or_, select
@@ -42,7 +42,7 @@ class MachineSourcePatch(BaseModel):
 class BulkSourcePatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     data_source: Literal["plc", "simulator", "manual"]
-    machine_ids: list[uuid.UUID] | None = None
+    machine_ids: list[uuid.UUID] | None = Field(default=None, max_length=10_000)
 
 
 def _try_load_mapping(config: PlcSettings) -> tuple[dict[uuid.UUID, int], bool, str | None]:

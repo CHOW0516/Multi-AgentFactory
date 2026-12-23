@@ -31,6 +31,7 @@ const NEAREST_TO_MACHINE = 1.8;
 const FRONT_LENS = 38; // wide, like standing there
 const FRONT_ANGLE = { aside: 15 * RADIANS, up: 11 * RADIANS, overLowWall: 30 * RADIANS };
 const OPENING_SECONDS = 2.1;
+const NIGHTFALL_SECONDS = 0.7; // about as long as the reveal in theme/theme-reveal.ts
 const MACHINE_HEIGHT = 1.15;
 const WALL_HEIGHT = 1.75;
 const EYE_HEIGHT = 0.68; // what the camera looks at in front of a machine
@@ -65,6 +66,8 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   onSpots: (spots: Map<string, Spot>) => void;
   onHover: (machineId: string | null) => void;
   onPick: (machineId: string) => void;
+  /** The first picture is on the screen. */
+  onReady: () => void;
 }, startOpen: boolean): CampusView {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   let sharpness = Math.min(window.devicePixelRatio, 1.5);
@@ -74,6 +77,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
+  renderer.debug.checkShaderErrors = false; // asking for errors waits for every shader, one by one
 
   const scene = new Scene();
   const background = new Color();
@@ -137,11 +141,16 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   let lastFrame = 0;
   let lastPicture = 0;
   let seconds = 0;
+  let pictured = false;
   let changed = true;
   let slowPictures = 0;
   let tooSlow = false;
+  let shaders: "none" | "preparing" | "ready" = "none";
+  let night: number | null = null; // 0 is day, 1 is night
+  let nightGoal = 0;
   let lift = { x: 0, heading: 0, target: null as number | null, waiting: 0, ready: false };
 
+  const shade = new Color();
   const direction = new Vector3();
   function placeCamera({ distance, x, y, z, lens, ...angle }: View) {
     const [around, up] = [angle.around + lean.around, angle.up + lean.up];
@@ -326,6 +335,24 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     driveForklift(passed);
   }
 
+  function light(amount: number) {
+    night = amount;
+    const between = (day: string, dark: string, target: Color) => target.set(day).lerp(shade.set(dark), amount);
+    const mix = (day: number, dark: number) => day + (dark - day) * amount;
+    between("#dce3ec", "#18233a", background);
+    haze.color.copy(background);
+    scene.environmentIntensity = mix(0.42, 0.1);
+    between("#f4f8ff", "#8fa9dc", sky.color);
+    between("#cfd8e6", "#1d2942", sky.groundColor);
+    sky.intensity = mix(1.15, 0.42);
+    between("#fff4e2", "#a9c1f5", sun.color);
+    sun.intensity = mix(2.1, 0.5);
+    for (const lit of [paints.windows, paints.paleWindows]) {
+      lit.emissive.set("#ffd58a");
+      lit.emissiveIntensity = mix(0, 0.32);
+    }
+  }
+
   const isMoving = () => Math.abs(goal.around - view.around) + Math.abs(goal.up - view.up) > 0.0008
     || Math.abs(goal.distance - view.distance) + Math.abs(goal.x - view.x) + Math.abs(goal.y - view.y) + Math.abs(goal.z - view.z) > 0.008
     || Math.abs(goal.lens - view.lens) > 0.02
@@ -337,15 +364,18 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     frame = 0;
     if (!shown) return;
     const sinceFrame = time - lastFrame;
-    const passed = Math.min(0.25, sinceFrame / 1000);
+    const passed = clamp(sinceFrame / 1000, 0, 0.25); // a frame's time can lie just before the moment it was asked for
     const moving = isMoving();
     const roofMoving = roofOpen !== roofGoal;
     const lively = !reduced && !tooSlow;
     if (!changed && !moving && !roofMoving) {
-      if (!lively) return;
+      if (!lively && night === nightGoal) return;
       if (time - lastPicture < CALM_FRAME) { frame = requestAnimationFrame(step); return; }
     }
     lastFrame = time;
+    if (night !== null && night !== nightGoal) {
+      light(reduced ? nightGoal : clamp(night + Math.sign(nightGoal - night) * (passed / NIGHTFALL_SECONDS), 0, 1));
+    }
     const ease = reduced ? 1 : 1 - Math.exp(-passed * pace);
     for (const key of ["around", "up", "distance", "x", "y", "z", "lens"] as const) view[key] += (goal[key] - view[key]) * ease;
     for (const key of ["around", "up"] as const) lean[key] += (leanGoal[key] - lean[key]) * ease;
@@ -360,6 +390,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     if (changed || moving) { clearTheView(); reportSpots(); }
     renderer.render(scene, camera);
     changed = false;
+    if (!pictured) { pictured = true; handlers.onReady(); }
 
     // Machines moving on their own is a nice extra. A slow computer first gets a coarser picture, then a still one.
     const between = time - lastPicture;
@@ -377,7 +408,20 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     frame = requestAnimationFrame(step);
   }
 
+  /** Compile all shaders at once and off the main thread, so the first picture does not freeze the app. */
+  async function prepareShaders() {
+    shaders = "preparing";
+    await renderer.compileAsync(scene, camera);
+    if (listening.signal.aborted) return;
+    shaders = "ready";
+    wake();
+  }
+
   function wake() {
+    if (shaders !== "ready") {
+      if (shaders === "none" && size) void prepareShaders();
+      return;
+    }
     if (frame || !shown) return;
     lastFrame = performance.now();
     frame = requestAnimationFrame(step);
@@ -650,18 +694,8 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
       redraw();
     },
     setDark(dark) {
-      background.set(dark ? "#18233a" : "#dce3ec");
-      haze.color.copy(background);
-      scene.environmentIntensity = dark ? 0.1 : 0.42;
-      sky.color.set(dark ? "#8fa9dc" : "#f4f8ff");
-      sky.groundColor.set(dark ? "#1d2942" : "#cfd8e6");
-      sky.intensity = dark ? 0.42 : 1.15;
-      sun.color.set(dark ? "#a9c1f5" : "#fff4e2");
-      sun.intensity = dark ? 0.5 : 2.1;
-      for (const lit of [paints.windows, paints.paleWindows]) {
-        lit.emissive.set("#ffd58a");
-        lit.emissiveIntensity = dark ? 0.32 : 0;
-      }
+      nightGoal = dark ? 1 : 0;
+      if (night === null || !pictured) light(nightGoal);
       redraw();
     },
     setMotion(nextShown, nextReduced) {

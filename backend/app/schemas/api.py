@@ -9,7 +9,15 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from app.schemas.floor import LayoutOut
 from app.schemas.preferences import ReplyLanguage
@@ -17,6 +25,20 @@ from app.schemas.preferences import ReplyLanguage
 Role = Literal["manager", "sales", "planner", "store", "qc", "admin"]  # qc: retired accounts only (0009)
 AssignableRole = Literal["manager", "sales", "planner", "store", "admin"]
 MachineStatus = Literal["running", "idle", "setup", "down", "maintenance"]
+
+
+# Names people type: no blanks, no control characters, and the width of the database column.
+def text(length: int):
+    return Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=length,
+                                            pattern=r"^[^\x00-\x1f\x7f]*$")]
+
+
+EMAIL = StringConstraints(strip_whitespace=True, max_length=200, pattern=r"^[^@\s\x00-\x1f]+@[^@\s\x00-\x1f]+$")
+OptionalEmail = Annotated[
+    Annotated[str, EMAIL] | None,
+    BeforeValidator(lambda value: None if isinstance(value, str) and not value.strip() else value),
+]
+BusinessDate = Annotated[date, Field(ge=date(2000, 1, 1), le=date(2100, 12, 31))]
 
 
 class ApiModel(BaseModel):
@@ -66,15 +88,15 @@ class MeOut(UserOut):
 
 
 class UserCreate(BaseModel):
-    name: str
-    email: str
+    name: text(120)
+    email: Annotated[str, EMAIL]
     role: AssignableRole
     password: NewPassword
     backup_approver_id: uuid.UUID | None = None
 
 
 class UserUpdate(BaseModel):
-    name: str | None = None
+    name: text(120) | None = None
     role: AssignableRole | None = None
     password: NewPassword | None = None
     backup_approver_id: uuid.UUID | None = None
@@ -91,9 +113,9 @@ class CustomerOut(ApiModel):
 
 
 class CustomerIn(BaseModel):
-    code: str
-    name: str
-    email: str | None = None
+    code: text(30)
+    name: text(200)
+    email: OptionalEmail = None
     address: str | None = None
 
 
@@ -108,11 +130,11 @@ class PartOut(ApiModel):
 
 
 class PartIn(BaseModel):
-    part_number: str
-    revision: str
+    part_number: text(60)
+    revision: text(10)
     description: str | None = None
     customer_id: uuid.UUID | None = None
-    qc_sample_every: int = 50
+    qc_sample_every: int = Field(default=50, ge=1, le=1_000_000)
     qc_notes: str | None = None
 
 
@@ -125,8 +147,8 @@ class BomLineOut(ApiModel):
 
 class BomLineIn(BaseModel):
     material_id: uuid.UUID
-    quantity_per_part: Decimal
-    scrap_rate: Decimal = Decimal("0")
+    quantity_per_part: Decimal = Field(gt=0, lt=10**10, decimal_places=4)
+    scrap_rate: Decimal = Field(default=Decimal("0"), ge=0, le=1, decimal_places=4)  # 0.05 = 5%
 
 
 class RoutingStepOut(ApiModel):
@@ -138,10 +160,16 @@ class RoutingStepOut(ApiModel):
 
 
 class RoutingStepIn(BaseModel):
-    step_number: int
-    machine_type: str
-    setup_minutes: int = 0
-    cycle_seconds_per_part: Decimal
+    step_number: int = Field(ge=1, le=999)
+    machine_type: text(40)
+    setup_minutes: int = Field(default=0, ge=0, le=100_000)
+    cycle_seconds_per_part: Decimal = Field(ge=0, lt=10**8, decimal_places=2)
+
+    @model_validator(mode="after")
+    def takes_time(self):
+        if not self.setup_minutes and not self.cycle_seconds_per_part:
+            raise ValueError("Give the step a setup time or a cycle time")
+        return self
 
 
 class SupplierOut(ApiModel):
@@ -151,8 +179,8 @@ class SupplierOut(ApiModel):
 
 
 class SupplierIn(BaseModel):
-    name: str
-    email: str | None = None
+    name: text(200)
+    email: OptionalEmail = None
 
 
 class MachineOut(ApiModel):
@@ -198,7 +226,7 @@ class ShiftOut(ApiModel):
 
 
 class ShiftIn(BaseModel):
-    name: str
+    name: text(60)
     weekday: int
     start_time: str  # "HH:MM"
     end_time: str
@@ -211,8 +239,8 @@ class HolidayOut(ApiModel):
 
 
 class HolidayIn(BaseModel):
-    holiday_date: date
-    name: str
+    holiday_date: BusinessDate
+    name: text(120)
 
 
 class SettingsOut(ApiModel):
@@ -249,6 +277,7 @@ class OrderSummary(ApiModel):
     order_number: str
     customer_id: uuid.UUID | None
     customer_name: str | None
+    customer_hint: str | None = None  # who it is from while no customer is matched; not verified
     po_number: str | None
     status: str
     due_date: date | None
@@ -434,14 +463,14 @@ class PurchaseRequestIn(BaseModel):
     supplier_id: uuid.UUID | None = None
     order_id: uuid.UUID | None = None
     quantity: Decimal
-    needed_by: date | None = None
+    needed_by: BusinessDate | None = None
     send: bool = False  # True: already ordered from the supplier
-    expected_on: date | None = None
+    expected_on: BusinessDate | None = None
 
 
 class PurchaseSendIn(BaseModel):
     supplier_id: uuid.UUID | None = None
-    expected_on: date | None = None
+    expected_on: BusinessDate | None = None
 
 
 class PurchaseReceiveIn(BaseModel):
@@ -770,7 +799,7 @@ class MachineOutputIn(BaseModel):
 
 
 class BreakdownIn(BaseModel):
-    note: str | None = None
+    note: str | None = Field(default=None, max_length=2000)
     expected_hours: float | None = None
 
 
@@ -910,6 +939,7 @@ class FactoryMemoryOut(ApiModel):
     source_id: uuid.UUID | None = None
     confidence: float
     created_at: datetime
+    created_by_name: str | None = None  # empty when the system wrote it
 
 
 class CustomerReplyOut(ApiModel):

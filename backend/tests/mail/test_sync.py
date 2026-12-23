@@ -1,5 +1,6 @@
 import base64
 import secrets
+import uuid
 from datetime import UTC, datetime
 from email.message import EmailMessage
 from io import BytesIO
@@ -11,11 +12,21 @@ from reportlab.pdfgen.canvas import Canvas
 from sqlalchemy import func, select
 
 from app.agents.order import extraction
+from app.agents.order.intake import known_sender, sender_unproven
 from app.core.config import settings
 from app.mail import google, sync
 from app.mail.content import plain_html, signature_ok
-from app.models import Customer, CustomerReply, DepartmentPermission, Notification, Order, SourceDocument
+from app.models import (
+    AuditLog,
+    Customer,
+    CustomerReply,
+    DepartmentPermission,
+    Notification,
+    Order,
+    SourceDocument,
+)
 from app.models.mail import InboundMessage, OutboundEmail
+from app.orchestrator.progress import order_progress
 
 
 def message(*, attachment=None, html=False, text='Please review the attached purchase order.'):
@@ -58,7 +69,8 @@ async def test_release_notification_stays_in_mail(db_session, connection, gmail,
     await install_inbound(gmail, data)
     await sync.poll_once()
     row = await db_session.scalar(select(InboundMessage))
-    assert row.status == "processed" and row.order_id is None
+    assert row.status == "filtered" and row.order_id is None
+    assert row.last_error == "Automated notice, not written by a customer"
     assert not await db_session.scalar(select(Order.id))
     assert not await db_session.scalar(select(SourceDocument.id))
 
@@ -238,15 +250,87 @@ def test_html_and_signatures():
     assert not signature_ok(Attachment('po.docx', b'PK fake zip'))
 
 
+async def test_empty_test_po_is_hidden_kept_and_can_be_restored(client, auth_headers, db_session, connection, gmail, users):
+    mail = EmailMessage()
+    mail['From'], mail['Subject'] = 'Someone <someone@unknown.invalid>', 'Test PO'
+    data = message()
+    data['raw'] = base64.urlsafe_b64encode(mail.as_bytes()).decode()
+    await install_inbound(gmail, data)
+    await sync.poll_once()
+    await sync.poll_once()
+    row = await db_session.scalar(select(InboundMessage))
+    assert row.status == 'filtered' and row.last_error == 'Empty or test message with no order, question or file'
+    assert not await db_session.scalar(select(Order.id)) and not await db_session.scalar(select(Notification.id))
+
+    async def subjects(query=''):
+        reply = await client.get('/api/mailbox/threads' + query, headers=auth_headers('sales'))
+        return [(item['subject'], item['filtered']) for item in reply.json()['threads']]
+
+    assert await subjects() == [] and await subjects('?search=Test') == []
+    assert await subjects('?filtered=true') == [('Test PO', row.last_error)]
+    url = f'/api/mailbox/messages/{row.id}/restore'
+    assert (await client.post(url, headers=auth_headers('store'))).status_code == 403
+    response = await client.post(url, headers=auth_headers('sales'))
+    assert response.status_code == 200, response.text
+    assert await subjects() == [('Test PO', None)] and await subjects('?filtered=true') == []
+    assert await db_session.scalar(select(AuditLog).where(AuditLog.action == 'restore_email')) is not None
+    assert (await client.post(url, headers=auth_headers('sales'))).status_code == 409
+    assert (await client.post(url + '?as_po=true', headers=auth_headers('sales'))).status_code == 422  # nothing to read
+
+
+async def test_sales_can_read_a_shown_email_as_a_po(client, auth_headers, db_session, connection, gmail, users):
+    data = message(text='Can you make this for us? Two of them.')
+    await install_inbound(gmail, data)
+    await sync.poll_once()
+    row = await db_session.scalar(select(InboundMessage))
+    assert row.status == 'processed' and row.order_id is None
+    response = await client.post(f'/api/mailbox/messages/{row.id}/restore?as_po=true', headers=auth_headers('sales'))
+    assert response.status_code == 200, response.text
+    order = await db_session.get(Order, uuid.UUID(response.json()['order_id']))
+    assert order.status == 'SENDER_REVIEW'
+
+
+async def test_known_name_from_an_unproven_address_waits_for_sales(db_session, connection, gmail, users):
+    db_session.add(Customer(code='BUYER', name='Buyer', email='buyer@example.invalid'))
+    await db_session.commit()
+    data = message(attachment=pdf())
+    raw = base64.urlsafe_b64decode(data['raw'])
+    data['raw'] = base64.urlsafe_b64encode(b'Authentication-Results: mx.google.com; dmarc=fail\n' + raw).decode()
+    await install_inbound(gmail, data)
+    await sync.poll_once()
+    row = await db_session.scalar(select(InboundMessage))
+    assert row.status == 'processed' and 'not proven' in row.last_error
+    assert (await db_session.get(Order, row.order_id)).status == 'SENDER_REVIEW'
+    # The warning stays with the order after someone releases it.
+    assert await sender_unproven(db_session, row.order_id)
+    order = await db_session.get(Order, row.order_id)
+    progress = (await order_progress(db_session, [order]))[order.id]
+    assert 'Phone the customer before reading this PO.' in str(progress)
+    notice = await db_session.scalar(select(Notification).where(Notification.kind == 'sender_review'))
+    assert 'not proven' in notice.title and 'Phone the customer' in notice.body
+
+
+async def test_a_public_mail_domain_never_makes_a_stranger_known(db_session):
+    db_session.add_all([Customer(code='Y', name='Yahoo buyer', email='buyer@yahoo.com.my'),
+                        Customer(code='C', name='Company', email='buyer@company.example')])
+    await db_session.commit()
+    assert await known_sender(db_session, 'Buyer@yahoo.com.my') and await known_sender(db_session, 'x@company.example')
+    assert not await known_sender(db_session, 'stranger@yahoo.com.my')
+
+
 async def test_own_sent_mail_is_not_taken_as_a_po(db_session, connection, gmail, users):
-    """A delay notice or reply the app sent shows up in the thread; it must never become a new order."""
+    """Mail we sent to a customer leaves no trace. Mail from this mailbox to itself is shown, but is never an order by itself."""
     data = message(attachment=pdf())
     raw = base64.urlsafe_b64decode(data['raw']).replace(
         b'From: Buyer <buyer@example.invalid>', f'From: {connection.account_email}'.encode())
-    data['raw'] = base64.urlsafe_b64encode(raw).decode()
+    data['raw'] = base64.urlsafe_b64encode(raw.replace(b'To: organisation@example.invalid', b'To: buyer@example.invalid')).decode()
     await install_inbound(gmail, data)
     await sync.poll_once()
     assert await db_session.scalar(select(func.count()).select_from(InboundMessage)) == 0
+    data['raw'] = base64.urlsafe_b64encode(raw).decode()
+    await sync.poll_once()
+    row = await db_session.scalar(select(InboundMessage))
+    assert row.status == 'processed' and row.last_error.startswith('Sent from this mailbox to itself')
     assert await db_session.scalar(select(func.count()).select_from(Order)) == 0
 
 

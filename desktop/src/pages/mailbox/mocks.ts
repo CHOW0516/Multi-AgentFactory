@@ -29,17 +29,28 @@ const threads: ThreadSummary[] = [
 ];
 
 registerMock("POST", "/mailbox/sync", () => ({ ok: true }));
-registerMock("GET", "/mailbox/threads", () => ({ source: "gmail", threads }));
+const junk: ThreadSummary[] = [
+  { ...summary(3, {}), id: "mail-junk-1", orders_created: 0, order: null, has_attachment: false, subject: "Test PO", snippet: "",
+    sender: "Someone <someone@example.invalid>", filtered: "Empty or test message with no order, question or file" },
+  { ...summary(4, {}), id: "mail-junk-2", orders_created: 0, order: null, has_attachment: false, subject: "Invoice overdue",
+    snippet: "Pay now to keep your account", sender: "Accounts <billing@example.invalid>", filtered: "Looks like a scam or phishing email" },
+];
+registerMock("GET", "/mailbox/threads", ({ query }) => ({ source: "gmail", threads: query.get("filtered") ? [...junk] : [...threads] }));
+registerMock("POST", "/mailbox/messages/:id/restore", ({ params }) => {
+  const index = junk.findIndex((item) => `${item.id}-in` === params.id);
+  if (index >= 0) threads.push({ ...junk.splice(index, 1)[0], filtered: null });
+  return { order_id: null };
+});
 
 registerMock("GET", "/mailbox/threads/:id", ({ params }) => {
-  const thread = threads.find((item) => item.id === params.id) ?? threads[0];
+  const thread = [...threads, ...junk].find((item) => item.id === params.id) ?? threads[0];
   const order = orders.find((item) => item.id === thread.order?.id) ?? orders[0];
   const line = order.lines[0];
   const messages: unknown[] = [{
     kind: "received", id: `${thread.id}-in`, at: hoursAgo(30), sender: thread.sender, subject: thread.subject,
-    body: `Hi,\n\nPlease find attached our PO ${order.po_number} for ${line.quantity} pcs of ${line.part_number_text} rev ${line.revision_text}.\n\nRegards,\nPurchasing`,
-    intake_error: thread.intake_error ? "Message intake failed; Sales review required" : null,
-    attachments: thread.intake_error ? [] : [{ id: "doc-1", name: `${order.po_number}.pdf`, url: "/emails/x/attachments/doc-1" }],
+    body: thread.id.startsWith("mail-junk") ? thread.snippet : `Hi,\n\nPlease find attached our PO ${order.po_number} for ${line.quantity} pcs of ${line.part_number_text} rev ${line.revision_text}.\n\nRegards,\nPurchasing`,
+    intake_error: thread.intake_error ? "Message intake failed; Sales review required" : null, filtered: thread.filtered,
+    attachments: thread.intake_error || thread.id.startsWith("mail-junk") ? [] : [{ id: "doc-1", name: `${order.po_number}.pdf`, url: "/emails/x/attachments/doc-1" }],
     order_ids: thread.order ? [order.id] : [], reply: null,
   }];
   if (thread.sent_count) {

@@ -7,7 +7,7 @@ import type { ActionOut, ApprovalDecisionIn, ApprovalPack, HuddleOut, MachineOut
 import { HuddleCard } from "../../components/AgentHuddle";
 import { useChatPanel } from "../../components/chat-store";
 import { formatDate, formatDateTime, formatNumber, nameLabel, timeSince } from "../../components/format";
-import { serverText } from "../../components/server-text";
+import { errorText, serverText } from "../../components/server-text";
 import { MaterialBars } from "../../components/MaterialBars";
 import { MiniGantt } from "../../components/MiniGantt";
 import { PlanComparison } from "../../components/PlanComparison";
@@ -77,7 +77,7 @@ export function SchedulePlanReview({
       </div>
 
       {decide.isError ? (
-        <p className="error-text" role="alert">{t("Could not send the decision:")} {decide.error.message}</p>
+        <p className="error-text" role="alert">{t("Could not send the decision:")} {errorText(decide.error)}</p>
       ) : null}
 
       <QueryState query={packQuery} rows={6}>

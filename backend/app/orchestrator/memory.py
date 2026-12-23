@@ -71,7 +71,7 @@ async def search_memories(
     if query:
         like = f"%{query.strip()}%"
         stmt = stmt.where(or_(FactoryMemory.scope_key.ilike(like), FactoryMemory.summary.ilike(like)))
-    stmt = stmt.order_by(FactoryMemory.created_at.desc(), FactoryMemory.id).limit(max(1, min(limit, 30)))
+    stmt = stmt.order_by(FactoryMemory.created_at.desc(), FactoryMemory.id).limit(max(1, min(limit, 50)))
     return list(await session.scalars(stmt))
 
 

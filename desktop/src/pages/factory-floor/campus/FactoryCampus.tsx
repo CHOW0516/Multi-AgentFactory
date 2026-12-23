@@ -1,6 +1,7 @@
 // The factory floor in 3D. Every machine also has a button behind the picture, for the keyboard, screen readers and Ping.
 import { useEffect, useId, useRef, useState } from "react";
 import type { FloorMachine } from "../../../api/types";
+import { SceneSkeleton } from "../../../components/SceneSkeleton";
 import { useMotionVisibility } from "../../../figures/motion";
 import { useText } from "../../../i18n/locale";
 import { useThemeStore } from "../../../theme/theme-store";
@@ -34,16 +35,18 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
   const lastSpots = useRef(new Map<string, Spot>());
   const playedVisit = useRef(visit);
   const [view, setView] = useState<CampusView | null>(null);
+  const [drawn, setDrawn] = useState(false);
   const [roofOpen, setRoofOpen] = useState(true);
   const { visible, reduced } = useMotionVisibility(canvasRef);
   const dark = useThemeStore((state) => state.theme) === "dark";
 
   function placeSpots() {
+    // Read once: reading a size after each write makes the browser lay out the page again every time.
+    const width = canvasRef.current?.clientWidth ?? 0;
     for (const element of spotsRef.current?.querySelectorAll<HTMLElement>("[data-spot]") ?? []) {
       const spot = lastSpots.current.get(element.dataset.spot!);
       const isLabel = element.dataset.kind === "label";
       // A label for something behind a panel would only show as a stray edge.
-      const width = canvasRef.current?.clientWidth ?? 0;
       element.hidden = !spot || (isLabel && (spot.labelLeft < covered.left || spot.labelLeft > width - covered.right));
       if (!spot || element.hidden) continue;
       if (isLabel) {
@@ -65,12 +68,14 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
         onSpots: (spots) => { lastSpots.current = spots; placeLatest.current(); },
         onHover: (id) => latest.current.onHover(id),
         onPick: (id) => latest.current.onInspect(id),
+        onReady: () => setDrawn(true),
       }, playedVisit.current === null);
       setView(current);
     }).catch(() => { if (!left) latest.current.onUnavailable(); });
     return () => {
       left = true;
       setView(null);
+      setDrawn(false);
       current?.destroy();
     };
   }, []);
@@ -98,8 +103,9 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
 
   return <>
     <span className="sr-only" id={help}>{t("Drag to orbit. Hold right click and drag to pan. Scroll or pinch to zoom. On the keyboard, use the arrows, plus, minus, and Home.")}</span>
-    <canvas ref={canvasRef} className="campus-canvas floor-model" tabIndex={0} role="img" data-ready={view ? "true" : undefined}
+    <canvas ref={canvasRef} className="campus-canvas floor-model" tabIndex={0} role="img" data-live-canvas data-ready={drawn ? "true" : undefined}
       aria-label={t("Interactive 3D factory floor")} aria-describedby={help} />
+    <SceneSkeleton done={drawn} />
     <div ref={spotsRef} className="campus-spots">
       {machines.map((machine) => {
         const plc = machine.telemetry?.source === "plc" && machine.telemetry.state !== "none" ? machine.telemetry.state : null;

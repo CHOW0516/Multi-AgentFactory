@@ -7,7 +7,7 @@ import { apiFetch } from "../../api/client";
 import type { CustomerOut, OrderState, OrderSummary, Page } from "../../api/types";
 import { DataTable, type Column } from "../../components/DataTable";
 import { formatDate } from "../../components/format";
-import { serverText } from "../../components/server-text";
+import { errorText, serverText } from "../../components/server-text";
 import { useListPlace, useUrlSearch } from "../../components/list-place";
 import { PageHeader } from "../../components/PageHeader";
 import { useChangedRows } from "../../components/use-changed-rows";
@@ -39,8 +39,8 @@ export function groupedByCustomer<Row extends Pick<OrderSummary, "customer_name"
     .map(({ order }) => order);
 }
 
-export function orderTitle(order: Pick<OrderSummary, "customer_name" | "po_number" | "order_number">): string {
-  const parts = [order.customer_name, order.po_number ? `PO ${order.po_number}` : null].filter(Boolean);
+export function orderTitle(order: Pick<OrderSummary, "customer_name" | "customer_hint" | "po_number" | "order_number">): string {
+  const parts = [order.customer_name || order.customer_hint, order.po_number ? `PO ${order.po_number}` : null].filter(Boolean);
   return parts.length ? parts.join(" · ") : order.order_number;
 }
 
@@ -79,7 +79,7 @@ export function CompactStageCell({ order }: { order: OrderSummary }) {
         {stage.current_stage !== null ? <>{" "}<span className="muted">· {stateText}</span></> : null}
       </span>
       {finishedBadly ? null : <StageTrack stage={stage} />}
-      {secondaryLabel ? <small className="orders-stage-label sr-only">{secondaryLabel}</small> : null}
+      {secondaryLabel ? <small className="orders-stage-label sr-only">{serverText(secondaryLabel)}</small> : null}
       {stage.blocker ? <small className="orders-stage-blocker sr-only">{serverText(stage.blocker)}</small> : null}
     </div>
   );
@@ -141,7 +141,7 @@ export function OrdersPage() {
     const search = filters.search.trim().toLowerCase();
     const unique = new Map((first?.items ?? []).map(row => [row.id, row]));
     if (more) for (const row of remaining.data ?? []) if (!unique.has(row.id)) unique.set(row.id, row);
-    return [...unique.values()].filter(order => !search || [order.order_number, order.po_number, order.customer_name]
+    return [...unique.values()].filter(order => !search || [order.order_number, order.po_number, order.customer_name, order.customer_hint]
       .some(value => value?.toLowerCase().includes(search)));
   }, [first, more, remaining.data, filters.search]);
   const changedRows = useChangedRows(allItems, {
@@ -181,8 +181,11 @@ export function OrdersPage() {
   const columns: Column<OrderSummary>[] = [
     { key: "order", header: "Order", render: (order) => (
       <span className="order-name">
-        <strong>{order.customer_name || order.order_number}</strong>
+        {!order.customer_name && order.customer_hint
+          ? <strong className="order-name-hint" title={order.customer_hint}>{order.customer_hint}</strong>
+          : <strong>{order.customer_name || order.order_number}</strong>}
         <span className="small muted nowrap" data-testid="order-code">{order.order_number}</span>
+        {!order.customer_name && order.customer_hint ? <span className="small muted">{t("Customer not matched yet")}</span> : null}
       </span>
     ), sortValue: (order) => orderTitle(order) },
     { key: "po", header: "Customer PO", render: (order) => order.po_number ?? <span className="muted">—</span>, sortValue: (order) => order.po_number ?? "" },
@@ -299,7 +302,7 @@ export function OrdersPage() {
           </label>
         </div>
       </div>
-      {more && remaining.isError && <p role="alert">{remaining.error.message}{" "}
+      {more && remaining.isError && <p role="alert">{errorText(remaining.error)}{" "}
         <button className="button" onClick={() => void remaining.refetch()}>{t("Retry")}</button></p>}
       <DataTable columns={columns} rows={rows} rowKey={(order) => order.id}
         onRowClick={(order) => navigate(`/orders/${order.id}`)}

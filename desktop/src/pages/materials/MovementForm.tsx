@@ -1,15 +1,18 @@
 import { Select } from "../../components/Select";
 // Store form for receive / issue / scrap / return / adjust. A barcode scanner works as keyboard
 // input: it types the code into the material field and presses Enter, which moves to quantity.
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type FormEvent } from "react";
 import { apiFetch } from "../../api/client";
-import type { MaterialOut, MovementType } from "../../api/types";
-import { MOVEMENT_LABELS, toMovementRequest, validateMovement, type MovementDraft } from "./movement-rules";
+import type { MaterialOut, MovementType, Page, StockMovementOut } from "../../api/types";
+import { itemsOf } from "../../components/api-helpers";
+import { typedNumber } from "../../components/format";
+import { MOVEMENT_LABELS, ordersWithMaterialOut, toMovementRequest, validateMovement, type MovementDraft } from "./movement-rules";
+import { errorText } from "../../components/server-text";
 import { useText } from "../../i18n/locale";
 import { nameText } from "../../i18n/names";
 
-const EMPTY_DRAFT: MovementDraft = { materialCode: "", movementType: "receive", quantity: "", adjustDirection: "add", reference: "", reason: "" };
+const EMPTY_DRAFT: MovementDraft = { materialCode: "", movementType: "receive", quantity: "", adjustDirection: "add", reference: "", reason: "", orderId: "" };
 
 export function MovementForm({ materials, presetCode, onDone }: { materials: MaterialOut[]; presetCode?: string; onDone?: () => void }) {
   const t = useText();
@@ -20,7 +23,17 @@ export function MovementForm({ materials, presetCode, onDone }: { materials: Mat
   const queryClient = useQueryClient();
   const material = materials.find((candidate) => candidate.code.toLowerCase() === draft.materialCode.trim().toLowerCase());
 
+  const returning = draft.movementType === "return";
+  const movements = useQuery({
+    queryKey: ["stock-movements", material?.id], enabled: returning && Boolean(material),
+    queryFn: () => apiFetch<StockMovementOut[] | Page<StockMovementOut>>(`/stock-movements?material_id=${material!.id}`),
+  });
+  const orders = returning && material ? ordersWithMaterialOut(itemsOf(movements.data)) : [];
+  const order = orders.find((candidate) => candidate.orderId === draft.orderId);
+  const tooMuch = order && typedNumber(draft.quantity) > order.quantity;
+
   const save = useMutation({
+    mutationKey: ["stock-movement"],
     mutationFn: () => apiFetch("/stock-movements", { method: "POST", body: toMovementRequest(draft, material as MaterialOut) }),
     onSuccess: () => {
       setSavedMessage(t("Saved: {movement} {quantity} {unit} of {material}.", {
@@ -34,15 +47,19 @@ export function MovementForm({ materials, presetCode, onDone }: { materials: Mat
   });
 
   function update(change: Partial<MovementDraft>) {
-    setDraft((current) => ({ ...current, ...change }));
+    // Another material or another kind of movement: the chosen order no longer fits.
+    const otherOrder = change.materialCode !== undefined || change.movementType !== undefined ? { orderId: "" } : {};
+    setDraft((current) => ({ ...current, ...otherOrder, ...change }));
     setSavedMessage(null);
+    if (save.isError) save.reset();
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const found = validateMovement(draft, materials);
+    const found = validateMovement(draft, materials, order?.quantity);
     setProblems(found);
-    if (Object.keys(found).length === 0) save.mutate();
+    // The mutation cache knows at once: a second press can come before the button is drawn as disabled.
+    if (Object.keys(found).length === 0 && !queryClient.isMutating({ mutationKey: ["stock-movement"] })) save.mutate();
   }
 
   return (
@@ -66,11 +83,22 @@ export function MovementForm({ materials, presetCode, onDone }: { materials: Mat
         </div>
         <div className="field">
           <label htmlFor="movement-quantity">{t("Quantity")}{material ? ` (${material.unit})` : ""}</label>
-          <input id="movement-quantity" ref={quantityRef} inputMode="decimal" value={draft.quantity} aria-invalid={Boolean(problems.quantity)}
+          <input id="movement-quantity" ref={quantityRef} inputMode="decimal" value={draft.quantity} aria-invalid={Boolean(problems.quantity || tooMuch)}
             onChange={(event) => update({ quantity: event.target.value })} />
-          {problems.quantity ? <span className="error-text">{problems.quantity}</span> : null}
+          {tooMuch ? <span className="error-text" role="alert">{t("This is more than the order took out: {quantity} {unit}.", { quantity: order.quantity, unit: material?.unit ?? "" })}</span>
+            : problems.quantity ? <span className="error-text">{problems.quantity}</span> : null}
         </div>
       </div>
+      {orders.length ? (
+        <div className="field">
+          <label htmlFor="movement-order">{t("Which order brings it back?")}</label>
+          <Select id="movement-order" value={draft.orderId} onChange={(event) => update({ orderId: event.target.value })}>
+            <option value="">{t("No order")}</option>
+            {orders.map((candidate) => <option key={candidate.orderId} value={candidate.orderId}>{candidate.name || candidate.orderId}</option>)}
+          </Select>
+          {order ? <span className="small muted">{t("This order took out {quantity} {unit}.", { quantity: order.quantity, unit: material?.unit ?? "" })}</span> : null}
+        </div>
+      ) : null}
       {draft.movementType === "adjust" ? (
         <div className="radio-list" role="radiogroup" aria-label={t("Adjust direction")}>
           <label><input type="radio" checked={draft.adjustDirection === "add"} onChange={() => update({ adjustDirection: "add" })} /> {t("Add to stock")}</label>
@@ -88,7 +116,7 @@ export function MovementForm({ materials, presetCode, onDone }: { materials: Mat
           placeholder={t("Needed for scrap and adjustments. For a paper slip: “Paper slip, happened <date>”")} />
         {problems.reason ? <span className="error-text">{problems.reason}</span> : null}
       </div>
-      {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {save.error.message}</p> : null}
+      {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {errorText(save.error)}</p> : null}
       {savedMessage ? <p className="small" role="status">✓ {savedMessage}</p> : null}
       <button type="submit" className="button button-primary" disabled={save.isPending}>{save.isPending ? t("Saving…") : t("Save movement")}</button>
     </form>

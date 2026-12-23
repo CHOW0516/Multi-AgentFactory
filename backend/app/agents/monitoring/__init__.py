@@ -373,8 +373,9 @@ async def apply_reading(session, raw: MachineRaw, message_id, *, sender="api"):
                     select(MaintenanceEvent.id)
                     .where(
                         MaintenanceEvent.machine_id == machine.id,
-                        MaintenanceEvent.start_at == raw.at,
                         MaintenanceEvent.maintenance_type == "breakdown",
+                        MaintenanceEvent.start_at <= raw.at,
+                        or_(MaintenanceEvent.end_at.is_(None), MaintenanceEvent.end_at > raw.at),
                     )
                     .limit(1)
                 )

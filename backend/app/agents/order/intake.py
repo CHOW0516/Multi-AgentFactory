@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parseaddr
 from pathlib import Path
@@ -16,7 +16,7 @@ from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import session_scope
 from app.core.permissions import alert_users
-from app.models import Customer, Order, SourceDocument, User
+from app.models import AuditLog, Customer, Order, SourceDocument, User
 from app.orchestrator.outbox import notify
 
 logger = logging.getLogger(__name__)
@@ -66,7 +66,11 @@ DEMO_DATA_FILE = "factory-demo-data.json"
 MAX_DEMO_DATA_BYTES = 64 * 1024
 
 # Senders on these domains are matched by full address, never by domain.
-PUBLIC_MAIL_DOMAINS = {"gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "live.com", "icloud.com"}
+PUBLIC_MAIL_DOMAINS = frozenset(
+    "gmail.com googlemail.com yahoo.com yahoo.com.my yahoo.com.sg yahoo.com.cn yahoo.com.hk yahoo.co.uk yahoo.co.id yahoo.co.in "
+    "ymail.com rocketmail.com hotmail.com hotmail.my hotmail.co.uk outlook.com outlook.my live.com live.com.my msn.com "
+    "icloud.com me.com mac.com aol.com gmx.com gmx.net proton.me protonmail.com pm.me zoho.com mail.com yandex.com "
+    "qq.com 163.com 126.com sina.com foxmail.com streamyx.com tm.net.my".split())
 
 
 def address_of(sender: str) -> str:
@@ -93,6 +97,13 @@ async def known_sender(session, sender: str) -> bool:
     return bool(await sender_customer_ids(session, sender))
 
 
+async def sender_unproven(session, order_id) -> bool:
+    """The mail server could not prove the From address of this order's email (saved in the audit entry of its receipt)."""
+    received = await session.scalar(select(AuditLog.after).where(
+        AuditLog.entity == "orders", AuditLog.entity_id == str(order_id), AuditLog.action == "receive").limit(1))
+    return bool(received and received.get("sender_unproven"))
+
+
 @dataclass(frozen=True)
 class EmailMetadata:
     message_id: str
@@ -100,6 +111,12 @@ class EmailMetadata:
     subject: str
     body: str
     demo_data: bytes | None = None
+    # For the free checks only: the mail server's headers (lower-case names), links, and refused unsafe files.
+    headers: dict[str, str] = field(default_factory=dict)
+    has_link: bool = False
+    dangers: tuple[str, ...] = ()
+    # False when the mail server says the From address is not proven: a known customer's name is then not trusted.
+    verified: bool = True
 
 
 def document_path(stored_path: str) -> Path:
@@ -126,13 +143,15 @@ async def store_documents(
     *,
     email: EmailMetadata | None = None,
     user: User | None = None,
+    checked: bool = False,
 ) -> list[Order]:
+    """`checked`: the PO filter, or a person who said "this is a PO", already chose these files."""
     if not attachments:
         return []
-    if email is not None:
+    if email is not None and not checked:
         from app.agents.order.po_filter import is_po_email
 
-        if not is_po_email(email, attachments):
+        if not await asyncio.to_thread(is_po_email, email, attachments):
             logger.info("Email %s is not a purchase order; left in the mailbox digest", email.message_id)
             return []
     for attachment in attachments:
@@ -158,7 +177,7 @@ async def store_documents(
                     )
                 )
             # Unknown senders are stored but not read by the AI until sales releases them.
-            trusted = email is None or await known_sender(session, email.sender)
+            trusted = email is None or email.verified and await known_sender(session, email.sender)
             if not orders:
                 year = datetime.now(UTC).astimezone(ZoneInfo(settings.app_timezone)).year
                 receipt_users = [
@@ -219,15 +238,18 @@ async def store_documents(
                         "orders",
                         order_id,
                         None,
-                        {"status": order.status, "document_id": str(document_id)},
+                        {"status": order.status, "document_id": str(document_id)}
+                        | ({} if email is None or email.verified else {"sender_unproven": True}),
                     )
                 if not trusted:
                     notify(
                         session,
                         await alert_users(session, "orders.review"),
                         "sender_review",
-                        f"PO email from an unknown sender: {email.sender[:120]}",
-                        "Check it and release it for reading, or cancel it.",
+                        f"PO email from an unknown sender: {email.sender[:120]}" if email.verified
+                        else f"PO email from an address that is not proven: {email.sender[:120]}",
+                        "Check it and release it for reading, or cancel it." if email.verified else
+                        "Someone may be using this name. Phone the customer on a number you know before you release it.",
                         "/orders",
                     )
     except Exception:

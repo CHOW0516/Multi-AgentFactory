@@ -7,6 +7,7 @@ import type { OrderSummary } from "../../api/types";
 import { Drawer } from "../../components/Dialog";
 import { threadsKey, useChatAccount } from "../../global/chat/threads";
 import { desktop, isElectron } from "../../shell/desktop-bridge";
+import { errorText } from "../../components/server-text";
 import { useText } from "../../i18n/locale";
 
 const ACCEPTED_TYPES = ".pdf,.png,.jpg,.jpeg,.tif,.tiff";
@@ -22,6 +23,7 @@ export function UploadPoDrawer({ open, onClose }: { open: boolean; onClose: () =
   const navigate = useNavigate();
 
   const upload = useMutation({
+    mutationKey: ["po-upload"],
     mutationFn: ({ chosen }: { chosen: File; startedAt: number }) => {
       const form = new FormData();
       form.append("file", chosen, chosen.name);
@@ -34,7 +36,7 @@ export function UploadPoDrawer({ open, onClose }: { open: boolean; onClose: () =
       onClose();
       if (order?.id) navigate(`/orders/${order.id}`, { state: { poUploadStartedAt: startedAt } });
     },
-    onError: (caught) => setError(caught instanceof Error ? caught.message : "Upload failed"),
+    onError: (caught) => setError(errorText(caught)),
   });
 
   function choose(candidate: File | null) {
@@ -73,7 +75,10 @@ export function UploadPoDrawer({ open, onClose }: { open: boolean; onClose: () =
       <div className="dialog-footer">
         <button type="button" className="button" onClick={onClose}>{t("Cancel")}</button>
         <button type="button" className="button button-primary" disabled={!file || upload.isPending}
-          onClick={() => file && upload.mutate({ chosen: file, startedAt: Date.now() })}>
+          onClick={() => {
+            // The mutation cache knows at once: a second press can come before the button is drawn as disabled, and would make a second order.
+            if (file && !queryClient.isMutating({ mutationKey: ["po-upload"] })) upload.mutate({ chosen: file, startedAt: Date.now() });
+          }}>
           {upload.isPending ? t("Uploading…") : t("Upload")}
         </button>
       </div>

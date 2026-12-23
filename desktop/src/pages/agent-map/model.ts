@@ -1,6 +1,6 @@
-import type { AgentMessageEventData, AgentMessageOut, AgentName } from "../../api/types";
+import type { AgentMessageEventData, AgentMessageOut, AgentName, AgentSummary } from "../../api/types";
 import { messageSentence } from "../../components/AgentBadge";
-import { stations, type MapAgent, type Station, type ToolNode } from "../../figures/agent-geometry";
+import { stations, type MapAgent, type MapNode, type Station, type ToolNode } from "../../figures/agent-geometry";
 
 export type Selection =
   | { type: "station"; name: MapAgent }
@@ -85,6 +85,26 @@ export function currentActivity(messages: Message[], name: string, now = Date.no
   const latest = sortMessages(messages).filter((message) => message.from_agent === name).at(-1);
   if (latest && now - Date.parse(latest.sent_at) < 10 * 60_000) return messageSentence(latest);
   return null;
+}
+
+export type AgentState = "resting" | "working" | "failed";
+export const agentStateNames: Record<AgentState, string> = { failed: "Failed", working: "Working", resting: "Resting" };
+
+/** The state of every agent, for the 3D map and for the list beside it. */
+export function agentStates(nodes: MapNode[], summaries: AgentSummary[], live: Message[]): Map<MapNode, AgentState> {
+  const lastKind = new Map<MapNode, Parcel["kind"]>();
+  for (const message of live) {
+    const parcel = parcelFor(message);
+    if (parcel) lastKind.set(parcel.link, parcel.kind);
+  }
+  const states = new Map(nodes.map((node): [MapNode, AgentState] => {
+    const kind = lastKind.get(node);
+    const busy = kind === "task" || Boolean(summaries.find((summary) => summary.name === node)?.in_progress);
+    return [node, kind === "failed" ? "failed" : busy ? "working" : "resting"];
+  }));
+  // While any agent works, the orchestrator is following that work.
+  if ([...states.values()].includes("working")) states.set("orchestrator", "working");
+  return states;
 }
 
 export const MAX_RECENT_MESSAGES = 150;

@@ -61,6 +61,8 @@ async def validate_quote(session: AsyncSession, body: QuotationIn) -> None:
         Decimal("0.01")
     ):
         raise HTTPException(422, "Unit price must be non-negative with at most two decimal places")
+    if body.quoted_due_date and not 2000 <= body.quoted_due_date.year <= 2100:
+        raise HTTPException(422, "Check the year of the due date")
 
 
 @router.post("/quotations", response_model=QuotationOut, status_code=201)

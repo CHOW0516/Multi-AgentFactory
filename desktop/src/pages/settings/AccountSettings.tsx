@@ -4,6 +4,7 @@ import { apiFetch } from "../../api/client";
 import { QueryState } from "../../components/QueryState";
 import { Select } from "../../components/Select";
 import { LanguagePicker } from "../../i18n/LanguagePicker";
+import { errorText } from "../../components/server-text";
 import { languages, useText, type ChatLanguage } from "../../i18n/locale";
 import { preferenceKey, usePreferences, type Preferences } from "../../i18n/preferences";
 import { useAuthStore } from "../../shell/auth-store";
@@ -83,7 +84,7 @@ function PreferencesForm({ preferences }: { preferences: Preferences }) {
     <div className="row">
       <button type="submit" className="button button-primary" disabled={save.isPending}>{t("Save")}</button>
       {save.isSuccess && <span role="status">{t("Settings saved")}</span>}
-      {save.isError && <span role="alert" className="error-text">{t(save.error.message)}</span>}
+      {save.isError && <span role="alert" className="error-text">{t(errorText(save.error))}</span>}
     </div>
   </form>;
 }
@@ -139,7 +140,7 @@ function PolicyForm({ policy }: { policy: Policy }) {
     <div className="row">
       <button type="submit" className="button button-primary" disabled={save.isPending || orderError}>{t("Save")}</button>
       {save.isSuccess && <span role="status">{t("Settings saved")}</span>}
-      {save.isError && <span role="alert" className="error-text">{t(save.error.message)}</span>}
+      {save.isError && <span role="alert" className="error-text">{t(errorText(save.error))}</span>}
     </div>
   </form>;
 }

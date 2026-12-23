@@ -55,11 +55,10 @@ async def save_settings(session, user, values):
         raise HTTPException(422, f"These settings cannot be edited: {', '.join(sorted(unknown))}")
     before = await effective_settings(session)
     for key, value in values.items():
-        if value < 0:
-            raise HTTPException(422, f"{key} cannot be negative")
-        low, high = SETTING_LIMITS.get(key, (0, None))
-        if value < low or (high is not None and value > high):
-            raise HTTPException(422, f"{key} must be between {low} and {high}")
+        low, high = SETTING_LIMITS.get(key, (0, 1_000_000))
+        if not low <= value <= high:  # written so that NaN is refused too
+            name = key.replace("_", " ").capitalize()
+            raise HTTPException(422, f"{name} must be between {low} and {high}")
         row = await session.scalar(select(AppSetting).where(AppSetting.key == key))
         if row is None:
             session.add(AppSetting(key=key, value=str(value)))

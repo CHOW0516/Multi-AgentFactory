@@ -141,6 +141,7 @@ class OrderFacts:
     options: list = field(default_factory=list)
     slots: list = field(default_factory=list)
     audits: list = field(default_factory=list)
+    sender_unproven: bool = False
     check: dict = field(default_factory=dict)
     checked_at: datetime | None = None
     changes: dict = field(default_factory=dict)
@@ -235,10 +236,13 @@ async def load_facts(session, orders, now=None):
         select(AuditLog)
         .where(AuditLog.entity.in_(("order", "orders")), AuditLog.entity_id.in_(by_entity),
                # The only history used below. Plan entries are large and would dominate the page's data transfer.
-               AuditLog.action.in_(("state_changed", "check_and_hold")))
+               AuditLog.action.in_(("state_changed", "check_and_hold", "receive")))
         .order_by(AuditLog.created_at, AuditLog.id)
     ):
         fact = by_entity[audit.entity_id]
+        if audit.action == "receive":
+            fact.sender_unproven = bool((audit.after or {}).get("sender_unproven"))
+            continue
         fact.audits.append(audit)
         if (
             audit.agent == "material"
@@ -403,7 +407,9 @@ def project(fact, now=None):
                 evidence={"materials": [need.material_code for need in fact.restored]},
             )
         if order.status == "SENDER_REVIEW":
-            block("sender_review", "po_review", "Check the sender before reading this PO.", state="waiting")
+            block("sender_review", "po_review",
+                  "The sender's address could not be proven. Phone the customer before reading this PO."
+                  if fact.sender_unproven else "Check the sender before reading this PO.", state="waiting")
         elif order.status == "NEEDS_FIELD_CHECK":
             block(
                 "fields_need_review", "po_review", "Check and confirm the extracted fields.", state="waiting"

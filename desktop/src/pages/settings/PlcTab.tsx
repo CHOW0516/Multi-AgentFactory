@@ -6,6 +6,7 @@ import { DataTable, type Column } from "../../components/DataTable";
 import { Select } from "../../components/Select";
 import { MachineStatusBadge } from "../../components/StatusBadge";
 import { formatDateTime } from "../../figures/figure-ui";
+import { errorText } from "../../components/server-text";
 import { useText } from "../../i18n/locale";
 import { floorKey } from "../factory-floor/model";
 import { nameText } from "../../i18n/names";
@@ -174,7 +175,7 @@ export function PlcTab() {
           </div>
         ) : null}
 
-        {probe.isError ? <p className="error-text" role="alert">{t("Probe failed:")} {probe.error.message}</p> : null}
+        {probe.isError ? <p className="error-text" role="alert">{t("Probe failed:")} {errorText(probe.error)}</p> : null}
         {probe.data ? (
           <div className="stack" data-testid="plc-probe-result">
             <p className={probe.data.ok ? "small" : "error-text"} role="status" style={{ margin: 0 }}>
@@ -235,8 +236,8 @@ export function PlcTab() {
         </div>
       </div>
 
-      {setSource.isError ? <p className="error-text" role="alert">{setSource.error.message}</p> : null}
-      {bulkSource.isError ? <p className="error-text" role="alert">{bulkSource.error.message}</p> : null}
+      {setSource.isError ? <p className="error-text" role="alert">{errorText(setSource.error)}</p> : null}
+      {bulkSource.isError ? <p className="error-text" role="alert">{errorText(bulkSource.error)}</p> : null}
 
       <DataTable
         columns={columns}

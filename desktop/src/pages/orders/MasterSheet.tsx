@@ -17,6 +17,7 @@ type MasterRecord = {
   order_number: string;
   po_number: string | null;
   customer: string | null;
+  customer_hint?: string | null;
   due_date: string | null;
   status: OrderState;
   lines: { line_number: number; part: string | null; revision: string | null; quantity: string }[];
@@ -71,7 +72,9 @@ function MasterRow({ row }: { row: MasterRecord }) {
       <Link to={path}>{row.order_number}</Link>
       {row.issues.length ? <span className="error-text" role="img" aria-label={row.issues.map((issue) => t(issue)).join(" ")} title={row.issues.map((issue) => t(issue)).join("\n")}> <Icon name="warning" size={13} /></span> : null}
     </th>
-    <td title={row.customer ?? undefined}>{row.customer ?? "—"}</td>
+    <td title={row.customer ?? (row.customer_hint ? `${t("Customer not matched yet")}: ${row.customer_hint}` : undefined)}>
+      {row.customer ?? (row.customer_hint ? <span className="muted">{row.customer_hint}</span> : "—")}
+    </td>
     <td title={row.po_number ?? undefined}>{row.po_number ?? "—"}</td>
     <td title={row.lines.map((line) => `${partOf(line)} × ${formatNumber(line.quantity)}`).join("\n")}>
       {firstLine ? partOf(firstLine) : "—"}{otherLines.length ? ` +${otherLines.length}` : ""}

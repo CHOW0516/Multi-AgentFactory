@@ -9,6 +9,7 @@ import { Avatar } from "../../components/Avatar";
 import { nameLabel } from "../../components/format";
 import { PageHeader } from "../../components/PageHeader";
 import { EmptyState, ErrorState, LoadingSkeleton } from "../../components/QueryState";
+import { keepsData } from "../../components/server-text";
 import { StatusChange } from "../../components/StatusChange";
 import { formatLocale, useLocale, useText } from "../../i18n/locale";
 import { Icon } from "../../shell/icons";
@@ -80,6 +81,7 @@ export function HistoryPage() {
   const usersQuery = useQuery({ queryKey: ["users"], queryFn: () => apiFetch<UserOut[]>("/users"), retry: false });
   const userName = (userId: string | null) => usersQuery.data?.find((user) => user.id === userId)?.name ?? "Person";
   const entries = itemsOf(historyQuery.data);
+  const keepsRows = historyQuery.isError && entries.length > 0 && keepsData(historyQuery.error);
   const total = historyQuery.data?.total ?? 0;
   const [filtersOpen, setFiltersOpen] = useState(false);
   const activeFilters = [filters.actor.trim(), filters.entity, filters.from, filters.to].filter(Boolean).length;
@@ -127,7 +129,8 @@ export function HistoryPage() {
         <div className="field"><label htmlFor="history-to">{t("To")}</label>
           <DatePicker id="history-to" value={filters.to} min={filters.from || undefined} onChange={(to) => update({ to })} /></div>
       </div>
-      {historyQuery.isPending ? <LoadingSkeleton rows={8} /> : historyQuery.isError ? <ErrorState error={historyQuery.error} onRetry={() => void historyQuery.refetch()} />
+      {keepsRows ? <ErrorState stale error={historyQuery.error} onRetry={() => void historyQuery.refetch()} /> : null}
+      {historyQuery.isPending ? <LoadingSkeleton rows={8} /> : historyQuery.isError && !keepsRows ? <ErrorState error={historyQuery.error} onRetry={() => void historyQuery.refetch()} />
         : entries.length === 0 ? <EmptyState>{t("Nothing matches these filters.")}</EmptyState> : (
           <div className="table-wrap">
             <table className="data-table">

@@ -5,7 +5,7 @@ import { apiFetch } from "../../api/client";
 import type { CustomerOut, ExtractedFieldOut, FieldCorrection } from "../../api/types";
 import { formatNumber, nameLabel } from "../../components/format";
 import { translate, useText } from "../../i18n/locale";
-import { serverText } from "../../components/server-text";
+import { errorText, serverText } from "../../components/server-text";
 
 const LOW_CONFIDENCE = 0.85;
 const FIELD_LABELS: Record<string, string> = {
@@ -53,7 +53,7 @@ function NewCustomer({ orderId, name, disabled }: { orderId: string; name: strin
       <button type="button" className="button button-small" data-testid="add-new-customer" disabled={disabled || add.isPending} onClick={() => add.mutate()}>
         {add.isPending ? t("Saving…") : t("Add as new customer")}
       </button>
-      {add.isError ? <p className="error-text" role="alert">{serverText(add.error.message)}</p> : null}
+      {add.isError ? <p className="error-text" role="alert">{errorText(add.error)}</p> : null}
     </div>
   );
 }

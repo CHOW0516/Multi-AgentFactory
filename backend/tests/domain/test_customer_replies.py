@@ -12,6 +12,7 @@ from app.agents.order.intake import Attachment, store_documents
 from app.agents.order.replies import mentions
 from app.core.config import get_settings
 from app.models import CustomerMessage, CustomerReply, Notification, Order, WorkflowRun
+from app.models.mail import InboundMessage
 from app.orchestrator.attention import attention_items
 
 
@@ -128,9 +129,11 @@ async def test_unknown_sender_or_no_reference_goes_through_intake(
         monkeypatch, reply_email(body="Hello", subject="Another matter", message_id="<b@x>", quoted=False)
     )
     assert await count(db_session, CustomerReply) == 0
-    # The first email names the PO, so it becomes an order. "Hello" has no PO
-    # words and no file, so the PO filter skips it.
-    assert await count(db_session, Order) == before + 1
+    # The first email only answers about a PO and "Hello" says nothing: neither carries an order.
+    assert await count(db_session, Order) == before
+    # The customer's "Hello" still shows in Factory Mail, also with an IMAP mailbox.
+    row = await db_session.scalar(select(InboundMessage).where(InboundMessage.subject == "Another matter"))
+    assert row.status == "processed" and row.order_id is None
     assert not fake_ai.requests
 
 

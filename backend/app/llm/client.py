@@ -18,6 +18,7 @@ import asyncio
 import base64
 import json
 import logging
+import re
 import uuid
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -46,6 +47,25 @@ Purpose = Literal["orchestrator", "extraction", "explain", "huddle", "reply", "s
 # Purposes that keep working after the daily limit is reached (core order flow).
 CRITICAL_PURPOSES: set[str] = {"extraction"}
 REQUEST_TIMEOUT_SECONDS = 180
+# A streamed reply is cut here, whatever the provider keeps sending. Far above any real max_tokens.
+MAX_STREAM_CHARS = 100_000
+
+# Control characters PostgreSQL or a screen cannot show, and characters that people cannot see but a model
+# still reads (Unicode tags, zero-width space, text direction overrides): a place to hide instructions.
+_HIDDEN = re.compile("[\x00-\x08\x0e-\x1f\x7f\u200b\u2060\ufeff\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]")
+
+
+def visible_text(value: Any) -> Any:
+    """The value with hidden and unstorable characters removed from every string in it."""
+    if isinstance(value, str):
+        # Joins the two halves of an emoji split over stream chunks and drops a half on its own.
+        joined = value.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "ignore")
+        return _HIDDEN.sub("", joined)
+    if isinstance(value, list):
+        return [visible_text(item) for item in value]
+    if isinstance(value, dict):
+        return {visible_text(key): visible_text(item) for key, item in value.items()}
+    return value
 
 
 class DailyCostLimitReached(RuntimeError):
@@ -115,7 +135,7 @@ def image_block(image_bytes: bytes, media_type: str) -> dict:
 # ---------------------------------------------------------------- format conversion
 def _content_part(block: dict) -> dict:
     if block["type"] == "text":
-        return {"type": "text", "text": block["text"]}
+        return {"type": "text", "text": visible_text(block["text"])}
     data_url = f"data:{block['media_type']};base64,{block['data']}"
     # Grafilab rejects "file" parts but reads PDFs sent as an image_url data URL (checked 2026-11-25).
     if block["type"] in ("image", "document"):
@@ -128,7 +148,7 @@ def to_provider_messages(messages: list[dict], system: str | None) -> list[dict]
     for message in messages:
         content = message["content"]
         if isinstance(content, str):
-            converted.append({"role": message["role"], "content": content})
+            converted.append({"role": message["role"], "content": visible_text(content)})
             continue
         tool_calls = [
             {
@@ -153,7 +173,7 @@ def to_provider_messages(messages: list[dict], system: str | None) -> list[dict]
             continue
         for result in tool_results:
             converted.append(
-                {"role": "tool", "tool_call_id": result["tool_use_id"], "content": result["content"]}
+                {"role": "tool", "tool_call_id": result["tool_use_id"], "content": visible_text(result["content"])}
             )
         if parts:
             converted.append({"role": "user", "content": parts})
@@ -183,7 +203,7 @@ def from_provider_reply(reply: dict) -> SimpleNamespace:
     message = choice.get("message") or {}
     blocks = []
     if message.get("content"):
-        blocks.append(SimpleNamespace(type="text", text=message["content"]))
+        blocks.append(SimpleNamespace(type="text", text=visible_text(message["content"])))
     for call in message.get("tool_calls") or []:
         arguments = call["function"].get("arguments")
         input_error = None
@@ -202,8 +222,8 @@ def from_provider_reply(reply: dict) -> SimpleNamespace:
             SimpleNamespace(
                 type="tool_use",
                 id=call["id"],
-                name=call["function"]["name"],
-                input=parsed,
+                name=visible_text(call["function"]["name"]),
+                input=visible_text(parsed),
                 input_error=input_error,
                 provider_extra={
                     key: value for key, value in call.items() if key not in ("id", "type", "function")
@@ -293,6 +313,8 @@ async def post_chat_completion_stream(
     text_parts: list[str] = []
     tool_calls_acc: dict[int, dict[str, Any]] = {}
     finish_reason: str | None = None
+    finished = False
+    received = 0
     usage: dict[str, Any] = {}
     try:
         async with _http_client() as client:
@@ -311,6 +333,7 @@ async def post_chat_completion_stream(
                         continue
                     payload = line[5:].strip()
                     if payload == "[DONE]":
+                        finished = True
                         break
                     try:
                         chunk = json.loads(payload)
@@ -328,6 +351,7 @@ async def post_chat_completion_stream(
                     content_piece = delta.get("content")
                     if isinstance(content_piece, str) and content_piece:
                         text_parts.append(content_piece)
+                        received += len(content_piece)
                         if not tool_calls_acc:
                             await on_token(content_piece)
                     for tc in delta.get("tool_calls") or []:
@@ -343,11 +367,20 @@ async def post_chat_completion_stream(
                             acc["function"]["name"] += fn["name"]
                         if fn.get("arguments"):
                             acc["function"]["arguments"] += fn["arguments"]
+                            received += len(fn["arguments"])
                         for extra_key, extra_val in tc.items():
                             if extra_key not in ("index", "id", "type", "function"):
                                 acc[extra_key] = extra_val
+                    if received > MAX_STREAM_CHARS:
+                        finish_reason = "length"
+                        break
     except httpx.HTTPError as error:
         raise LlmUnavailable(f"AI provider not reachable: {error}") from error
+    except (AttributeError, IndexError, KeyError, TypeError) as error:
+        raise LlmUnavailable("AI provider returned a malformed stream") from error
+    if finish_reason is None and not finished:
+        # Half an answer must not look like a whole one, and half a tool call must not run.
+        raise LlmUnavailable("AI provider ended the reply early")
 
     message: dict[str, Any] = {"role": "assistant", "content": "".join(text_parts) or None}
     if tool_calls_acc:
@@ -545,7 +578,8 @@ async def call_ai(
     if response_schema and reply.stop_reason == "length":
         raise LlmTruncated(f"The {purpose} reply was cut off at {request['max_tokens']} tokens")
     try:
-        data = parse_json_text(text) if response_schema and (text or not reply.content) else None
+        # Cleaned again: JSON can carry the same characters as \u escapes.
+        data = visible_text(parse_json_text(text)) if response_schema and (text or not reply.content) else None
     except ValueError as error:
         raise LlmUnavailable("AI provider returned invalid structured output") from error
     return AiResult(reply, text, data, tokens_in, tokens_out, call_cost, usage, reply.stop_reason)

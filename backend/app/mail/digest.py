@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agents.order.intake import PUBLIC_MAIL_DOMAINS, address_of
 from app.core.config import settings
 from app.core.permissions import users_with
 from app.llm.client import DailyCostLimitReached, LlmRefused, LlmUnavailable, call_ai
@@ -28,6 +29,9 @@ from app.orchestrator.outbox import notify_once
 
 URGENT_DUE_DAYS = 3
 MAX_UNLINKED_FOR_LLM = 15
+MAX_MESSAGES = 60
+# Places kept for senders we do not know yet: a new company's first email must not be cut off by regular customers.
+UNKNOWN_PLACES = 5
 SNIPPET_CHARS = 300
 URGENT_RE = re.compile(
     r"\b(urgent|rush|asap|expedite|emergency|immediate|hot\s+order|priority)\b",
@@ -137,6 +141,17 @@ async def notify_urgent_unlinked_email(session: AsyncSession, message: InboundMe
     return True
 
 
+def pick_for_summary(ranked: list[dict]) -> list[dict]:
+    """The first emails of the ranked list, with some places kept for unknown senders."""
+    batch, rest = ranked[:MAX_UNLINKED_FOR_LLM], ranked[MAX_UNLINKED_FOR_LLM:]
+    missing = UNKNOWN_PLACES - sum(not row["known_customer"] for row in batch)
+    waiting = [row for row in rest if not row["known_customer"]][:max(0, missing)]
+    if not waiting:
+        return batch
+    dropped = [row for row in batch if row["known_customer"]][-len(waiting):]
+    return [row for row in batch if not any(row is item for item in dropped)] + waiting
+
+
 async def summarize_inbox(
     session: AsyncSession,
     *,
@@ -152,9 +167,9 @@ async def summarize_inbox(
     messages = list(
         await session.scalars(
             select(InboundMessage)
-            .where(InboundMessage.received_at >= since)
+            .where(InboundMessage.received_at >= since, InboundMessage.status != 'filtered')
             .order_by(InboundMessage.received_at.desc(), InboundMessage.id)
-            .limit(60)
+            .limit(MAX_MESSAGES)
         )
     )
     if not messages:
@@ -200,7 +215,7 @@ async def summarize_inbox(
         for email in await session.scalars(select(Customer.email).where(Customer.email.is_not(None)))
         if email
     }
-    known_domains = {email.split("@", 1)[1] for email in known_emails if "@" in email}
+    known_domains = {email.rsplit("@", 1)[1] for email in known_emails if "@" in email} - PUBLIC_MAIL_DOMAINS
 
     urgent, order_items, reply_items, unlinked = [], [], [], []
     skipped_noise = 0
@@ -238,9 +253,9 @@ async def summarize_inbox(
         if NOISE_SENDER_RE.search(msg.sender or ""):
             skipped_noise += 1
             continue
-        sender_lower = (msg.sender or "").lower()
+        sender_address = address_of(msg.sender or "")
         is_urgent_subject = bool(URGENT_RE.search(msg.subject or ""))
-        is_known = any(dom in sender_lower for dom in known_domains)
+        is_known = sender_address in known_emails or sender_address.rpartition("@")[2] in known_domains
         item = {
             "sender": msg.sender,
             "subject": msg.subject,
@@ -255,7 +270,7 @@ async def summarize_inbox(
 
     # Sort unlinked: urgent first, then known customers, then newest.
     unlinked.sort(key=lambda row: (not row["urgent"], not row["known_customer"]))
-    batch = unlinked[:MAX_UNLINKED_FOR_LLM]
+    batch = pick_for_summary(unlinked)
 
     other_summary = None
     if batch:

@@ -8,6 +8,7 @@ import { useThemeStore } from "../../theme/theme-store";
 import { FloorScene, type FloorSceneEditing } from "./FloorScene";
 import { draftReducer, isMachine, layoutProblems, newItem, placementProblems, removeItem, replaceItem, sameDocument, startDraft, wallRun, type FloorItem } from "./editor-model";
 import { floorKey, statusNames } from "./model";
+import { errorText } from "../../components/server-text";
 import { useText } from "../../i18n/locale";
 import { nameText } from "../../i18n/names";
 
@@ -226,7 +227,7 @@ export function FloorEditor({ initial, liveMachines, onClose }: { initial: Floor
       </form>
     </aside>
     <div className="floor-editor-notice floor-panel" role={problem || save.isError || errors.length ? "alert" : "status"}>
-      {save.isError ? <p className="error-text">{t("Save failed: {error} Your draft is still open.", { error: save.error.message })}</p> : problem ? <p className="error-text">{problem}</p> :
+      {save.isError ? <p className="error-text">{t("Save failed: {error} Your draft is still open.", { error: errorText(save.error) })}</p> : problem ? <p className="error-text">{problem}</p> :
         <p>{armed ? t("Placing {name}. Click a cell or use arrows and Enter.", { name: t(armed.entry.label) }) : t("R rotates · Delete removes · Ctrl/Cmd+Z undoes · Right-drag pans · Alt+arrows orbit")}</p>}
       {errors.length > 0 && <details><summary>{t(errors.length === 1 ? "1 layout issue to resolve before Save" : "{count} layout issues to resolve before Save", { count: errors.length })}</summary><ul>{errors.slice(0, 12).map((error, i) => <li key={i}>{error}</li>)}</ul></details>}
       {ghost && <p>{sceneEditor.valid ? t("Placement valid") : placementProblems(doc, ghost, catalog)[0]}</p>}

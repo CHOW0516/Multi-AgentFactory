@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,8 +28,8 @@ class SimBlock(BaseModel):
     kind: Literal["source", "machine", "sink"]
     name: str = Field(min_length=1, max_length=60)
     machineType: str = Field(max_length=40)
-    x: float
-    y: float
+    x: float = Field(allow_inf_nan=False)
+    y: float = Field(allow_inf_nan=False)
     cycleSeconds: float = Field(ge=0, le=86_400)
     setupMinutes: float = Field(ge=0, le=10_000)
     scrapPercent: float = Field(ge=0, le=100)
@@ -58,8 +58,18 @@ class SimDesign(BaseModel):
     links: list[SimLink] = Field(max_length=400)
     jobs: list[SimJob] = Field(max_length=100)
 
+    @model_validator(mode="after")
+    def joined_up(self):
+        ids = {block.id for block in self.blocks}
+        if len(ids) != len(self.blocks):
+            raise ValueError("Two blocks have the same id")
+        if any(link.from_id not in ids or link.to not in ids for link in self.links):
+            raise ValueError("A link points to a block that is not in the line")
+        return self
+
 
 class SimLineIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=120)
     design: SimDesign
 

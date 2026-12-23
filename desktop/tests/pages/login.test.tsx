@@ -6,6 +6,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { ApiError, apiFetch } from "../../src/api/client";
 import { useLocale } from "../../src/i18n/locale";
 import { LoginPage } from "../../src/pages/login/LoginPage";
+import { useAuthStore } from "../../src/shell/auth-store";
 
 vi.mock("../../src/api/client", async (original) => ({
   ...await original<typeof import("../../src/api/client")>(), apiFetch: vi.fn(),
@@ -70,4 +71,15 @@ it("changes the language from the knob", async () => {
   await userEvent.click(screen.getByRole("radio", { name: "Bahasa Melayu" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "Log masuk" })).toBeInTheDocument());
   expect(screen.getByRole("radio", { name: "Bahasa Melayu" })).toBeChecked();
+});
+
+it("says why it is shown after the session ended, and does not accept an answer without a login", async () => {
+  useAuthStore.setState({ token: null, user: null, sessionEnded: true });
+  answerLogin = async () => new Blob(["<h1>Sign in to the network</h1>"]);
+  renderLogin();
+  expect(screen.getByText("Your session has ended. Log in again to continue.")).toBeInTheDocument();
+  await pressLogIn();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Cannot reach the server.");
+  expect(useAuthStore.getState().token).toBeNull();
+  useAuthStore.setState({ sessionEnded: false });
 });

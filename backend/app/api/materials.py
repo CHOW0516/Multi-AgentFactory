@@ -171,6 +171,15 @@ async def require_free_stock(session: AsyncSession, material_id: UUID, quantity:
         raise HTTPException(409, "Insufficient unreserved stock. Refresh inventory and check other orders' holds.")
 
 
+async def require_issued(session: AsyncSession, material_id: UUID, quantity: Decimal, order_id: UUID):
+    """An order cannot give back more than it took out. Lock the material first."""
+    net = await session.scalar(select(func.coalesce(func.sum(StockMovement.quantity), 0)).where(
+        StockMovement.order_id == order_id, StockMovement.material_id == material_id,
+        StockMovement.movement_type.in_(("issue", "return"))))
+    if quantity > -net:
+        raise HTTPException(409, "This is more than the order took out of stock. Check the order and the quantity.")
+
+
 async def consume_holds(session: AsyncSession, order_id: UUID, material_id: UUID, quantity, user: User):
     """Issued material is no longer reserved: reduce the order's holds by the issued quantity.
     Without this the issue lowers stock and the hold stays, so available stock drops twice."""
@@ -234,6 +243,12 @@ async def add_movement(
         await require_free_stock(
             session, body.material_id, abs(body.quantity), body.order_id if kind == "issue" else None
         )
+    elif kind == "return" and body.order_id is not None:
+        await require_issued(session, body.material_id, body.quantity, body.order_id)
+    elif kind == "adjust" and body.quantity < 0:
+        stock, _ = await balances(session, [body.material_id], datetime.now(UTC))
+        if stock.get(body.material_id, ZERO) + body.quantity < 0:
+            raise HTTPException(409, "This would take the stock below zero. Refresh the page and check the quantity.")
     row = StockMovement(**values, user_id=user.id)
     await save_movement(session, row, user)
     if kind == "issue" and body.order_id is not None:
@@ -392,6 +407,8 @@ async def material_supply(
 
 async def expected_date(session: AsyncSession, row: PurchaseRequest, chosen: date | None) -> date | None:
     if chosen is not None:
+        if chosen < local_today():
+            raise HTTPException(422, "The expected arrival date has passed. Choose today or a later date.")
         return chosen
     if row.supplier_id is None:
         return None
@@ -472,7 +489,7 @@ async def send_purchase_request(
         row.sent_at = datetime.now(UTC)
         row.expected_on = await expected_date(session, row, body.expected_on)
     elif body.expected_on is not None:  # the supplier gave a new date
-        row.expected_on = body.expected_on
+        row.expected_on = await expected_date(session, row, body.expected_on)
     await audit_request(session, user, "send", row, before)
     await session.commit()
     return (await purchase_rows(session, [row]))[0]

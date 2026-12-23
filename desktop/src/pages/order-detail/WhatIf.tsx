@@ -5,6 +5,7 @@ import { apiFetch } from "../../api/client";
 import type { OrderWhatIfRequest, OrderWhatIfResult, PartOut } from "../../api/types";
 import { formatDate, formatMoney, formatNumber } from "../../components/format";
 import { Select } from "../../components/Select";
+import { errorText } from "../../components/server-text";
 import { useText } from "../../i18n/locale";
 import "./what-if.css";
 
@@ -101,7 +102,7 @@ function Check({ orderId, newLabel, request, testId, children }: {
       <div role="status">
         {current && check.data ? <Answer result={check.data} newLabel={newLabel} overtime={request?.kind === "overtime"} /> : null}
       </div>
-      {current && check.isError ? <p className="error-text" role="alert">{check.error.message}</p> : null}
+      {current && check.isError ? <p className="error-text" role="alert">{errorText(check.error)}</p> : null}
     </form>
   );
 }

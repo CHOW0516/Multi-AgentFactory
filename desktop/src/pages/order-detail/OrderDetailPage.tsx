@@ -13,21 +13,21 @@ import { PdfViewer } from "../../components/PdfViewer";
 import { QueryState } from "../../components/QueryState";
 import { useCan, useCanSeePrices } from "../../components/roles";
 import { OrderStatusBadge } from "../../components/StatusBadge";
-import { clearFieldDraft, FieldCheck, fieldLabel } from "./FieldCheck";
+import { clearFieldDraft, FieldCheck } from "./FieldCheck";
 import { OrderGuideBanner } from "./OrderGuideBanner";
 import { OrderActions } from "./OrderActions";
 import { OrderProgress } from "./OrderProgress";
 import { PlanChoices } from "./PlanChoices";
 import { SchedulePlanReview } from "./SchedulePlanReview";
-import { StepPicture } from "./StepPicture";
+import { poSheet } from "./po-sheet";
+import type { StepFacts } from "./StepSide";
 import { useStepMove } from "./step-move";
 import { CustomerReplies, useCustomerReplies } from "./CustomerReplies";
 import { HuddleCard, useOrderHuddle } from "../../components/AgentHuddle";
 import { Timeline } from "./Timeline";
 import { formatLocale, useText } from "../../i18n/locale";
-import type { OrderFacts } from "../../solid/step-objects";
 import { useGuide } from "../../global/guide/guide-store";
-import { serverText } from "../../components/server-text";
+import { errorText, serverText } from "../../components/server-text";
 
 type DetailTab = "po" | "lines" | "comms" | "history";
 
@@ -45,7 +45,6 @@ export function OrderDetailPage() {
   const huddle = useOrderHuddle(useCan("orders.view") ? orderId : undefined);
   const replySectionRef = useRef<HTMLElement>(null);
   const fieldsSectionRef = useRef<HTMLElement>(null);
-  const [showPoFile, setShowPoFile] = useState(false);
   const [planReviewApprovalId, setPlanReviewApprovalId] = useState<string | null>(null);
   const [detailFocus, setDetailFocus] = useState<DetailTab | null>(null);
   const autoOpenedRef = useRef<string | null>(null);
@@ -117,7 +116,6 @@ export function OrderDetailPage() {
   const reviewAction = orderQuery.data?.progress?.actions.find((action) => action.code === "open_plan_review" && action.approval_id);
   const requestedStage = searchParams.get("stage");
   useEffect(() => {
-    setShowPoFile(false);
     setDetailFocus(null);
     setPlanReviewApprovalId(null);
     autoOpenedRef.current = null;
@@ -143,33 +141,22 @@ export function OrderDetailPage() {
           <QueryState query={fieldsQuery}>
             {(fields) => (
               <FieldCheck key={orderId} orderId={orderId} fields={fields} editable={needsFieldCheck && canCheckFields} saving={confirmFields.isPending}
-                error={confirmFields.isError ? String(confirmFields.error.message) : null}
+                error={confirmFields.isError ? errorText(confirmFields.error) : null}
                 onConfirm={(corrections) => confirmFields.mutate(corrections)} userName={userName} />
             )}
           </QueryState>
         );
-        const poFile = <PdfViewer path={order.source_document_id ? `/orders/${order.id}/document` : null} title={`PO ${order.po_number ?? ""}`} />;
+        const poPath = order.source_document_id ? `/orders/${order.id}/document` : null;
+        const poFile = <PdfViewer path={poPath} title={`PO ${order.po_number ?? ""}`} />;
         const quantity = order.lines.reduce((total, line) => total + Number(line.quantity ?? 0), 0);
-        const facts: OrderFacts = {
-          purchaseOrderTitle: t("Purchase order"),
-          customer: order.customer_name ?? "",
-          poNumber: order.po_number ? `PO ${order.po_number}` : "",
-          rows: (fieldsQuery.data ?? []).filter((field) => !["po_number", "customer_name", "customer"].includes(field.field_name))
-            .map((field) => ({ label: fieldLabel(field.field_name, t), value: field.corrected_value ?? field.value ?? "—", flagged: field.needs_check })),
+        const facts: StepFacts = {
+          sheet: fieldsQuery.isLoading ? null : poSheet(order, fieldsQuery.data, t),
           finishDate: chosenPlan?.finish_date ?? order.promised_date ?? order.due_date,
           today: new Date().toLocaleDateString("en-CA"),
           language: formatLocale(),
           orderNumber: order.order_number,
           quantityText: t("{count} parts", { count: formatNumber(quantity) }),
         };
-        const picture = (stage: StageKey) => stage === "designing" ? null : stage === "po_review" && order.source_document_id ? (
-          <div className="step-side">
-            {showPoFile ? <div className="step-po-file">{poFile}</div> : <StepPicture stage={stage} facts={facts} />}
-            <button type="button" className="button button-small" aria-pressed={showPoFile} onClick={() => setShowPoFile(!showPoFile)}>
-              {t(showPoFile ? "Show the 3D picture" : "Show the PO file here")}
-            </button>
-          </div>
-        ) : <StepPicture stage={stage} facts={facts} />;
         const tabs: { key: DetailTab; label: string; count?: number }[] = [
           { key: "po", label: "PO details" },
           { key: "lines", label: "Lines", count: order.lines.length },
@@ -257,7 +244,9 @@ export function OrderDetailPage() {
                           </label>
                           {editing.message_id !== message.id || message.status !== "draft"
                             ? <p role="alert">{t("Draft changed. Copy your edits before cancelling.")}</p>
-                            : saveDraft.isError && <p role="alert">{saveDraft.error.message}</p>}
+                            : saveDraft.isError && <p role="alert">{errorText(saveDraft.error)}</p>}
+                          {!editing.opening.trim() || !editing.closing.trim() || editing.closing.trim().includes("\n\n")
+                            ? <p className="error-text" role="alert">{t("Write an opening and a closing. The closing cannot have an empty line in it.")}</p> : null}
                           <div className="dialog-footer">
                             <button className="button" disabled={saveDraft.isPending} onClick={() => setEdit(undefined)}>{t("Cancel")}</button>
                             <button className="button button-primary" disabled={saveDraft.isPending || message.id !== editing.message_id ||
@@ -292,8 +281,8 @@ export function OrderDetailPage() {
                         {message.status === "draft" && !message.can_send_by_gmail && !message.requires_gmail && canMarkSent ? (
                           <p className="small muted">{t("The app does not email this reply. Send it yourself, then press Mark as sent. Connect the shared Gmail (Settings, Mailbox) to send it from here.")}</p>
                         ) : null}
-                        {markSent.isError ? <p className="error-text" role="alert">{markSent.error.message}</p> : null}
-                        {sendByGmail.isError ? <p className="error-text" role="alert">{sendByGmail.error.message}</p> : null}
+                        {markSent.isError ? <p className="error-text" role="alert">{errorText(markSent.error)}</p> : null}
+                        {sendByGmail.isError ? <p className="error-text" role="alert">{errorText(sendByGmail.error)}</p> : null}
                         </>}
                       </>
                     ) : <p className="muted small">{t("No reply drafted yet.")}</p>}
@@ -323,7 +312,8 @@ export function OrderDetailPage() {
             <header className="order-head">
               <h1>{order.order_number}</h1>
               <dl>
-                <div><dt>{t("Customer")}</dt><dd>{order.customer_name ?? "—"}</dd></div>
+                <div><dt>{t("Customer")}</dt><dd>{order.customer_name ?? order.customer_hint ?? "—"}
+                  {!order.customer_name && order.customer_hint ? <span className="small muted order-head-hint">{t("Customer not matched yet")}</span> : null}</dd></div>
                 <div><dt>{t("PO")}</dt><dd>{order.po_number ?? "—"}</dd></div>
                 <div><dt>{t("Due")}</dt><dd>{formatDate(order.due_date)}</dd></div>
                 <div><dt>{t("Promised")}</dt><dd>{order.promised_date ? formatDate(order.promised_date) : t("Not yet")}</dd></div>
@@ -338,7 +328,7 @@ export function OrderDetailPage() {
                 <button type="button" className="button" onClick={() => openChat({ id: order.id })}>{t("Ask Ping")}</button>
               </div>
             </header>
-            <OrderGuideBanner orderId={order.id} />
+            {!order.progress ? <OrderGuideBanner orderId={order.id} /> : null}
 
             {order.progress ? (
               <OrderProgress
@@ -353,10 +343,11 @@ export function OrderDetailPage() {
                   requestAnimationFrame(() => replySectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" }));
                 }}
                 onReviewFields={() => {
-                  setShowPoFile(true);
                   requestAnimationFrame(() => fieldsSectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" }));
                 }}
-                renderPicture={picture}
+                facts={facts}
+                poPath={poPath}
+                notice={<OrderGuideBanner orderId={order.id} />}
                 renderDetails={details}
                 stageContent={{
                   po_review: canSeePrices ? (

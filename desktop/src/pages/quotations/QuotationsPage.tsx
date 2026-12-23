@@ -9,10 +9,11 @@ import { Avatar } from "../../components/Avatar";
 import { DataTable, type Column } from "../../components/DataTable";
 import { DaysLeft } from "../../components/DaysLeft";
 import { Drawer } from "../../components/Dialog";
-import { formatDate, formatNumber, nameLabel } from "../../components/format";
+import { formatDate, formatNumber, nameLabel, typedNumber } from "../../components/format";
 import { Money } from "../../components/Money";
 import { PageHeader } from "../../components/PageHeader";
 import { useCanSeePrices } from "../../components/roles";
+import { errorText } from "../../components/server-text";
 import { useText } from "../../i18n/locale";
 
 const STATUS_FILTERS = [["open", "Open"], ["accepted", "Accepted"], ["expired", "Expired"], ["cancelled", "Cancelled"], ["", "All"]];
@@ -88,6 +89,7 @@ function QuotationForm({ quotation, customers, parts, onDone }: {
   const customerParts = parts.filter((part) => !customerId || part.customer_id === customerId || part.customer_id === null);
 
   const save = useMutation({
+    mutationKey: ["quotation"],
     mutationFn: (input: QuotationIn) => (quotation
       ? apiFetch(`/quotations/${quotation.id}`, { method: "PATCH", body: input })
       : apiFetch("/quotations", { method: "POST", body: input })),
@@ -96,8 +98,9 @@ function QuotationForm({ quotation, customers, parts, onDone }: {
 
   function validate(): string | null {
     if (!customerId || !partId) return "Choose a customer and a part.";
-    if (!(Number(quantity) > 0)) return "Quantity must be more than 0.";
-    if (!(Number(unitPrice) > 0)) return "Unit price must be more than 0.";
+    if ([quantity, unitPrice].some((text) => text.trim() && Number.isNaN(typedNumber(text)))) return "Enter a plain number, like 1500 or 2.5.";
+    if (!(typedNumber(quantity) > 0)) return "Quantity must be more than 0.";
+    if (!(typedNumber(unitPrice) > 0)) return "Unit price must be more than 0.";
     return null;
   }
 
@@ -105,7 +108,8 @@ function QuotationForm({ quotation, customers, parts, onDone }: {
     event.preventDefault();
     const found = validate();
     setProblem(found);
-    if (!found) save.mutate({ customer_id: customerId, part_id: partId, quantity: Number(quantity), unit_price: Number(unitPrice), quoted_due_date: dueDate || null });
+    save.reset();
+    if (!found && !queryClient.isMutating({ mutationKey: ["quotation"] })) save.mutate({ customer_id: customerId, part_id: partId, quantity: Number(quantity), unit_price: Number(unitPrice), quoted_due_date: dueDate || null });
   }
 
   return (
@@ -133,7 +137,7 @@ function QuotationForm({ quotation, customers, parts, onDone }: {
           <DatePicker id="quote-date" value={dueDate} onChange={setDueDate} /></div>
       </div>
       {problem ? <p className="error-text" role="alert">{t(problem)}</p> : null}
-      {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {save.error.message}</p> : null}
+      {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {errorText(save.error)}</p> : null}
       <div className="dialog-footer">
         <button type="button" className="button" onClick={onDone}>{t("Cancel")}</button>
         <button type="submit" className="button button-primary" disabled={save.isPending}>{quotation ? t("Save changes") : t("Create quotation")}</button>

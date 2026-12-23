@@ -10,6 +10,7 @@
 
 import { onlineManager, QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { translate } from "../i18n/locale";
 import { useAuthStore } from "../shell/auth-store";
 import type { LiveEvent, LiveEventType } from "./types";
 
@@ -24,7 +25,10 @@ export const USE_MOCKS: boolean = import.meta.env.VITE_USE_MOCKS === "true";
 
 export class ApiError extends Error {
   constructor(public status: number, public detail: unknown) {
-    super(typeof detail === "string" ? detail : `Request failed with status ${status}`);
+    super(typeof detail === "string" && detail ? detail : translate(status >= 500
+      ? "The server had a problem. Try again in a moment."
+      : status === 422 ? "Some of the values are missing, too long or not allowed. Check them and try again."
+      : "The server could not do this. Check what you entered and try again."));
   }
 }
 
@@ -36,6 +40,11 @@ export const queryClient = new QueryClient({
       refetchOnWindowFocus: false,
     },
   },
+});
+
+// The next person on this computer must not see what the last one had open.
+useAuthStore.subscribe(({ user }, previous) => {
+  if (previous.user && previous.user.id !== user?.id) queryClient.clear();
 });
 
 // ---------------------------------------------------------------- mocks
@@ -92,11 +101,14 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
     body = JSON.stringify(options.body);
   }
 
-  const response = await fetch(`${API_BASE_URL}/api${path}`, { method, headers, body, signal: options.signal });
-  if (response.status === 401 && token === useAuthStore.getState().token) useAuthStore.getState().logout();
+  const response = await fetch(`${API_BASE_URL}/api${path}`, { method, headers, body, signal: options.signal }).catch((error: unknown) => {
+    // The browser's own text is "Failed to fetch". A cancelled request keeps its own error.
+    throw error instanceof TypeError ? new Error(translate("Cannot reach the server. Check that it is running."), { cause: error }) : error;
+  });
+  if (response.status === 401 && token && token === useAuthStore.getState().token) useAuthStore.getState().logout(true);
   if (!response.ok) {
-    let detail: unknown = response.statusText;
-    try { detail = (await response.json()).detail ?? detail; } catch { /* body was not JSON */ }
+    let detail: unknown;
+    try { detail = (await response.json()).detail; } catch { /* body was not JSON */ }
     throw new ApiError(response.status, detail);
   }
   if (response.status === 204) return undefined as T;
@@ -122,6 +134,9 @@ let socketToken: string | null = null;
 let reconnectDelayMs = 1000;
 let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 let resyncOnOpen = false;
+let silenceTimer: ReturnType<typeof setTimeout> | undefined;
+/** The server sends something at least every 20 s. After sleep or a network change a dead connection stays "open" without a sound. */
+const MAX_SILENCE_MS = 50_000;
 
 export type LiveConnectionStatus = "demo" | "disconnected" | "connecting" | "reconnecting" | "recovering" | "live" | "stale";
 let connectionStatus: LiveConnectionStatus = USE_MOCKS ? "demo" : "disconnected";
@@ -188,10 +203,20 @@ function connectSocket(): void {
   socket = current;
   socketToken = token;
   let opened = false;
+  const heard = () => {
+    clearTimeout(silenceTimer);
+    silenceTimer = setTimeout(() => {
+      const closed = current.onclose;
+      current.close();
+      closed?.call(current, { code: 1006 } as CloseEvent);
+    }, MAX_SILENCE_MS);
+  };
+  heard();
   setConnectionStatus(resyncOnOpen ? "reconnecting" : "connecting");
   current.onopen = () => {
     if (socket !== current || token !== useAuthStore.getState().token || opened) return;
     opened = true;
+    heard();
     reconnectDelayMs = 1000;
     if (resyncOnOpen) void resyncLiveQueries(current);
     else setConnectionStatus("live");
@@ -199,6 +224,7 @@ function connectSocket(): void {
   };
   current.onmessage = (message) => {
     if (socket !== current || token !== useAuthStore.getState().token) return;
+    heard();
     try {
       const event = JSON.parse(message.data as string) as LiveEvent | { type: "heartbeat" };
       if (event.type !== "heartbeat") dispatchLiveEvent(event as LiveEvent);
@@ -206,11 +232,12 @@ function connectSocket(): void {
   };
   current.onclose = async (event) => {
     if (socket !== current || token !== useAuthStore.getState().token) return;
+    clearTimeout(silenceTimer);
     resyncOnOpen = true;
     setConnectionStatus("reconnecting");
     if (event.code === 1008) {
       disconnectLiveEvents();
-      useAuthStore.getState().logout();
+      useAuthStore.getState().logout(true);
       return;
     }
     // A rejected handshake appears as 1006 in browsers, hiding the server's auth close code.
@@ -221,7 +248,7 @@ function connectSocket(): void {
         if (socket !== current || token !== useAuthStore.getState().token) return;
         if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
           disconnectLiveEvents();
-          useAuthStore.getState().logout();
+          useAuthStore.getState().logout(true);
           return;
         }
       }
@@ -236,6 +263,7 @@ function connectSocket(): void {
 }
 
 export function disconnectLiveEvents(): void {
+  clearTimeout(silenceTimer);
   clearTimeout(reconnectTimer);
   reconnectTimer = undefined;
   const previous = socket;

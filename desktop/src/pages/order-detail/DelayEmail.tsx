@@ -1,9 +1,10 @@
 // A late order waiting for material: draft the fixed-wording delay notice, then a person approves the send.
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { apiFetch } from "../../api/client";
 import { ConfirmDialog } from "../../components/Dialog";
 import { useCan } from "../../components/roles";
+import { errorText } from "../../components/server-text";
 import { useText } from "../../i18n/locale";
 import { useDecideProposal } from "../approvals/ChatProposals";
 import type { ActionProposal } from "../approvals/proposal-types";
@@ -27,7 +28,7 @@ function Draft({ proposal }: { proposal: ActionProposal }) {
       {t("Delivery unknown. Do not assume this email was sent — the system checks Gmail Sent automatically and will never resend on its own.")}
     </p>}
     {item.status === "rejected" && <p className="small muted">{t("Delay email discarded.")}</p>}
-    {decide.isError && <p className="error-text" role="alert">{t(decide.error.message)}</p>}
+    {decide.isError && <p className="error-text" role="alert">{errorText(decide.error)}</p>}
     {item.status === "pending" && <div className="row">
       <button type="button" className="button" disabled={decide.isPending} onClick={() => decide.mutate("reject", {
         onSuccess: setCurrent,
@@ -47,7 +48,9 @@ export function DelayEmail({ orderId }: { orderId: string }) {
   const t = useText();
   const canDraft = useCan("email.draft"), canSendMail = useCan("email.send"), canView = useCan("email.view");
   const canSend = canDraft && canSendMail && canView;
+  const queryClient = useQueryClient();
   const create = useMutation({
+    mutationKey: ["delay-email", orderId],
     mutationFn: () => apiFetch<ActionProposal>(`/orders/${orderId}/delay-email`, {
       method: "POST", body: { request_id: crypto.randomUUID() },
     }),
@@ -56,10 +59,10 @@ export function DelayEmail({ orderId }: { orderId: string }) {
   if (create.data) return <Draft proposal={create.data} />;
   return <div className="stack">
     <div className="row">
-      <button type="button" className="button button-primary" disabled={create.isPending} onClick={() => create.mutate()}>
+      <button type="button" className="button button-primary" disabled={create.isPending} onClick={() => { if (!queryClient.isMutating({ mutationKey: ["delay-email", orderId] })) create.mutate(); }}>
         {t("Draft delay email to customer")}
       </button>
     </div>
-    {create.isError && <p className="error-text" role="alert">{t(create.error.message)}</p>}
+    {create.isError && <p className="error-text" role="alert">{errorText(create.error)}</p>}
   </div>;
 }

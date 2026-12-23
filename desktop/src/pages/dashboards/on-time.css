@@ -1,0 +1,10 @@
+.on-time-picture { display: flex; flex-direction: column; min-width: 0; }
+.on-time-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 12px 0 16px; }
+.on-time-now > strong { font-size: 44px; line-height: 1; font-weight: var(--weight-semibold); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.on-time-now > .kpi-trend { margin: 0; font-size: var(--text-body); }
+/* The chart takes whatever height the neighbouring card leaves. */
+.on-time-chart { position: relative; flex: 1; min-height: 180px; }
+.on-time-chart > * { position: absolute; inset: 0; }
+.on-time-key { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin-top: 12px; color: var(--color-text-muted); font-size: var(--text-footnote); }
+.on-time-key span { display: inline-flex; align-items: center; gap: 8px; }
+.on-time-key i { width: 18px; border-top: 1px dashed var(--color-text-muted); }

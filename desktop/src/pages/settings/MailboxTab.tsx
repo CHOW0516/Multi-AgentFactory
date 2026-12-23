@@ -3,6 +3,7 @@ import { API_BASE_URL, apiFetch } from "../../api/client";
 import type { GoogleMailStatus } from "../../api/types";
 import { ConfirmDialog } from "../../components/Dialog";
 import { QueryState } from "../../components/QueryState";
+import { errorText } from "../../components/server-text";
 import { useText } from "../../i18n/locale";
 import { useAuthStore } from "../../shell/auth-store";
 import { useState } from "react";
@@ -61,7 +62,7 @@ export function MailboxTab() {
     </div>
     {cleanup.isSuccess && <p role="status" data-testid="not-po-cleanup-result">
       {cleanup.data.moved === 0 ? t("No non-PO emails found.") : t("Moved {count} emails to Not a PO: {orders}", { count: String(cleanup.data.moved), orders: cleanup.data.orders.join(", ") })}</p>}
-    {cleanup.isError && <p role="alert" className="error-text">{cleanup.error.message}</p>}
+    {cleanup.isError && <p role="alert" className="error-text">{errorText(cleanup.error)}</p>}
     <ConfirmDialog open={confirmCleanup} title={t("Move non-PO emails out of review?")} confirmLabel={t("Move them")}
       message={t("Orders from emails with no PO words and no file, or where the AI found no PO number and no items, move to Not a PO. Each one can be brought back with “This is a PO, read it”.")}
       onClose={() => setConfirmCleanup(false)} onConfirm={() => { setConfirmCleanup(false); cleanup.mutate(); }} />

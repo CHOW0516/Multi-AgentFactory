@@ -6,6 +6,7 @@ import type { CustomerReplyOut, OrderDetail } from "../../api/types";
 import { AgentBadge } from "../../components/AgentBadge";
 import { formatDateTime } from "../../components/format";
 import { useCan } from "../../components/roles";
+import { errorText } from "../../components/server-text";
 import { translate, useText } from "../../i18n/locale";
 
 export const VERDICT_TEXT: Record<CustomerReplyOut["verdict"], string> = {
@@ -73,7 +74,7 @@ export function CustomerReplies({ order, replies }: { order: OrderDetail; replie
           ) : null}
         </li>
       ))}
-      {handle.isError ? <li className="error-text" role="alert">{String(handle.error.message)}</li> : null}
+      {handle.isError ? <li className="error-text" role="alert">{errorText(handle.error)}</li> : null}
     </ul>
   );
 }

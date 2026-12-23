@@ -96,15 +96,17 @@ def validate_layout(body) -> list[str]:
     errors, solids, ids, codes = [], [], set(), set()
     catalog = {item.kind: item for item in DECOR}
     for item in [*body.machines, *body.decor]:
+        if len(errors) >= 12:  # the reply shows 12; thousands of overlaps would hold up every other request
+            break
         if item.id in ids:
             errors.append("An item ID occurs more than once")
         ids.add(item.id)
         solid = True
         if isinstance(item, LayoutMachine):
             w, h = machine_size(item.machine_type)
-            if item.code in codes:
+            if item.code.casefold() in codes:
                 errors.append(f"Duplicate machine code: {item.code}")
-            codes.add(item.code)
+            codes.add(item.code.casefold())
         else:
             entry = catalog.get(item.kind)
             if not entry:

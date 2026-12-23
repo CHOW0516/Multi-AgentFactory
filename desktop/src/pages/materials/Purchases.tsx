@@ -7,9 +7,10 @@ import { apiFetch } from "../../api/client";
 import type { MaterialOut, MaterialSupplyOut, OrderNeed, PurchaseRequestIn, PurchaseRequestOut } from "../../api/types";
 import { DataTable, type Column } from "../../components/DataTable";
 import { DatePicker } from "../../components/DatePicker";
-import { addDays, formatDate, formatMoney, todayIso } from "../../components/format";
+import { addDays, formatDate, formatMoney, todayIso, typedNumber } from "../../components/format";
 import { Select } from "../../components/Select";
 import { useCan } from "../../components/roles";
+import { errorText } from "../../components/server-text";
 import { formatLocale, useText } from "../../i18n/locale";
 import { Icon } from "../../shell/icons";
 
@@ -114,6 +115,7 @@ export function OrderMoreForm({ material, supply, onDone }: { material: Material
   const supplier = supply.suppliers.find((choice) => choice.supplier_id === supplierId);
 
   const save = useMutation({
+    mutationKey: ["purchase-request"],
     mutationFn: (send: boolean) => apiFetch<PurchaseRequestOut>("/purchase-requests", {
       method: "POST",
       body: {
@@ -131,15 +133,21 @@ export function OrderMoreForm({ material, supply, onDone }: { material: Material
   }
 
   function submit(send: boolean) {
-    const amount = Number(quantity);
-    if (!quantity.trim() || !Number.isFinite(amount) || amount <= 0) { setProblem(t("Enter a quantity more than zero.")); return; }
+    save.reset();
+    const amount = typedNumber(quantity);
+    if (quantity.trim() && Number.isNaN(amount)) { setProblem(t("Enter a plain number, like 1500 or 2.5.")); return; }
+    if (!(amount > 0)) { setProblem(t("Enter a quantity more than zero.")); return; }
     if (send && !supplierId) { setProblem(t("Choose a supplier before ordering.")); return; }
     setProblem(null);
-    save.mutate(send);
+    if (!queryClient.isMutating({ mutationKey: ["purchase-request"] })) save.mutate(send);
   }
 
   return (
-    <form className="card compact stack" aria-label={t("Order more")} onSubmit={(event: FormEvent) => { event.preventDefault(); submit(true); }} noValidate>
+    <form className="card compact stack" aria-label={t("Order more")} noValidate
+      onSubmit={(event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        submit(((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value !== "draft");
+      }}>
       <h2 className="section-title">{t("Order more {code}", { code: material.code })}</h2>
       <div className="field">
         <label htmlFor="purchase-supplier">{t("Supplier")}</label>
@@ -176,10 +184,11 @@ export function OrderMoreForm({ material, supply, onDone }: { material: Material
           ? <span className="error-text">{t("This arrives after it is needed.")}</span> : null}
       </div>
       {problem ? <p className="error-text" role="alert">{problem}</p> : null}
-      {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {save.error.message}</p> : null}
+      {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {errorText(save.error)}</p> : null}
       <div className="page-actions">
         <button type="submit" className="button button-primary" disabled={save.isPending}>{t("Ordered from supplier")}</button>
-        <button type="button" className="button" disabled={save.isPending} onClick={() => submit(false)}>{t("Save as draft")}</button>
+        {/* A submit button too, so a wrong date in the form stops a draft as well. */}
+        <button type="submit" value="draft" className="button" disabled={save.isPending}>{t("Save as draft")}</button>
         <button type="button" className="button" onClick={onDone}>{t("Close")}</button>
       </div>
     </form>
@@ -196,6 +205,7 @@ export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetr
   const canEdit = useCan("materials.manage");
   const canSeeOrders = useCan("orders.view");
   const [editing, setEditing] = useState<Editing>(null);
+  const [quantityProblem, setQuantityProblem] = useState(false);
   const draft = editing?.kind === "date" ? requests.find(row => row.id === editing.id && row.status === "draft") : undefined;
   const missingSupplier = draft && !draft.supplier_id ? draft.material_id : undefined;
   const supply = useQuery({
@@ -227,20 +237,35 @@ export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetr
     );
   }
 
+  function edit(next: Editing) {
+    act.reset();
+    setQuantityProblem(false);
+    setEditing(next);
+  }
+
   function actions(request: PurchaseRequestOut) {
     if (!canEdit || (request.status !== "draft" && request.status !== "sent")) return null;
     if (editing?.id === request.id) {
-      const done = () => setEditing(null);
       if (editing.kind === "cancel") return (
         <span className="page-actions">
           <button type="button" className="button button-small button-danger" disabled={act.isPending}
             onClick={() => act.mutate({ id: request.id, action: "cancel" })}>{t("Yes, cancel it")}</button>
-          <button type="button" className="button button-small" onClick={done}>{t("Keep")}</button>
+          <button type="button" className="button button-small" onClick={() => edit(null)}>{t("Keep")}</button>
         </span>
       );
       const isReceive = editing.kind === "receive";
       return (
-        <span className="page-actions">
+        // A form, so a wrong date is refused instead of silently saving the old one, and Enter works.
+        <form className="page-actions" noValidate onSubmit={(event) => {
+          event.preventDefault();
+          const problem = isReceive && !(typedNumber(editing.value) > 0);
+          setQuantityProblem(problem);
+          act.reset();
+          if (problem) return;
+          act.mutate(isReceive
+            ? { id: request.id, action: "receive", body: { quantity: editing.value.trim() } }
+            : { id: request.id, action: "send", body: { expected_on: editing.value || null, supplier_id: editing.supplierId } });
+        }}>
           {missingSupplier && (supply.data?.suppliers.length ? (
             <Select aria-label={t("Supplier")} value={editing.supplierId ?? ""}
               onChange={event => setEditing({ ...editing, supplierId: event.target.value })}>
@@ -249,33 +274,31 @@ export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetr
                 {choice.supplier_name} · {t("{days} days", { days: choice.lead_time_days })}
               </option>)}
             </Select>
-          ) : <span className="small muted">{supply.isPending ? "…" : supply.error?.message ?? t("Add a supplier for this material first")}</span>)}
+          ) : <span className="small muted">{supply.isPending ? "…" : supply.error ? errorText(supply.error) : t("Add a supplier for this material first")}</span>)}
           {isReceive
             ? <input aria-label={t("Quantity received")} inputMode="decimal" style={{ width: 90 }} value={editing.value}
                 onChange={(event) => setEditing({ ...editing, value: event.target.value })} />
             : <DatePicker aria-label={t("Expected arrival")} value={editing.value} onChange={(value) => setEditing({ ...editing, value })} />}
-          <button type="button" className="button button-small button-primary" disabled={act.isPending || (!!missingSupplier && !editing.supplierId) || (!editing.value && (isReceive || request.status !== "draft"))}
-            onClick={() => act.mutate(isReceive
-              ? { id: request.id, action: "receive", body: { quantity: editing.value } }
-              : { id: request.id, action: "send", body: { expected_on: editing.value || null, supplier_id: editing.supplierId } })}>
+          <button type="submit" className="button button-small button-primary" disabled={act.isPending || (!!missingSupplier && !editing.supplierId) || (!editing.value && (isReceive || request.status !== "draft"))}>
             {isReceive ? t("Receive") : request.status === "draft" ? t("Mark as sent") : t("Save date")}
           </button>
-          <button type="button" className="button button-small" onClick={done}>{t("Back")}</button>
-        </span>
+          <button type="button" className="button button-small" onClick={() => edit(null)}>{t("Back")}</button>
+          {isReceive && quantityProblem ? <span className="error-text" role="alert">{t("Enter a quantity more than zero, like 1500 or 2.5.")}</span> : null}
+        </form>
       );
     }
     return (
       <span className="page-actions">
         {request.status === "draft" ? (
           <button type="button" className="button button-small button-primary" disabled={act.isPending}
-            onClick={() => setEditing({ id: request.id, kind: "date", value: request.expected_arrival ?? "" })}>{t("Approve purchase")}</button>
+            onClick={() => edit({ id: request.id, kind: "date", value: request.expected_arrival ?? "" })}>{t("Approve purchase")}</button>
         ) : (
           <button type="button" className="button button-small"
-            onClick={() => setEditing({ id: request.id, kind: "date", value: request.expected_arrival ?? "" })}>{t("Change date")}</button>
+            onClick={() => edit({ id: request.id, kind: "date", value: request.expected_arrival ?? "" })}>{t("Change date")}</button>
         )}
         {request.status === "sent" && <button type="button" className="button button-small"
-          onClick={() => setEditing({ id: request.id, kind: "receive", value: String(Number(request.quantity)) })}>{t("Mark received")}</button>}
-        <button type="button" className="button button-small" onClick={() => setEditing({ id: request.id, kind: "cancel", value: "" })}>{t("Cancel")}</button>
+          onClick={() => edit({ id: request.id, kind: "receive", value: String(Number(request.quantity)) })}>{t("Mark received")}</button>}
+        <button type="button" className="button button-small" onClick={() => edit({ id: request.id, kind: "cancel", value: "" })}>{t("Cancel")}</button>
       </span>
     );
   }
@@ -313,7 +336,7 @@ export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetr
     <>
       <DataTable columns={columns} rows={requests} rowKey={(request) => request.id} isLoading={isLoading} error={error}
         onRetry={onRetry} emptyText={t("No purchases yet. Ping drafts one here when an order is short, or press Order more.")} caption={t("Purchase history")} />
-      {act.isError ? <p className="error-text" role="alert">{t("Could not save:")} {act.error.message}</p> : null}
+      {act.isError ? <p className="error-text" role="alert">{t("Could not save:")} {errorText(act.error)}</p> : null}
     </>
   );
 }

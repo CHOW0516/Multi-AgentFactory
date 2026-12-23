@@ -1,28 +1,29 @@
 // Shows a PO file with Chromium's built-in PDF viewer.
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { USE_MOCKS, apiFetch } from "../api/client";
 import { useText } from "../i18n/locale";
 
+/** One download for everyone who shows this file. A stored file never changes, so a data refresh does not load it again. */
+export function fileQuery(path: string) {
+  return queryOptions({
+    queryKey: ["file", path.replace(/^\/api\//, "/")], staleTime: "static", gcTime: 60_000, retry: false,
+    queryFn: ({ queryKey, signal }) => apiFetch<Blob>(queryKey[1], { signal }),
+  });
+}
+
 export function PdfViewer({ path, title = "Purchase order" }: { path: string | null; title?: string }) {
   const t = useText();
-  const [preview, setPreview] = useState<{ path: string; url?: string }>();
+  const outside = path !== null && /^https?:\/\//i.test(path);
+  const file = useQuery({ ...fileQuery(path ?? ""), enabled: Boolean(path) && !USE_MOCKS && !outside });
+  const [url, setUrl] = useState<string>();
+  const shown = file.data && /^(application\/pdf|image\/(png|jpeg|webp))$/i.test(file.data.type) ? file.data : null;
   useEffect(() => {
-    if (!path || USE_MOCKS || /^https?:\/\//i.test(path)) return;
-    const controller = new AbortController();
-    let url: string | undefined;
-    apiFetch<Blob>(path.replace(/^\/api\//, "/"), { signal: controller.signal }).then(file => {
-      if (controller.signal.aborted) return;
-      if (!/^(application\/pdf|image\/(png|jpeg|webp))$/i.test(file.type)) throw new Error("Unsupported preview");
-      url = URL.createObjectURL(file);
-      setPreview({ path, url });
-    }).catch(() => {
-      if (!controller.signal.aborted) setPreview({ path });
-    });
-    return () => {
-      controller.abort();
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [path]);
+    if (!shown) return;
+    const made = URL.createObjectURL(shown);
+    setUrl(made);
+    return () => { URL.revokeObjectURL(made); setUrl(undefined); };
+  }, [shown]);
   if (!path) return <p className="empty-state">{t("No document.")}</p>;
   if (USE_MOCKS) {
     return (
@@ -32,7 +33,7 @@ export function PdfViewer({ path, title = "Purchase order" }: { path: string | n
       </div>
     );
   }
-  const source = /^https?:\/\//i.test(path) ? path : preview?.path === path ? preview.url : undefined;
-  if (!source) return <p className="empty-state">{t(preview?.path === path ? "Could not load this." : "Loading")}</p>;
+  const source = outside ? path : url;
+  if (!source) return <p className="empty-state">{t(file.isError || (file.data && !shown) ? "Could not load this." : "Loading")}</p>;
   return <iframe className="pdf-viewer" title={title} src={source} />;
 }
