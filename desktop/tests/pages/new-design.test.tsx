@@ -10,7 +10,7 @@ import { initialMockLayout } from "../../src/pages/factory-floor/mock-layout";
 import { installFloorMocks } from "../../src/pages/factory-floor/mocks";
 import { PlanChoices } from "../../src/pages/order-detail/PlanChoices";
 import { stepCounts } from "../../src/pages/order-detail/ProductionCounts";
-import { movesForward } from "../../src/pages/order-detail/step-move";
+import { stepsForward, useStepMove } from "../../src/pages/order-detail/step-move";
 import { OrdersPage } from "../../src/pages/orders/OrdersPage";
 import { calendarDays } from "../../src/solid/step-objects";
 import { logInAs, renderPage } from "./helpers";
@@ -38,11 +38,39 @@ describe("numbers printed on the 3D objects", () => {
   });
 });
 
-it("plays the next-step animation only for the same order moving forward", () => {
-  expect(movesForward(orderAt("a", "schedule"), orderAt("a", "production"))).toBe(true);
-  expect(movesForward(orderAt("a", "production"), orderAt("a", "schedule"))).toBe(false);
-  expect(movesForward(orderAt("a", "schedule"), orderAt("b", "production"))).toBe(false);
-  expect(movesForward(undefined, orderAt("a", "production"))).toBe(false);
+it("slides the cards only when the same order moves forward, past every step in between", () => {
+  expect(stepsForward(orderAt("a", "schedule"), orderAt("a", "production"))).toEqual(["production"]);
+  expect(stepsForward(orderAt("a", "po_review"), orderAt("a", "schedule"))).toEqual(["designing", "materials", "schedule"]);
+  expect(stepsForward(orderAt("a", "production"), orderAt("a", "schedule"))).toEqual([]);
+  expect(stepsForward(orderAt("a", "schedule"), orderAt("b", "production"))).toEqual([]);
+  expect(stepsForward(undefined, orderAt("a", "production"))).toEqual([]);
+});
+
+it("slides on with the order, but leaves someone who reads another step alone", () => {
+  const slides: string[] = [];
+  Object.assign(document, { startViewTransition: (change: () => void) => {
+    slides.push(document.documentElement.dataset.stepMove ?? "");
+    change();
+    return { ready: Promise.resolve(), finished: new Promise(() => {}) };
+  } });
+  function Page({ order, reading }: { order: OrderDetail; reading: string | null }) {
+    const { shownOrder, passingSteps } = useStepMove(order, reading);
+    return <p className="order-step">{shownOrder?.progress?.current_stage}: {passingSteps.join(" ")}</p>;
+  }
+  const inWindow = vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ top: 100, bottom: 600, height: 500 } as DOMRect);
+  try {
+    const { rerender, container } = render(<Page order={orderAt("a", "po_review")} reading="po_review" />);
+    rerender(<Page order={orderAt("a", "schedule")} reading="po_review" />);
+    expect(slides).toEqual(["forward"]);
+    expect(container).toHaveTextContent("schedule: designing materials");
+    rerender(<Page order={orderAt("a", "production")} reading="materials" />);
+    expect(slides).toEqual(["forward"]);
+    expect(container).toHaveTextContent("production");
+  } finally {
+    inWindow.mockRestore();
+    Reflect.deleteProperty(document, "startViewTransition");
+    Reflect.deleteProperty(document.documentElement.dataset, "stepMove");
+  }
 });
 
 it("says how early or late each plan is", () => {

@@ -171,6 +171,7 @@ export function OrderProgress({
   renderPicture,
   stageContent,
   renderDetails,
+  passingSteps = [],
 }: {
   order: OrderDetail;
   progress: OrderProgressModel;
@@ -185,6 +186,8 @@ export function OrderProgress({
   stageContent?: Partial<Record<StageKey, ReactNode>>;
   /** The rest of the order under the step line. Without it, only the history shows there. */
   renderDetails?: (stage: StageKey, history: ReactNode) => ReactNode;
+  /** The steps the order went past, while the page moves on with it. */
+  passingSteps?: StageKey[];
 }) {
   const t = useText();
   const navigate = useNavigate();
@@ -202,7 +205,7 @@ export function OrderProgress({
   const tabRefs = useRef<Partial<Record<StageKey, HTMLButtonElement | null>>>({});
   const previousCurrentStage = useRef(progress.current_stage);
   const panelRef = useRef<HTMLDivElement>(null);
-  const [passing, setPassing] = useState<StageOut[]>([]); // the steps in between, while the cards slide
+  const [passing, setPassing] = useState<StageKey[]>([]); // the steps in between, while the cards slide
   const shownStage = useRef(selected);
 
   // The steps stand side by side: the next one turns in from the right, an earlier one from the left.
@@ -300,7 +303,7 @@ export function OrderProgress({
   function slideTo(key: StageKey) {
     const [from, to] = [selected, key].map((stage) => progress.stages.findIndex((entry) => entry.key === stage));
     const slides = from !== to && moveCards(to < from ? "back" : "forward", () => {
-      setPassing(progress.stages.slice(Math.min(from, to) + 1, Math.max(from, to)));
+      setPassing(progress.stages.slice(Math.min(from, to) + 1, Math.max(from, to)).map((stage) => stage.key));
       selectStage(key);
     }, () => setPassing([]), Math.abs(to - from));
     if (!slides) selectStage(key);
@@ -451,7 +454,7 @@ export function OrderProgress({
       ) : null}
 
       <div className="order-step">
-        {passing.map((stage) => {
+        {progress.stages.filter((stage) => passing.includes(stage.key) || passingSteps.includes(stage.key)).map((stage) => {
           const place = Math.abs(progress.stages.indexOf(stage) - progress.stages.indexOf(inspected));
           return (
             <div key={stage.key} className="passing-step" aria-hidden="true"
