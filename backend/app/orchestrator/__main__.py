@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+from datetime import UTC, datetime
 from time import monotonic
 
 from app.agents.monitoring.watchdog import scan_silent_delays
@@ -9,6 +10,7 @@ from app.messaging import RESULT_ROUTING_KEY, RESULTS_QUEUE, get_broker, run_con
 
 from . import action_reminders, attention, huddles, machine_replans, stuck_orders, workflow
 from .outbox import drain_events
+from .quick_check import QuickCheck, Work
 
 EVENTS = [
     "event.order.received",
@@ -31,24 +33,49 @@ async def handle(message):
         await workflow.handle_order_message(message)
 
 
+async def attempt(operation, *arguments):
+    try:
+        await operation(*arguments)
+        return True
+    except Exception:
+        logger.exception("Worker poll failed in %s", operation.__name__)
+        return False
+
+
+async def fast_round(check):
+    now = datetime.now(UTC)
+    try:
+        work = await check.look(now)
+    except Exception:
+        logger.exception("Quick check failed; reading every active order")
+        work = Work(None)
+    orders = work.order_ids is None or bool(work.order_ids)
+    if orders and await attempt(workflow.tick, now, work.order_ids):
+        check.finished()
+    if work.replans:
+        await attempt(machine_replans.advance)
+    if work.huddles:
+        await attempt(huddles.advance)
+    if orders or work.replans or work.huddles or work.events:
+        await attempt(drain_events)
+
+
 async def poll():
     embedded = os.getenv("EMBED_WORKERS", "").strip().lower() in {"1", "true", "yes"}
     fast_interval = 3.0 if embedded else 1.0
     slow_interval = 30.0
     next_slow = 0.0
-    fast_ops = (workflow.tick, machine_replans.advance, huddles.advance, drain_events)
-    slow_ops = (action_reminders.advance, attention.send_morning_briefing, stuck_orders.advance, scan_silent_delays)
+    slow_operations = (
+        action_reminders.advance, attention.send_morning_briefing, stuck_orders.advance, scan_silent_delays
+    )
+    check = QuickCheck()
     while True:
-        ops = fast_ops
+        await fast_round(check)
         now = monotonic()
         if now >= next_slow:
-            ops = fast_ops + slow_ops
             next_slow = now + slow_interval
-        for operation in ops:
-            try:
-                await operation()
-            except Exception:
-                logger.exception("Worker poll failed in %s", operation.__name__)
+            for operation in slow_operations:
+                await attempt(operation)
         await asyncio.sleep(fast_interval)
 
 
