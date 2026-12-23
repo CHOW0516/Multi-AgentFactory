@@ -13,6 +13,7 @@ import { block, discard, glass, glow, paint, rod } from "../../../solid/shapes";
 import { slab } from "../../factory-floor/campus/parts";
 import type { ScheduledParcel } from "../model";
 import { agentModel } from "./agent-models";
+import { floorWaves } from "./floor-waves";
 
 export type AgentState = "resting" | "working" | "failed";
 export interface AgentWorld {
@@ -93,6 +94,9 @@ export function createAgentWorld(canvas: HTMLCanvasElement, names: Station[], ha
   ground.receiveShadow = true;
   const world = new Group();
   scene.add(sky, sun, ground, world);
+
+  const waves = floorWaves(places.orchestrator);
+  world.add(waves);
 
   const [white, steel, dark] = [paint("#f3f5f8"), paint("#b7c2d0", 0.32, 0.35), paint("#2a3850", 0.55)];
   const pad = paint("#d5e0f3", 0.7);
@@ -267,6 +271,9 @@ export function createAgentWorld(canvas: HTMLCanvasElement, names: Station[], ha
     core.scale.y = gap * (rings.length - 1);
     core.position.y = 0.3 + core.scale.y / 2;
     coreLight.emissiveIntensity = 0.35 + full * 0.9;
+    const wave = waves.material.uniforms;
+    if (!reduced && slowPictures < 20) wave.breaths.value = seconds / BREATH_SECONDS;
+    wave.strength.value = 0.6 + own.strength * 0.4;
   }
 
   function moveParcels(milliseconds: number) {
@@ -417,6 +424,9 @@ export function createAgentWorld(canvas: HTMLCanvasElement, names: Station[], ha
       sky.intensity = isDark ? 0.5 : 1.15;
       sun.intensity = isDark ? 0.55 : 1.7;
       pad.color.set(isDark ? "#43557a" : "#d5e0f3");
+      waves.material.uniforms.crest.value.set(isDark ? "#4a78d6" : "#ffffff");
+      waves.material.uniforms.valley.value.set(isDark ? "#060b18" : "#a3c0f5");
+      waves.material.uniforms.depth.value = isDark ? 0.26 : 0.6;
       wake();
     },
     setMotion(nextShown, nextReduced) { [shown, reduced] = [nextShown, nextReduced]; wake(); },
