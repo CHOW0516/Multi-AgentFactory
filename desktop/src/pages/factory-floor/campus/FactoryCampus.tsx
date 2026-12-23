@@ -8,7 +8,7 @@ import type { CartArrival, FocusRequest } from "../FloorScene";
 import { statusNames } from "../model";
 import type { CampusLayout, CampusView, Spot } from "./campus-view";
 
-export function FactoryCampus({ machines, layout, active, onInspect, onHover, arrival, focus, covered, visit, onUnavailable }: {
+export function FactoryCampus({ machines, layout, active, onInspect, onHover, arrival, focus, inspecting, onLeave, covered, visit, onUnavailable }: {
   machines: FloorMachine[];
   layout?: CampusLayout;
   active: string | null;
@@ -16,6 +16,9 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
   onHover: (id: string | null) => void;
   arrival: CartArrival | null;
   focus: FocusRequest | null;
+  /** A machine is open: the camera stands in front of it. */
+  inspecting: boolean;
+  onLeave: () => void;
   covered: { left: number; right: number };
   /** Changes each time the page is opened from the menu, which plays the opening. Null when a link leads to one machine. */
   visit: string | null;
@@ -87,8 +90,9 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
   useEffect(() => {
     if (!focus || !view) return;
     setRoofOpen(true);
-    view.focus(focus.id);
+    view.standBefore(focus.id);
   }, [view, focus]);
+  useEffect(() => { if (!inspecting) view?.stepBack(); }, [view, inspecting]);
   useEffect(placeSpots); // labels that just appeared
 
   return <>
@@ -104,7 +108,7 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
           <button type="button" data-spot={machine.id} data-guide={`machine:${machine.code}`} className="campus-spot" data-active={pointedAt || undefined}
             aria-label={`${machine.name}, ${t(statusNames[machine.status])}`} onClick={() => onInspect(machine.id)}
             onFocus={() => onHover(machine.id)} onBlur={() => onHover(null)} />
-          {roofOpen && (pointedAt || stopped || plc) ? (
+          {roofOpen && !inspecting && (pointedAt || stopped || plc) ? (
             <div className="campus-label" data-spot={machine.id} data-kind="label" data-status={machine.status} data-front={pointedAt || undefined} aria-hidden="true">
               {pointedAt || stopped ? <>
                 <strong><i />{stopped ? t("{name} is down", { name: machine.name }) : machine.name}</strong>
@@ -122,8 +126,8 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
       <button type="button" className="button" aria-label={t("Zoom in")} onClick={() => view?.zoom(1.25)}>+</button>
       <button type="button" className="button" aria-label={t("Zoom out")} onClick={() => view?.zoom(1 / 1.25)}>−</button>
       <button type="button" className="button" onClick={() => view?.turn(45)}>{t("Turn")}</button>
-      <button type="button" className="button" onClick={() => view?.reset()}>{t("Whole factory")}</button>
-      <button type="button" className="button" onClick={() => setRoofOpen(!roofOpen)}>{roofOpen ? t("Close roof") : t("Open roof")}</button>
+      <button type="button" className="button" onClick={() => (inspecting ? onLeave() : view?.reset())}>{t("Whole factory")}</button>
+      {!inspecting && <button type="button" className="button" onClick={() => setRoofOpen(!roofOpen)}>{roofOpen ? t("Close roof") : t("Open roof")}</button>}
     </div>
   </>;
 }

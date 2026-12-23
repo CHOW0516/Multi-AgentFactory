@@ -8,7 +8,7 @@ import { logInAs } from "./helpers";
 
 const campus = vi.hoisted(() => ({
   startOpen: vi.fn(),
-  view: Object.fromEntries(["setFloor", "setDark", "setMotion", "setCovered", "setRoof", "playOpening", "focus", "deliverTo", "zoom", "turn", "reset", "destroy"]
+  view: Object.fromEntries(["setFloor", "setDark", "setMotion", "setCovered", "setRoof", "playOpening", "standBefore", "stepBack", "deliverTo", "zoom", "turn", "reset", "destroy"]
     .map((name) => [name, vi.fn()])),
 }));
 vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-api")).mockedClient(importOriginal));
@@ -42,6 +42,18 @@ it("plays the opening on every press of the menu entry and closes an open machin
   expect(screen.queryByTestId("machine-drawer")).toBeNull();
   await userEvent.click(screen.getByText("Menu entry"));
   expect(campus.view.playOpening).toHaveBeenCalledTimes(2);
+});
+
+it("walks up to a pressed machine and steps back when it is closed", async () => {
+  await openFloor("/");
+  await userEvent.click(screen.getAllByRole("button", { name: /LASER-01/ })[0]);
+  await screen.findByTestId("machine-drawer");
+  expect(campus.view.standBefore).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("button", { name: "Close roof" })).toBeNull();
+  campus.view.stepBack.mockClear();
+  await userEvent.click(screen.getByRole("button", { name: "Whole factory" }));
+  expect(screen.queryByTestId("machine-drawer")).toBeNull();
+  expect(campus.view.stepBack).toHaveBeenCalledOnce();
 });
 
 it("goes straight to the machine when a link names one", async () => {
