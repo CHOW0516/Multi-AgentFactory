@@ -8,7 +8,7 @@ from difflib import get_close_matches
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents.planning.options import NO_LEAD_TIME, NO_WORK_LEFT, OUT_OF_TIME, STEP_INTERRUPTED
+from app.agents.planning.options import NO_LEAD_TIME, NO_WORK_LEFT, OUT_OF_TIME
 from app.agents.planning.service import FAR_FUTURE, maintenance_windows
 from app.models import AuditLog, Machine, MaintenanceEvent, Order, OrderLine, Part, Routing, Shift
 from app.orchestrator.design import design_for_order, design_routes
@@ -53,12 +53,6 @@ async def no_plan_cause(session: AsyncSession, order: Order) -> NoPlanCause:
     planning = await last_planning(session, order.id)
     skipped = planning.get("skipped") or {}
     stopped_early = skipped.get("all")
-    if stopped_early == STEP_INTERRUPTED:
-        return NoPlanCause(
-            "A job of this order was stopped part-way, so the planner does not know how many pieces are left.",
-            "Do not re-plan yet: that would plan the full quantity again. Check with the factory floor how many "
-            "pieces are finished, and ask your admin to correct the order.",
-        )
     if stopped_early == NO_WORK_LEFT:
         return NoPlanCause(
             "All the machine work of this order has already started, so there is nothing left to move.",

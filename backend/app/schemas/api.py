@@ -596,6 +596,12 @@ class QuotationComparison(ApiModel):
     matches: bool
 
 
+class DuplicateOrder(ApiModel):
+    id: uuid.UUID
+    order_number: str
+    status: str
+
+
 class ApprovalPack(ApprovalSummary):
     actions: list["ActionOut"] = Field(default_factory=list)
     document_url: str | None
@@ -606,6 +612,7 @@ class ApprovalPack(ApprovalSummary):
     gantt_slots: list[ScheduleSlotOut]
     customer_message: CustomerMessageOut | None
     what_changed: list[str] | None
+    duplicate_orders: list[DuplicateOrder]  # same customer, PO number and PO revision
 
 
 class ApprovalDecisionIn(BaseModel):

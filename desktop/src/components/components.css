@@ -638,6 +638,10 @@ button.gantt-bar { cursor: pointer; }
   z-index: 5;
 }
 .decision-bar .spacer { flex: 1; }
+.decision-bar:has(.duplicate-warning) { flex-wrap: wrap; }
+.decision-bar .duplicate-warning { flex: 1 1 360px; margin: 0; padding: var(--space-2) var(--space-3); font-size: var(--text-footnote); }
+.decision-bar .duplicate-warning ~ .spacer { display: none; }
+@media (max-width: 760px) { .decision-bar .duplicate-warning { margin-right: -88px; } } /* full width above the buttons */
 .mismatch { color: var(--color-danger); font-weight: var(--weight-semibold); }
 
 /* Charts (CVD-safe series palette) */

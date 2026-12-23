@@ -13,14 +13,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.maintenance.repair import expected_end, typical_repair_hours
 from app.agents.material.service import UNKNOWN_READY_DATE, forecast, order_requirements, requirements
+from app.agents.monitoring import reported_output
 from app.agents.monitoring.performance import load_profiles
 from app.agents.planning.calendar import Window, calendar, overlaps
 from app.agents.planning.confidence import SimJob, as_dict, confidence_for, promise_date
 from app.agents.planning.options import (
     HOUR,
     OUT_OF_TIME,
-    STEP_INTERRUPTED,
     Candidate,
+    InterruptedJob,
     Scenario,
     propose,
     slot_snapshot,
@@ -116,6 +117,47 @@ async def maintenance_windows(
     return dict(blocks)
 
 
+async def interrupted_jobs(
+    session: AsyncSession, order_id: UUID, machines: list[Machine], stops: dict[UUID, list[Window]], now: datetime
+) -> list[InterruptedJob]:
+    """Started, unfinished jobs of this order that a machine stop cuts off.
+
+    Either the stop still covers part of the planned time, or a breakdown did and the planned time is over.
+    """
+    codes = {machine.id: machine.code for machine in machines}
+    started = await session.scalars(
+        select(ScheduleSlot)
+        .where(
+            ScheduleSlot.order_id == order_id,
+            ScheduleSlot.status == "locked",
+            ScheduleSlot.start_at <= now,
+            ScheduleSlot.quantity > 0,
+        )
+        .order_by(ScheduleSlot.start_at, ScheduleSlot.id)
+    )
+    found = []
+    for slot in started:
+        finished = await reported_output(session, slot)
+        if finished is not None and finished >= slot.quantity:
+            continue
+        if slot.end_at > now:
+            stopped = any(overlaps((now, slot.end_at), window) for window in stops.get(slot.machine_id, []))
+        else:
+            stopped = await session.scalar(
+                select(MaintenanceEvent.id)
+                .where(
+                    MaintenanceEvent.machine_id == slot.machine_id,
+                    MaintenanceEvent.maintenance_type == "breakdown",
+                    MaintenanceEvent.start_at < slot.end_at,
+                    or_(MaintenanceEvent.end_at.is_(None), MaintenanceEvent.end_at > slot.start_at),
+                )
+                .limit(1)
+            ) is not None
+        if stopped:
+            found.append(InterruptedJob(slot, codes[slot.machine_id], finished))
+    return found
+
+
 async def load_scenario(
     session: AsyncSession,
     items: list[tuple[UUID, Decimal]],
@@ -155,7 +197,7 @@ async def load_scenario(
             )
         )
     )
-    replaces, remaining, blocked_reason, late_until = [], None, None, None
+    replaces, remaining, interrupted, late_until = [], None, [], None
     if order and outage and outage.late_order_id == order.id:
         # This order's running job is late: its next steps cannot start before that job ends.
         late_until = outage.unavailable_to
@@ -177,18 +219,11 @@ async def load_scenario(
                 .limit(1)
             )
             if history is not None or order.status == "IN_PRODUCTION":
-                remaining = replaces
-                if outage and any(
-                    slot.order_id == order.id
-                    and slot.machine_id == outage.machine_id
-                    and slot.start_at <= actual_now
-                    and overlaps(
-                        (slot.start_at, slot.end_at),
-                        (outage.unavailable_from, outage.unavailable_to or FAR_FUTURE),
-                    )
-                    for slot in locked
-                ):
-                    blocked_reason = STEP_INTERRUPTED
+                if late_until is None:  # a late job is still running, so nothing of it is planned again
+                    interrupted = await interrupted_jobs(session, order.id, machines, maintenance, actual_now)
+                interrupted_ids = {job.slot.id for job in interrupted}
+                locked = [slot for slot in locked if slot.id not in interrupted_ids]
+                remaining = [*(job.rest() for job in interrupted), *replaces]
     other_ids = {slot.order_id for slot in locked}
     other_orders = {
         row.id: row for row in await session.scalars(select(Order).where(Order.id.in_(other_ids)))
@@ -216,7 +251,7 @@ async def load_scenario(
         orders=other_orders,
         replaces=replaces,
         remaining=remaining,
-        blocked_reason=blocked_reason,
+        interrupted=interrupted,
         target=order,
         late_until=late_until,
         performance_profiles=profiles,
@@ -242,6 +277,7 @@ def explanation_parts(
     margin: Decimal,
     missing_costs: list[str],
     reasons: dict[str, str],
+    interrupted: list[InterruptedJob],
 ) -> tuple[str, str]:
     """The delivery sentence and the computed details that follow the option sentence."""
     ready = f"The full order can ship by {candidate.finish_date:%d %B %Y}."
@@ -250,7 +286,7 @@ def explanation_parts(
             f"The first {candidate.first_quantity.normalize():f} units can ship by "
             f"{candidate.first_finish:%d %B %Y} and the rest by {candidate.finish_date:%d %B %Y}."
         )
-    detail = []
+    detail = [job.sentence() for job in interrupted]
     if candidate.overtime_seconds:
         detail.append(
             f"Overtime is {candidate.overtime_seconds / HOUR:.2f} hours, costing "
@@ -287,9 +323,10 @@ OPTION_SENTENCES = {
 
 
 def explanation_text(
-    candidate: Candidate, margin: Decimal, missing_costs: list[str], reasons: dict[str, str]
+    candidate: Candidate, margin: Decimal, missing_costs: list[str], reasons: dict[str, str],
+    interrupted: list[InterruptedJob],
 ) -> str:
-    ready, tail = explanation_parts(candidate, margin, missing_costs, reasons)
+    ready, tail = explanation_parts(candidate, margin, missing_costs, reasons, interrupted)
     sentence = OPTION_SENTENCES.get(candidate.kind)
     return ready + (" " + sentence if sentence else "") + tail
 
@@ -384,7 +421,7 @@ async def plan_order(
             is_recommended=candidate.recommended,
             status="proposed",
         )
-        option.explanation = explanation_text(candidate, margin, missing_costs, reasons)
+        option.explanation = explanation_text(candidate, margin, missing_costs, reasons, scenario.interrupted)
         session.add(option)
         await session.flush()
         displaced = {
@@ -430,6 +467,9 @@ async def plan_order(
             "skipped": reasons,
             "material_prices": {str(m.id): str(m.unit_cost) if m.unit_cost is not None else None for m in materials},
             "replaced_slots": [slot_snapshot(slot) for slot in scenario.replaces],
+            "interrupted_slots": [
+                slot_snapshot(job.slot) | {"finished": job.finished or 0} for job in scenario.interrupted
+            ],
         },
     )
     return result
@@ -471,9 +511,10 @@ async def validate_plan(
     order_id: UUID,
     option: PlanOption,
     slots: list[ScheduleSlot],
-) -> tuple[list[str], list[ScheduleSlot]]:
+) -> tuple[list[str], list[ScheduleSlot], dict[UUID, int]]:
+    """What changed since the plan was made, the slots it replaces, and the finished pieces per interrupted slot."""
     if option.status != "proposed" or not slots or any(slot.status != "tentative" for slot in slots):
-        return ["The selected plan has no active tentative schedule."], []
+        return ["The selected plan has no active tentative schedule."], [], {}
     now = datetime.now(UTC)
     changes = []
     if any(slot.start_at < now for slot in slots):
@@ -507,7 +548,9 @@ async def validate_plan(
         )
         .limit(1)
     )
+    interrupted = {}
     if audit is not None:
+        interrupted = {UUID(row["id"]): row for row in audit.after.get("interrupted_slots", [])}
         saved.update({UUID(row["id"]): row for row in audit.after.get("replaced_slots", [])})
         prices = audit.after.get("material_prices")
         if prices:
@@ -529,8 +572,12 @@ async def validate_plan(
             changes.append(f"Schedule slot {slot_id} changed before it could be replaced.")
     if any(slot.order_id == order_id and slot.start_at > now and slot.id not in saved for slot in locked):
         changes.append("This order acquired new locked work after this plan was prepared.")
+    for slot_id, snapshot in interrupted.items():
+        found = await session.get(ScheduleSlot, slot_id)
+        if found is None or slot_snapshot(found) | {"finished": snapshot["finished"]} != snapshot:
+            changes.append(f"Schedule slot {slot_id} changed before it could be replaced.")
     replace = [slot for slot in locked if slot.id in saved]
-    replaced_ids = {slot.id for slot in replace}
+    replaced_ids = {slot.id for slot in replace} | set(interrupted)
     retained: dict[UUID, list[Window]] = defaultdict(list)
     for slot in locked:
         if slot.id not in replaced_ids:
@@ -550,7 +597,7 @@ async def validate_plan(
             changes.append(f"Machine {codes[slot.machine_id]} is unavailable during a proposed slot.")
         if any(overlaps(slot_window, window) for window in retained[slot.machine_id]):
             changes.append(f"Another order took a proposed slot on machine {codes[slot.machine_id]}.")
-    return list(dict.fromkeys(changes)), replace
+    return list(dict.fromkeys(changes)), replace, {key: row["finished"] for key, row in interrupted.items()}
 
 
 async def recheck_plan(session: AsyncSession, order_id: UUID, option_id: UUID) -> RecheckResult:
@@ -558,7 +605,7 @@ async def recheck_plan(session: AsyncSession, order_id: UUID, option_id: UUID) -
     if option is None or option.order_id != order_id:
         changes = ["The selected plan option was not found."]
     else:
-        changes, _ = await validate_plan(session, order_id, option, await option_slots(session, option_id))
+        changes, _, _ = await validate_plan(session, order_id, option, await option_slots(session, option_id))
     result = RecheckResult(valid=not changes, changes=changes)
     await write_audit(
         session,
@@ -596,11 +643,16 @@ async def lock_plan(
     if option.status == "chosen":
         return
     slots = await option_slots(session, option.id)
-    changes, replace = await validate_plan(session, order_id, option, slots)
+    changes, replace, interrupted = await validate_plan(session, order_id, option, slots)
     if changes:
         raise StalePlan(changes)
     for slot in replace:
         await session.delete(slot)
+    for slot_id, finished in interrupted.items():
+        # The new plan makes the rest, so the stopped job ends here with what it really made.
+        stopped = await session.get(ScheduleSlot, slot_id)
+        stopped.quantity = Decimal(finished)
+        stopped.end_at = min(stopped.end_at, datetime.now(UTC))
     for slot in slots:
         slot.status = "locked"
     await session.execute(

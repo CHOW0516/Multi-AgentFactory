@@ -44,7 +44,7 @@ async def test_unknown_customer_gives_a_readable_reason(catalog, fake_ai, db_ses
     order, _ = await field_check_order(fake_ai, db_session, extraction(customer="Nobody Ltd"))
 
     diagnosis = await read_tool("diagnose_order", {"order_id": str(order.id)}, order.id, users["sales"], None)
-    assert diagnosis["confirm_would_fail_because"][0].startswith("Customer name: Customer could not be matched (add")
+    assert diagnosis["confirm_would_fail_because"][0].startswith("Customer name: Customer could not be matched (press “Add as new customer”")
     assert any(problem.startswith("Confirm fields is blocked") for problem in diagnosis["problems"])
     # The dry run must not change the order.
     await db_session.refresh(order)

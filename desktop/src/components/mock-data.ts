@@ -505,7 +505,7 @@ export const auditEntries: AuditEntryOut[] = Array.from({ length: 40 }, (_unused
   };
 });
 
-export const shifts: ShiftOut[] = [1, 2, 3, 4, 5].flatMap((weekday) => [
+export const shifts: ShiftOut[] = [0, 1, 2, 3, 4].flatMap((weekday) => [
   { id: id("t0000001", weekday * 2), name: "Day", weekday, start_time: "08:00", end_time: "17:00" },
   { id: id("t0000001", weekday * 2 + 1), name: "Evening", weekday, start_time: "17:00", end_time: "23:00" },
 ]);

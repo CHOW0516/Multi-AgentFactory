@@ -163,8 +163,8 @@ async def field_check_guide(session: AsyncSession, order: Order) -> Guide:
             ))
         elif name == "customer_name" and reason == "Customer could not be matched":
             steps.append(Step(
-                path, f"Customer “{values.get(name) or ''}” is not in the system. Type the customer's code or exact "
-                      "name as it is in Master data.", f"field:{name}",
+                path, f"Customer “{values.get(name) or ''}” is not in the system. If it is a new customer, press "
+                      "“Add as new customer”. If not, type the customer's code or exact name.", f"field:{name}",
             ))
         else:
             hint = BLOCKING_HINTS.get(reason)

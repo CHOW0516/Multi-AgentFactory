@@ -11,6 +11,7 @@ from sqlalchemy import func, or_, select, text
 from app.agents.material.service import ZERO, balances
 from app.agents.monitoring import apply_reading
 from app.agents.order.events import flush_events
+from app.agents.order.extraction import active_duplicates
 from app.agents.planning.service import serialize_writes
 from app.api.add_part import apply_add_part, preview_add_part
 from app.api.approvals import allowed as approval_allowed
@@ -499,6 +500,7 @@ async def preview_approve_plan(session, user, order, option_type):
         "finish_date": option.finish_date.isoformat(),
         "due_date": order.due_date.isoformat() if order.due_date else None,
         "overtime_hours": str(option.overtime_hours),
+        "duplicate_orders": [other.order_number for other in await active_duplicates(session, order)],
         "other_options": [
             {"option_type": choice.option_type, "finish_date": choice.finish_date.isoformat()}
             for choice in options

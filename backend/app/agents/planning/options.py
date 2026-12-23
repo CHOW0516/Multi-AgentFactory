@@ -1,11 +1,11 @@
 """Construct, compare, and explain feasible schedules before persistence."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from time import monotonic
-from uuid import UUID
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from app.agents.planning.calendar import DAY, Window, calendar, utc
@@ -17,8 +17,36 @@ HOUR = Decimal(3600)
 # Reasons for having no plan. orchestrator/no_plan.py turns them into a cause and a fix for people.
 NO_LEAD_TIME = "a material shortage has no supplier lead time"
 NO_WORK_LEFT = "no unstarted locked work remains to reschedule"
-STEP_INTERRUPTED = "an interrupted operation requires a production count before replanning"
 OUT_OF_TIME = "the solver reached its time limit"
+
+
+@dataclass
+class InterruptedJob:
+    """A started job of the target order that its machine cannot finish as planned."""
+
+    slot: ScheduleSlot
+    machine_code: str
+    finished: int | None  # pieces made so far, None when nobody reported a count
+
+    def rest(self) -> ScheduleSlot:
+        """The unfinished pieces as work to plan again. Never saved."""
+        quantity = self.slot.quantity - (self.finished or 0)
+        planned_time = self.slot.end_at - self.slot.start_at
+        return ScheduleSlot(
+            id=uuid4(), order_id=self.slot.order_id, machine_id=self.slot.machine_id,
+            routing_step=self.slot.routing_step, quantity=quantity, status="locked",
+            start_at=self.slot.start_at,
+            end_at=self.slot.start_at + planned_time * float(quantity / self.slot.quantity),
+        )
+
+    def sentence(self) -> str:
+        total = f"{self.slot.quantity.normalize():f}"
+        if self.finished is None:
+            return (f"{self.machine_code} stopped during step {self.slot.routing_step} and no count was reported, "
+                    f"so this plan makes all {total} pieces of that job again.")
+        rest = f"{(self.slot.quantity - self.finished).normalize():f}"
+        return (f"{self.machine_code} stopped during step {self.slot.routing_step} with {self.finished} of {total} "
+                f"pieces finished, so this plan makes the other {rest}.")
 
 
 @dataclass
@@ -37,7 +65,7 @@ class Scenario:
     orders: dict[UUID, Order]
     replaces: list[ScheduleSlot]
     remaining: list[ScheduleSlot] | None = None
-    blocked_reason: str | None = None
+    interrupted: list["InterruptedJob"] = field(default_factory=list)
     target: Order | None = None
     late_until: datetime | None = None  # the target's running job is late and ends at this time
     performance_profiles: dict[tuple[UUID, UUID | None], object] | None = None
@@ -285,8 +313,6 @@ def propose(
 ) -> tuple[list[Candidate], dict[str, str]]:
     if scenario.ready_date == date.max:
         return [], {"all": NO_LEAD_TIME}
-    if scenario.blocked_reason:
-        return [], {"all": scenario.blocked_reason}
     if scenario.remaining == []:
         return [], {"all": NO_WORK_LEFT}
     if scenario.remaining is None and (not scenario.jobs or any(not job.steps for job in scenario.jobs)):

@@ -182,22 +182,18 @@ This step cannot be run again. Press Cancel order, then ask the customer to send
 The agents or Docker have probably stopped. Start them again (docker compose up -d) or ask your admin.	智能体或 Docker 可能已停止。请重新启动（docker compose up -d）或联系管理员。	Ejen atau Docker mungkin telah berhenti. Mulakan semula (docker compose up -d) atau hubungi admin anda.
 The order and its background workflow disagree. Ask Ping “why is this order stuck” or ask your admin.	订单与后台流程不一致。请问 Ping“此订单为什么卡住”，或联系管理员。	Pesanan dan aliran kerja latarnya tidak sepadan. Tanya Ping “kenapa pesanan ini tersekat” atau hubungi admin anda.
 Check the customer and revision for {part}. If this customer needs a new part, press “Ask Ping to do it”. Check the customer code and any copied steps before pressing Apply.	检查 {part} 的客户和版本。如果此客户需要新零件，请按“让 Ping 来做”。按“应用”之前，请检查客户代码和复制的工序。	Semak pelanggan dan semakan untuk {part}. Jika pelanggan ini memerlukan bahagian baharu, tekan “Minta Ping lakukannya”. Semak kod pelanggan dan langkah yang disalin sebelum menekan Guna.
-Customer “{name}” is not in the system. Type the customer's code or exact name as it is in Master data.	系统中没有客户“{name}”。请输入主数据中的客户代码或完整名称。	Pelanggan “{name}” tiada dalam sistem. Taip kod pelanggan atau nama tepat seperti dalam Data induk.
 Compare the highlighted fields with the PO, correct any that are wrong, then press Confirm fields.	将突出显示的字段与 PO 对照，改正错误，然后按“确认字段”。	Bandingkan medan yang diserlahkan dengan PO, betulkan yang salah, kemudian tekan Sahkan medan.
 Compare the highlighted fields with the PO and correct any that are wrong.	将突出显示的字段与 PO 对照，并改正错误。	Bandingkan medan yang diserlahkan dengan PO dan betulkan yang salah.
 When the steps above are done, press Confirm fields.	完成以上步骤后，按“确认字段”。	Apabila langkah di atas selesai, tekan Sahkan medan.
 Then press Confirm fields.	然后按“确认字段”。	Kemudian tekan Sahkan medan.
 Press Confirm fields.	按“确认字段”。	Tekan Sahkan medan.
 Fix: {hint}.	解决方法：{hint}。	Cara betulkan: {hint}.
-add the customer under Master data, or type its exact name or code	在主数据中添加客户，或输入其完整名称或代码	tambah pelanggan di bawah Data induk, atau taip nama atau kod yang tepat
 check the customer code and revision, then ask Ping to add the part for this customer if missing	检查客户代码和版本，如果缺少零件，请让 Ping 为此客户添加	semak kod pelanggan dan semakan, kemudian minta Ping tambah bahagian untuk pelanggan ini jika tiada
 type the date as YYYY-MM-DD	按 YYYY-MM-DD 格式输入日期	taip tarikh sebagai YYYY-MM-DD
 {machine} lost its PLC connection (the displayed status is the last known value, not a machine breakdown).	{machine} 的 PLC 连接已断开（显示的是最后已知状态，并非设备故障）。	{machine} terputus sambungan PLC (status yang dipaparkan ialah nilai terakhir diketahui, bukan kerosakan mesin).
 {machine} PLC heartbeat stopped advancing; the displayed status may be out of date (not a machine breakdown).	{machine} 的 PLC 信号已停止更新；显示的状态可能已过时（并非设备故障）。	Isyarat PLC {machine} berhenti dikemas kini; status yang dipaparkan mungkin lapuk (bukan kerosakan mesin).
 Last error: {error}.	最近的错误：{error}。	Ralat terakhir: {error}.
 Open Settings -> PLC and press Test connection (Probe) to check OpenPLC.	打开“设置”中的 PLC，按“测试连接”来检查 OpenPLC。	Buka Tetapan -> PLC dan tekan Uji sambungan untuk memeriksa OpenPLC.
-A job of this order was stopped part-way, so the planner does not know how many pieces are left.	此订单的一个作业中途停止，系统不知道还剩多少件。	Satu kerja pesanan ini berhenti separuh jalan, jadi perancang tidak tahu berapa keping yang tinggal.
-Do not re-plan yet: that would plan the full quantity again. Check with the factory floor how many pieces are finished, and ask your admin to correct the order.	先不要重新排程，否则会按全部数量重新计划。请向车间确认已完成多少件，并请管理员更正订单。	Jangan rancang semula lagi: itu akan merancang kuantiti penuh sekali lagi. Semak dengan lantai kilang berapa keping yang siap, dan minta admin anda membetulkan pesanan.
 All the machine work of this order has already started, so there is nothing left to move.	此订单的所有加工都已开始，没有可以移动的工作。	Semua kerja mesin pesanan ini telah bermula, jadi tiada apa lagi yang boleh dialihkan.
 Do not re-plan: that would plan the full quantity again. Check with the factory floor whether the running job can finish, and ask your admin to correct the order.	不要重新排程，否则会按全部数量重新计划。请向车间确认正在进行的作业能否完成，并请管理员更正订单。	Jangan rancang semula: itu akan merancang kuantiti penuh sekali lagi. Semak dengan lantai kilang sama ada kerja yang berjalan boleh siap, dan minta admin anda membetulkan pesanan.
 Part {parts} has no machine steps, so the planner does not know how to make it.	零件 {parts} 没有加工工序，系统不知道如何生产。	Bahagian {parts} tiada langkah mesin, jadi perancang tidak tahu cara membuatnya.
@@ -2317,3 +2313,16 @@ Building the line from the order…	正在根据订单生成产线…	Membina ba
 Could not build the line from the order:	无法根据订单生成产线：	Tidak dapat membina barisan daripada pesanan:
 This order has no known part yet.	此订单还没有已识别的零件。	Pesanan ini belum ada bahagian yang dikenali.
 This part has no machine steps yet.	此零件还没有机器工序。	Bahagian ini belum ada langkah mesin.
+Customer “{name}” is not in the system. If it is a new customer, press “Add as new customer”. If not, type the customer's code or exact name.	系统中没有客户“{name}”。如果是新客户，请按“添加为新客户”。如果不是，请输入客户代码或完整名称。	Pelanggan “{name}” tiada dalam sistem. Jika pelanggan baharu, tekan “Tambah sebagai pelanggan baharu”. Jika tidak, taip kod atau nama tepat pelanggan.
+press “Add as new customer”, or type its exact name or code	按“添加为新客户”，或输入其完整名称或代码	tekan “Tambah sebagai pelanggan baharu”, atau taip nama atau kod yang tepat
+Add as new customer	添加为新客户	Tambah sebagai pelanggan baharu
+“{name}” is not a customer yet. Check the spelling first.	“{name}”还不是客户。请先检查拼写。	“{name}” belum menjadi pelanggan. Semak ejaan dahulu.
+{name} was added as customer {code}. Now confirm the fields.	{name} 已添加为客户 {code}。现在请确认字段。	{name} telah ditambah sebagai pelanggan {code}. Sekarang sahkan medan.
+{name} is already a customer. Type its customer code instead.	{name} 已经是客户。请改为输入其客户代码。	{name} sudah menjadi pelanggan. Taip kod pelanggannya.
+{machine} stopped during step {step} with {finished} of {total} pieces finished, so this plan makes the other {rest}.	{machine} 在工序 {step} 中停机，{total} 件中已完成 {finished} 件，因此此计划只生产其余 {rest} 件。	{machine} berhenti semasa langkah {step} dengan {finished} daripada {total} keping siap, jadi pelan ini membuat baki {rest} keping.
+{machine} stopped during step {step} and no count was reported, so this plan makes all {total} pieces of that job again.	{machine} 在工序 {step} 中停机，且没有上报产量，因此此计划会重新生产该作业的全部 {total} 件。	{machine} berhenti semasa langkah {step} dan tiada kiraan dilaporkan, jadi pelan ini membuat semula semua {total} keping kerja itu.
+Report the output first if some pieces are finished. The new plan then makes only the rest.	如果已完成部分零件，请先上报产量，这样新计划只会生产其余部分。	Laporkan output dahulu jika ada keping yang sudah siap. Pelan baharu kemudian hanya membuat bakinya.
+This PO may be a duplicate	此采购订单可能重复	PO ini mungkin pendua
+Same customer, PO number and revision as:	与以下订单的客户、PO 编号和版本相同：	Pelanggan, nombor PO dan semakan sama dengan:
+Check that order first. If this PO was sent twice, cancel this order instead of approving it.	请先检查该订单。如果此 PO 被重复发送，请取消此订单，不要批准。	Semak pesanan itu dahulu. Jika PO ini dihantar dua kali, batalkan pesanan ini dan jangan luluskannya.
+Possible duplicate: {orders} has the same customer and PO number.	可能重复：{orders} 的客户和 PO 编号相同。	Mungkin pendua: {orders} mempunyai pelanggan dan nombor PO yang sama.

@@ -127,3 +127,33 @@ async def test_confirm_adds_no_customer_when_the_order_already_has_one(catalog, 
     )
     await db_session.refresh(row)
     assert "linked to LOUIS (Louis Precision) but the PO names ACME" in row.check_reason
+
+
+async def test_sales_adds_the_customer_of_an_uploaded_po(catalog, fake_ai, db_session, client, auth_headers):
+    order, _, _ = await read_po(fake_ai, db_session, extraction(customer="Walk In Ltd"))
+    order.status = "NEEDS_FIELD_CHECK"
+    order_id = order.id
+    await db_session.commit()
+    path = f"/api/orders/{order_id}/new-customer"
+    confirm = f"/api/orders/{order_id}/fields/confirm"
+    blocked = await client.post(confirm, headers=auth_headers("sales"))
+    assert blocked.status_code == 422 and "Add as new customer" in blocked.json()["detail"]
+
+    assert (await client.post(path, headers=auth_headers("store"), json={"name": "Walk In Ltd"})).status_code == 403
+    assert (await client.post(path, headers=auth_headers("sales"), json={"name": "  "})).status_code == 422
+    added = await client.post(path, headers=auth_headers("sales"), json={"name": " Walk In Ltd "})
+    assert added.status_code == 201, added.text
+    assert (added.json()["name"], added.json()["code"]) == ("Walk In Ltd", "WALKINLTD")
+    for name in ("walk in ltd", "WALKINLTD", "ACME"):  # never a second customer for the same name or code
+        assert (await client.post(path, headers=auth_headers("sales"), json={"name": name})).status_code == 409
+
+    # The customer no longer blocks. The part of this new customer is still missing.
+    still = await client.post(confirm, headers=auth_headers("sales"))
+    assert still.status_code == 422
+    assert "Customer name" not in still.json()["detail"] and "part number" in still.json()["detail"]
+
+
+async def test_no_customer_is_added_outside_the_field_check(catalog, make_order, client, auth_headers):
+    order = await make_order(status="PLANNED")
+    answer = await client.post(f"/api/orders/{order.id}/new-customer", headers=auth_headers("sales"), json={"name": "New Ltd"})
+    assert answer.status_code == 409

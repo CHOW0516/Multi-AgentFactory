@@ -26,7 +26,17 @@ from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import session_scope
 from app.llm.client import LlmTruncated, LlmUnavailable, call_ai, document_block, image_block
-from app.models import AuditLog, Customer, ExtractedField, Order, OrderLine, Part, Quotation, SourceDocument
+from app.models import (
+    AuditLog,
+    Customer,
+    ExtractedField,
+    Order,
+    OrderLine,
+    Part,
+    Quotation,
+    SourceDocument,
+    User,
+)
 from app.orchestrator.chat_threads import lock_po_identity, po_identity, record_po
 from app.schemas.contracts import ExtractDocumentResult, QuotationMismatch
 
@@ -417,6 +427,21 @@ def new_customer_code(name: str, taken: set[str]) -> str:
     return code
 
 
+async def add_customer(
+    session: AsyncSession, name: str, *, source: str, actor: User | str = "order",
+    email: str | None = None, address: str | None = None,
+) -> Customer:
+    taken = set(await session.scalars(select(Customer.code)))
+    customer = Customer(code=new_customer_code(name, taken), name=name, email=email, address=address)
+    session.add(customer)
+    await session.flush()
+    await write_audit(
+        session, actor, "create", "customers", customer.id, None,
+        {"code": customer.code, "name": customer.name, "email": customer.email, "source": source},
+    )
+    return customer
+
+
 async def customer_from_sender(
     session: AsyncSession, document: SourceDocument, rows: list[ExtractedField], linked_customer_id: UUID | None = None
 ) -> None:
@@ -453,17 +478,9 @@ async def customer_from_sender(
     ):
         return  # the name fits several customers already: sales picks one
     else:
-        taken = set(await session.scalars(select(Customer.code)))
         delivery = next((item.value for item in rows if item.field_name == "delivery_address"), None)
-        customer = Customer(
-            code=new_customer_code(name, taken), name=name, email=address[:200],
-            address=(delivery or "").strip()[:500] or None,
-        )
-        session.add(customer)
-        await session.flush()
-        await write_audit(
-            session, "order", "create", "customers", customer.id, None,
-            {"code": customer.code, "name": customer.name, "email": customer.email, "source": "po_email"},
+        customer = await add_customer(
+            session, name, source="po_email", email=address[:200], address=(delivery or "").strip()[:500] or None,
         )
         note = f"New customer {customer.code} added from this email. Check the details in Master data"
     row.needs_check = True
@@ -539,7 +556,7 @@ class Reconciliation:
 
 
 BLOCKING_HINTS = {
-    "Customer could not be matched": "add the customer under Master data, or type its exact name or code",
+    "Customer could not be matched": "press “Add as new customer”, or type its exact name or code",
     "Part could not be uniquely matched": "check the customer code and revision, then ask Ping to add the part for this customer if missing",
     "An ISO delivery date is required": "type the date as YYYY-MM-DD",
 }
@@ -753,6 +770,23 @@ async def find_previous(session: AsyncSession, order: Order) -> PreviousOrder | 
     if previous.status in PROTECTED_FROM_REVISION:
         return PreviousOrder("protected_revision", previous)
     return PreviousOrder("revision", previous)
+
+
+async def active_duplicates(session: AsyncSession, order: Order) -> list[Order]:
+    """Other orders that are not cancelled and have the same customer, PO number and PO revision, oldest first."""
+    if order.customer_id is None or order.po_number is None:
+        return []
+    rows = await session.scalars(
+        select(Order)
+        .where(
+            Order.customer_id == order.customer_id,
+            func.lower(func.trim(Order.po_number)) == order.po_number.strip().lower(),
+            Order.id != order.id,
+            Order.status.not_in(IGNORED_PREVIOUS),
+        )
+        .order_by(Order.created_at, Order.id)
+    )
+    return [row for row in rows if same_revision(row.po_revision, order.po_revision)]
 
 
 async def link_previous(

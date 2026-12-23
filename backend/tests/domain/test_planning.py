@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 
 from app.agents.planning import service
 from app.agents.planning.options import propose
-from app.models import Holiday, Machine, MaintenanceEvent, PlanOption, ScheduleSlot, StockHold
+from app.models import Holiday, Machine, MachineEvent, MaintenanceEvent, PlanOption, ScheduleSlot, StockHold
 from app.schemas.contracts import ReplanForMachinePayload
 
 MONDAY = date(2027, 1, 4)
@@ -444,3 +444,98 @@ async def test_past_due_order_is_offered_a_sooner_finish(capacity, make_order, d
     assert proposed["delay"].finish_date == TUESDAY
     assert proposed["overtime"].finish_date == MONDAY  # a day sooner than the normal plan
     assert "The due date has already passed" in proposed["delay"].explanation
+
+
+async def stopped_job(db_session, order, machine, *, made=None, start=(4, 6), end=(4, 10), quantity=4):
+    """A job that runs on Monday from 06:00 to 10:00; the test clock says 07:00."""
+    day = date(2027, 1, start[0])
+    slot = ScheduleSlot(order_id=order.id, machine_id=machine.id, routing_step=1, quantity=Decimal(quantity),
+                        start_at=at(day, start[1]), end_at=at(day, end[1]), status="locked")
+    db_session.add(slot)
+    await db_session.flush()
+    if made is not None:
+        db_session.add(MachineEvent(id=uuid4(), machine_id=machine.id, order_id=order.id, event_type="count",
+                                    value=str(made), happened_at=slot.start_at + timedelta(minutes=30)))
+    await db_session.commit()
+    return slot
+
+
+@pytest.mark.parametrize("made, rest, sentence", [
+    (1, 3, "with 1 of 4 pieces finished, so this plan makes the other 3."),
+    (0, 4, "with 0 of 4 pieces finished, so this plan makes the other 4."),
+    (None, 4, "no count was reported, so this plan makes all 4 pieces of that job again."),
+])
+async def test_breakdown_during_a_running_job_plans_the_unfinished_pieces(
+    capacity, make_order, db_session, made, rest, sentence
+):
+    machine = await capacity()
+    order = await make_order(quantity=4, due_date=TUESDAY, status="IN_PRODUCTION")
+    running = await stopped_job(db_session, order, machine, made=made)
+    db_session.add(MaintenanceEvent(machine_id=machine.id, maintenance_type="breakdown",
+                                    start_at=at(MONDAY, 6), end_at=at(TUESDAY, 8)))
+    await db_session.commit()
+
+    report = await service.replan_for_machine(db_session, ReplanForMachinePayload(
+        machine_id=machine.id, unavailable_from=at(MONDAY, 6), unavailable_to=at(TUESDAY, 8)))
+    ids = report.plan_option_ids_by_order[str(order.id)]
+    option = await db_session.scalar(select(PlanOption).where(
+        PlanOption.id.in_(ids), PlanOption.is_recommended.is_(True)))
+    assert sentence in option.explanation
+    slots = await service.option_slots(db_session, option.id)
+    assert sum(slot.quantity for slot in slots) == rest
+    assert min(slot.start_at for slot in slots) == at(TUESDAY, 8)  # not before the repair
+    assert option.finish_date == TUESDAY
+
+    assert (await service.recheck_plan(db_session, order.id, option.id)).valid
+    await service.lock_plan(db_session, order.id, option.id)
+    await db_session.flush()
+    assert running.quantity == (made or 0) and running.end_at == at(MONDAY, 7)
+    locked = await db_session.scalars(select(ScheduleSlot).where(
+        ScheduleSlot.order_id == order.id, ScheduleSlot.status == "locked"))
+    assert sum(slot.quantity for slot in locked) == 4
+
+
+async def test_replan_after_a_breakdown_counts_the_job_whose_time_is_over(capacity, make_order, db_session):
+    machine = await capacity()
+    order = await make_order(quantity=4, due_date=TUESDAY, status="IN_PRODUCTION")
+    friday = date(2027, 1, 1)
+    await stopped_job(db_session, order, machine, made=1, start=(1, 8), end=(1, 12))
+    # Without a breakdown the job is only late: it is still running, so nothing is planned again.
+    assert not (await service.plan_order(db_session, order.id, MONDAY)).plan_option_ids
+
+    db_session.add(MaintenanceEvent(machine_id=machine.id, maintenance_type="breakdown",
+                                    start_at=at(friday, 9), end_at=at(friday, 23)))
+    await db_session.commit()
+    result = await service.plan_order(db_session, order.id, MONDAY)
+    slots = await service.option_slots(db_session, result.recommended_option_id)
+    assert sum(slot.quantity for slot in slots) == 3
+
+
+async def test_finished_job_is_not_planned_again_after_a_breakdown(capacity, make_order, db_session):
+    machine = await capacity()
+    order = await make_order(quantity=4, due_date=TUESDAY, status="IN_PRODUCTION")
+    await stopped_job(db_session, order, machine, made=4)
+    db_session.add(MaintenanceEvent(machine_id=machine.id, maintenance_type="breakdown",
+                                    start_at=at(MONDAY, 6), end_at=at(TUESDAY, 8)))
+    await db_session.commit()
+    assert not (await service.plan_order(db_session, order.id, MONDAY)).plan_option_ids
+
+
+async def test_later_step_waits_for_the_stopped_step(capacity, catalog, make_order, db_session):
+    machine = await capacity()
+    lathe = Machine(code="LATHE-01", name="Lathe", machine_type="lathe")
+    db_session.add(lathe)
+    order = await make_order(quantity=4, due_date=TUESDAY, status="IN_PRODUCTION")
+    await stopped_job(db_session, order, machine, made=1)
+    db_session.add_all([
+        ScheduleSlot(order_id=order.id, machine_id=lathe.id, routing_step=2, quantity=Decimal(4),
+                     start_at=at(MONDAY, 10), end_at=at(MONDAY, 11), status="locked"),
+        MaintenanceEvent(machine_id=machine.id, maintenance_type="breakdown",
+                         start_at=at(MONDAY, 6), end_at=at(TUESDAY, 8)),
+    ])
+    await db_session.commit()
+    result = await service.plan_order(db_session, order.id, MONDAY)
+    slots = await service.option_slots(db_session, result.recommended_option_id)
+    first = [slot for slot in slots if slot.routing_step == 1]
+    second = [slot for slot in slots if slot.routing_step == 2]
+    assert min(slot.start_at for slot in second) >= max(slot.end_at for slot in first)
