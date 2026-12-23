@@ -1,0 +1,38 @@
+/* Page changes (shell/page-travel.ts). "page" is a sidebar page, "opened" is the detail page in front of it. */
+:root { --travel: 460ms cubic-bezier(0.22, 0.9, 0.28, 1); }
+:root[data-travel] .ping-launcher-area { view-transition-name: ping; }
+::view-transition-group(page), ::view-transition-group(opened) { overflow: clip; animation-duration: 460ms; animation-timing-function: cubic-bezier(0.22, 0.9, 0.28, 1); }
+::view-transition-group(opened) { z-index: 1; border-radius: var(--radius); background: var(--color-bg); box-shadow: var(--shadow-float); }
+::view-transition-group(ping) { z-index: 2; }
+::view-transition-old(page), ::view-transition-new(page) { animation: var(--travel) both; mix-blend-mode: normal; }
+::view-transition-old(opened), ::view-transition-new(opened) { mix-blend-mode: normal; animation-duration: 220ms; }
+
+/* Another floor: this one sinks back, the next one slides over it from below or above. */
+:root:is([data-travel="down"], [data-travel="up"])::view-transition-new(page) { background: var(--color-bg); box-shadow: var(--shadow-float); }
+:root[data-travel="down"]::view-transition-old(page) { animation-name: floor-leave-up; }
+:root[data-travel="down"]::view-transition-new(page) { animation-name: floor-arrive-below; }
+:root[data-travel="up"]::view-transition-old(page) { animation-name: floor-leave-down; }
+:root[data-travel="up"]::view-transition-new(page) { animation-name: floor-arrive-above; }
+@keyframes floor-leave-up { to { opacity: 0; transform: perspective(1200px) translate3d(0, -90px, -260px) rotateX(9deg); } }
+@keyframes floor-leave-down { to { opacity: 0; transform: perspective(1200px) translate3d(0, 90px, -260px) rotateX(-9deg); } }
+@keyframes floor-arrive-below { from { opacity: 0; transform: perspective(1200px) translate3d(0, 260px, 60px) rotateX(-9deg); } 35% { opacity: 1; } }
+@keyframes floor-arrive-above { from { opacity: 0; transform: perspective(1200px) translate3d(0, -260px, 60px) rotateX(9deg); } 35% { opacity: 1; } }
+
+/* Into a detail page: the list falls back behind it. Out again: the list comes forward. */
+:root[data-travel="in"]::view-transition-old(page) { animation-name: list-falls-back; }
+:root[data-travel="out"]::view-transition-new(page) { animation-name: list-comes-forward; }
+@keyframes list-falls-back { to { opacity: 0.25; transform: perspective(1200px) translateZ(-160px); } }
+@keyframes list-comes-forward { from { opacity: 0.25; transform: perspective(1200px) translateZ(-160px); } }
+/* No row to grow from or shrink into, for example after a search. */
+:root[data-travel="in"]::view-transition-new(opened):only-child { animation: step-closer var(--travel) both; }
+:root[data-travel="out"]::view-transition-old(opened):only-child { animation: step-closer var(--travel) reverse both; }
+@keyframes step-closer { from { opacity: 0; transform: perspective(1200px) translateZ(-220px); } }
+
+/* A dialog comes out of the button that opened it (the place is set in shell/press-feedback.ts). */
+.overlay > .dialog, .cmd-overlay > .cmd-dialog { animation-name: come-from-press; }
+@keyframes come-from-press {
+  from { opacity: 0; transform: translate(calc(var(--press-x, 50vw) - 50vw), calc(var(--press-y, 50vh) - 50vh)) scale(0.2); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .overlay > .dialog, .cmd-overlay > .cmd-dialog { animation-name: scrim-in; }
+}

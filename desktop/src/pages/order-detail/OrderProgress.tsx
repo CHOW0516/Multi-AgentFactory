@@ -1,6 +1,6 @@
 import "./order-progress.css";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type {
@@ -208,6 +208,20 @@ export function OrderProgress({
   const [reasonText, setReasonText] = useState("");
   const tabRefs = useRef<Partial<Record<StageKey, HTMLButtonElement | null>>>({});
   const previousCurrentStage = useRef(progress.current_stage);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const shownStage = useRef(selected);
+
+  // The steps stand side by side: the next one turns in from the right, an earlier one from the left.
+  useLayoutEffect(() => {
+    if (shownStage.current === selected) return;
+    const order = progress.stages.map((stage) => stage.key);
+    const side = order.indexOf(selected) > order.indexOf(shownStage.current) ? 1 : -1;
+    shownStage.current = selected;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    panelRef.current?.animate?.(
+      [{ opacity: 0, transform: `perspective(1200px) translateX(${side * 70}px) rotateY(${side * 9}deg)` }, { opacity: 1, transform: "perspective(1200px)" }],
+      { duration: 420, easing: "cubic-bezier(0.22, 0.9, 0.28, 1)" });
+  }, [selected, progress.stages]);
 
   // Sync if URL ?stage= changes externally (e.g. redirect or notification click)
   useEffect(() => {
@@ -428,6 +442,7 @@ export function OrderProgress({
       </div>
 
       <div
+        ref={panelRef}
         role="tabpanel"
         id={`stage-panel-${inspected.key}`}
         aria-labelledby={`stage-tab-${inspected.key}`}
