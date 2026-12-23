@@ -69,7 +69,7 @@ export function UploadPoDrawer({ open, onClose }: { open: boolean; onClose: () =
       </label>
       {isElectron ? <button type="button" className="link-button" onClick={() => void pickWithDesktopDialog()}>{t("Open file dialog…")}</button> : null}
       {file ? <p>{t("Selected:")} <strong>{file.name}</strong></p> : null}
-      {error ? <p className="error-text" role="alert">{error}</p> : null}
+      {error ? <p className="error-text" role="alert">{t(error)}</p> : null}
       <div className="dialog-footer">
         <button type="button" className="button" onClick={onClose}>{t("Cancel")}</button>
         <button type="button" className="button button-primary" disabled={!file || upload.isPending}

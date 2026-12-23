@@ -7,6 +7,7 @@ import type { ActionOut, ApprovalDecisionIn, ApprovalPack, HuddleOut, MachineOut
 import { HuddleCard } from "../../components/AgentHuddle";
 import { useChatPanel } from "../../components/chat-store";
 import { formatDate, formatDateTime, formatNumber, nameLabel, timeSince } from "../../components/format";
+import { serverText } from "../../components/server-text";
 import { MaterialBars } from "../../components/MaterialBars";
 import { MiniGantt } from "../../components/MiniGantt";
 import { PlanComparison } from "../../components/PlanComparison";
@@ -16,6 +17,7 @@ import { Icon } from "../../shell/icons";
 import { OPTION_TITLES, packGantt, RecommendedPlanSummary } from "../approval-detail/ApprovalPackView";
 import { RejectDialog, type RejectReason } from "../approval-detail/RejectDialog";
 import { WhatIf } from "./WhatIf";
+import { nameText } from "../../i18n/names";
 
 export function SchedulePlanReview({
   approvalId,
@@ -111,7 +113,7 @@ export function SchedulePlanReview({
                       <tbody>
                         {pack.quotation_comparison.map((row) => (
                           <tr key={row.field}>
-                            <td>{row.field}</td>
+                            <td>{t(row.field)}</td>
                             <td className={row.matches ? undefined : "mismatch"}>{row.po_value ?? "—"}</td>
                             <td>
                               <span className="inline-icon">
@@ -134,7 +136,7 @@ export function SchedulePlanReview({
                   </h5>
                   {pack.material.data_warnings.map((warning) => (
                     <p key={warning} className="error-text inline-icon">
-                      <Icon name="warning" size={13} /><span>{warning}</span>
+                      <Icon name="warning" size={13} /><span>{serverText(warning)}</span>
                     </p>
                   ))}
                   <MaterialBars needs={pack.material.needs} />
@@ -155,7 +157,7 @@ export function SchedulePlanReview({
                     <tbody>
                       {pack.material.needs.map((need) => (
                         <tr key={need.material_id}>
-                          <td data-tooltip={need.material_name} className="mono">{need.material_code}</td>
+                          <td data-tooltip={nameText(need.material_name)} className="mono">{need.material_code}</td>
                           <td className="align-right">{formatNumber(need.needed)} {need.unit}</td>
                           <td className="align-right">{formatNumber(need.available)}</td>
                           <td className="align-right">{formatNumber(need.held)}</td>

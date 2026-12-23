@@ -265,7 +265,7 @@ export function AgentMap() {
   const activeTasks = Math.max(inProgress ?? 0, liveTasks);
 
   const visibleRoster = HIERARCHY_ORDER.filter((entry) =>
-    stationArt[entry.node].label.toLowerCase().includes(search.toLowerCase()));
+    `${stationArt[entry.node].label} ${t(stationArt[entry.node].label)}`.toLowerCase().includes(search.toLowerCase()));
 
   const previewNode = !selection ? hover : null;
   const previewStats = previewNode && previewNode !== "line_simulator"
@@ -306,7 +306,7 @@ export function AgentMap() {
     {previewNode && (
       <section
         className="agent-preview-card floor-panel"
-        aria-label={t("{name} preview", { name: stationArt[previewNode].label })}
+        aria-label={t("{name} preview", { name: t(stationArt[previewNode].label) })}
         data-testid="agent-preview-card"
         data-node={previewNode}
         onPointerEnter={cancelHoverClose}
@@ -314,16 +314,16 @@ export function AgentMap() {
       >
         <header className="agent-preview-head">
           <div>
-            <strong>{stationArt[previewNode].label}</strong>
+            <strong>{t(stationArt[previewNode].label)}</strong>
             {previewParentName ? (
-              <span className="badge">{t("Part of {group}", { group: previewParentName })}</span>
+              <span className="badge">{t("Part of {group}", { group: t(previewParentName) })}</span>
             ) : null}
           </div>
           <button type="button" className="icon-button" aria-label={t("Close details")} onClick={() => { cancelHoverClose(); setHover(null); }}>
             <Icon name="close" size={14} />
           </button>
         </header>
-        <p className="agent-preview-scope">{previewStats?.job_scope ?? t(FALLBACK_SCOPES[previewNode])}</p>
+        <p className="agent-preview-scope">{t(previewStats?.job_scope ?? FALLBACK_SCOPES[previewNode])}</p>
         {previewNode === "line_simulator" ? (
           <div className="agent-preview-tool-note">
             <p className="small muted">{t("Planning tool · no live queue or process")}</p>
@@ -358,7 +358,7 @@ export function AgentMap() {
       </div>
       <div className="floor-legend">
         {["task", "result", "event", "failed"].map((kind) =>
-          <span key={kind}><i className="p5-parcel-key" data-kind={kind} />{kind === "failed" ? t("Failed result") : kind[0].toUpperCase() + kind.slice(1)}</span>)}
+          <span key={kind}><i className="p5-parcel-key" data-kind={kind} />{kind === "failed" ? t("Failed result") : t(kind[0].toUpperCase() + kind.slice(1))}</span>)}
         <span><i className="agent-ownership-key" />{t("Ownership")}</span>
       </div>
     </div>
@@ -382,12 +382,12 @@ export function AgentMap() {
                 onPointerLeave={() => handleHover(null)}
               >
                 <span>
-                  <strong>{stationArt[name].label}</strong>
-                  {parent ? <small>{t("Part of {group}", { group: parent })}</small> : null}
+                  <strong>{t(stationArt[name].label)}</strong>
+                  {parent ? <small>{t("Part of {group}", { group: t(parent) })}</small> : null}
                   {name === "line_simulator" ? (
                     <small>{t("Planning tool · no live queue or process")}</small>
                   ) : (
-                    <small>{currentActivity(recent, name) ?? `${stats?.in_progress ?? 0} in progress · ${stats?.queue_depth ?? 0} queued`}</small>
+                    <small>{currentActivity(recent, name) ?? t("{active} in progress · {queued} queued", { active: stats?.in_progress ?? 0, queued: stats?.queue_depth ?? 0 })}</small>
                   )}
                 </span>
                 <Icon name="chevron-right" size={14} />

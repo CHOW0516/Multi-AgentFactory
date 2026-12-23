@@ -21,6 +21,7 @@ import { PreferencesTab, TeamApprovalsTab } from "./AccountSettings";
 import { PermissionsTab } from "./PermissionsTab";
 import { MailboxTab } from "./MailboxTab";
 import { PlcTab } from "./PlcTab";
+import { nameText } from "../../i18n/names";
 
 type Tab = "preferences" | "approvals" | "factory" | "users" | "permissions" | "machines" | "plc" | "calendar" | "thresholds" | "energy" | "demo" | "mailbox";
 const ALL_TABS = new Set<Tab>(["preferences", "approvals", "factory", "users", "permissions", "machines", "plc", "calendar", "thresholds", "energy", "demo", "mailbox"]);
@@ -141,7 +142,7 @@ function UsersTab() {
       <Select aria-label={t("Role of {user}", { user: user.name })} className="inline-input" value={user.role}
         onChange={(event) => updateUser.mutate({ userId: user.id, change: { role: event.target.value as AssignableRole } })}>
         {user.role === "qc" && <option value="qc" disabled>{t("qc (retired)")}</option>}
-        {ROLES.map((role) => <option key={role} value={role}>{role}</option>)}
+        {ROLES.map((role) => <option key={role} value={role}>{nameLabel(role)}</option>)}
       </Select>
     ) },
     { key: "backup", header: "Backup approver", render: (user) => (user.role === "manager" ? (
@@ -168,11 +169,11 @@ function UsersTab() {
           <div className="field"><label htmlFor="user-name">{t("Name")}</label><input id="user-name" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></div>
           <div className="field"><label htmlFor="user-email">{t("Email")}</label><input id="user-email" type="email" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} /></div>
           <div className="field"><label htmlFor="user-role">{t("Role")}</label>
-            <Select id="user-role" value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value as AssignableRole })}>{ROLES.map((role) => <option key={role}>{role}</option>)}</Select></div>
+            <Select id="user-role" value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value as AssignableRole })}>{ROLES.map((role) => <option key={role} value={role}>{nameLabel(role)}</option>)}</Select></div>
         </div>
         <div className="field" style={{ maxWidth: 320 }}><label htmlFor="user-password">{t("First password")}</label>
           <input id="user-password" type="password" autoComplete="new-password" value={draft.password} onChange={(event) => setDraft({ ...draft, password: event.target.value })} /></div>
-        {problem ? <p className="error-text" role="alert">{problem}</p> : null}
+        {problem ? <p className="error-text" role="alert">{t(problem)}</p> : null}
         {createUser.isError ? <p className="error-text" role="alert">{createUser.error.message}</p> : null}
         <button type="submit" className="button button-primary" disabled={createUser.isPending}>{t("Add user")}</button>
       </form>
@@ -185,8 +186,8 @@ function MachinesTab() {
   const machinesQuery = useQuery({ queryKey: ["machines"], queryFn: () => apiFetch<MachineOut[]>("/machines") });
   const columns: Column<MachineOut>[] = [
     { key: "code", header: "Code", render: (machine) => <strong>{machine.code}</strong>, sortValue: (machine) => machine.code },
-    { key: "name", header: "Name", render: (machine) => machine.name },
-    { key: "type", header: "Type", render: (machine) => machine.machine_type },
+    { key: "name", header: "Name", render: (machine) => nameText(machine.name) },
+    { key: "type", header: "Type", render: (machine) => nameLabel(machine.machine_type) },
     { key: "status", header: "Status", render: (machine) => <MachineStatusBadge status={machine.status} /> },
     { key: "power", header: "Power use (kW)", render: (machine) => <MachinePowerForm machine={machine} /> },
   ];

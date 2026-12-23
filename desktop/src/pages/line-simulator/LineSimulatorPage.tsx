@@ -100,7 +100,7 @@ export function LineSimulatorPage() {
   /** Ask before throwing away unsaved changes. */
   function guardUnsaved(run: () => void) {
     if (!dirty) { run(); return; }
-    setConfirm({ title: "Discard changes?", message: "This line has changes that are not saved.", confirmLabel: "Discard", danger: true, run });
+    setConfirm({ title: "Discard changes?", message: t("This line has changes that are not saved."), confirmLabel: "Discard", danger: true, run });
   }
 
   const save = useMutation({
@@ -114,7 +114,7 @@ export function LineSimulatorPage() {
       setLineId(saved.id);
       setName(saved.name);
       setDirty(false);
-      setMessage(`Saved "${saved.name}".`);
+      setMessage(t("Saved \"{name}\".", { name: saved.name }));
       void queryClient.invalidateQueries({ queryKey: ["sim-lines"] });
     },
   });
@@ -123,7 +123,7 @@ export function LineSimulatorPage() {
     mutationFn: (id: string) => apiFetch<void>(`/sim-lines/${id}`, { method: "DELETE" }),
     onSuccess: () => {
       loadDesign(newDesign(), "New line", null);
-      setMessage("Line deleted.");
+      setMessage(t("Line deleted."));
       void queryClient.invalidateQueries({ queryKey: ["sim-lines"] });
     },
   });
@@ -199,7 +199,7 @@ export function LineSimulatorPage() {
     onSuccess: (machines) => {
       loadDesign(designFromMachines(machines), "My factory", null);
       setDirty(true);
-      setMessage(`Added ${machines.length} machines from your factory. Link them to build the line.`);
+      setMessage(t("Added {count} machines from your factory. Link them to build the line.", { count: machines.length }));
     },
   });
 
@@ -328,7 +328,7 @@ export function LineSimulatorPage() {
         {lineId ? <button type="button" className="button" disabled={save.isPending} onClick={() => save.mutate({ asNew: true })}>{t("Save as new")}</button> : null}
         {lineId ? (
           <button type="button" className="button" onClick={() => setConfirm({
-            title: "Delete line?", message: `"${name}" will be deleted for everyone.`, confirmLabel: "Delete", danger: true,
+            title: "Delete line?", message: t("\"{name}\" will be deleted for everyone.", { name }), confirmLabel: "Delete", danger: true,
             run: () => remove.mutate(lineId),
           })}>{t("Delete")}</button>
         ) : null}
@@ -345,7 +345,7 @@ export function LineSimulatorPage() {
           </>
         ) : null}
         <Select aria-label={t("Speed")} className="ls-select" value={speed} onChange={(event) => setSpeed(Number(event.target.value))}>
-          {SPEEDS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          {SPEEDS.map((option) => <option key={option.value} value={option.value}>{t(option.label)}</option>)}
         </Select>
         <span className="ls-clock mono" aria-live="off" data-testid="line-clock">{formatSimTime(clock)}</span>
       </div>
@@ -383,7 +383,7 @@ export function LineSimulatorPage() {
               onDragStart={(event) => { event.dataTransfer.setData("application/x-line-block", item); event.dataTransfer.effectAllowed = "copy"; }}
               onClick={() => addBlock(item)}>
               <span className={`ls-palette-mark ls-palette-${item === "source" || item === "sink" ? item : "machine"}`} aria-hidden="true" />
-              {paletteLabel(item)}
+              {t(paletteLabel(item))}
             </button>
           ))}
           <p className="small muted ls-legend">
@@ -419,11 +419,11 @@ export function LineSimulatorPage() {
         </aside>
       </div>
 
-      <Dialog open={confirm !== null} title={confirm?.title ?? ""} onClose={() => setConfirm(null)}
+      <Dialog open={confirm !== null} title={confirm ? t(confirm.title) : ""} onClose={() => setConfirm(null)}
         footer={<>
           <button type="button" className="button" onClick={() => setConfirm(null)}>{t("Cancel")}</button>
           <button type="button" className={`button ${confirm?.danger ? "button-danger" : "button-primary"}`}
-            onClick={() => { const action = confirm?.run; setConfirm(null); action?.(); }}>{confirm?.confirmLabel}</button>
+            onClick={() => { const action = confirm?.run; setConfirm(null); action?.(); }}>{confirm ? t(confirm.confirmLabel) : null}</button>
         </>}>
         <p>{confirm?.message}</p>
       </Dialog>

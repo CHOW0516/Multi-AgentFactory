@@ -6,6 +6,7 @@ import type { MaterialOut, MaterialSupplyOut, Page, PurchaseRequestOut, StockMov
 import { itemsOf } from "../../components/api-helpers";
 import { DataTable, type Column } from "../../components/DataTable";
 import { formatDateTime, formatNumber, timeSince } from "../../components/format";
+import { serverText } from "../../components/server-text";
 import { Money } from "../../components/Money";
 import { PageHeader } from "../../components/PageHeader";
 import { QueryState } from "../../components/QueryState";
@@ -16,6 +17,7 @@ import { OrderMoreForm, PurchaseTable, SupplySummary } from "../materials/Purcha
 import { MOVEMENT_LABELS } from "../materials/movement-rules";
 import { useText } from "../../i18n/locale";
 import { StockHistory } from "./StockHistory";
+import { nameText } from "../../i18n/names";
 
 export function MaterialDetailPage() {
   const t = useText();
@@ -36,7 +38,7 @@ export function MaterialDetailPage() {
 
   const columns: Column<StockMovementOut>[] = [
     { key: "when", header: "When", render: (movement) => formatDateTime(movement.created_at), sortValue: (movement) => movement.created_at },
-    { key: "type", header: "Type", render: (movement) => MOVEMENT_LABELS[movement.movement_type] ?? movement.movement_type },
+    { key: "type", header: "Type", render: (movement) => t(MOVEMENT_LABELS[movement.movement_type] ?? movement.movement_type) },
     { key: "quantity", header: "Quantity", align: "right", render: (movement) => (
       <span className={Number(movement.quantity) < 0 ? "mismatch" : undefined}>{Number(movement.quantity) > 0 ? "+" : ""}{formatNumber(movement.quantity, 0)}</span>
     ) },
@@ -48,8 +50,8 @@ export function MaterialDetailPage() {
     <QueryState query={materialQuery}>
       {(material) => (
         <div className="stack">
-          <PageHeader title={`${material.code}`} subtitle={material.name} />
-          {material.warnings.length > 0 ? <div className="banner banner-warning">{material.warnings.join(". ")}</div> : null}
+          <PageHeader title={`${material.code}`} subtitle={nameText(material.name)} />
+          {material.warnings.length > 0 ? <div className="banner banner-warning">{material.warnings.map(serverText).join(" ")}</div> : null}
           <div className="card compact material-shelf">
             <StockBar material={material} />
             <dl>

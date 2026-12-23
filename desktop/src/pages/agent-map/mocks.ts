@@ -4,13 +4,13 @@ import { demoAgents, demoInProgress, demoMessageLog, demoOrders } from "../../fi
 import { eventToMessage } from "./model";
 
 const scopes: Partial<Record<AgentName, string>> = {
-  orchestrator: "Coordinates orders, agent tasks, and manager approvals.",
-  order: "Reads purchase orders, validates the extracted fields, and drafts customer replies.",
-  material: "Checks material availability, manages stock holds, and raises purchase requests.",
-  planning: "Builds capacity-aware schedules and compares plan options.",
-  plc: "Reads machine signals from the PLC over Modbus TCP (read-only) and reports them to Monitoring.",
-  monitoring: "Follows shop status and escalates production changes.",
-  maintenance: "Records downtime and coordinates machine availability.",
+  orchestrator: "Coordinates order workflows, approvals and chat.",
+  order: "Extracts purchase orders and drafts customer replies.",
+  material: "Checks inventory, holds materials and prepares purchase requests.",
+  planning: "Schedules orders and explains options and their impact.",
+  plc: "Reads machine signals from the PLC over Modbus TCP (read-only) and reports them.",
+  monitoring: "Records machine data and detects delays.",
+  maintenance: "Publishes machine unavailability from maintenance windows.",
 };
 
 const parents: Partial<Record<AgentName, AgentName | null>> = {

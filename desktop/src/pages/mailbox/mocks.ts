@@ -62,3 +62,8 @@ registerMock("GET", "/mailbox/threads/:id", ({ params }) => {
     }] : [],
   };
 });
+
+registerMock("POST", "/mailbox/messages/:kind/:id/translation", ({ query }) => ({
+  text: query.get("language") === "ms" ? "(Terjemahan demo) Sila lihat PO kami yang dilampirkan." : "（演示译文）请查收附件中的采购订单。",
+  shortened: false, numbers_match: true,
+}));

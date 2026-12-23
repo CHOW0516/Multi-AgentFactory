@@ -10,6 +10,8 @@
 // - Breakdowns happen at random (seeded, so the same design gives the same result).
 // - Machines run 24 hours a day.
 
+import { translate } from "../../i18n/locale";
+
 export type BlockKind = "source" | "machine" | "sink";
 
 export interface LineBlock {
@@ -75,29 +77,29 @@ export function validateDesign(design: LineDesign): DesignProblem[] {
   const problems: DesignProblem[] = [];
   const sources = design.blocks.filter((block) => block.kind === "source");
   const sinks = design.blocks.filter((block) => block.kind === "sink");
-  if (sources.length !== 1) problems.push({ message: "Add exactly one Material in block." });
-  if (sinks.length === 0) problems.push({ message: "Add at least one Ship out block." });
+  if (sources.length !== 1) problems.push({ message: translate("Add exactly one Material in block.") });
+  if (sinks.length === 0) problems.push({ message: translate("Add at least one Ship out block.") });
 
   const outgoing = linksFrom(design);
   for (const block of design.blocks) {
     if (block.kind !== "sink" && (outgoing.get(block.id) ?? []).length === 0) {
-      problems.push({ message: `${block.name} has no outgoing link.`, blockId: block.id });
+      problems.push({ message: translate("{block} has no outgoing link.", { block: block.name }), blockId: block.id });
     }
     if (block.kind === "machine" && !(block.cycleSeconds > 0)) {
-      problems.push({ message: `${block.name} needs a cycle time above 0.`, blockId: block.id });
+      problems.push({ message: translate("{block} needs a cycle time above 0.", { block: block.name }), blockId: block.id });
     }
   }
-  if (hasLoop(design, outgoing)) problems.push({ message: "The line has a loop. Parts must always move forward." });
+  if (hasLoop(design, outgoing)) problems.push({ message: translate("The line has a loop. Parts must always move forward.") });
 
-  if (design.jobs.length === 0) problems.push({ message: "Add at least one job." });
+  if (design.jobs.length === 0) problems.push({ message: translate("Add at least one job.") });
   let totalParts = 0;
   for (const job of design.jobs) {
-    if (!Number.isInteger(job.quantity) || job.quantity < 1) problems.push({ message: `Job ${job.name} needs a quantity of 1 or more.` });
-    if (job.startHour < 0) problems.push({ message: `Job ${job.name} cannot start before hour 0.` });
+    if (!Number.isInteger(job.quantity) || job.quantity < 1) problems.push({ message: translate("Job {job} needs a quantity of 1 or more.", { job: job.name }) });
+    if (job.startHour < 0) problems.push({ message: translate("Job {job} cannot start before hour 0.", { job: job.name }) });
     totalParts += Math.max(0, job.quantity);
   }
   if (totalParts > MAX_TOTAL_PARTS) {
-    problems.push({ message: `Too many parts (${totalParts}). The limit is ${MAX_TOTAL_PARTS.toLocaleString()}.` });
+    problems.push({ message: translate("Too many parts ({count}). The limit is {limit}.", { count: totalParts, limit: MAX_TOTAL_PARTS.toLocaleString() }) });
   }
   return problems;
 }
@@ -489,7 +491,7 @@ export function formatSimTime(seconds: number): string {
   const inDay = seconds % SECONDS_PER_DAY;
   const hours = Math.floor(inDay / 3600);
   const minutes = Math.floor((inDay % 3600) / 60);
-  return `Day ${day}, ${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+  return translate("Day {day}, {time}", { day, time: `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}` });
 }
 
 /** "3d 4h 10m" style length of time. */

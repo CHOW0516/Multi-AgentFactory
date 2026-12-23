@@ -6,6 +6,7 @@ import type { OrderMaterialUse } from "../../api/types";
 import { QueryState } from "../../components/QueryState";
 import { useCan } from "../../components/roles";
 import { useText } from "../../i18n/locale";
+import { nameText } from "../../i18n/names";
 
 export function MaterialUsedTab() {
   const t = useText();
@@ -52,7 +53,7 @@ function OrderMaterials({ order }: { order: OrderMaterialUse }) {
         <tbody>
           {order.materials.map((material) => (
             <tr key={material.material_id}>
-              <td><strong className="mono">{material.material_code}</strong> {material.material_name}</td>
+              <td><strong className="mono">{material.material_code}</strong> {nameText(material.material_name)}</td>
               <td className="align-right">{Number(material.planned)} {material.unit}</td>
               <td className="align-right">
                 <input type="number" min="0" step="0.001" required disabled={!canEdit} style={{ width: 120 }}

@@ -47,7 +47,7 @@ export function TimePicker({ id, value, onChange, min, max, "aria-label": label,
   useEffect(() => {
     const field = input.current;
     if (!field) return;
-    field.setCustomValidity(draft && !valid(draft) ? "Enter a valid time in HH:mm format within the allowed range." : "");
+    field.setCustomValidity(draft && !valid(draft) ? t("Enter a valid time in HH:mm format within the allowed range.") : "");
     const form = field.form;
     const validate = (event: Event) => {
       if (!field.checkValidity()) { event.preventDefault(); event.stopPropagation(); field.reportValidity(); }

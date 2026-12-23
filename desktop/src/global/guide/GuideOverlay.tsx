@@ -9,6 +9,7 @@ import { usePreferences } from "../../i18n/preferences";
 import { pingHeight, pingWidth } from "../chat/ping-placement";
 import { findSpot, useGuide, type Gaze } from "./guide-store";
 import "./guide.css";
+import { serverText } from "../../components/server-text";
 
 const SPOT_PADDING = 6;
 const BUBBLE_WIDTH = 320;
@@ -153,7 +154,7 @@ export function GuideOverlay() {
         <button type="button" className="icon-button" aria-label={t("Close guide")} onClick={stop}><Icon name="close" size={16} /></button>
       </div>
       <span className="small muted">{t("Step {current} of {total}", { current: index + 1, total: guide.steps.length })}</span>
-      <p>{step.text}</p>
+      <p>{serverText(step.text)}</p>
       {step.target && !box && !searching ? <p className="small muted">{t("Ping can't see this spot on the page right now.")}</p> : null}
       <div className="guide-bubble-actions">
         {step.ping_prompt && mascotShown ? <button type="button" className="button button-small"

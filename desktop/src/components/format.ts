@@ -33,10 +33,10 @@ export function formatMoney(value: string | number | null | undefined, currency 
 /** "3 h", "2 d", "12 min" since the given time. */
 export function timeSince(value: string, now: Date = new Date()): string {
   const minutes = Math.max(0, Math.round((now.getTime() - new Date(value).getTime()) / 60000));
-  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 60) return translate("{count} min", { count: minutes });
   const hours = Math.round(minutes / 60);
-  if (hours < 48) return `${hours} h`;
-  return `${Math.round(hours / 24)} d`;
+  if (hours < 48) return translate("{count} h", { count: hours });
+  return translate("{count} d", { count: Math.round(hours / 24) });
 }
 
 /** "REPLY_DRAFTED" -> "Reply drafted" */

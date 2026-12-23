@@ -7,6 +7,7 @@ import { apiFetch } from "../../api/client";
 import { GlowSpots } from "../../global/guide/GlowSpots";
 import { useGuide, type OrderGuide } from "../../global/guide/guide-store";
 import { useText } from "../../i18n/locale";
+import { serverText } from "../../components/server-text";
 
 export function OrderGuideBanner({ orderId }: { orderId: string }) {
   const t = useText();
@@ -39,7 +40,7 @@ export function OrderGuideBanner({ orderId }: { orderId: string }) {
       role="alert" data-testid="order-guide-banner">
       <div className="guide-banner-text">
         <strong>{t("Ping: {problem}", { problem: t(guide.title) })}</strong>
-        <span>{guide.fix}</span>
+        <span>{serverText(guide.fix)}</span>
       </div>
       <div className="row">
         {pingStep?.ping_prompt ? <button type="button" className="button button-small"

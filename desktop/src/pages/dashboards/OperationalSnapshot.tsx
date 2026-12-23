@@ -10,6 +10,7 @@ import type {
 } from "../../api/types";
 import { itemsOf } from "../../components/api-helpers";
 import { addDays, formatDate, formatNumber, stateLabel, timeSince, todayIso } from "../../components/format";
+import { serverText } from "../../components/server-text";
 import { ErrorState, LoadingSkeleton, QueryState } from "../../components/QueryState";
 import { useCan } from "../../components/roles";
 import { DaysLeft } from "../../components/DaysLeft";
@@ -20,6 +21,7 @@ import { Icon } from "../../shell/icons";
 import { statusColor } from "../../theme/theme-store";
 import { sortApprovals } from "../approvals/ApprovalsPage";
 import { proposalLabels, type ActionProposal } from "../approvals/proposal-types";
+import { nameText } from "../../i18n/names";
 
 const CLOSED_ORDER_STATES = new Set<OrderState>(["COMPLETED", "CANCELLED", "REJECTED", "DECLINED"]);
 const INTAKE_ATTENTION_STATES = new Set<OrderState>([
@@ -135,7 +137,7 @@ function MachineAvailabilityCard() {
                         ) : (
                           <>
                             <span className={`badge ${statusTone}`}>{t(stateLabel(machine.status))}</span>
-                            <small>{machine.current_order_number ?? machine.name}</small>
+                            <small>{machine.current_order_number ?? nameText(machine.name)}</small>
                           </>
                         )}
                       </div>
@@ -327,7 +329,7 @@ function MaterialShortagesCard() {
               <span className="badge badge-warn">{t("Stale count")}</span>
               <span className="ops-row-main">
                 <strong className="mono">{mat.code}</strong>
-                <small>{mat.warnings[0]}</small>
+                <small>{serverText(mat.warnings[0])}</small>
               </span>
             </li>
           ))}

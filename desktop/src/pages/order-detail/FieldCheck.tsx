@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { ExtractedFieldOut, FieldCorrection } from "../../api/types";
 import { formatNumber, nameLabel } from "../../components/format";
 import { translate, useText } from "../../i18n/locale";
+import { serverText } from "../../components/server-text";
 
 const LOW_CONFIDENCE = 0.85;
 const FIELD_LABELS: Record<string, string> = {
@@ -58,7 +59,8 @@ export function FieldCheck({ orderId, fields, editable, saving, error, onConfirm
   return (
     <div>
       {editable && flaggedCount > 0 ? (
-        <div className="banner">{flaggedCount} {t("field")}{flaggedCount === 1 ? "" : "s"} {t("need a check. Compare with the PO and correct if needed.")}</div>
+        <div className="banner">{t(flaggedCount === 1 ? "1 field needs a check. Compare with the PO and correct if needed."
+          : "{count} fields need a check. Compare with the PO and correct if needed.", { count: flaggedCount })}</div>
       ) : null}
       <table className="field-table">
         <thead><tr><th>{t("Field")}</th><th>{t("Value")}</th><th>{t("Confidence")}</th></tr></thead>
@@ -70,7 +72,7 @@ export function FieldCheck({ orderId, fields, editable, saving, error, onConfirm
               <tr key={field.id} className={field.needs_check ? "flagged" : undefined} data-guide={`field:${field.field_name}`}>
                 <td>
                   {fieldLabel(field.field_name, t)}
-                  {field.check_reason ? <div className="corrected-note">{field.check_reason}</div> : null}
+                  {field.check_reason ? <div className="corrected-note">{serverText(field.check_reason)}</div> : null}
                   {editable && field.needs_check && OPTIONAL_FIELDS.has(field.field_name) ? (
                     <div className="corrected-note">{t("Optional. Leave empty if the PO has none.")}</div>
                   ) : null}

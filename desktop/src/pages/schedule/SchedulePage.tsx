@@ -14,6 +14,7 @@ import { bookingLabels, calendarDayFormatter, collectBookings, dayInZone, dayRan
 import { ScheduleCalendar } from "./ScheduleCalendar";
 import "./schedule.css";
 import { formatLocale, useText } from "../../i18n/locale";
+import { nameText } from "../../i18n/names";
 
 function useClock() {
   const [now, setNow] = useState(Date.now);
@@ -43,7 +44,7 @@ function BookingDetails({ selection, timeZone, onClose }: {
   return <Drawer open title={booking.title} onClose={onClose}>
     <span className="schedule-detail-status" data-tone={booking.tone}>{t(bookingLabels[booking.tone])}</span>
     <dl className="schedule-details">
-      <div><dt>{t("Machine")}</dt><dd>{machine.code} · {machine.name}</dd></div>
+      <div><dt>{t("Machine")}</dt><dd>{machine.code} · {nameText(machine.name)}</dd></div>
       <div><dt>{t("Starts")}</dt><dd>{dateTime.format(booking.start)}</dd></div>
       <div><dt>{t("Ends")}</dt><dd>{Number.isFinite(booking.end) ? dateTime.format(booking.end) : t("Ongoing")}</dd></div>
       {"slot" in booking && <>
@@ -140,7 +141,7 @@ export function SchedulePage() {
         </div>
       </div>
       <div className="schedule-legend" aria-label={t("Booking statuses")}>
-        {Object.entries(bookingLabels).map(([tone, label]) => <span key={tone} data-tone={tone}><i />{label}</span>)}
+        {Object.entries(bookingLabels).map(([tone, label]) => <span key={tone} data-tone={tone}><i />{t(label)}</span>)}
         {scheduleQuery.data ? (
           <span className="schedule-day-stats">
             <span className="badge">{daySummary.jobs} {t("jobs")}</span>

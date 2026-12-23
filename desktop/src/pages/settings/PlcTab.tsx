@@ -8,6 +8,7 @@ import { MachineStatusBadge } from "../../components/StatusBadge";
 import { formatDateTime } from "../../figures/figure-ui";
 import { useText } from "../../i18n/locale";
 import { floorKey } from "../factory-floor/model";
+import { nameText } from "../../i18n/names";
 
 const SOURCES: Array<{ value: "plc" | "simulator" | "manual"; label: string }> = [
   { value: "plc", label: "PLC" },
@@ -74,7 +75,7 @@ export function PlcTab() {
   const columns: Column<PlcAdminMachine>[] = [
     {
       key: "code", header: "Machine", sortValue: (m) => m.code,
-      render: (m) => <><strong>{m.code}</strong><div className="small muted">{m.name}</div></>,
+      render: (m) => <><strong>{m.code}</strong><div className="small muted">{nameText(m.name)}</div></>,
     },
     {
       key: "channel", header: "Channel", sortValue: (m) => m.channel ?? 99,
@@ -122,7 +123,9 @@ export function PlcTab() {
             <h2 className="section-title" style={{ marginBottom: 4 }}>{t("OpenPLC Modbus TCP connection")}</h2>
             {data ? (
               <p className="small muted" style={{ margin: 0 }}>
-                <code>{data.config.host}:{data.config.port}</code> · Unit {data.config.unit_id} · Poll {data.config.poll_seconds}s · Stale &gt; {data.config.heartbeat_seconds}s
+                <code>{data.config.host}:{data.config.port}</code> · {t("Unit {unit} · Poll {poll}s · Stale > {stale}s", {
+                  unit: data.config.unit_id, poll: data.config.poll_seconds, stale: data.config.heartbeat_seconds,
+                })}
                 {data.config.mapping_loaded
                   ? ` · ${t("Mapping loaded")}`
                   : ` · ${t("Mapping file not mounted in API")} (${data.config.mapping_file})`}
@@ -205,7 +208,7 @@ export function PlcTab() {
                         <td>{ch.status ?? "—"}</td>
                         <td>{ch.fault_code ? `#${ch.fault_code} ${ch.fault_label ?? ""}` : "—"}</td>
                         <td>{ch.power_kw !== null ? `${ch.power_kw.toFixed(2)} kW` : "—"}</td>
-                        <td>{ch.heartbeat !== null ? `${ch.heartbeat}${ch.heartbeat_advanced ? " ↑" : " (stuck)"}` : "—"}</td>
+                        <td>{ch.heartbeat !== null ? `${ch.heartbeat}${ch.heartbeat_advanced ? " ↑" : ` (${t("stuck")})`}` : "—"}</td>
                         <td>{ch.counter !== null ? ch.counter.toLocaleString() : "—"}</td>
                         <td>{ch.ok ? t("OK") : <span className="error-text">{ch.error ?? t("Failed")}</span>}</td>
                       </tr>

@@ -7,6 +7,7 @@ import { apiFetch } from "../../api/client";
 import type { CustomerOut, OrderState, OrderSummary, Page } from "../../api/types";
 import { DataTable, type Column } from "../../components/DataTable";
 import { formatDate } from "../../components/format";
+import { serverText } from "../../components/server-text";
 import { useListPlace, useUrlSearch } from "../../components/list-place";
 import { PageHeader } from "../../components/PageHeader";
 import { useChangedRows } from "../../components/use-changed-rows";
@@ -67,9 +68,9 @@ export function CompactStageCell({ order }: { order: OrderSummary }) {
   const primary = stage.current_stage
     ? t(STAGE_LABELS[stage.current_stage])
     : (stage.label ? t(stage.label) : stateText);
-  const secondaryLabel = stage.current_stage !== null && stage.label ? stage.label : null;
+  const secondaryLabel = stage.current_stage !== null && stage.label ? t(stage.label) : null;
   const finishedBadly = stage.current_stage === null && orderTone(order.status) === "problem";
-  const why = [secondaryLabel === primary ? null : secondaryLabel, stage.blocker].filter(Boolean).join(". ");
+  const why = [secondaryLabel === primary ? null : secondaryLabel, stage.blocker ? serverText(stage.blocker) : null].filter(Boolean).join(". ");
   return (
     <div className="orders-stage-cell" data-tooltip={why || undefined} data-stage-state={stage.state} data-testid={`order-stage-${order.id}`}>
       <span className="stage-state-pill">
@@ -78,7 +79,7 @@ export function CompactStageCell({ order }: { order: OrderSummary }) {
       </span>
       {finishedBadly ? null : <StageTrack stage={stage} />}
       {secondaryLabel ? <small className="orders-stage-label sr-only">{secondaryLabel}</small> : null}
-      {stage.blocker ? <small className="orders-stage-blocker sr-only">{stage.blocker}</small> : null}
+      {stage.blocker ? <small className="orders-stage-blocker sr-only">{serverText(stage.blocker)}</small> : null}
     </div>
   );
 }

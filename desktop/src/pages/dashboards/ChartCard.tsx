@@ -9,7 +9,7 @@ import type { ChartOut } from "../../api/types";
 import { fetchOrNull } from "../../components/api-helpers";
 import { formatNumber } from "../../components/format";
 import { ErrorState, LoadingSkeleton } from "../../components/QueryState";
-import { useText } from "../../i18n/locale";
+import { translate, useText } from "../../i18n/locale";
 
 export interface ChartDefinition { name: string; title: string; kind: "line" | "bar"; unit: string }
 
@@ -29,6 +29,11 @@ export function chartRows(chart: ChartOut): Record<string, string | number>[] {
   return [...rows.values()];
 }
 
+/** The server names a series in English, sometimes in lower case ("on time delivery"). */
+function seriesLabel(name: string): string {
+  return translate(name.charAt(0).toUpperCase() + name.slice(1));
+}
+
 function summarizeChart(definition: ChartDefinition, chart: ChartOut | null | undefined) {
   if (!chart?.series.length) return null;
   if (definition.name === "energy_daily") {
@@ -42,7 +47,7 @@ function summarizeChart(definition: ChartDefinition, chart: ChartOut | null | un
     const idlePct = total > 0 ? Math.round((idle / total) * 100) : 0;
     return {
       headline: `${formatNumber(total, 0)} kWh`,
-      badge: idlePct > 0 ? `${idlePct}% idle waste` : null,
+      badge: idlePct > 0 ? translate("{percent}% idle waste", { percent: idlePct }) : null,
       badgeClass: idlePct >= 10 ? "badge-problem" : "badge-warn",
     };
   }
@@ -52,7 +57,7 @@ function summarizeChart(definition: ChartDefinition, chart: ChartOut | null | un
   const avg = values.reduce((a, b) => a + b, 0) / values.length;
   return {
     headline: `${formatNumber(avg, definition.unit === "" ? 1 : 1)}${definition.unit ? ` ${definition.unit}` : ""}`,
-    badge: definition.name === "on_time_delivery" ? "Target 95%" : null,
+    badge: definition.name === "on_time_delivery" ? translate("Target 95%") : null,
     badgeClass: avg >= 95 ? "badge-ok" : "badge-warn",
   };
 }
@@ -64,7 +69,7 @@ function ChartTooltip({ active, payload, label, unit }: Partial<TooltipContentPr
       <div><strong>{label}</strong></div>
       {payload.map((entry) => (
         <div key={String(entry.dataKey)}>
-          <span className="swatch" style={{ background: entry.color }} />{entry.name}: {formatNumber(entry.value as number, 1)} {unit}
+          <span className="swatch" style={{ background: entry.color }} />{seriesLabel(String(entry.name))}: {formatNumber(entry.value as number, 1)} {unit}
         </div>
       ))}
     </div>
@@ -92,7 +97,7 @@ export function ChartCard({ definition, range }: { definition: ChartDefinition; 
           {summary ? (
             <div className="chart-header-meta">
               <span>{definition.name === "energy_daily" ? t("Total") : t("Avg")}: <strong>{summary.headline}</strong></span>
-              {summary.badge ? <span className={`badge ${summary.badgeClass}`}>{t(summary.badge)}</span> : null}
+              {summary.badge ? <span className={`badge ${summary.badgeClass}`}>{summary.badge}</span> : null}
             </div>
           ) : null}
         </div>
@@ -105,7 +110,7 @@ export function ChartCard({ definition, range }: { definition: ChartDefinition; 
       {seriesNames.length > 1 ? (
         <div className="chart-legend">
           {seriesNames.map((name, index) => (
-            <span key={name}><i style={{ background: SERIES_COLORS[index % SERIES_COLORS.length] }} />{name}</span>
+            <span key={name}><i style={{ background: SERIES_COLORS[index % SERIES_COLORS.length] }} />{seriesLabel(name)}</span>
           ))}
         </div>
       ) : null}
@@ -117,7 +122,7 @@ export function ChartCard({ definition, range }: { definition: ChartDefinition; 
           <thead>
             <tr>
               <th>{definition.kind === "bar" && definition.name === "machine_utilisation" ? t("Machine") : t("Period")}</th>
-              {seriesNames.map((name) => <th key={name} className="align-right">{name} {definition.unit ? `(${definition.unit})` : ""}</th>)}
+              {seriesNames.map((name) => <th key={name} className="align-right">{seriesLabel(name)} {definition.unit ? `(${definition.unit})` : ""}</th>)}
             </tr>
           </thead>
           <tbody>

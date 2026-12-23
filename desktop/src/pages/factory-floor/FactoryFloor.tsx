@@ -17,6 +17,7 @@ import { createRefresher } from "./refresh-scheduler";
 import "./factory-floor.css";
 import "./campus/campus.css";
 import { useText } from "../../i18n/locale";
+import { nameText } from "../../i18n/names";
 
 const emptyMachines: FloorOut["machines"] = [];
 
@@ -39,7 +40,7 @@ function MachineList({ machines, selected, onInspect, onHover }: {
   const search = filter.trim().toLowerCase();
   const shown = machines
     .filter((machine) => (!statusFilter || machine.status === statusFilter)
-      && `${machine.code} ${machine.name} ${machine.current_order_number ?? ""} ${t(statusNames[machine.status])}`.toLowerCase().includes(search))
+      && `${machine.code} ${machine.name} ${nameText(machine.name)} ${machine.current_order_number ?? ""} ${t(statusNames[machine.status])}`.toLowerCase().includes(search))
     .sort((left, right) => statusOrder.indexOf(left.status) - statusOrder.indexOf(right.status) || left.code.localeCompare(right.code));
   return <section className="floor-machines" aria-label={t("Machines on the floor")}>
     <div className="floor-filters" role="group" aria-label={t("Machine status legend")}>
@@ -57,7 +58,7 @@ function MachineList({ machines, selected, onInspect, onHover }: {
       {shown.map((machine) => <li key={machine.id}>
         <button type="button" aria-pressed={machine.id === selected} onClick={() => onInspect(machine.id)}
           onPointerEnter={() => onHover(machine.id)} onPointerLeave={() => onHover(null)}>
-          <span><strong>{machine.name}</strong><small>{machine.code} · {machine.current_order_number ?? t("No current order")}</small></span>
+          <span><strong>{nameText(machine.name)}</strong><small>{machine.code} · {machine.current_order_number ?? t("No current order")}</small></span>
           {machine.telemetry?.source === "plc" && machine.telemetry.state !== "none" && (
             <span className="floor-plc-pill" data-plc-state={machine.telemetry.state}>
               {machine.telemetry.state === "live" ? "PLC" : machine.telemetry.state === "stale" ? t("Stale") : t("Offline")}

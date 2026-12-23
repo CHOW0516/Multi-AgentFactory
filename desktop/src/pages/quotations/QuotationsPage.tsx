@@ -132,7 +132,7 @@ function QuotationForm({ quotation, customers, parts, onDone }: {
         <div className="field"><label htmlFor="quote-date">{t("Delivery date")}</label>
           <DatePicker id="quote-date" value={dueDate} onChange={setDueDate} /></div>
       </div>
-      {problem ? <p className="error-text" role="alert">{problem}</p> : null}
+      {problem ? <p className="error-text" role="alert">{t(problem)}</p> : null}
       {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {save.error.message}</p> : null}
       <div className="dialog-footer">
         <button type="button" className="button" onClick={onDone}>{t("Cancel")}</button>

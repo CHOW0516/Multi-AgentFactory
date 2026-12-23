@@ -9,6 +9,7 @@ import { formatDateTime } from "../../components/format";
 import { Select } from "../../components/Select";
 import type { MapAgent } from "../../figures/agent-geometry";
 import { translate, useLocale, useText } from "../../i18n/locale";
+import { serverText } from "../../components/server-text";
 
 const STEP_MILLISECONDS = 2600;
 
@@ -24,7 +25,7 @@ export function huddleLines(huddle: HuddleOut, language = useLocale.getState().l
     if (!view) continue;
     if (agent === "planning") {
       const count = Object.values(view.facts).reduce((sum, options) => sum + options.length, 0);
-      lines.push({ agent, text: `${huddle.reason}. ${translate("I have {count} options for {orders} orders.", {
+      lines.push({ agent, text: `${serverText(huddle.reason)}${language === "zh-Hans" ? "。" : ". "}${translate("I have {count} options for {orders} orders.", {
         count, orders: huddle.orders.length,
       }, language)}` });
       continue;
@@ -37,14 +38,14 @@ export function huddleLines(huddle: HuddleOut, language = useLocale.getState().l
   if (huddle.rounds && huddle.rounds.length > 0) {
     const maintNotes = huddle.rounds[0]?.maintenance_notes ?? [];
     if (maintNotes.length > 0) {
-      lines.push({ agent: "maintenance", text: maintNotes.join(" ") });
+      lines.push({ agent: "maintenance", text: serverText(maintNotes.join(" ")) });
     }
     if (huddle.rounds.length >= 2) {
       const r1 = huddle.rounds[0];
       const conflictText = r1.conflicts?.length
         ? `CP-SAT conflict check flagged: ${r1.conflicts.join(" ")} Re-negotiated in Round 2.`
         : "Re-negotiated in Round 2.";
-      lines.push({ agent: "planning", text: conflictText });
+      lines.push({ agent: "planning", text: serverText(conflictText) });
     }
   }
   if (huddle.status === "done" || huddle.status === "no_pick") {
@@ -92,7 +93,7 @@ export function HuddlePanel({ onSpeak }: { onSpeak: (agent: MapAgent) => void })
   return <section aria-label={t("Agent huddles")} className="p5-replay huddle-replay">
     <div className="p5-replay-field"><label htmlFor={control}>{t("Agent huddle")}</label>
       <Select id={control} value={huddle?.id ?? ""} onChange={(event) => { setChosen(event.target.value); setStep(-1); setPlaying(false); }}>
-        {query.data.map((entry) => <option key={entry.id} value={entry.id}>{formatDateTime(entry.created_at)} · {entry.reason}</option>)}
+        {query.data.map((entry) => <option key={entry.id} value={entry.id}>{formatDateTime(entry.created_at)} · {serverText(entry.reason)}</option>)}
       </Select>
     </div>
     <button className="button" type="button" aria-label={t(playing ? "Pause huddle" : "Play huddle")} disabled={!lines.length} onClick={() => {

@@ -152,3 +152,59 @@ async def test_sync_pulls_mail_now_and_needs_email_access(client, auth_headers, 
     response = await client.post("/api/mailbox/sync", headers=auth_headers("sales"))
     assert response.status_code == 200 and calls == [1]
     assert (await client.post("/api/mailbox/sync", headers=auth_headers("planner"))).status_code == 403
+
+
+async def test_translates_one_saved_email_only_when_asked(client, auth_headers, db_session, mail_order, users, fake_ai):
+    po = await conversation(db_session, mail_order, users)
+    po.body = 'Please deliver 1,000 pcs of CORAL-1084 by 05 January 2027.'
+    await db_session.commit()
+    url = f'/api/mailbox/messages/received/{po.id}/translation?language=zh-Hans'
+    fake_ai.add_response(text='请在2027年1月5日前交付1000件 CORAL-1084。')
+    response = await client.post(url, headers=auth_headers('sales'))
+    assert response.status_code == 200, response.text
+    assert response.json() == {'text': '请在2027年1月5日前交付1000件 CORAL-1084。', 'shortened': False, 'numbers_match': True}
+    system, email = fake_ai.requests[0]['messages']
+    assert 'Simplified Chinese' in system['content'] and email['content'] == po.body
+    await db_session.refresh(po)
+    assert po.body.startswith('Please deliver')  # the saved email is never changed
+
+    fake_ai.add_response(text='请交付100件 CORAL-1084。')
+    assert (await client.post(url, headers=auth_headers('sales'))).json()['numbers_match'] is False
+
+
+async def test_translation_refuses_unknown_email_language_role_and_empty_text(
+    client, auth_headers, db_session, mail_order, users, fake_ai,
+):
+    po = await conversation(db_session, mail_order, users)
+    url = f'/api/mailbox/messages/received/{po.id}/translation'
+    assert (await client.post(f'{url}?language=fr', headers=auth_headers('sales'))).status_code == 422
+    assert (await client.post(f'{url}?language=ms')).status_code == 401
+    unknown = url.replace(str(po.id), str(users['sales'].id))
+    assert (await client.post(f'{unknown}?language=ms', headers=auth_headers('sales'))).status_code == 404
+    po.body = ' '
+    await db_session.commit()
+    assert (await client.post(f'{url}?language=ms', headers=auth_headers('sales'))).status_code == 422
+    assert fake_ai.requests == []
+
+
+async def test_translation_shortens_a_long_email_and_reports_ai_problems(
+    client, auth_headers, db_session, mail_order, users, fake_ai, monkeypatch,
+):
+    from app.api import mailbox
+    from app.llm.client import DailyCostLimitReached
+
+    po = await conversation(db_session, mail_order, users)
+    po.body = 'word ' * 2000
+    await db_session.commit()
+    url = f'/api/mailbox/messages/received/{po.id}/translation?language=ms'
+    fake_ai.add_response(text='perkataan')
+    assert (await client.post(url, headers=auth_headers('sales'))).json()['shortened'] is True
+    assert len(fake_ai.requests[0]['messages'][1]['content']) <= mailbox.TRANSLATE_CHARS
+    fake_ai.add_response(text='perkat', stop_reason='length')
+    assert (await client.post(url, headers=auth_headers('sales'))).status_code == 503
+
+    async def limit_reached(*args, **kwargs):
+        raise DailyCostLimitReached('limit')
+
+    monkeypatch.setattr(mailbox, 'call_ai', limit_reached)
+    assert (await client.post(url, headers=auth_headers('sales'))).status_code == 429
