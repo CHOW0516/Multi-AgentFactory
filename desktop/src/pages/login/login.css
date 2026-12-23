@@ -20,12 +20,13 @@
   --dial: radial-gradient(#7d8f99, #55666f);
   position: relative;
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: clamp(16px, 5vh, 50px);
+  display: grid;
+  /* Equal space above and below keeps the plate in the centre. The least space is for the lamps above and Ping below. */
+  grid-template: minmax(var(--lamp-space), 1fr) auto minmax(92px, 1fr) / 100%;
+  --lamp-space: 60px;
+  justify-items: center;
   min-height: 100%;
-  padding: 0 20px 92px; /* the bottom part is Ping's path */
+  padding: 20px 20px 0; /* the top matches the blue strip */
   border-bottom: 20px solid #1d4ed8;
   background: var(--steel-wall);
 }
@@ -55,7 +56,7 @@
   .login-panel::before, .login-panel::after {
     content: "";
     position: absolute;
-    top: 50%;
+    top: calc(50% + 10px);
     left: calc(25% - 225px);
     width: 150px;
     height: 240px;
@@ -66,7 +67,7 @@
 }
 
 /* Signal lamps: the lit one repeats the status written on the display. */
-.login-lamps { display: flex; height: clamp(36px, 7vh, 62px); filter: drop-shadow(0 5px 6px var(--panel-shadow)); }
+.login-lamps { display: flex; margin-top: -20px; height: clamp(36px, 7vh, 62px); filter: drop-shadow(0 5px 6px var(--panel-shadow)); }
 .login-lamps i { width: 74px; border: 2px solid #59676f; border-top: 0; background: var(--lamp-off); transition: background-color var(--motion-fast), box-shadow var(--motion-fast); }
 .login-lamps i:first-child { border-radius: 0 0 0 10px; }
 .login-lamps i:last-child { border-radius: 0 0 10px 0; }
@@ -188,7 +189,7 @@
 @keyframes login-jump { 0%, 100% { transform: none; } 15% { transform: scaleY(0.88); } 50% { transform: translateY(-34px); } }
 /* Shorter windows: tighter spacing, then the two fields side by side, so Ping still has room under the plate. */
 @media (max-height: 879px) and (min-width: 721px) {
-  .login-panel { gap: 14px; }
+  .login-panel { --lamp-space: 28px; }
   .login-lamps { height: 34px; }
   .login-plate { padding-block: 20px 18px; }
   .login-plate header { margin-bottom: 12px; }
@@ -197,11 +198,13 @@
   .login-display p { margin-top: 8px; }
   .login-controls { padding-top: 18px; }
 }
-@media (max-height: 719px) and (min-width: 721px) {
+@media (max-height: 744px) and (min-width: 721px) {
   .login-display { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; }
   .login-display > :not(.field) { grid-column: 1 / -1; }
   .login-display .field { margin-bottom: 0; }
 }
+/* Too little height to centre the plate: keep only the least space above it. */
+@media (max-height: 663px), (max-width: 720px) { .login-panel { grid-template-rows: var(--lamp-space) auto minmax(92px, 1fr); } }
 
 @media (max-width: 720px) {
   .login-panel { padding-inline: 12px; }
