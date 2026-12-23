@@ -283,6 +283,12 @@ describe("chat", () => {
       { id: "material-notice", kind: "material_shortage", title: "Original shortage", body: "12 sheets still needed",
         link: "/orders/first?stage=materials", workflow_code: "materials_shortage", outcome: "Resolved",
         timeline_detail: "AL-SHEET: short 12.000 sheets.", read_at: null, created_at: hour("08"), action_label: null, replaces: [] },
+      { id: "behind-notice", kind: "behind_schedule", title: "SO-first is behind schedule", body: "Estimated delay is 331 minutes.",
+        link: "/orders/first", read_at: null, created_at: hour("10"), action_label: null, replaces: [] },
+      { id: "late-notice", kind: "late_job_absorbed", title: "Late job: due dates still hold", body: null,
+        link: "/orders/first", read_at: null, created_at: hour("11"), action_label: null, replaces: [] },
+      { id: "purchase-notice", kind: "purchase_drafted", title: "A purchase was drafted", body: null,
+        link: "/materials", read_at: null, created_at: hour("12"), action_label: "View Materials", replaces: [] },
     ];
     let second = [updates("second", "materials_ready")];
     const realFetch = chatApi.apiFetch;
@@ -319,18 +325,26 @@ describe("chat", () => {
     expect(received).toHaveClass("chat-bubble", "chat-reply");
     expect(received).toHaveAccessibleName("Ping");
     expect(received?.querySelector("time")).toHaveAttribute("datetime", created_at);
-    expect(received?.querySelector("a")).toBeNull();
+    expect(within(received!).getByRole("link", { name: "View PO" })).toHaveAttribute("href", "/orders/first?stage=po_review");
     const approval = "The schedule is ready. Please review it before production can start.";
     const shortage = "The order is short 12 sheets of AL-SHEET. Scheduling is on hold until it’s available.";
     expect(log.getByText(shortage).closest("article")).toHaveClass("chat-bubble", "chat-reply");
-    expect(log.queryByRole("link")).not.toBeInTheDocument();
+    const shortcut = (text: string | RegExp) => within(log.getByText(text).closest("article")!).getByRole("link");
+    expect(shortcut(approval)).toHaveAttribute("href", "/orders/first?stage=schedule");
+    expect(shortcut(reused)).toHaveAttribute("href", "/orders/first?stage=designing");
+    expect(shortcut(shortage)).toHaveAttribute("href", "/orders/first?stage=materials");
+    expect(shortcut("Production has started.")).toHaveAttribute("href", "/orders/first?stage=production");
+    expect(shortcut(/SO-first is behind schedule/)).toHaveAttribute("href", "/orders/first?stage=production");
+    expect(shortcut(/Late job: due dates still hold/)).toHaveTextContent("View Production");
+    expect(shortcut(/A purchase was drafted/)).toHaveAttribute("href", "/materials");
     expect(log.getAllByRole("article").map((article) => article.textContent)).toEqual([
       expect.stringContaining(receipt), "Is the plan ready?", expect.stringContaining(approval), "Check the new schedule.",
       expect.stringContaining(reused), expect.stringContaining(shortage), expect.stringContaining("Production has started."),
+      expect.stringContaining("behind schedule"), expect.stringContaining("Late job"), expect.stringContaining("purchase"),
     ]);
     expect(screen.getByRole("region", { name: "PO-1042" }).querySelector("header a")).toHaveAttribute("href", "/orders/first");
     await waitFor(() => expect(fetch).toHaveBeenCalledWith("/chat/threads/first/read", expect.objectContaining({
-      body: expect.objectContaining({ notification_ids: ["original-receipt", "schedule-notice", "material-notice"] }),
+      body: expect.objectContaining({ notification_ids: ["original-receipt", "schedule-notice", "material-notice", "behind-notice", "late-notice", "purchase-notice"] }),
     })));
     const secondRow = await screen.findByRole("button", { name: /PO-1042.*SO-second/ });
     await userEvent.click(secondRow);
