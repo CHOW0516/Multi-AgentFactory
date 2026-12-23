@@ -13,6 +13,7 @@ import { buildHall, hallSize, isOutside, type Hall, type HallSize } from "./hall
 import { machineBody, machineState, type MachineBody } from "./machines";
 import { createPaints } from "./parts";
 import { robotArm, type RobotArm } from "./robot-arm";
+import { LOOP_SECONDS, paintSeason, seasonAir, seasonOf, skyColor, type Falling, type Season } from "./season";
 import { buildSurroundings, type Surroundings } from "./surroundings";
 
 export type CampusLayout = FloorDocument & { catalog?: FloorCatalogItem[] };
@@ -109,6 +110,9 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   let size: HallSize | null = null;
   let hall: Hall | null = null;
   let surroundings: Surroundings | null = null;
+  let season: Season = seasonOf(new Date());
+  let air: Falling | null = null; // snow, petals, leaves or butterflies
+  let isDark = false;
   let furniture = new Group();
   let furnitureKey = "";
   let armsKey = "";
@@ -315,6 +319,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
 
   function animate(passed: number) {
     seconds += passed;
+    if (air) air.material.uniforms.seconds.value = seconds % LOOP_SECONDS;
     surroundings?.rotors.forEach((rotor, index) => { rotor.rotation.z = -seconds * 1.4 + index; });
     truck.position.set(((seconds * 1.7 + 14) % 62) - 26, 0.03, (surroundings?.frontRoad ?? 9) - 0.4);
     let place = 0;
@@ -358,6 +363,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
       renderer.shadowMap.needsUpdate = true;
     }
     if (lively) animate(passed);
+    if (air) air.visible = lively; // nothing hangs still in the air
     placeCamera(view);
     if (changed || moving) { clearTheView(); reportSpots(); }
     renderer.render(scene, camera);
@@ -374,7 +380,10 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
         sharpness = 1;
         renderer.setPixelRatio(1);
         renderer.setSize(width, height, false);
-      } else tooSlow = true;
+      } else {
+        tooSlow = true;
+        changed = true;
+      }
     }
     frame = requestAnimationFrame(step);
   }
@@ -527,10 +536,17 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   resize.observe(canvas);
 
   /** Free the shapes only: paints are shared by everything on the site. */
-  const removeShapes = (group: Group) => {
+  const removeShapes = (group: Object3D) => {
     group.removeFromParent();
     group.traverse((part) => { (part as { geometry?: { dispose: () => void } }).geometry?.dispose(); });
   };
+
+  function colorSeason() {
+    paintSeason(paints, season);
+    background.set(isDark ? "#18233a" : skyColor(season));
+    haze.color.copy(background);
+    if (air) air.material.uniforms.light.value = isDark ? 0.62 : 1;
+  }
 
   return {
     setFloor(machines, layout) {
@@ -547,14 +563,19 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
       };
 
       const nextSize = hallSize(layout, [...machines.map(asItem), ...(layout?.decor ?? [])]);
-      if (!size || JSON.stringify(nextSize) !== JSON.stringify(size)) {
+      const nextSeason = seasonOf(new Date());
+      if (!size || nextSeason !== season || JSON.stringify(nextSize) !== JSON.stringify(size)) {
         if (hall) { hall.object.removeFromParent(); removeShapes(hall.object); }
         if (surroundings) removeShapes(surroundings.object);
+        if (air) { removeShapes(air); air.material.dispose(); }
         size = nextSize;
+        season = nextSeason;
         hall = buildHall(size, paints);
-        surroundings = buildSurroundings(size, paints);
+        surroundings = buildSurroundings(size, paints, season);
+        air = seasonAir(season, size);
+        colorSeason();
         hall.open(roofOpen);
-        scene.add(hall.object, surroundings.object);
+        scene.add(hall.object, surroundings.object, air);
         if (!firstSize) fitAgain();
         renderer.shadowMap.needsUpdate = true;
       }
@@ -653,8 +674,8 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
       redraw();
     },
     setDark(dark) {
-      background.set(dark ? "#18233a" : "#dce3ec");
-      haze.color.copy(background);
+      isDark = dark;
+      colorSeason();
       scene.environmentIntensity = dark ? 0.1 : 0.42;
       sky.color.set(dark ? "#8fa9dc" : "#f4f8ff");
       sky.groundColor.set(dark ? "#1d2942" : "#cfd8e6");

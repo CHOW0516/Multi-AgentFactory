@@ -1,9 +1,10 @@
 // The site around the hall: roads, neighbours, trees, solar panels and wind turbines. It is scenery and shows no data.
-import { Group, LatheGeometry, Mesh, PlaneGeometry, Vector2, type Material } from "three";
+import { CircleGeometry, Group, IcosahedronGeometry, LatheGeometry, Mesh, PlaneGeometry, Vector2, type Material } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { rod } from "../../../solid/shapes";
 import type { HallSize } from "./hall";
 import { block, joined, slab, type Paints } from "./parts";
+import type { Season } from "./season";
 
 export interface Surroundings {
   object: Group;
@@ -13,7 +14,7 @@ export interface Surroundings {
   frontRoad: number;
 }
 
-export function buildSurroundings(hall: HallSize, paints: Paints): Surroundings {
+export function buildSurroundings(hall: HallSize, paints: Paints, season: Season): Surroundings {
   // Drawn around a hall of 0..10 by 0..7 and pushed outwards when the real one is larger.
   const [west, east, north, south] = [Math.min(0, hall.left), Math.max(0, hall.right - 10), Math.min(0, hall.back), Math.max(0, hall.front - 7)];
   const across = (x: number) => (x > 10.5 ? x + east : x < -0.5 ? x + west : x);
@@ -53,6 +54,35 @@ export function buildSurroundings(hall: HallSize, paints: Paints): Surroundings 
       cone.position.set(x, 0.05 + middle * size, z);
       cone.castShadow = cone.receiveShadow = true;
       site.add(cone);
+      if (season !== "winter") continue;
+      const snow = new Mesh(new LatheGeometry([[radius * 0.62, -height * 0.02], [radius * 0.5, height * 0.06], [0.06, height / 2 + 0.03], [0, height / 2 + 0.03]]
+        .map(([out, up]) => new Vector2(out * size, up * size)), 20), paints.snow);
+      snow.position.copy(cone.position);
+      snow.receiveShadow = true;
+      site.add(snow);
+    }
+  }
+  /** Blossom in spring, green in summer, orange in autumn and full of snow in winter. */
+  function leafTree(x: number, z: number, size: number) {
+    rod(site, 0.075 * size, 0.9 * size, [x, 0.05 + 0.45 * size, z], paints.trunk, "y", 12);
+    const puffs: [number, number, number, number, Material][] = [
+      [0, 1.2, 0, 0.5, paints.crown], [0.34, 1.05, 0.12, 0.36, paints.crown], [-0.33, 1.08, 0.1, 0.37, paints.paleCrown],
+      [0.05, 1.02, 0.36, 0.34, paints.paleCrown], [0.02, 1.08, -0.34, 0.36, paints.crown], [0.1, 1.55, 0.04, 0.34, paints.paleCrown],
+    ];
+    for (const [aside, up, along, radius, leaf] of puffs) {
+      const puff = new Mesh(new IcosahedronGeometry(radius * size, 3), leaf);
+      puff.position.set(x + aside * size, 0.05 + up * size, z + along * size);
+      puff.castShadow = puff.receiveShadow = true;
+      site.add(puff);
+    }
+    // What has dropped around it
+    for (let piece = 0; piece < 34; piece++) {
+      const [angle, away] = [piece * 2.4, Math.sqrt((piece + 1) / 34) * 1.15 * size];
+      const dropped = new Mesh(new CircleGeometry(0.045 + (piece % 3) * 0.012, 6), piece % 3 ? paints.litter : paints.paleLitter);
+      dropped.rotation.x = -Math.PI / 2;
+      dropped.position.set(x + Math.cos(angle) * away, 0.05 + piece * 0.0002, z + Math.sin(angle) * away);
+      dropped.receiveShadow = true;
+      site.add(dropped);
     }
   }
   function turbine(x: number, z: number, height: number) {
@@ -125,11 +155,12 @@ export function buildSurroundings(hall: HallSize, paints: Paints): Surroundings 
   // Green
   const garden = across(-5.6);
   put(garden, -3.6, -0.04, [3.4, 7.4, 0.08], 0.5, paints.lawn, 0.01);
-  for (const [x, z, size] of [[0.7, -2.7, 1.25], [2, -1.6, 1.1], [0.9, -0.3, 1.3], [2.1, 1.1, 1.05], [1, 2.5, 1.2], [1, 6, 1.05], [2.4, 5.8, 0.85]]) pine(garden + x, z, size);
+  const gardenTrees = [[0.7, -2.7, 1.25], [2, -1.6, 1.1], [0.9, -0.3, 1.3], [2.1, 1.1, 1.05], [1, 2.5, 1.2], [1, 6, 1.05], [2.4, 5.8, 0.85]];
+  gardenTrees.forEach(([x, z, size], index) => (index % 2 ? pine : leafTree)(garden + x, z, size));
   put(garden, 4.9, -0.04, [3.4, 2.5, 0.08], 0.5, paints.lawn, 0.01);
   const hedge = along(-4.3);
   put(0.2, hedge, -0.04, [7, 1, 0.08], 0.4, paints.lawn, 0.01);
-  for (let tree = 0; tree < 5; tree++) pine(1 + tree * 1.4, hedge + 0.5, 0.62);
+  for (let tree = 0; tree < 5; tree++) leafTree(1 + tree * 1.4, hedge + 0.5, 0.75);
 
   const heads = [turbine(across(13.6), along(9.9) + 0.2, 3.4), turbine(across(-7), along(9.95), 3.2), turbine(9.7, along(-10.5), 4.2)];
   const object = joined(site);
