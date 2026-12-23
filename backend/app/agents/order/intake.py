@@ -27,8 +27,11 @@ async def next_order_number(session, year: int) -> str:
     await session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": f"order.number:{year}"})
     highest = await session.scalar(
         text(
-            "SELECT max(substring(order_number from '^SO-[0-9]{4}-([0-9]{1,8})$')::int) FROM orders "
-            "WHERE order_number ~ :pattern"
+            "SELECT max(substring(order_number from '^SO-[0-9]{4}-([0-9]{1,8})$')::int) FROM ("
+            "SELECT order_number FROM orders UNION ALL "
+            # A deleted order's number stays on emails and stock records, so it is never given out again.
+            "SELECT before->>'order_number' FROM audit_log WHERE action = 'delete_order' AND entity = 'orders'"
+            ") AS used WHERE order_number ~ :pattern"
         ),
         {"pattern": f"^SO-{year}-[0-9]{{1,8}}$"},
     )

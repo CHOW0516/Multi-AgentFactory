@@ -139,6 +139,11 @@ const SENTENCES = [
   "A job of this order was stopped part-way, so the planner does not know how many pieces are left.",
   "Do not re-plan yet: that would plan the full quantity again. Check with the factory floor how many pieces are finished, and ask your admin to correct the order.",
   "All the machine work of this order has already started, so there is nothing left to move.",
+  // Deleting a completed order (orchestrator/delete_order.py)
+  "Only a completed order can be deleted.",
+  "Wait for Ping to finish answering about this order, then delete it.",
+  "An email for this order is still being sent. Try again in a few minutes.",
+  "The order was deleted.",
   "Do not re-plan: that would plan the full quantity again. Check with the factory floor whether the running job can finish, and ask your admin to correct the order.",
   "Part {parts} has no machine steps, so the planner does not know how to make it.",
   "Ask your admin to add the machine steps for this part, then press Re-plan.",

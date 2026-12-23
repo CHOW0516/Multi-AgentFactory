@@ -625,7 +625,7 @@ The first password needs at least 10 characters.	初始密码至少需要 10 个
 See orders, their documents, timelines and discussions	查看订单及其文件、时间线和讨论	Lihat pesanan, dokumen, garis masa dan perbincangannya
 Upload POs, correct and confirm extracted PO fields, record customer answers	上传 PO，更正并确认提取的 PO 字段，记录客户答复	Muat naik PO, betulkan dan sahkan medan PO, rekod jawapan pelanggan
 Cancel an order that has not started production	取消尚未开始生产的订单	Batalkan pesanan yang belum mula dikeluarkan
-Retry failed orders and cancel orders in production	重试失败的订单并取消生产中的订单	Cuba semula pesanan gagal dan batalkan pesanan dalam pengeluaran
+Retry failed orders, cancel orders in production and delete completed orders	重试失败的订单、取消生产中的订单并删除已完成的订单	Cuba semula pesanan gagal, batalkan pesanan dalam pengeluaran dan padam pesanan selesai
 See approvals	查看审批	Lihat kelulusan
 Decide approvals and set the approval policy	作出审批决定并设置审批规则	Buat keputusan kelulusan dan tetapkan dasar kelulusan
 See quotations	查看报价	Lihat sebut harga
@@ -1382,6 +1382,15 @@ Retry failed step	重试失败步骤	Cuba semula langkah gagal
 Cancel order	取消订单	Batalkan pesanan
 Cancel this order	取消此订单	Batalkan pesanan ini
 Keep order	保留订单	Kekalkan pesanan
+Delete {order}	删除 {order}	Padam {order}
+Delete {order}?	删除 {order}？	Padam {order}?
+Delete order	删除订单	Padam pesanan
+This cannot be undone. The order, its chats and its place in the reports are removed, and a repeat order can no longer reuse its design.	此操作无法撤销。订单、相关聊天及其在报表中的数据都会被删除，以后的重复订单也无法再沿用它的设计。	Tindakan ini tidak boleh dibatalkan. Pesanan, sembangnya dan datanya dalam laporan akan dipadam, dan pesanan ulangan tidak lagi boleh menggunakan semula reka bentuknya.
+Stock amounts do not change. History keeps a record of who deleted it.	库存数量不变。历史记录会保留是谁删除的。	Jumlah stok tidak berubah. Sejarah menyimpan rekod siapa yang memadamnya.
+Only a completed order can be deleted.	只能删除已完成的订单。	Hanya pesanan yang selesai boleh dipadam.
+Wait for Ping to finish answering about this order, then delete it.	请等 Ping 回答完有关此订单的问题，再删除。	Tunggu Ping selesai menjawab tentang pesanan ini, kemudian padam.
+An email for this order is still being sent. Try again in a few minutes.	此订单的邮件仍在发送。请几分钟后再试。	E-mel untuk pesanan ini masih dihantar. Cuba lagi dalam beberapa minit.
+The order was deleted.	订单已删除。	Pesanan telah dipadam.
 Stock holds, machine time and draft purchase requests for this order are released.	释放此订单的库存预留、设备时段和采购申请草稿。	Tempahan stok, masa mesin dan draf permintaan pembelian pesanan ini dilepaskan.
 ← Orders	← 订单	← Pesanan
 · PO	· 采购订单	· PO

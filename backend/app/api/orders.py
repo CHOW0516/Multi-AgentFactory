@@ -47,6 +47,7 @@ from app.models import (
     WorkflowRun,
 )
 from app.orchestrator import workflow
+from app.orchestrator.delete_order import delete_completed_order
 from app.orchestrator.design import (
     DesignPlan,
     SaveDesign,
@@ -976,6 +977,24 @@ async def cancel_order(
     await write_audit(session, user, "cancel_order", "orders", order.id, None, {"reason": reason})
     await session.commit()
     return summary(order, None, False)
+
+
+@router.delete("/orders/{order_id}", status_code=204)
+async def delete_order(
+    order_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("orders.manage")),
+):
+    """Delete a completed order for good. Stock totals and the history record of the deletion stay."""
+    try:
+        file_path = await delete_completed_order(session, user, order_id)
+    except LookupError as error:
+        raise HTTPException(404, str(error)) from error
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from error
+    await session.commit()
+    if file_path:
+        await asyncio.to_thread(document_path(file_path).unlink, missing_ok=True)
 
 
 @router.post("/orders/{order_id}/retry", response_model=OrderSummary)

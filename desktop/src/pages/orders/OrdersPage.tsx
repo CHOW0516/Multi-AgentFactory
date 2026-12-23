@@ -1,7 +1,7 @@
 import { Select } from "../../components/Select";
 import { DatePicker } from "../../components/DatePicker";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import type { CustomerOut, OrderState, OrderSummary, Page } from "../../api/types";
@@ -17,6 +17,7 @@ import { StageTrack } from "../../components/StageTrack";
 import { OrderStatusBadge, orderGroup, orderLabel, orderTone } from "../../components/StatusBadge";
 import { Icon } from "../../shell/icons";
 import { STAGE_LABELS, STAGE_STATE_LABELS } from "../order-detail/OrderProgress";
+import { DeleteOrderDialog } from "./DeleteOrderDialog";
 import { UploadPoDrawer } from "./UploadPoDrawer";
 import { useText } from "../../i18n/locale";
 
@@ -90,7 +91,10 @@ export function OrdersPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const canUpload = useCan("orders.review");
   const canSeeProposals = useCan("assistant.actions", "email.send");
+  const canDelete = useCan("orders.manage");
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [deleting, setDeleting] = useState<OrderSummary | null>(null);
+  const closeDelete = useCallback(() => setDeleting(null), []); // stable, or the dialog takes the focus again on every render
   const { search, setSearch, term } = useUrlSearch(searchParams, setSearchParams);
   const place = useListPlace("orders");
   const filters: OrderFilters = {
@@ -187,6 +191,14 @@ export function OrdersPage() {
     { key: "due", header: "Due", render: (order) => <span className="nowrap">{formatDate(order.due_date)}</span>, sortValue: (order) => order.due_date ?? "9999" },
     { key: "promised", header: "Promised", render: (order) => <span className="nowrap">{formatDate(order.promised_date)}</span> },
     { key: "risk", header: "Late risk", render: (order) => (order.late_risk ? <span className="badge badge-problem">{t("At risk")}</span> : <span className="muted">—</span>) },
+    { key: "delete", header: "Actions", hidden: !canDelete || !rows.some((order) => order.status === "COMPLETED"),
+      render: (order) => order.status === "COMPLETED" ? (
+        // The row itself opens the order, on a click and on Enter.
+        <button type="button" className="button button-small" data-testid={`delete-order-${order.id}`}
+          aria-label={t("Delete {order}", { order: order.order_number })}
+          onClick={(event) => { event.stopPropagation(); setDeleting(order); }}
+          onKeyDown={(event) => event.stopPropagation()}>{t("Delete")}</button>
+      ) : null },
   ];
 
   function update(change: Partial<OrderFilters>, decision = needsDecisionOnly) {
@@ -300,6 +312,7 @@ export function OrdersPage() {
         place={place}
         emptyAction={filtered ? <button type="button" className="button" onClick={clearFilters}>{t("Clear filters")}</button> : undefined}
         emptyText={t("No orders match these filters.")} caption={t("Orders")} />
+      {deleting ? <DeleteOrderDialog order={deleting} onClose={closeDelete} /> : null}
       <UploadPoDrawer open={uploadOpen} onClose={() => setUploadOpen(false)} />
     </div>
   );

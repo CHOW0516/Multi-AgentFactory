@@ -27,3 +27,8 @@ registerMock("POST", "/orders/upload", () => {
   fieldsByOrder[order.id] = fieldsByOrder[template.id];
   return order;
 });
+
+registerMock("DELETE", "/orders/:id", ({ params }) => {
+  const index = orders.findIndex((order) => order.id === params.id);
+  if (index >= 0) orders.splice(index, 1);
+});
