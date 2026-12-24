@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import func, or_, select, text
 
-from app.agents.material.service import ZERO, balances, material_status, not_ordered
+from app.agents.material.service import ZERO, balances, material_statuses, not_ordered
 from app.agents.monitoring import apply_reading
 from app.agents.order.events import flush_events
 from app.agents.order.extraction import active_duplicates
@@ -47,7 +47,12 @@ from app.models import (
 )
 from app.orchestrator.chat_schedule import apply_schedule, preview_schedule
 from app.orchestrator.design import (
-    DesignPlan, drawing_issue, find_reusable_designs, order_lines, record_design_handoff, reusable_plan,
+    DesignPlan,
+    drawing_issue,
+    find_reusable_designs,
+    order_lines,
+    record_design_handoff,
+    reusable_plan,
 )
 from app.orchestrator.no_plan import no_plan_cause
 from app.orchestrator.outbox import emit
@@ -482,7 +487,7 @@ async def preview_approve_plan(session, user, order, option_type):
         raise ValueError(f"{order.order_number} has no plan waiting for approval.")
     if not await approval_allowed(session, user, approval):
         raise HTTPException(403, "Your department cannot decide approvals")
-    missing = not_ordered((await material_status(session, order.id)).needs)
+    missing = not_ordered((await material_statuses(session, [order.id]))[order.id].needs)
     if missing:
         codes = ", ".join(need.material_code for need in missing)
         raise ValueError(f"Send the purchase for {codes} to the supplier and enter its arrival date before approving.")
