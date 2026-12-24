@@ -227,8 +227,8 @@ export function NoDesign({ lines, skipped }: { lines: OrderLineOut[]; skipped?: 
   </section>;
 }
 
-function DesignForm({ orderId, initial, lines, editable, onDrawing }: {
-  orderId: string; initial: DesignPlan; lines: OrderLineOut[]; editable: boolean; onDrawing: (drawing: ShownDrawing | null) => void;
+function DesignForm({ orderId, initial, lines, editable, reusing, onDrawing }: {
+  orderId: string; initial: DesignPlan; lines: OrderLineOut[]; editable: boolean; reusing: boolean; onDrawing: (drawing: ShownDrawing | null) => void;
 }) {
   const t = useText();
   const queryClient = useQueryClient();
@@ -292,12 +292,13 @@ function DesignForm({ orderId, initial, lines, editable, onDrawing }: {
     },
   });
   // The material as the customer printed it. Only reading a new drawing uses AI, and the server does that once per file.
-  const drawingId = plan.drawing_id ?? "";
+  // A reused drawing belongs to another order, so only the PO is compared then.
+  const drawingId = reusing ? "" : plan.drawing_id ?? "";
   const statedKey = (id: string) => ["orders", orderId, "stated-materials", id];
   const stated = useQuery({
     queryKey: statedKey(drawingId),
     queryFn: () => apiFetch<StatedMaterials>(`/orders/${orderId}/design/stated-materials${drawingId ? `?drawing_id=${drawingId}` : ""}`),
-    enabled: editable,
+    enabled: editable || reusing,
   });
   const readDrawing = useMutation({
     mutationFn: (id: string) => apiFetch<StatedMaterials>(`/orders/${orderId}/design/drawings/${id}/read-material`, { method: "POST" }),
@@ -512,8 +513,8 @@ function DesignForm({ orderId, initial, lines, editable, onDrawing }: {
             </tbody>
           </table>
         </div>
-        {editable && stated.data?.items.length ? <StatedMaterialNotes items={stated.data.items}
-          usedIds={plan.materials.map((row) => row.material_id)} onUse={applyStated} /> : null}
+        {(editable || reusing) && stated.data?.items.length ? <StatedMaterialNotes items={stated.data.items}
+          usedIds={record.materials.map((row) => row.material_id)} onUse={editable ? applyStated : undefined} /> : null}
         {editable && readDrawing.isPending ? <p className="small muted" role="status">{t("Reading the material from the drawing…")}</p>
           : editable && stated.data?.needs_drawing && drawingId && (stated.data.drawing_read
             ? !stated.data.items.some((item) => item.source === "drawing") && <p className="small muted">{t("The drawing does not state a material.")}</p>
@@ -598,7 +599,7 @@ export function DesignReview({ orderId, lines, active, matches, selection, headi
               {t("Back to previous designs")}
             </button>
           </div>}
-          <DesignForm key={selection ? matchKey(selection) : orderId} orderId={orderId} lines={lines} initial={plan} editable={editable} onDrawing={setOwnDrawing} />
+          <DesignForm key={selection ? matchKey(selection) : orderId} orderId={orderId} lines={lines} initial={plan} editable={editable} reusing={active && Boolean(selection)} onDrawing={setOwnDrawing} />
           {selection && canDecide ? <div className="stack">
             <div className="row">
               <button type="button" className="button button-primary" data-guide="design-complete"

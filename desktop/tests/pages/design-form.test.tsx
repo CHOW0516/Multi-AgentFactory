@@ -45,6 +45,13 @@ for (const [order, drawing] of [["d5", "draw-same"], ["d6", "draw-other"]]) {
   registerMock("POST", `/orders/${order}/design/drawings/${drawing}/read-material`, () => readings[drawing]);
   registerMock("PATCH", `/orders/${order}/design`, ({ body }) => body);
 }
+registerMock("GET", "/orders/d7/design", () => ({ ...plan, drawing_id: "draw-old", materials: [bar] }));
+registerMock("GET", "/orders/d7/design/drawings", () => []);
+registerMock("GET", "/orders/d7/design/stated-materials", ({ query }) => {
+  if (query.get("drawing_id")) throw new ApiError(404, "The selected drawing is unavailable. Upload it again.");
+  return { needs_drawing: false, drawing_read: false, items: [{ source: "po", text: "SUS304", part_number: "P-1", status: "differs",
+    saved: [choice("m1", "AL6061-RD-20", "6061")], suggestion: choice("m9", "SS304-RD-20", "304") }] };
+});
 registerMock("GET", "/materials", () => []);
 registerMock("GET", "/machines", () => [
   { id: "a", code: "CNC-01", name: "CNC 1", machine_type: "cnc_mill", status: "idle", floor_x: 0, floor_y: 0 },
@@ -161,4 +168,14 @@ it("warns when the drawing states another material and changes the row only on r
   expect(screen.getByLabelText("SS304-RD-20 Quantity")).toHaveValue("61.8");
   expect(screen.queryByLabelText("AL6061-RD-20 Quantity")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Use SS304-RD-20" })).not.toBeInTheDocument();
+});
+
+it("warns about the PO material before a previous design is reused", async () => {
+  logInAs("planner");
+  const selection = { source_order_id: "old", source_order_number: "SO-2026-0098", drawing_id: "draw-old", revision: "B", file_name: "old.pdf" };
+  renderPage(<DesignReview orderId="d7" lines={[]} active matches={[]} selection={selection} />);
+  expect(await screen.findByText(/From the PO: “SUS304”/)).toBeInTheDocument();
+  expect(screen.getByText("To use another material, start a new DFM.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Use / })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Continue to Materials" })).toBeEnabled();
 });

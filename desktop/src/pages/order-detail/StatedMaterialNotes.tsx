@@ -3,7 +3,8 @@ import type { StatedMaterial, StockChoice } from "../../api/types";
 import { useText } from "../../i18n/locale";
 
 export function StatedMaterialNotes({ items, usedIds, onUse }: {
-  items: StatedMaterial[]; usedIds: string[]; onUse: (item: StatedMaterial, choice: StockChoice) => void;
+  items: StatedMaterial[]; usedIds: string[];
+  onUse?: (item: StatedMaterial, choice: StockChoice) => void; // left out for a reused design, which cannot be edited
 }) {
   const t = useText();
   return <ul className="dfm-stated" aria-label={t("Material stated by the customer")}>
@@ -23,7 +24,7 @@ export function StatedMaterialNotes({ items, usedIds, onUse }: {
         <span>{from}. {saved
           ? t("The saved material for this part is {code}. Choose the right one.", { code: saved })
           : t("This part has no saved material.")}</span>
-        {suggestion ? <button type="button" className="button button-small" onClick={() => onUse(item, suggestion)}>
+        {!onUse ? <span>{t("To use another material, start a new DFM.")}</span> : suggestion ? <button type="button" className="button button-small" onClick={() => onUse(item, suggestion)}>
           {t("Use {code}", { code: suggestion.code })}
         </button> : <span>{t("No single stock material fits. Pick one from the list below.")}</span>}
       </li>;
