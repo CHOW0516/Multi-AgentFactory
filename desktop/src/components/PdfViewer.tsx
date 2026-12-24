@@ -12,7 +12,7 @@ export function fileQuery(path: string) {
   });
 }
 
-export function PdfViewer({ path, title = "Purchase order" }: { path: string | null; title?: string }) {
+export function PdfViewer({ path, title = "Purchase order", onePage }: { path: string | null; title?: string; onePage?: boolean }) {
   const t = useText();
   const outside = path !== null && /^https?:\/\//i.test(path);
   const file = useQuery({ ...fileQuery(path ?? ""), enabled: Boolean(path) && !USE_MOCKS && !outside });
@@ -35,5 +35,5 @@ export function PdfViewer({ path, title = "Purchase order" }: { path: string | n
   }
   const source = outside ? path : url;
   if (!source) return <p className="empty-state">{t(file.isError || (file.data && !shown) ? "Could not load this." : "Loading")}</p>;
-  return <iframe className="pdf-viewer" title={title} src={source} />;
+  return <iframe className="pdf-viewer" title={title} src={onePage ? `${source}#navpanes=0&view=FitH` : source} />;
 }

@@ -251,6 +251,19 @@ class SettingsOut(ApiModel):
     chat_actions_enabled: bool = False
 
 
+def optional_text(length: int):
+    return Annotated[str, StringConstraints(strip_whitespace=True, max_length=length, pattern=r"^[^\x00-\x1f\x7f]*$")]
+
+
+class CompanyDetails(BaseModel):
+    """Printed on the order confirmation PDF. Empty lines are left out."""
+    company_name: optional_text(200) = ""
+    company_address: optional_text(200) = ""
+    company_phone: optional_text(60) = ""
+    company_email: optional_text(200) = ""
+    payment_terms: optional_text(200) = ""
+
+
 class SettingsPatch(BaseModel):
     values: dict[str, float]
 
@@ -387,6 +400,8 @@ class CustomerMessageOut(ApiModel):
     send_to: str | None = None
     can_send_by_gmail: bool = False
     requires_gmail: bool = False
+    # GET only: the order confirmation PDF. None when this reply does not confirm the order.
+    confirmation: Literal["ready", "needs_company"] | None = None
 
 
 # ---- materials (P2) ----

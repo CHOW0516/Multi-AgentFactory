@@ -2619,3 +2619,18 @@ Press Upload drawing and choose the file.	按“上传图纸”并选择文件�
 Type a question, for example: Which orders are late?	输入问题，例如：哪些订单延误了？	Taip soalan, contohnya: Pesanan mana yang lewat?
 The app found an older design for this part. Press Reuse design, or Start new DFM to add a new drawing.	应用找到了此零件的旧设计。按“复用设计”，或按“开始新的 DFM”添加新图纸。	Aplikasi menemui reka bentuk lama untuk bahagian ini. Tekan Guna semula reka bentuk, atau Mulakan DFM baharu untuk menambah lukisan baharu.
 To use another material, start a new DFM.	如需使用其他物料，请新建 DFM。	Untuk menggunakan bahan lain, mulakan DFM baharu.
+Company details	公司资料	Butiran syarikat
+Company name	公司名称	Nama syarikat
+Company address	公司地址	Alamat syarikat
+Phone	电话	Telefon
+Payment terms	付款条件	Terma pembayaran
+Printed on the order confirmation PDF that goes to customers. The PDF is attached once there is a company name. Empty lines are left out.	会印在发给客户的订单确认书 PDF 上。填写公司名称后才会附上 PDF。空白的行不会显示。	Dicetak pada PDF pengesahan pesanan yang dihantar kepada pelanggan. PDF dilampirkan selepas nama syarikat diisi. Baris kosong tidak ditunjukkan.
+For example: 30 days from invoice date	例如：发票日期起 30 天	Contohnya: 30 hari dari tarikh invois
+Attached: order confirmation PDF. Open the order to view it.	已附上：订单确认书 PDF。打开订单即可查看。	Dilampirkan: PDF pengesahan pesanan. Buka pesanan untuk melihatnya.
+No order confirmation PDF is attached yet: the company name is missing in Settings.	尚未附上订单确认书 PDF：设置里还没有公司名称。	PDF pengesahan pesanan belum dilampirkan: nama syarikat tiada dalam Tetapan.
+Add company details	填写公司资料	Isi butiran syarikat
+Ask an admin to add it.	请管理员填写。	Minta pentadbir mengisinya.
+Attached	附件	Dilampirkan
+Attach this file	请附上此文件	Lampirkan fail ini
+View PDF	查看 PDF	Lihat PDF
+Download	下载	Muat turun

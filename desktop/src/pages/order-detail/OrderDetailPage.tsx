@@ -10,6 +10,7 @@ import { useChatPanel } from "../../components/chat-store";
 import { formatDate, formatDateTime, formatNumber, nameLabel } from "../../components/format";
 import { Money } from "../../components/Money";
 import { PdfViewer } from "../../components/PdfViewer";
+import { OrderConfirmation } from "./OrderConfirmation";
 import { QueryState } from "../../components/QueryState";
 import { useCan, useCanSeePrices } from "../../components/roles";
 import { OrderStatusBadge } from "../../components/StatusBadge";
@@ -232,6 +233,7 @@ export function OrderDetailPage() {
                         <p className="small muted" data-testid="customer-reply-status">{message.subject} · {message.status === "draft" ? t("draft")
                           : t(message.status === "sent_by_gmail" ? "sent by Gmail {time}" : "marked sent {time}", { time: formatDateTime(message.sent_at) })}</p>
                         {message.status === "draft" && message.send_to ? <p className="small">{t("Send to")}: {message.send_to}</p> : null}
+                        <OrderConfirmation order={order} message={message} />
                         {editing ? <>
                           <label>{t("Opening")}
                             <textarea rows={5} style={{ width: "100%" }} maxLength={4000} disabled={saveDraft.isPending}

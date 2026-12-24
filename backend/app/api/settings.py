@@ -2,13 +2,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agents.order.confirmation import company_details
 from app.core.audit import write_audit
 from app.core.config import EDITABLE_SETTING_KEYS, SETTING_LIMITS, settings
 from app.core.db import get_session
 from app.core.permissions import can, require, users_with
 from app.core.security import current_user
 from app.models import AppSetting, User
-from app.schemas.api import SettingsOut, SettingsPatch
+from app.schemas.api import CompanyDetails, SettingsOut, SettingsPatch
 from app.schemas.preferences import ApprovalPolicyPatch, Preferences, PreferencesPatch
 
 router = APIRouter(tags=["settings"])
@@ -67,6 +68,28 @@ async def save_settings(session, user, values):
     await session.flush()
     after = await effective_settings(session)
     await write_audit(session, user, "update", "settings", None, before, after)
+    return after
+
+
+@router.get("/settings/company", response_model=CompanyDetails)
+async def read_company(session: AsyncSession = Depends(get_session), user: User = Depends(require("settings.manage"))):
+    return await company_details(session)
+
+
+@router.put("/settings/company", response_model=CompanyDetails)
+async def save_company(
+    body: CompanyDetails, session: AsyncSession = Depends(get_session), user: User = Depends(require("settings.manage"))
+):
+    await session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended('factory.settings', 0))"))
+    before, after = await company_details(session), body.model_dump()
+    rows = {row.key: row for row in await session.scalars(select(AppSetting).where(AppSetting.key.in_(after)))}
+    for key, value in after.items():
+        if key in rows:
+            rows[key].value = value
+        else:
+            session.add(AppSetting(key=key, value=value))
+    await write_audit(session, user, "update", "settings", None, before, after)
+    await session.commit()
     return after
 
 

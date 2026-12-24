@@ -10,6 +10,7 @@ from sqlalchemy import func, or_, select, text
 
 from app.agents.material.service import ZERO, balances, material_statuses, not_ordered
 from app.agents.monitoring import apply_reading
+from app.agents.order.confirmation import confirmation_state
 from app.agents.order.events import flush_events
 from app.agents.order.extraction import active_duplicates
 from app.agents.planning.service import serialize_writes
@@ -425,7 +426,8 @@ async def preview_send_reply(session, order):
     subject = ("Re: " + inbound.subject).replace("\r", " ").replace("\n", " ")[:300] if inbound else message.subject
     baseline = {"message_id": str(message.id), "recipient": recipient}
     change = {"po_number": order.po_number, "recipient": recipient, "subject": subject,
-              "body": message.draft_text, "on_po_thread": inbound is not None}
+              "body": message.draft_text, "on_po_thread": inbound is not None,
+              "confirmation": await confirmation_state(session, message)}
     return baseline, change
 
 

@@ -1,6 +1,6 @@
 // Mock master data shared by several pages (P4). Read-only lists plus simple create/update.
 import { ApiError, registerMock } from "../api/client";
-import type { HolidayOut, ShiftOut, UserOut } from "../api/types";
+import type { CompanyDetails, HolidayOut, ShiftOut, UserOut } from "../api/types";
 import { appSettings, customers, holidays, machines, parts, shifts, users } from "./mock-data";
 import type { Preferences } from "../i18n/preferences";
 import { useAuthStore } from "../shell/auth-store";
@@ -76,6 +76,9 @@ registerMock("POST", "/holidays", ({ body }) => {
   return holiday;
 });
 registerMock("GET", "/settings", () => appSettings);
+let companyDetails: CompanyDetails = { company_name: "", company_address: "", company_phone: "", company_email: "", payment_terms: "" };
+registerMock("GET", "/settings/company", () => companyDetails);
+registerMock("PUT", "/settings/company", ({ body }) => (companyDetails = body as CompanyDetails));
 registerMock("PATCH", "/settings", ({ body }) => {
   Object.assign(appSettings.values, (body as { values?: Record<string, number> }).values ?? body);
   return appSettings;

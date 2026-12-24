@@ -11,6 +11,7 @@ from email.utils import getaddresses, make_msgid
 from fastapi import HTTPException
 from sqlalchemy import String, cast, or_, select, text
 
+from app.agents.order.confirmation import confirmation_pdf, file_name
 from app.agents.order.documents import ensure_document
 from app.agents.order.intake import MAX_DOCUMENT_BYTES, Attachment
 from app.core.audit import write_audit
@@ -178,7 +179,7 @@ async def send_customer_reply(session, user, order, message, reviewed):
                         status='draft', attempts=0)
     session.add(row)
     await session.flush()
-    payload = await wire_message(session, row, connection)
+    payload = await wire_message(session, row, connection, await confirmation_pdf(session, order, message))
     row.status, row.approved_by, row.attempts, row.sending_at = 'sending', user.id, 1, datetime.now(UTC)
     await write_audit(session, user, 'send_customer_reply', 'outbound_email', row.id,
                       after={'order_id': str(order.id), 'customer_message_id': str(message.id), 'status': 'sending'})
@@ -283,7 +284,7 @@ async def validate_email(session, row):
     return inbound, attachments
 
 
-async def wire_message(session, row, connection):
+async def wire_message(session, row, connection, confirmation=None):
     inbound, attachments = await validate_email(session, row)
     message = EmailMessage(policy=policy.SMTP)
     message['From'], message['To'], message['Subject'] = address(connection.account_email), address(row.recipient), row.subject
@@ -297,6 +298,9 @@ async def wire_message(session, row, connection):
     for document, content in attachments:
         main, sub = document.mime_type.split('/', 1)
         message.add_attachment(content, maintype=main, subtype=sub, filename=document.file_name)
+    if confirmation:
+        order = await session.get(Order, row.order_id)
+        message.add_attachment(confirmation, maintype='application', subtype='pdf', filename=file_name(order))
     data = {'raw': base64.urlsafe_b64encode(message.as_bytes()).decode('ascii')}
     if inbound:
         data['threadId'] = inbound.thread_id

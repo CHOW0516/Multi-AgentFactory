@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.planning.confidence import promise_date
 from app.core.audit import write_audit
-from app.models import CustomerMessage, Order, OrderLine, PlanOption
+from app.models import CustomerMessage, Order, OrderLine, PlanOption, WorkflowRun
 from app.schemas.contracts import DraftCustomerReplyResult
 
 logger = logging.getLogger(__name__)
@@ -39,10 +39,21 @@ async def draft_customer_reply(
         .order_by(CustomerMessage.created_at.desc())
         .limit(1)
     )
-    if existing:
+    run = await session.scalar(select(WorkflowRun).where(WorkflowRun.order_id == order_id))
+    # The customer agreed to this offer and the plan is booked: the offer email is done, now confirm the order.
+    accepted = (
+        plan_option_id is not None
+        and order.status == "CONFIRMED"
+        and run is not None
+        and (run.attempts or {}).get("customer_accepted") == str(plan_option_id)
+    )
+    if existing and not (accepted and existing.confirmed_date is None):
         return DraftCustomerReplyResult(customer_message_id=existing.id)
+    if existing and existing.status == "draft":
+        existing.status = "superseded"  # The customer answered before the offer email was sent.
 
     reference = (order.po_number or order.order_number).replace("\r", " ").replace("\n", " ")
+    confirmed_date = None
     if plan_option_id is None:
         scenario, facts = "decline", f"We are unable to accept purchase order {reference}."
     else:
@@ -51,6 +62,8 @@ async def draft_customer_reply(
             raise ValueError("Plan option not found for this order")
         # The date to promise may sit later than the solver's date (setting promise_confidence_percent).
         full_date = await promise_date(session, option, order)
+        if accepted and order.promised_date:
+            full_date = order.promised_date
         if option.option_type == "split":
             if option.split_quantity_first is None or option.split_finish_date_first is None:
                 raise ValueError("Split option is missing its first delivery quantity or date")
@@ -62,26 +75,29 @@ async def draft_customer_reply(
                 raise ValueError("Split option quantity does not match the order")
             scenario = "split delivery"
             facts = (
-                f"For purchase order {reference}, we can deliver {first_quantity.normalize():f} "
+                f"For purchase order {reference}, we {'will' if accepted else 'can'} deliver {first_quantity.normalize():f} "
                 f"by {option.split_finish_date_first:%d %B %Y} and the remaining "
                 f"{(total - first_quantity).normalize():f} by {full_date:%d %B %Y}."
             )
-        elif order.due_date is not None and full_date > order.due_date:
+        elif not accepted and order.due_date is not None and full_date > order.due_date:
             scenario = "propose a new date"
             facts = f"We can deliver purchase order {reference} by {full_date:%d %B %Y}."
         else:
             scenario = "confirm"
             facts = f"We confirm delivery of purchase order {reference} by {full_date:%d %B %Y}."
+        if accepted or (scenario == "confirm" and order.status == "CONFIRMED"):
+            confirmed_date = full_date
 
     # A fixed courtesy line per case. This replaced an AI call per reply: the AI was not allowed to
     # use dates, quantities, names or promises, so it could only rephrase these lines.
-    opening = OPENINGS[scenario]
+    opening = "Thank you for agreeing to the new delivery plan." if accepted else OPENINGS[scenario]
     message = CustomerMessage(
         order_id=order_id,
         plan_option_id=plan_option_id,
         subject=f"Purchase order {reference}",
         draft_text=f"Hello,\n\n{opening}\n\n{facts}\n\nBest regards,\nSales",
         status="draft",
+        confirmed_date=confirmed_date,
     )
     session.add(message)
     await session.flush()

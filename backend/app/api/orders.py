@@ -8,13 +8,14 @@ from pathlib import Path
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import String, and_, case, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.material.service import material_status, start_after
+from app.agents.order.confirmation import confirmation_pdf, confirmation_state, file_name
 from app.agents.order.documents import ensure_document
 from app.agents.order.events import flush_events, stage_event
 from app.agents.order.extraction import (
@@ -894,6 +895,7 @@ async def get_customer_message(
     message = await latest_message(session, order_id)
     result = CustomerMessageOut.model_validate(message)
     if message.status == "draft":
+        result.confirmation = await confirmation_state(session, message)
         order = await session.get(Order, order_id)
         result.requires_gmail = settings.mail_source == "gmail"
         inbound, result.send_to = await reply_recipient(session, order)
@@ -901,6 +903,21 @@ async def get_customer_message(
             result.subject = ("Re: " + inbound.subject).replace("\r", " ").replace("\n", " ")[:300]
         result.can_send_by_gmail = bool(result.send_to) and await gmail_ready(session) and has(user, "email.send")
     return result
+
+
+@router.get("/orders/{order_id}/customer-message/confirmation")
+async def view_confirmation(
+    order_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require_all("orders.view", "prices.view")),
+):
+    order = await get_or_404(session, Order, order_id)
+    message = await latest_message(session, order_id)
+    content = await confirmation_pdf(session, order, message) if message.status == "draft" else None
+    if content is None:
+        raise HTTPException(404, "This reply has no order confirmation.")
+    return Response(content, media_type="application/pdf", headers={
+        "Content-Disposition": f'inline; filename="{file_name(order)}"', "Cache-Control": "no-store"})
 
 
 class ReplyEdit(BaseModel):
@@ -945,6 +962,7 @@ async def edit_customer_message(
         current.status = "superseded"
         revision = CustomerMessage(order_id=order_id, plan_option_id=current.plan_option_id,
                                    subject=current.subject, draft_text=revised, status="draft",
+                                   confirmed_date=current.confirmed_date,
                                    created_at=datetime.now(UTC))
         session.add(revision)
         await session.flush()
