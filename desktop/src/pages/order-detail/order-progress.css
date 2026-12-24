@@ -228,6 +228,63 @@
   color: var(--color-text-muted);
   padding-top: var(--space-1);
 }
+.stage-note {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.stage-note[data-owner="person"] { background: var(--color-warning-soft); }
+.stage-note:hover { background: var(--color-surface-hover); }
+.stage-note > span:nth-child(2) { flex: 1; min-width: 0; }
+.stage-note strong { display: block; font-size: var(--text-callout); }
+.stage-note small { color: var(--color-text-muted); font-size: var(--text-footnote); }
+.stage-note-icon { display: grid; place-content: center; flex: none; width: 32px; height: 32px; border-radius: var(--radius-small); background: var(--color-surface); color: var(--color-accent); }
+.stage-note[data-owner="person"] .stage-note-icon { color: var(--color-warning); }
+
+/* Materials step: one clear answer on top, then a card with a bar for each material */
+.material-status { --tone: var(--status-running); display: flex; align-items: center; flex-wrap: wrap; gap: 14px; padding: 16px 18px; border-radius: var(--radius-large); background: color-mix(in srgb, var(--tone) 11%, var(--color-surface)); }
+.material-status[data-short] { --tone: var(--status-setup); }
+.material-status-icon { display: grid; place-content: center; flex: none; width: 46px; height: 46px; border-radius: 50%; background: var(--tone); color: var(--color-surface); }
+.material-status-text { flex: 1 1 200px; min-width: 0; }
+.material-status-text strong { display: block; font-family: var(--font-display); font-size: var(--text-title-2); font-weight: var(--weight-bold); line-height: 1.25; letter-spacing: -0.015em; }
+.material-status-text span { color: var(--color-text-muted); font-size: var(--text-body); }
+.material-day { display: flex; align-items: center; gap: 10px; color: var(--color-text-muted); font-size: var(--text-footnote); }
+.material-day > :last-child { max-width: 88px; }
+.material-day-page { flex: none; width: 48px; overflow: hidden; border-radius: var(--radius-medium); background: var(--color-surface); box-shadow: var(--shadow-button); text-align: center; }
+.material-day-page small { display: block; padding: 2px 0; background: var(--tone); color: var(--color-surface); font-size: var(--text-caption); font-weight: var(--weight-bold); }
+.material-day-page strong { display: block; padding: 3px 0 4px; color: var(--color-text); font-size: var(--text-title-2); line-height: 1.2; }
+
+.material-cards { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.material-card { padding: 14px 16px; border: 1px solid var(--color-border); border-radius: var(--radius-large); }
+.material-card[data-short] { border-color: var(--color-danger-border); }
+.material-card-head { display: flex; align-items: center; gap: 12px; }
+.material-card-icon { display: grid; place-content: center; flex: none; width: 38px; height: 38px; border-radius: var(--radius-medium); background: var(--color-accent-soft); color: var(--color-accent); }
+.material-card-name { flex: 1; min-width: 0; }
+.material-card-name strong { display: block; font-size: var(--text-headline); font-weight: var(--weight-semibold); }
+.material-card-name small { color: var(--color-text-muted); font-size: var(--text-footnote); overflow-wrap: anywhere; }
+/* Green is covered for this order; the rest is stock left over, or the part that is missing. */
+.material-card-bar { display: block; height: 12px; margin: 14px 0 12px; overflow: hidden; border-radius: var(--radius-full); background: color-mix(in srgb, var(--status-running) 22%, var(--color-surface)); }
+.material-card[data-short] .material-card-bar { background: var(--status-down); }
+.material-card-bar i { display: block; height: 100%; background: var(--status-running); box-shadow: 2px 0 var(--color-surface); transform-origin: left; animation: material-fill 700ms ease-out; }
+@keyframes material-fill { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .material-card-bar i { animation: none; } }
+.material-card-numbers { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0; }
+.material-card-head + .material-card-numbers { margin-top: 12px; }
+.material-card-numbers dt { display: flex; align-items: center; gap: 6px; color: var(--color-text-muted); font-size: var(--text-footnote); }
+.material-card-numbers [data-part] dt::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--status-running); }
+.material-card-numbers [data-part="stock"] dt::before { background: color-mix(in srgb, var(--status-running) 35%, var(--color-surface)); }
+.material-card-numbers [data-part="short"] dt::before { background: var(--status-down); }
+.material-card-numbers dd { margin: 0; font-size: var(--text-title-3); font-weight: var(--weight-semibold); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.material-card-numbers [data-part="short"] dd { color: var(--color-danger); }
 
 .stage-history-head {
   display: flex;

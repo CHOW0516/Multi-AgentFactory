@@ -16,6 +16,7 @@ import { useText } from "../../i18n/locale";
 import { DuplicateWarning } from "../approval-detail/ApprovalPackView";
 import { Timeline } from "./Timeline";
 import { DesignReview, NoDesign } from "./DesignReview";
+import { Icon } from "../../shell/icons";
 import { MaterialSummary } from "./MaterialSummary";
 import { ProductionCounts, stepCounts } from "./ProductionCounts";
 import type { ShownDrawing } from "./po-sheet";
@@ -30,6 +31,10 @@ export const STAGE_LABELS: Record<StageKey, string> = {
   materials: "Materials",
   schedule: "Schedule",
   production: "Production",
+};
+
+const STAGE_ICONS: Record<StageKey, string> = {
+  po_review: "orders", designing: "quality", materials: "materials", schedule: "schedule", production: "factory",
 };
 
 export const STAGE_STATE_LABELS: Record<StageState, string> = {
@@ -465,7 +470,8 @@ export function OrderProgress({
           </div>
         </div>
       </div>
-      {!counts && !(inspected.key === "designing" && order.status === "DESIGNING") && (
+      {!counts && !(inspected.key === "designing" && order.status === "DESIGNING")
+        && !(inspected.key === "materials" && inspected.state === "done") && (
         <p className="stage-panel-summary">{defaultStageExplanation(inspected, progress.history_available, t)}</p>
       )}
     </>
@@ -624,10 +630,16 @@ export function OrderProgress({
                 <button
                   key={`${blocker.code}-${blocker.stage}`}
                   type="button"
-                  className="link-button small"
+                  className="stage-note"
+                  data-owner={blocker.owner}
                   onClick={() => slideTo(blocker.stage)}
                 >
-                  {t(STAGE_LABELS[blocker.stage])}: {serverText(blocker.message)}
+                  <span className="stage-note-icon" aria-hidden="true"><Icon name={STAGE_ICONS[blocker.stage]} size={17} /></span>
+                  <span>
+                    <strong>{t(STAGE_LABELS[blocker.stage])}</strong>
+                    <small>{serverText(blocker.message)}</small>
+                  </span>
+                  <Icon name="chevron-right" size={16} />
                 </button>
               ))}
             </div>
@@ -662,8 +674,8 @@ export function OrderProgress({
               <div className="stage-other-notice">
                 <span>{t("Actions available in:")}</span>
                 {otherActionStages.map((stageKey) => (
-                  <button key={stageKey} type="button" className="link-button small" onClick={() => slideTo(stageKey)}>
-                    {t(STAGE_LABELS[stageKey])}
+                  <button key={stageKey} type="button" className="button button-small" onClick={() => slideTo(stageKey)}>
+                    {t(STAGE_LABELS[stageKey])} <Icon name="arrow-right" size={14} />
                   </button>
                 ))}
               </div>

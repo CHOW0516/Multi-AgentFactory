@@ -2532,3 +2532,9 @@ Industrial building	工业建筑	Bangunan perindustrian
 House	房屋	Rumah
 Tower	高楼	Menara
 Building	建筑物	Bangunan
+Waiting for material	等待材料	Menunggu bahan
+Material is ready	材料已备齐	Bahan sudah sedia
+There is enough stock, but not all of it is reserved for this order yet.	库存足够，但尚未全部为此订单预留。	Stok mencukupi, tetapi belum semuanya ditempah untuk pesanan ini.
+Material was taken from stock	材料已从库存领出	Bahan telah diambil daripada stok
+Taken from stock	已领出	Diambil daripada stok
+Nothing more is needed for this order.	此订单不再需要更多材料。	Tiada lagi yang diperlukan untuk pesanan ini.
