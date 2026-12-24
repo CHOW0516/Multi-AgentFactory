@@ -343,8 +343,10 @@ th:not([aria-sort]) .sort-button svg { opacity: 0.35; }
 }
 .kpi-tile[data-tone="warn"] .kpi-value { color: var(--color-warning); }
 .kpi-tile[data-tone="danger"] .kpi-value { color: var(--color-danger); }
-.kpi-tile-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* The badge drops below the header when the tile is too narrow for both. */
+.kpi-tile-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; }
 .kpi-label { font-size: var(--text-footnote); font-weight: var(--weight-medium); color: var(--color-text-muted); }
+.kpi-tile .kpi-label { font-family: var(--font-display); font-size: var(--text-title-3); font-weight: var(--weight-bold); line-height: 1.25; letter-spacing: -0.01em; color: var(--color-text); }
 .kpi-body { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
 .kpi-value {
   font-size: var(--text-large);
@@ -630,7 +632,7 @@ button.gantt-bar { cursor: pointer; }
 :root[data-theme="dark"] { --chart-series-1: #60a5fa; --chart-series-2: #fbbf24; --chart-series-3: #f87171; }
 .chart-card { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .chart-card > header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-2); padding-bottom: 10px; border-bottom: 1px solid var(--color-border); }
-.chart-card h2 { margin: 0; font-size: var(--text-callout); font-weight: var(--weight-semibold); }
+.chart-card h2 { margin: 0; font-size: var(--text-title-3); font-weight: var(--weight-bold); line-height: 1.25; letter-spacing: -0.01em; }
 .chart-header-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 3px; font-size: var(--text-footnote); color: var(--color-text-muted); }
 .chart-header-meta strong { font-family: var(--font-mono); color: var(--color-text); font-weight: var(--weight-bold); }
 .chart-area { height: 224px; }
@@ -716,7 +718,7 @@ button.gantt-bar { cursor: pointer; }
 .dashboard-extra-metrics .grid-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 8px; }
 
 .dashboard-section-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.dashboard-section-heading h2 { margin: 0; font-size: var(--text-headline); font-weight: var(--weight-bold); letter-spacing: -0.02em; }
+.dashboard-section-heading h2 { margin: 0; font-size: var(--text-title-2); font-weight: var(--weight-bold); letter-spacing: -0.02em; }
 .dashboard-section-heading p { margin: 2px 0 0; color: var(--color-text-muted); font-size: var(--text-footnote); }
 .dashboard-primary > :first-child { grid-column: 1 / -1; }
 .dashboard-primary > :first-child .chart-area { height: 240px; }
@@ -741,7 +743,7 @@ button.gantt-bar { cursor: pointer; }
   border-bottom: 1px solid var(--color-border);
 }
 .triage-head-title { display: flex; align-items: center; gap: 10px; }
-.triage-head-title h2 { margin: 0; font-size: var(--text-headline); font-weight: var(--weight-semibold); }
+.triage-head-title h2 { margin: 0; font-size: var(--text-title-2); font-weight: var(--weight-bold); letter-spacing: -0.015em; }
 .triage-head-title p { margin: 1px 0 0; font-size: var(--text-footnote); color: var(--color-text-muted); }
 .triage-tabs {
   display: inline-flex;
@@ -778,11 +780,11 @@ button.gantt-bar { cursor: pointer; }
 
 /* Operational Snapshot Bento Grid */
 .dashboard-today { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--space-5); align-items: stretch; }
-.on-time-picture h2 { margin: 0; font-size: var(--text-title-2); font-weight: var(--weight-semibold); letter-spacing: -0.015em; }
+.on-time-picture h2 { margin: 0; font-size: var(--text-title-2); font-weight: var(--weight-bold); letter-spacing: -0.015em; }
 .on-time-picture p { margin: 2px 0 0; color: var(--color-text-muted); }
 .ops-card { display: flex; flex-direction: column; gap: 12px; }
 .ops-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.ops-card-head h3 { margin: 0; font-size: var(--text-callout); font-weight: var(--weight-semibold); }
+.ops-card-head h3 { margin: 0; font-size: var(--text-title-3); font-weight: var(--weight-bold); line-height: 1.25; letter-spacing: -0.01em; }
 .ops-card-action {
   display: inline-flex;
   align-items: center;
@@ -898,7 +900,7 @@ button.gantt-bar { cursor: pointer; }
   cursor: pointer;
 }
 .dashboard-disclosure > span:nth-child(2) { flex: 1; }
-.dashboard-disclosure strong { display: block; font-size: var(--text-callout); }
+.dashboard-disclosure strong { display: block; font-size: var(--text-title-3); font-weight: var(--weight-bold); }
 .dashboard-disclosure small { display: block; margin-top: 2px; color: var(--color-text-muted); font-size: var(--text-footnote); }
 .dashboard-disclosure .disclosure-count { color: var(--color-text-muted); font-size: var(--text-footnote); white-space: nowrap; }
 .dashboard-disclosure:hover { background: var(--color-surface-hover); }
