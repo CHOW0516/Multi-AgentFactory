@@ -29,6 +29,22 @@ registerMock("GET", "/orders/d3/design", () => ({ ...plan, materials: [
   { material_id: "m4", code: "M4-SCR-SS", unit: "pcs", grade: "", size: "", quantity: "1" },
 ] }));
 registerMock("GET", "/orders/d3/design/drawings", () => []);
+const bar = { material_id: "m1", code: "AL6061-RD-20", unit: "m", grade: "", size: "", quantity: "61.8" };
+const choice = (id: string, code: string, grade: string) => ({ material_id: id, code, unit: "m", grade, size: "20" });
+const nothingStated = { items: [], needs_drawing: true, drawing_read: false };
+const readings: Record<string, unknown> = {
+  "draw-same": { needs_drawing: true, drawing_read: true, items: [{ source: "drawing", text: "AL6061-T6", part_number: "P-1", status: "match",
+    saved: [choice("m1", "AL6061-RD-20", "6061-T6")], suggestion: null }] },
+  "draw-other": { needs_drawing: true, drawing_read: true, items: [{ source: "drawing", text: "SUS304", part_number: "P-1", status: "differs",
+    saved: [choice("m1", "AL6061-RD-20", "6061")], suggestion: choice("m9", "SS304-RD-20", "304") }] },
+};
+for (const [order, drawing] of [["d5", "draw-same"], ["d6", "draw-other"]]) {
+  registerMock("GET", `/orders/${order}/design`, () => ({ ...plan, materials: [bar] }));
+  registerMock("GET", `/orders/${order}/design/drawings`, () => [{ id: drawing, name: "drawing.pdf" }]);
+  registerMock("GET", `/orders/${order}/design/stated-materials`, () => nothingStated);
+  registerMock("POST", `/orders/${order}/design/drawings/${drawing}/read-material`, () => readings[drawing]);
+  registerMock("PATCH", `/orders/${order}/design`, ({ body }) => body);
+}
 registerMock("GET", "/materials", () => []);
 registerMock("GET", "/machines", () => [
   { id: "a", code: "CNC-01", name: "CNC 1", machine_type: "cnc_mill", status: "idle", floor_x: 0, floor_y: 0 },
@@ -123,4 +139,26 @@ it("fills in grade and size from the material code and keeps what a person enter
   await userEvent.clear(diameter);
   await userEvent.type(diameter, "22");
   expect(diameter).toHaveValue("22");
+});
+
+it("refines the grade from the selected drawing when it is the saved material", async () => {
+  logInAs("planner");
+  renderPage(<DesignReview orderId="d5" lines={[]} active matches={[]} />);
+  expect(await screen.findByLabelText("AL6061-RD-20 Grade")).toHaveTextContent("6061");
+  await userEvent.click(await screen.findByRole("button", { name: "Select for review" }));
+  expect(await screen.findByText(/From the drawing: “AL6061-T6”/)).toBeInTheDocument();
+  expect(screen.getByLabelText("AL6061-RD-20 Grade")).toHaveTextContent("6061-T6");
+  expect(screen.queryByRole("button", { name: /^Use / })).not.toBeInTheDocument();
+});
+
+it("warns when the drawing states another material and changes the row only on request", async () => {
+  logInAs("planner");
+  renderPage(<DesignReview orderId="d6" lines={[]} active matches={[]} />);
+  await userEvent.click(await screen.findByRole("button", { name: "Select for review" }));
+  expect(await screen.findByText(/The saved material for this part is AL6061-RD-20/)).toBeInTheDocument();
+  expect(screen.getByLabelText("AL6061-RD-20 Diameter (mm)")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Use SS304-RD-20" }));
+  expect(screen.getByLabelText("SS304-RD-20 Quantity")).toHaveValue("61.8");
+  expect(screen.queryByLabelText("AL6061-RD-20 Quantity")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Use SS304-RD-20" })).not.toBeInTheDocument();
 });

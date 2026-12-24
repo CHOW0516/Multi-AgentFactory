@@ -430,4 +430,6 @@
 .dfm-section > .row > .themed-select { flex: 1 1 160px; width: auto; }
 .dfm-check { display: flex; align-items: center; gap: 8px; }
 .dfm-check > input { flex: none; }
+.dfm-stated { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.dfm-stated > .banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; }
 .dfm-problems { margin: 0; padding-inline-start: 20px; }

@@ -43,7 +43,7 @@ from app.models import AppSetting, LlmCall
 logger = logging.getLogger(__name__)
 
 Agent = Literal["orchestrator", "order", "planning", "material", "quality", "maintenance", "monitoring"]
-Purpose = Literal["orchestrator", "extraction", "explain", "huddle", "reply", "summary", "translate"]
+Purpose = Literal["orchestrator", "extraction", "drawing", "explain", "huddle", "reply", "summary", "translate"]
 # Purposes that keep working after the daily limit is reached (core order flow).
 CRITICAL_PURPOSES: set[str] = {"extraction"}
 REQUEST_TIMEOUT_SECONDS = 180

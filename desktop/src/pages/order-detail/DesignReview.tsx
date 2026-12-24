@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { apiFetch } from "../../api/client";
-import type { DesignMatch, DesignPlan, MachineOut, MaterialOut, OrderLineOut } from "../../api/types";
+import type { DesignMatch, DesignPlan, MachineOut, MaterialOut, OrderLineOut, StatedMaterial, StatedMaterials, StockChoice } from "../../api/types";
 import { formatNumber, typedNumber } from "../../components/format";
 import { useCan } from "../../components/roles";
 import { QueryState } from "../../components/QueryState";
 import { isDiameter, sizeText, specificationFromCode } from "../../components/material-size";
 import { Select } from "../../components/Select";
+import { StatedMaterialNotes } from "./StatedMaterialNotes";
 import { errorText, serverText } from "../../components/server-text";
 import { useText } from "../../i18n/locale";
 import { nameText } from "../../i18n/names";
@@ -50,6 +51,26 @@ function withKnownFields(plan: DesignPlan, confirmedRevision: string): DesignPla
     materials: plan.materials.map((row) => {
       const known = specificationFromCode(row.code);
       return { ...row, grade: row.grade || known.grade, size: row.size || known.size };
+    }),
+  };
+}
+
+/** A drawing that agrees with the material can say more than its code, such as the temper (6061-T6). It replaces only
+ *  empty boxes and values that came from the code. */
+function withDrawingMaterial(plan: DesignPlan, items: StatedMaterial[]): DesignPlan {
+  const known = new Map(items.filter((item) => item.source === "drawing" && item.status === "match")
+    .flatMap((item) => item.saved.map((row) => [row.material_id, row] as const)));
+  return {
+    ...plan,
+    materials: plan.materials.map((row) => {
+      const printed = known.get(row.material_id);
+      if (!printed) return row;
+      const code = specificationFromCode(row.code);
+      return {
+        ...row,
+        grade: !row.grade || row.grade === code.grade ? printed.grade : row.grade,
+        size: !row.size || row.size === code.size ? printed.size : row.size,
+      };
     }),
   };
 }
@@ -270,6 +291,34 @@ function DesignForm({ orderId, initial, lines, editable, onDrawing }: {
       revisionBox.current?.focus({ preventScroll: true });
     },
   });
+  // The material as the customer printed it. Only reading a new drawing uses AI, and the server does that once per file.
+  const drawingId = plan.drawing_id ?? "";
+  const statedKey = (id: string) => ["orders", orderId, "stated-materials", id];
+  const stated = useQuery({
+    queryKey: statedKey(drawingId),
+    queryFn: () => apiFetch<StatedMaterials>(`/orders/${orderId}/design/stated-materials${drawingId ? `?drawing_id=${drawingId}` : ""}`),
+    enabled: editable,
+  });
+  const readDrawing = useMutation({
+    mutationFn: (id: string) => apiFetch<StatedMaterials>(`/orders/${orderId}/design/drawings/${id}/read-material`, { method: "POST" }),
+    onSuccess: (result, id) => {
+      queryClient.setQueryData(statedKey(id), result);
+      setPlan((current) => current.drawing_id === id ? withDrawingMaterial(current, result.items) : current);
+    },
+  });
+  function reviewDrawing(drawing_id: string) {
+    if (plan.drawing_id === drawing_id) return;
+    setPlan((current) => ({ ...current, drawing_id, drawing_revision: confirmedRevision, drawings_reviewed: false }));
+    readDrawing.mutate(drawing_id);
+  }
+  function applyStated(item: StatedMaterial, choice: StockChoice) {
+    const savedIds = item.saved.map((row) => row.material_id);
+    const at = plan.materials.findIndex((row) => savedIds.includes(row.material_id));
+    // Metres stay the same for another alloy; kilograms do not, so a person enters that quantity.
+    const quantity = at < 0 ? "1" : plan.materials[at].unit === choice.unit && choice.unit !== "kg" ? plan.materials[at].quantity : "";
+    const row = { ...choice, quantity };
+    setPlan({ ...plan, materials: at < 0 ? [...plan.materials, row] : plan.materials.map((old, index) => index === at ? row : old) });
+  }
   function addStep() {
     const part = parts.find(([id]) => id === partId);
     if (!part) return;
@@ -309,9 +358,7 @@ function DesignForm({ orderId, initial, lines, editable, onDrawing }: {
   return (
     <div className="stack dfm-form" data-editable={editable || undefined}>
           <Drawings orderId={orderId} editable={editable} reviewedId={record.drawing_id} saved={initial} onDrawing={onDrawing}
-            onReview={(drawing_id) => setPlan((current) => current.drawing_id === drawing_id ? current : ({
-              ...current, drawing_id, drawing_revision: confirmedRevision, drawings_reviewed: false,
-            }))}>
+            onReview={reviewDrawing}>
             <div className="dfm-review-fields">
               <label className="field" data-guide="design-revision">
                 {t("Revision")}
@@ -465,7 +512,18 @@ function DesignForm({ orderId, initial, lines, editable, onDrawing }: {
             </tbody>
           </table>
         </div>
-        {editable && record.materials.some((row) => specificationFromCode(row.code).grade)
+        {editable && stated.data?.items.length ? <StatedMaterialNotes items={stated.data.items}
+          usedIds={plan.materials.map((row) => row.material_id)} onUse={applyStated} /> : null}
+        {editable && readDrawing.isPending ? <p className="small muted" role="status">{t("Reading the material from the drawing…")}</p>
+          : editable && stated.data?.needs_drawing && drawingId && (stated.data.drawing_read
+            ? !stated.data.items.some((item) => item.source === "drawing") && <p className="small muted">{t("The drawing does not state a material.")}</p>
+            : <div className="row">
+              {readDrawing.isError ? <p className="error-text" role="alert">{errorText(readDrawing.error)}</p> : null}
+              <button type="button" className="button button-small" onClick={() => readDrawing.mutate(drawingId)}>
+                {t(readDrawing.isError ? "Try again" : "Read material from the drawing")}
+              </button>
+            </div>)}
+        {editable && !stated.data?.items.length && record.materials.some((row) => specificationFromCode(row.code).grade)
           ? <small className="muted">{t("Grade and size come from the material code. Check them against the drawing.")}</small> : null}
         {editable && availableMaterials.length ? <div className="row">
           <Select aria-label={t("Material")} value={materialId} onChange={(event) => setMaterialId(event.target.value)}>

@@ -288,6 +288,30 @@ export interface DesignMaterial {
   quantity: string;
 }
 
+export interface StockChoice {
+  material_id: string;
+  code: string;
+  unit: string;
+  grade: string;
+  size: string;
+}
+
+/** The material a customer printed on the PO or the drawing, compared with the part's saved material. */
+export interface StatedMaterial {
+  source: "po" | "drawing";
+  text: string;
+  part_number: string | null;
+  status: "match" | "differs" | "unknown";
+  saved: StockChoice[];
+  suggestion: StockChoice | null;
+}
+
+export interface StatedMaterials {
+  items: StatedMaterial[];
+  needs_drawing: boolean;
+  drawing_read: boolean;
+}
+
 export interface DesignPlan {
   manufacturing_steps: string;
   tooling: string;

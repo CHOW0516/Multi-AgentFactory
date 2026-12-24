@@ -14,7 +14,7 @@ from decimal import Decimal, InvalidOperation
 from io import BytesIO
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -66,6 +66,8 @@ class PurchaseLine(ExtractionModel):
     revision: FieldValue
     quantity: FieldValue
     unit_price: FieldValue
+    # Optional, so readings saved before this field existed still load.
+    material: FieldValue = Field(default_factory=lambda: FieldValue(value=None, confidence=0, source_text=None))
 
 
 class PurchaseOrder(ExtractionModel):
@@ -86,6 +88,8 @@ SYSTEM_PROMPT = (
     "Use the customer purchasing these goods, not the factory receiving the PO. "
     "Preserve leading zeros in identifiers and revisions. Use ordered quantity and per-unit price "
     "on each part's own row, never a subtotal, tax, pack size or extended amount. "
+    "For material copy the raw material the customer states for that line, with its grade and stock size, exactly as "
+    "printed. Use null when none is stated; a part description such as 'mounting plate' is not a material. "
     "Copy the exact printed date into source_text. Never guess a locale for ambiguous dates. "
     "If delivery is ambiguous, unconfirmed, or split across dates, return null for due_date, "
     "confidence 0, and include the delivery schedule verbatim in notes. "
@@ -190,6 +194,7 @@ def field_rows(order_id: UUID, extraction: PurchaseOrder) -> list[ExtractedField
             needs_check=False,
         )
         for name, value in fields
+        if value.value or not name.endswith(".material")  # most POs state no material: nothing to show or check
     ]
 
 
@@ -308,6 +313,10 @@ def check_against_document(rows: list[ExtractedField], blocks: list[dict]) -> No
     document_numbers = numbers_in(raw_text)
     for row in rows:
         problem = None
+        if row.field_name.endswith(".material"):
+            if compact(row.value) not in document_text:
+                row.value = None  # not printed on the PO, so it must not steer the design review
+            continue
         if row.field_name == "due_date":
             problem = delivery_problem(raw_text, row.source_text or "", row.value)
         if row.value and NUMERIC_FIELDS.match(row.field_name):
@@ -362,6 +371,8 @@ def check_email_conflicts(rows, email_extraction, email_body, failed=False):
     email_rows = {}
     for item in field_rows(rows[0].order_id, email_extraction):
         name = item.field_name
+        if name.endswith(".material"):
+            continue
         if match := LINE_FIELD.fullmatch(name):
             destination = destinations.get(int(match[1]))
             if not destination:
@@ -636,6 +647,8 @@ async def reconcile(
         if row.field_name == "notes" and not row.value and not row.source_text:
             # No notes on the PO is valid. Missing commercial fields still require review.
             continue
+        if row.field_name.endswith(".material"):
+            continue  # a person checks it in design review, against the drawing
         if row.confidence < Decimal(str(config["extraction_confidence_threshold"])):
             flag(row.field_name, "Low extraction confidence")
 
