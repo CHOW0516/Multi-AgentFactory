@@ -2067,6 +2067,20 @@ Not saved yet. Kept on this computer until you confirm.	尚未保存。在你确
 Choose a machine type	选择机器类型	Pilih jenis mesin
 not on the floor	不在工厂车间	tiada di lantai kilang
 Choose a grade	选择等级	Pilih gred
+From the PO: “{text}”	来自采购订单：“{text}”	Daripada PO: “{text}”
+From the drawing: “{text}”	来自图纸：“{text}”	Daripada lukisan: “{text}”
+Check it before you continue.	继续之前请先检查。	Semak dahulu sebelum meneruskan.
+The app does not know this material. Compare it with the list above.	系统不认识这种物料。请与上面的列表对照。	Aplikasi tidak mengenali bahan ini. Bandingkan dengan senarai di atas.
+The saved material for this part is {code}. Choose the right one.	此零件已保存的物料是 {code}。请选择正确的物料。	Bahan yang disimpan untuk bahagian ini ialah {code}. Pilih yang betul.
+This part has no saved material.	此零件没有已保存的物料。	Bahagian ini tiada bahan yang disimpan.
+Use {code}	使用 {code}	Guna {code}
+No single stock material fits. Pick one from the list below.	没有唯一符合的库存物料。请从下面的列表中选择。	Tiada satu bahan stok yang sepadan. Pilih daripada senarai di bawah.
+Material stated by the customer	客户注明的物料	Bahan yang dinyatakan oleh pelanggan
+Reading the material from the drawing…	正在从图纸读取物料…	Membaca bahan daripada lukisan…
+The drawing does not state a material.	图纸上没有注明物料。	Lukisan tidak menyatakan bahan.
+Read material from the drawing	从图纸读取物料	Baca bahan daripada lukisan
+The daily AI limit is reached. Enter the material by hand.	已达到每日 AI 上限。请手动填写物料。	Had AI harian telah dicapai. Masukkan bahan secara manual.
+The drawing could not be read. Try again, or enter the material by hand.	无法读取图纸。请重试，或手动填写物料。	Lukisan tidak dapat dibaca. Cuba lagi, atau masukkan bahan secara manual.
 Diameter (mm)	直径 (mm)	Diameter (mm)
 Grade and size come from the material code. Check them against the drawing.	等级和尺寸来自物料编号。请对照图纸检查。	Gred dan saiz diambil daripada kod bahan. Semak dengan lukisan.
 Length (mm)	长度 (mm)	Panjang (mm)

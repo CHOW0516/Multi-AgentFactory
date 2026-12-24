@@ -40,6 +40,8 @@ from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import get_session
 from app.core.permissions import has, require, require_all
+from app.llm import ContextTooLarge, DailyCostLimitReached, LlmRefused, LlmUnavailable
+from app.llm.client import LlmTruncated
 from app.mail.content import signature_ok
 from app.mail.reply_status import record_reply_sent
 from app.models import (
@@ -62,6 +64,7 @@ from app.orchestrator.design import (
     SaveDesign,
     drawing_documents,
     find_reusable_designs,
+    order_lines,
     read_design,
     record_design_handoff,
     reusable_plan,
@@ -69,6 +72,7 @@ from app.orchestrator.design import (
     verify_drawing,
 )
 from app.orchestrator.progress import LABELS, OUTCOMES, STATE_STAGE, order_progress, summarize
+from app.orchestrator.stated_material import StatedMaterials, read_drawing, save_reading, stated_materials
 from app.schemas.api import (
     CustomerMessageOut,
     CustomerOut,
@@ -705,6 +709,57 @@ async def get_design(
     if order is None:
         raise HTTPException(404, "Order not found")
     return await read_design(session, order, await workflow.find_run(session, order_id))
+
+
+async def reviewed_drawing(session, order_id: UUID, user: User, drawing_id: UUID) -> tuple[SourceDocument, str]:
+    documents = await related_documents(
+        session, order_id, include_email=has(user, "prices.view"), document_id=drawing_id,
+    )
+    digest = await verify_drawing(documents[0] if documents else None)
+    if not digest:
+        raise HTTPException(404, "The selected drawing is unavailable. Upload it again.")
+    return documents[0], digest
+
+
+@router.get("/orders/{order_id}/design/stated-materials", response_model=StatedMaterials)
+async def get_stated_materials(
+    order_id: UUID,
+    drawing_id: UUID | None = None,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("orders.view")),
+):
+    """The material the PO states, or else the selected drawing when it was read before. No AI call."""
+    await get_or_404(session, Order, order_id)
+    digest = (await reviewed_drawing(session, order_id, user, drawing_id))[1] if drawing_id else None
+    return await stated_materials(session, order_id, await order_lines(session, order_id), digest)
+
+
+@router.post("/orders/{order_id}/design/drawings/{document_id}/read-material", response_model=StatedMaterials)
+async def read_drawing_material(
+    order_id: UUID,
+    document_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("master_data.manage", "approvals.decide")),
+):
+    """Read the material from the drawing with AI, only when the PO leaves it out and the file was not read before."""
+    order = await get_or_404(session, Order, order_id)
+    if order.status != "DESIGNING":
+        raise HTTPException(409, "This order is no longer in Designing (DFM).")
+    document, digest = await reviewed_drawing(session, order_id, user, document_id)
+    lines = await order_lines(session, order_id)
+    stated = await stated_materials(session, order_id, lines, digest)
+    if not stated.needs_drawing or stated.drawing_read:
+        return stated
+    await session.commit()  # no transaction stays open while the AI reads
+    try:
+        reading = await read_drawing(document, order_id)
+    except DailyCostLimitReached as error:
+        raise HTTPException(503, "The daily AI limit is reached. Enter the material by hand.") from error
+    except (ContextTooLarge, LlmRefused, LlmTruncated, LlmUnavailable, OSError, ValueError) as error:
+        raise HTTPException(503, "The drawing could not be read. Try again, or enter the material by hand.") from error
+    await save_reading(session, user, order_id, document_id, digest, reading)
+    await session.commit()
+    return await stated_materials(session, order_id, await order_lines(session, order_id), digest)
 
 
 @router.patch("/orders/{order_id}/design", response_model=DesignPlan)

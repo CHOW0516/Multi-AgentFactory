@@ -335,6 +335,19 @@ async def catalog_inputs(session, lines):
 
 
 async def read_design(session, order, run):
+    plan = await design_plan(session, order, run)
+    if plan and order.status == "DESIGNING" and any(not row.grade or not row.size for row in plan.materials):
+        from .stated_material import stated_materials
+
+        stated = await stated_materials(session, order.id, await order_lines(session, order.id))
+        known = {row.material_id: row for item in stated.items if item.status == "match" for row in item.saved}
+        for row in plan.materials:
+            if fits := known.get(row.material_id):
+                row.grade, row.size = row.grade or fits.grade, row.size or fits.size
+    return plan
+
+
+async def design_plan(session, order, run):
     meta = run.attempts or {} if run else {}
     version = (meta.get("design_saved") or {}).get("version", 0)
     if record := meta.get("approved_design") or meta.get("design_draft"):
