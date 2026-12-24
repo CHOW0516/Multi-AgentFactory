@@ -2,7 +2,7 @@
   position: absolute; left: calc(var(--floor-inset, 16px) * 2 + 312px); bottom: var(--floor-inset, 16px); z-index: 2;
   display: flex; align-items: center; height: 26px; font-size: var(--text-caption); color: var(--color-text-muted);
 }
-.floor-workspace[data-inspecting] .map-credit { left: var(--floor-inset, 16px); }
+.floor-workspace:is([data-inspecting], [data-list-hidden]) .map-credit { left: var(--floor-inset, 16px); }
 .map-credit button {
   position: relative; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
   background: color-mix(in srgb, var(--color-surface) 92%, transparent); color: inherit; box-shadow: var(--shadow-card);
@@ -21,6 +21,6 @@
 .map-credit a:hover { color: var(--color-text); text-decoration: underline; }
 @media (max-width: 1080px) { .map-credit { left: calc(var(--floor-inset, 16px) * 2 + 264px); } }
 @media (max-width: 760px) {
-  .map-credit, .floor-workspace[data-inspecting] .map-credit { left: var(--floor-inset, 16px); bottom: auto; top: var(--floor-inset, 16px); }
+  .map-credit, .floor-workspace:is([data-inspecting], [data-list-hidden]) .map-credit { left: var(--floor-inset, 16px); bottom: auto; top: var(--floor-inset, 16px); }
 }
 @media (prefers-reduced-motion: reduce) { .map-credit-text, .map-credit[data-open] .map-credit-text { translate: none; transition: none; } }
