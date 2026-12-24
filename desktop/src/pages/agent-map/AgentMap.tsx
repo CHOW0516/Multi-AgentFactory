@@ -10,6 +10,7 @@ import { demoOrders, useDemoEvents } from "../../figures/demo-events";
 import { formatDateTime, itemsOf, QueryNotice } from "../../figures/figure-ui";
 import { Icon } from "../../shell/icons";
 import { useThemeStore } from "../../theme/theme-store";
+import { PanelToggle, useHiddenPanel } from "../factory-floor/PanelToggle";
 import "../factory-floor/factory-floor.css";
 import "./agent-map.css";
 import { AgentDrawer } from "./AgentDrawer";
@@ -230,6 +231,8 @@ export function AgentMap() {
 
   // The agents stay centred in what the panels leave free.
   const inspecting = Boolean(selection);
+  const [listHiddenByUser, setListHiddenByUser] = useHiddenPanel("agent-map-list-hidden");
+  const listHidden = listHiddenByUser && !summary.isError; // the error message is in the list
   useEffect(() => {
     const workspace = page.current;
     if (!workspace || typeof ResizeObserver === "undefined") return;
@@ -237,14 +240,14 @@ export function AgentMap() {
       const whole = workspace.getBoundingClientRect();
       // Offsets, because both panels may still be sliding. The list is folded away while an agent is open.
       const beside = (element: HTMLElement | null) => (element && element.offsetWidth < whole.width * 0.6 ? element : null);
-      const left = inspecting ? null : beside(panel.current);
+      const left = inspecting || listHidden ? null : beside(panel.current);
       const right = beside(workspace.querySelector<HTMLElement>(".floor-inspector"));
       setCovered({ left: left ? left.offsetLeft + left.offsetWidth : 0, right: right ? Math.round(whole.width) - right.offsetLeft : 0 });
     };
     const observer = new ResizeObserver(measure);
     observer.observe(workspace);
     return () => observer.disconnect();
-  }, [inspecting]);
+  }, [inspecting, listHidden]);
   const onEnd = useCallback(() => setPlaying(false), []);
 
   const writeTime = useCallback((next: number) => {
@@ -294,7 +297,7 @@ export function AgentMap() {
       ? formatDateTime(new Date(summary.dataUpdatedAt).toISOString())
       : t("Unknown");
 
-  return <section ref={page} className="floor-workspace agent-workspace p5-page iso" data-theme={theme} data-inspecting={Boolean(selection) || undefined} data-flat={flat || undefined}
+  return <section ref={page} className="floor-workspace agent-workspace p5-page iso" data-theme={theme} data-inspecting={inspecting || undefined} data-list-hidden={listHidden || undefined} data-flat={flat || undefined}
     onKeyDown={(event) => {
       if (event.key === "Escape") {
         if (selection) { event.stopPropagation(); closeInspector(); }
@@ -316,6 +319,7 @@ export function AgentMap() {
       <AgentList agents={HIERARCHY_ORDER} summaries={summaries} states={states} activities={activities}
         selected={selection?.name ?? null} onInspect={onNode} onHover={handleHover} />
     </aside>
+    {!inspecting && !summary.isError && <PanelToggle hidden={listHidden} onChange={setListHiddenByUser} />}
 
     {previewNode && (
       <section
