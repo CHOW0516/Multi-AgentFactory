@@ -24,10 +24,10 @@ let site: unknown;
 let sent: { method: string; path: string; body: unknown }[];
 let areaError: ApiError | null;
 let forgot: boolean;
+let direct: boolean; // the map services can be asked from here, not only through the server
 
 beforeEach(() => {
-  [site, sent, areaError, forgot] = [null, [], null, false];
-  vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
+  [site, sent, areaError, forgot, direct] = [null, [], null, false, false];
   vi.mocked(apiFetch).mockImplementation((async (path: string, options: { method?: string; body?: unknown } = {}) => {
     const method = options.method ?? "GET";
     if (path.startsWith("/floor/site") && method !== "GET") sent.push({ method, path, body: options.body });
@@ -38,7 +38,9 @@ beforeEach(() => {
       return site;
     }
     if (path === "/floor/site/search") return [{ label: "Jalan <b>Utas</b>", latitude: 3, longitude: 101 }];
-    if (path === "/floor/site/question") return { url: "https://map.test/ask", query: "around" };
+    if (path.endsWith("/question") && !direct) throw new ApiError(404, "Not Found");
+    if (path === "/floor/site/search/question") return { url: "https://map.test/search?q=Jalan+Utas" };
+    if (path === "/floor/site/question") return { urls: ["https://map.test/ask", "https://map.test/second"], query: "around" };
     if (path === "/floor/site/area") { if (areaError) throw areaError; return area; }
     return path === "/settings" ? { app_mode: "demo", values: {} } : [];
   }) as typeof apiFetch);
@@ -90,17 +92,46 @@ it("finds a place, picks a building, turns the front, saves, and changes the flo
 
 it("asks the map service itself, and brings the map again when the server forgot it", async () => {
   const answer = { elements: [] };
-  const ask = vi.fn(async () => new Response(JSON.stringify(answer)));
+  const places = [{ display_name: "Jalan Utas", lat: "3", lon: "101" }];
+  const ask = vi.fn(async (url: string) => new Response(JSON.stringify(url.includes("search") ? places : answer)));
   vi.stubGlobal("fetch", ask);
-  forgot = true;
+  forgot = direct = true;
   await openMap();
   fireEvent.click(await screen.findByRole("button", { name: /30 × 30 m/ }));
+  expect(sent).toContainEqual({ method: "POST", path: "/floor/site/search", body: { query: "Jalan Utas", answer: places } });
   expect(ask).toHaveBeenCalledWith("https://map.test/ask", expect.objectContaining({ method: "POST", credentials: "omit" }));
   const brought = { method: "POST", path: "/floor/site/area", body: { latitude: 3, longitude: 101, answer } };
   expect(sent.at(-1)).toEqual(brought);
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByText("Saved. The factory floor now shows this place.")).toBeInTheDocument();
   expect(sent.slice(-4).map(({ method, path }) => `${method} ${path}`)).toEqual(["PUT /floor/site", "POST /floor/site/question", "POST /floor/site/area", "PUT /floor/site"]);
+});
+
+it("asks a busy map service again", async () => {
+  direct = true;
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+  try {
+    const ask = vi.fn(async () => new Response("[]")).mockResolvedValueOnce(new Response("", { status: 429 }));
+    vi.stubGlobal("fetch", ask);
+    renderPage(<SettingsPage />, { path: "/settings?tab=location", route: "/settings" });
+    fireEvent.change(await screen.findByLabelText("Address or coordinates"), { target: { value: "Jalan Utas" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await waitFor(() => expect(sent.at(-1)).toMatchObject({ path: "/floor/site/search", body: { answer: [] } }), { timeout: 4000 });
+    expect(ask).toHaveBeenCalledTimes(2);
+  } finally { vi.useRealTimers(); }
+});
+
+it("asks the next map server when the first one hangs", async () => {
+  direct = true;
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+  try {
+    const answers: Record<string, string> = { "https://map.test/search?q=Jalan+Utas": "[]", "https://map.test/second": '{"elements":[]}' };
+    vi.stubGlobal("fetch", vi.fn((url: string) => url in answers ? Promise.resolve(new Response(answers[url])) : new Promise(() => {})));
+    await openMap();
+    await act(() => vi.advanceTimersByTimeAsync(5500));
+    expect(await screen.findByRole("button", { name: /30 × 30 m/ }, { timeout: 4000 })).toBeInTheDocument();
+    expect(sent.at(-1)).toMatchObject({ path: "/floor/site/area", body: { answer: { elements: [] } } });
+  } finally { vi.useRealTimers(); }
 });
 
 it("works from the keyboard, also for a building that is not on the map", async () => {

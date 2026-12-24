@@ -5,6 +5,7 @@ anyone can edit the map, and a broken shape is dropped rather than failing the w
 """
 
 import asyncio
+import itertools
 import json
 import logging
 import math
@@ -43,7 +44,7 @@ CACHE_SIZE, CACHE_SECONDS = 32, 3600
 
 BUSY = {429, 502, 503, 504}  # what the public map service answers when it is full, often for a few seconds only
 PAUSES = (2, 4, 8)  # seconds before each new try
-ONE_TRY = 20  # seconds
+ONE_TRY = 12  # seconds
 
 NO_ANSWER = "The map service did not answer. Try again in a minute."
 BAD_ANSWER = "The map service sent an answer we cannot read. Try again in a minute."
@@ -96,11 +97,14 @@ def _client() -> httpx.AsyncClient:
     return httpx.AsyncClient(follow_redirects=False, headers={"User-Agent": settings.map_user_agent})
 
 
-async def _ask(seconds: float, method: str, url: str, **request: Any) -> Any:
-    """Asks again while the service is busy, for `seconds` in all."""
+async def _ask(seconds: float, method: str, urls: str, **request: Any) -> Any:
+    """Asks again while the service is busy, each time the next of its servers, for `seconds` in all."""
+    servers = itertools.cycle(urls.split())
+    url = ""
     try:
         async with asyncio.timeout(seconds):
             for pause in (*PAUSES, None):
+                url = next(servers)
                 try:
                     return await _ask_once(method, url, **request)
                 except httpx.HTTPError as error:
@@ -148,17 +152,32 @@ def _remember(key: tuple, value: Any) -> None:
         _cache.popitem(last=False)
 
 
-async def search_places(query: str) -> list[SitePlace]:
-    numbers = re.fullmatch(r"([-+]?\d{1,3}(?:\.\d+)?)(?:\s*[,;]\s*|\s+)([-+]?\d{1,3}(?:\.\d+)?)", query, re.ASCII)
+def _coordinates(query: str) -> re.Match | None:
+    return re.fullmatch(r"([-+]?\d{1,3}(?:\.\d+)?)(?:\s*[,;]\s*|\s+)([-+]?\d{1,3}(?:\.\d+)?)", query, re.ASCII)
+
+
+def _search_params(query: str) -> dict[str, str]:
+    return {"q": query, "format": "jsonv2", "limit": "6"}
+
+
+def search_question(query: str) -> str | None:
+    return None if _coordinates(query) else str(httpx.URL(settings.map_search_url, params=_search_params(query)))
+
+
+async def search_places(query: str, answer: list | None = None) -> list[SitePlace]:
+    """`answer` is what the search service told the screen. It is checked like one the server fetched itself."""
+    numbers = _coordinates(query)
     if numbers:
         latitude, longitude = float(numbers[1]), float(numbers[2])
         if not (abs(latitude) <= 85 and abs(longitude) <= 180):
             raise HTTPException(422, "Latitude must be from -85 to 85 and longitude from -180 to 180.")
         return [SitePlace(label=query, latitude=latitude, longitude=longitude)]
     key = ("search", query.casefold())
-    places = _remembered(key)
+    places = _remembered(key) if answer is None else None
     if places is None:
-        found = await _ask(12, "GET", settings.map_search_url, params={"q": query, "format": "jsonv2", "limit": 6})
+        found = answer
+        if found is None:
+            found = await _ask(12, "GET", settings.map_search_url, params=_search_params(query))
         if not isinstance(found, list):
             raise HTTPException(502, BAD_ANSWER)
         places = []
@@ -182,7 +201,7 @@ def area_question(latitude: float, longitude: float) -> SiteQuestion:
     query = (f"[out:json][timeout:18];({''.join(f'way{tags}{near};' for tags in ways)});out tags geom;("
              + "".join(f'relation["type"="multipolygon"]{tags}{near};' for tags in ['["building"]', *grounds])
              + ");out body geom;")
-    return SiteQuestion(url=settings.map_area_url, query=query)
+    return SiteQuestion(urls=settings.map_area_url.split(), query=query)
 
 
 async def load_area(latitude: float, longitude: float, answer: Any = None) -> SiteArea:
@@ -193,7 +212,7 @@ async def load_area(latitude: float, longitude: float, answer: Any = None) -> Si
     if area is None:
         if not answer:
             question = area_question(latitude, longitude)
-            answer = await _ask(45, "POST", question.url, data={"data": question.query})
+            answer = await _ask(45, "POST", settings.map_area_url, data={"data": question.query})
         if not isinstance(answer, dict) or not isinstance(answer.get("elements"), list):
             raise HTTPException(502, BAD_ANSWER)
         if "error" in str(answer.get("remark", "")):  # it ran out of time and sent only a part

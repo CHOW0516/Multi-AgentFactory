@@ -88,7 +88,11 @@ class Settings(BaseSettings):
 
     # OpenStreetMap, for the real surroundings of the factory. Only an admin's request asks these services.
     map_search_url: str = "https://nominatim.openstreetmap.org/search"
-    map_area_url: str = "https://overpass-api.de/api/interpreter"
+    # overpass-api.de alone leads to z or lz4 by chance, and one of the two can be down for hours.
+    map_area_url: str = (
+        "https://z.overpass-api.de/api/interpreter https://lz4.overpass-api.de/api/interpreter"
+        " https://overpass-api.de/api/interpreter"
+    )
     map_user_agent: str = "factory-floor-map/1.0"
 
     # Business rules

@@ -12,7 +12,7 @@ from sqlalchemy import select, text
 from app.core.audit import write_audit
 from app.core.db import get_session
 from app.core.permissions import require
-from app.floor_map import area_question, load_area, place_hall, search_places
+from app.floor_map import area_question, load_area, place_hall, search_places, search_question
 from app.models import FloorSite
 from app.schemas.floor import (
     FloorSiteOut,
@@ -23,6 +23,8 @@ from app.schemas.floor import (
     SitePointIn,
     SiteQuestion,
     SiteSearch,
+    SiteSearchIn,
+    SiteSearchQuestion,
 )
 
 router = APIRouter(tags=["floor"])
@@ -39,10 +41,15 @@ async def get_site(session=Depends(get_session), user=Depends(require("floor.vie
                                  longitude=site.longitude, **site.shapes)
 
 
+@router.post("/floor/site/search/question", response_model=SiteSearchQuestion)
+async def get_search_question(body: SiteSearch, user=Depends(require("layout.edit"))):
+    return SiteSearchQuestion(url=search_question(body.query))
+
+
 @router.post("/floor/site/search", response_model=list[SitePlace])
-async def search_site(body: SiteSearch, session=Depends(get_session), user=Depends(require("layout.edit"))):
+async def search_site(body: SiteSearchIn, session=Depends(get_session), user=Depends(require("layout.edit"))):
     await session.commit()
-    return await search_places(body.query)
+    return await search_places(body.query, body.answer)
 
 
 @router.post("/floor/site/question", response_model=SiteQuestion)

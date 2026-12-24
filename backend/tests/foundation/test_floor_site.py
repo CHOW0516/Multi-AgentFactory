@@ -218,6 +218,7 @@ async def test_a_busy_map_service_is_asked_again(client, auth_headers, map_servi
     map_service.answer = busy_then_ready
     response = await client.post("/api/floor/site/area", json=POINT, headers=auth_headers("admin"))
     assert response.status_code == 200 and response.json()["buildings"]
+    assert len({request.url.host for request in map_service.requests}) == 3  # each time another server
     assert "overpass-api.de failed: 502" in caplog.text and "3.0555" not in caplog.text
 
 
@@ -225,7 +226,7 @@ async def test_the_screen_may_bring_the_answer_of_the_map_service(client, auth_h
     map_service.answer = httpx.Response(403)  # the server itself is turned away
     admin = auth_headers("admin")
     asked = await client.post("/api/floor/site/question", json=POINT, headers=admin)
-    assert asked.json()["url"].startswith("https://") and "around:450,3.055500,101.532000" in asked.json()["query"]
+    assert all(url.startswith("https://") for url in asked.json()["urls"]) and "around:450,3.055500,101.532000" in asked.json()["query"]
     assert (await client.post("/api/floor/site/question", json=POINT, headers=auth_headers("planner"))).status_code == 403
     for bad, status in (({"elements": "none"}, 502), ({"elements": [], "remark": "runtime error"}, 503), ([], 422)):
         response = await client.post("/api/floor/site/area", json=POINT | {"answer": bad}, headers=admin)
@@ -235,6 +236,25 @@ async def test_the_screen_may_bring_the_answer_of_the_map_service(client, auth_h
     first = loaded.json()["buildings"][0]
     saved = await client.put("/api/floor/site", json=choice(first), headers=admin)
     assert saved.status_code == 200 and map_service.requests == []
+
+
+async def test_the_screen_may_bring_the_answer_of_the_search(client, auth_headers, map_service):
+    map_service.answer = httpx.Response(403)  # the server itself is turned away
+    admin = auth_headers("admin")
+
+    async def post(path, body, headers=admin):
+        return await client.post(f"/api/floor/site/search{path}", json=body, headers=headers)
+
+    asked = httpx.URL((await post("/question", {"query": "A & B Road"})).json()["url"])
+    assert asked.scheme == "https" and dict(asked.params) == {"q": "A & B Road", "format": "jsonv2", "limit": "6"}
+    assert (await post("/question", {"query": "3.0555, 101.532"})).json() == {"url": None}
+    assert (await post("/question", {"query": "Road"}, auth_headers("planner"))).status_code == 403
+    found = [{"display_name": "A & B", "lat": "3.05", "lon": "101.5"}, {"lat": "nan", "lon": "1"}, "text"]
+    answer = await post("", {"query": "A & B Road", "answer": found})
+    assert answer.json() == [{"label": "A & B", "latitude": 3.05, "longitude": 101.5}]
+    assert (await post("", {"query": "Nowhere", "answer": []})).json() == []
+    assert (await post("", {"query": "Road", "answer": {}})).status_code == 422
+    assert map_service.requests == []
 
 
 async def test_slow_broken_and_oversized_answers(client, auth_headers, map_service, monkeypatch):

@@ -20,25 +20,68 @@ const KINDS: Record<SiteBuilding["kind"], string> = { industrial: "Industrial bu
 /** `on` is the map it was chosen on; places are measured from the middle of that map. */
 interface Choice { on: SiteArea; id: string | null; rect: SiteRect; front: SiteChoice["front"] }
 
-/** Asks the map service from here: it often turns away the shared address of our server, which asks only if this fails. */
-async function loadArea({ latitude, longitude }: { latitude: number; longitude: number }, signal?: AbortSignal): Promise<SiteArea> {
-  const point = { latitude, longitude };
-  const late = new AbortController();
-  const stop = () => late.abort();
-  const timer = setTimeout(stop, 20_000);
+/** The first answer of servers that hold the same map. One of them can hang or be full for hours, so the next is
+ *  asked a second after a refusal or after five seconds of silence, twice around. */
+async function askMap(urls: string[], request: RequestInit, signal?: AbortSignal): Promise<unknown> {
+  const over = new AbortController();
+  const stop = () => over.abort();
+  const giveUp = setTimeout(stop, 30_000);
   signal?.addEventListener("abort", stop);
+  let next: ReturnType<typeof setTimeout> | undefined;
   try {
-    const { url, query } = await apiFetch<{ url: string; query: string }>("/floor/site/question", { method: "POST", body: point, signal });
-    const response = await fetch(url, { method: "POST", body: new URLSearchParams({ data: query }), credentials: "omit", signal: late.signal });
-    if (!response.ok) throw new Error(`map service: ${response.status}`);
-    return await apiFetch<SiteArea>("/floor/site/area", { method: "POST", body: { ...point, answer: await response.json() }, signal });
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    return await apiFetch<SiteArea>("/floor/site/area", { method: "POST", body: point, signal });
+    return await new Promise((resolve, reject) => {
+      const tries = [...urls, ...urls];
+      let open = 0;
+      const ask = () => {
+        const url = tries.shift();
+        if (!url) { if (!open) reject(new Error("No map server answered")); return; }
+        open += 1;
+        clearTimeout(next);
+        next = setTimeout(ask, 5000);
+        fetch(url, { ...request, credentials: "omit", signal: over.signal }).then((response) => {
+          if (!response.ok) throw new Error(`map server: ${response.status}`);
+          return response.json();
+        }).then(resolve, () => {
+          open -= 1;
+          clearTimeout(next);
+          next = setTimeout(ask, 1000);
+        });
+      };
+      over.signal.addEventListener("abort", () => reject(new Error("The map servers took too long")));
+      ask();
+    });
   } finally {
-    clearTimeout(timer);
+    clearTimeout(giveUp);
+    clearTimeout(next);
     signal?.removeEventListener("abort", stop);
+    stop(); // the slower servers need not go on
   }
+}
+
+/** The map services often turn away the shared address of our server, so they are asked from here and the server
+ *  checks the answer. The server asks them itself only if that fails. */
+async function viaHere<T>(path: string, body: object, ask: () => Promise<unknown>, signal?: AbortSignal): Promise<T> {
+  let answer: unknown;
+  try { answer = await ask(); } catch (error) { if (signal?.aborted) throw error; }
+  if (answer) {
+    try { return await apiFetch<T>(path, { method: "POST", body: { ...body, answer }, signal }); } catch (error) { if (signal?.aborted) throw error; }
+  }
+  return apiFetch<T>(path, { method: "POST", body, signal });
+}
+
+function searchPlaces(query: string, signal?: AbortSignal): Promise<SitePlace[]> {
+  return viaHere("/floor/site/search", { query }, async () => {
+    const { url } = await apiFetch<{ url: string | null }>("/floor/site/search/question", { method: "POST", body: { query }, signal });
+    return url && askMap([url], {}, signal);
+  }, signal);
+}
+
+function loadArea({ latitude, longitude }: { latitude: number; longitude: number }, signal?: AbortSignal): Promise<SiteArea> {
+  const point = { latitude, longitude };
+  return viaHere("/floor/site/area", point, async () => {
+    const { urls, query } = await apiFetch<{ urls: string[]; query: string }>("/floor/site/question", { method: "POST", body: point, signal });
+    return askMap(urls, { method: "POST", body: new URLSearchParams({ data: query }) }, signal);
+  }, signal);
 }
 
 export function FactoryLocationTab() {
@@ -70,7 +113,7 @@ function Picker({ current }: { current: FloorSite | null }) {
 
   const search = useQuery({
     queryKey: ["site-search", query], enabled: query !== "", retry: false, staleTime: Infinity,
-    queryFn: ({ signal }) => apiFetch<SitePlace[]>("/floor/site/search", { method: "POST", body: { query }, signal }),
+    queryFn: ({ signal }) => searchPlaces(query, signal),
   });
   const loading = useQuery({
     queryKey: ["site-area", place?.latitude, place?.longitude], enabled: place !== null, retry: false, staleTime: Infinity, placeholderData: place?.nearby ? keepPreviousData : undefined,

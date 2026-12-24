@@ -102,7 +102,7 @@ class SiteAreaIn(SitePointIn):
 
 
 class SiteQuestion(BaseModel):
-    url: str
+    urls: list[str]  # servers with the same map: any of them will do
     query: str
 
 
@@ -119,6 +119,14 @@ class SiteSearch(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     query: str = Field(min_length=2, max_length=200)
+
+
+class SiteSearchIn(SiteSearch):
+    answer: list[Any] | None = None  # as in SiteAreaIn
+
+
+class SiteSearchQuestion(BaseModel):
+    url: str | None  # none for coordinates: the server reads those itself
 
 
 class SitePlace(BaseModel):
