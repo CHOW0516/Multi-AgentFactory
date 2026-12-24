@@ -1,7 +1,7 @@
 """The editable layout contains no live production state."""
 
 import uuid
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -95,6 +95,15 @@ class SitePointIn(BaseModel):
 
     latitude: Latitude
     longitude: Longitude
+
+
+class SiteAreaIn(SitePointIn):
+    answer: dict[str, Any] | None = None  # what the map service told the screen; without it the server asks itself
+
+
+class SiteQuestion(BaseModel):
+    url: str
+    query: str
 
 
 class SiteArea(BaseModel):

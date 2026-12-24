@@ -25,6 +25,7 @@ from app.schemas.floor import (
     SiteChoice,
     SiteGround,
     SitePlace,
+    SiteQuestion,
     SiteRect,
     SiteRoad,
     SiteShapes,
@@ -172,20 +173,27 @@ async def search_places(query: str) -> list[SitePlace]:
     return places
 
 
-async def load_area(latitude: float, longitude: float) -> SiteArea:
+def area_question(latitude: float, longitude: float) -> SiteQuestion:
+    near = f"(around:{RADIUS},{latitude:.6f},{longitude:.6f})"
+    grounds = [f'["{tag}"~"^({"|".join(kinds)})$"]' for tag, kinds in GROUND_KINDS.items()]
+    ways = ['["building"]', f'["highway"~"^({"|".join(ROAD_KINDS)})$"]',
+            f'["railway"~"^({"|".join(sorted(RAILWAYS))})$"]', *grounds]
+    # Overpass leaves out the member shapes of a relation unless it is asked for its whole body.
+    query = (f"[out:json][timeout:18];({''.join(f'way{tags}{near};' for tags in ways)});out tags geom;("
+             + "".join(f'relation["type"="multipolygon"]{tags}{near};' for tags in ['["building"]', *grounds])
+             + ");out body geom;")
+    return SiteQuestion(url=settings.map_area_url, query=query)
+
+
+async def load_area(latitude: float, longitude: float, answer: Any = None) -> SiteArea:
+    """`answer` is what the map service told the screen. It is checked like one the server fetched itself."""
     latitude, longitude = round(latitude, 6), round(longitude, 6)
     key = ("area", latitude, longitude)
-    area = _remembered(key)
+    area = None if answer else _remembered(key)
     if area is None:
-        near = f"(around:{RADIUS},{latitude:.6f},{longitude:.6f})"
-        grounds = [f'["{tag}"~"^({"|".join(kinds)})$"]' for tag, kinds in GROUND_KINDS.items()]
-        ways = ['["building"]', f'["highway"~"^({"|".join(ROAD_KINDS)})$"]',
-                f'["railway"~"^({"|".join(sorted(RAILWAYS))})$"]', *grounds]
-        # Overpass leaves out the member shapes of a relation unless it is asked for its whole body.
-        query = (f"[out:json][timeout:18];({''.join(f'way{tags}{near};' for tags in ways)});out tags geom;("
-                 + "".join(f'relation["type"="multipolygon"]{tags}{near};' for tags in ['["building"]', *grounds])
-                 + ");out body geom;")
-        answer = await _ask(45, "POST", settings.map_area_url, data={"data": query})
+        if not answer:
+            question = area_question(latitude, longitude)
+            answer = await _ask(45, "POST", question.url, data={"data": question.query})
         if not isinstance(answer, dict) or not isinstance(answer.get("elements"), list):
             raise HTTPException(502, BAD_ANSWER)
         if "error" in str(answer.get("remark", "")):  # it ran out of time and sent only a part

@@ -12,9 +12,18 @@ from sqlalchemy import select, text
 from app.core.audit import write_audit
 from app.core.db import get_session
 from app.core.permissions import require
-from app.floor_map import load_area, place_hall, search_places
+from app.floor_map import area_question, load_area, place_hall, search_places
 from app.models import FloorSite
-from app.schemas.floor import FloorSiteOut, SiteArea, SiteChoice, SitePlace, SitePointIn, SiteSearch
+from app.schemas.floor import (
+    FloorSiteOut,
+    SiteArea,
+    SiteAreaIn,
+    SiteChoice,
+    SitePlace,
+    SitePointIn,
+    SiteQuestion,
+    SiteSearch,
+)
 
 router = APIRouter(tags=["floor"])
 
@@ -36,10 +45,16 @@ async def search_site(body: SiteSearch, session=Depends(get_session), user=Depen
     return await search_places(body.query)
 
 
+@router.post("/floor/site/question", response_model=SiteQuestion)
+async def get_question(body: SitePointIn, user=Depends(require("layout.edit"))):
+    """What the screen asks the map service itself: the service often turns away the shared address of a host."""
+    return area_question(body.latitude, body.longitude)
+
+
 @router.post("/floor/site/area", response_model=SiteArea)
-async def get_area(body: SitePointIn, session=Depends(get_session), user=Depends(require("layout.edit"))):
+async def get_area(body: SiteAreaIn, session=Depends(get_session), user=Depends(require("layout.edit"))):
     await session.commit()
-    return await load_area(body.latitude, body.longitude)
+    return await load_area(body.latitude, body.longitude, body.answer)
 
 
 @router.put("/floor/site", response_model=FloorSiteOut)

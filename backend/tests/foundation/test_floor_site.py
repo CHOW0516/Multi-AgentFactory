@@ -221,6 +221,22 @@ async def test_a_busy_map_service_is_asked_again(client, auth_headers, map_servi
     assert "overpass-api.de failed: 502" in caplog.text and "3.0555" not in caplog.text
 
 
+async def test_the_screen_may_bring_the_answer_of_the_map_service(client, auth_headers, map_service):
+    map_service.answer = httpx.Response(403)  # the server itself is turned away
+    admin = auth_headers("admin")
+    asked = await client.post("/api/floor/site/question", json=POINT, headers=admin)
+    assert asked.json()["url"].startswith("https://") and "around:450,3.055500,101.532000" in asked.json()["query"]
+    assert (await client.post("/api/floor/site/question", json=POINT, headers=auth_headers("planner"))).status_code == 403
+    for bad, status in (({"elements": "none"}, 502), ({"elements": [], "remark": "runtime error"}, 503), ([], 422)):
+        response = await client.post("/api/floor/site/area", json=POINT | {"answer": bad}, headers=admin)
+        assert response.status_code == status
+    loaded = await client.post("/api/floor/site/area", json=POINT | {"answer": REAL}, headers=admin)
+    assert loaded.status_code == 200
+    first = loaded.json()["buildings"][0]
+    saved = await client.put("/api/floor/site", json=choice(first), headers=admin)
+    assert saved.status_code == 200 and map_service.requests == []
+
+
 async def test_slow_broken_and_oversized_answers(client, auth_headers, map_service, monkeypatch):
     admin = auth_headers("admin")
     real_ask = floor_map._ask

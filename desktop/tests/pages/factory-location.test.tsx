@@ -23,18 +23,22 @@ const area: SiteArea = {
 let site: unknown;
 let sent: { method: string; path: string; body: unknown }[];
 let areaError: ApiError | null;
+let forgot: boolean;
 
 beforeEach(() => {
-  [site, sent, areaError] = [null, [], null];
+  [site, sent, areaError, forgot] = [null, [], null, false];
+  vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
   vi.mocked(apiFetch).mockImplementation((async (path: string, options: { method?: string; body?: unknown } = {}) => {
     const method = options.method ?? "GET";
     if (path.startsWith("/floor/site") && method !== "GET") sent.push({ method, path, body: options.body });
     if (path === "/floor/site") {
+      if (method === "PUT" && forgot) { forgot = false; throw new ApiError(503, "The map service did not answer. Try again in a minute."); }
       if (method === "PUT") site = demoFloorSite(options.body as SiteChoice, "v1", area);
       if (method === "DELETE") site = null;
       return site;
     }
     if (path === "/floor/site/search") return [{ label: "Jalan <b>Utas</b>", latitude: 3, longitude: 101 }];
+    if (path === "/floor/site/question") return { url: "https://map.test/ask", query: "around" };
     if (path === "/floor/site/area") { if (areaError) throw areaError; return area; }
     return path === "/settings" ? { app_mode: "demo", values: {} } : [];
   }) as typeof apiFetch);
@@ -82,6 +86,21 @@ it("finds a place, picks a building, turns the front, saves, and changes the flo
   fireEvent.click(screen.getAllByRole("button", { name: "Use the drawn scenery" }).at(-1)!);
   await waitFor(() => expect(client.getQueryData(["floor-site"])).toBeNull());
   expect(sent.at(-1)!.method).toBe("DELETE");
+});
+
+it("asks the map service itself, and brings the map again when the server forgot it", async () => {
+  const answer = { elements: [] };
+  const ask = vi.fn(async () => new Response(JSON.stringify(answer)));
+  vi.stubGlobal("fetch", ask);
+  forgot = true;
+  await openMap();
+  fireEvent.click(await screen.findByRole("button", { name: /30 × 30 m/ }));
+  expect(ask).toHaveBeenCalledWith("https://map.test/ask", expect.objectContaining({ method: "POST", credentials: "omit" }));
+  const brought = { method: "POST", path: "/floor/site/area", body: { latitude: 3, longitude: 101, answer } };
+  expect(sent.at(-1)).toEqual(brought);
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Saved. The factory floor now shows this place.")).toBeInTheDocument();
+  expect(sent.slice(-4).map(({ method, path }) => `${method} ${path}`)).toEqual(["PUT /floor/site", "POST /floor/site/question", "POST /floor/site/area", "PUT /floor/site"]);
 });
 
 it("works from the keyboard, also for a building that is not on the map", async () => {

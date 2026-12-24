@@ -2,7 +2,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { apiFetch } from "../../api/client";
+import { ApiError, apiFetch } from "../../api/client";
 import type { FloorSite, SiteArea, SiteBuilding, SiteChoice, SitePlace, SiteRect } from "../../api/types";
 import { ConfirmDialog } from "../../components/Dialog";
 import { EmptyState, ErrorState, LoadingSkeleton, QueryState } from "../../components/QueryState";
@@ -19,6 +19,27 @@ const KINDS: Record<SiteBuilding["kind"], string> = { industrial: "Industrial bu
 
 /** `on` is the map it was chosen on; places are measured from the middle of that map. */
 interface Choice { on: SiteArea; id: string | null; rect: SiteRect; front: SiteChoice["front"] }
+
+/** Asks the map service from here: it often turns away the shared address of our server, which asks only if this fails. */
+async function loadArea({ latitude, longitude }: { latitude: number; longitude: number }, signal?: AbortSignal): Promise<SiteArea> {
+  const point = { latitude, longitude };
+  const late = new AbortController();
+  const stop = () => late.abort();
+  const timer = setTimeout(stop, 20_000);
+  signal?.addEventListener("abort", stop);
+  try {
+    const { url, query } = await apiFetch<{ url: string; query: string }>("/floor/site/question", { method: "POST", body: point, signal });
+    const response = await fetch(url, { method: "POST", body: new URLSearchParams({ data: query }), credentials: "omit", signal: late.signal });
+    if (!response.ok) throw new Error(`map service: ${response.status}`);
+    return await apiFetch<SiteArea>("/floor/site/area", { method: "POST", body: { ...point, answer: await response.json() }, signal });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return await apiFetch<SiteArea>("/floor/site/area", { method: "POST", body: point, signal });
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", stop);
+  }
+}
 
 export function FactoryLocationTab() {
   const t = useText();
@@ -53,7 +74,7 @@ function Picker({ current }: { current: FloorSite | null }) {
   });
   const loading = useQuery({
     queryKey: ["site-area", place?.latitude, place?.longitude], enabled: place !== null, retry: false, staleTime: Infinity, placeholderData: place?.nearby ? keepPreviousData : undefined,
-    queryFn: ({ signal }) => apiFetch<SiteArea>("/floor/site/area", { method: "POST", body: { latitude: place!.latitude, longitude: place!.longitude }, signal }),
+    queryFn: ({ signal }) => loadArea(place!, signal),
   });
   const area = place ? loading.data : undefined;
   const waiting = loading.isFetching;
@@ -65,7 +86,15 @@ function Picker({ current }: { current: FloorSite | null }) {
 
   const saved = (next: FloorSite | null) => cache.setQueryData(["floor-site"], next);
   const save = useMutation({
-    mutationFn: (body: SiteChoice) => apiFetch<FloorSite>("/floor/site", { method: "PUT", body }), onSuccess: saved,
+    mutationFn: async (body: SiteChoice) => {
+      const put = () => apiFetch<FloorSite>("/floor/site", { method: "PUT", body });
+      try { return await put(); } catch (error) {
+        if (!(error instanceof ApiError && error.status === 503)) throw error;
+        await loadArea(body); // the server restarted and forgot the map
+        return await put();
+      }
+    },
+    onSuccess: saved,
   });
   const remove = useMutation({
     mutationFn: () => apiFetch("/floor/site", { method: "DELETE" }),
