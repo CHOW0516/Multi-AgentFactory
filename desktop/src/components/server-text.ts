@@ -49,7 +49,10 @@ const SENTENCES = [
   "This plan meets the date by moving other orders later.",
   "This plan still meets the date but keeps heavy machines out of peak tariff hours.",
   "Overtime is {hours} hours, costing {cost}.",
-  "Electricity is about {energy} kWh, costing {cost}.",
+  "Estimated electricity is {energy} kWh, costing {cost}.",
+  "That is an estimated {cost} less than the normal plan.",
+  "The electricity rates and machine kW are not confirmed in Settings, so this plan is not recommended for its saving.",
+  "Electricity is about {energy} kWh, costing {cost}.", // plans made before the two estimate sentences above
   "That is {cost} less than the normal plan.",
   "It finishes {count} day(s) later than the normal plan.",
   "It finishes {count} day(s) later than the normal plan, so it is offered but not recommended.",

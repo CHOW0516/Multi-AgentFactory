@@ -278,6 +278,12 @@ def skipped_text(reasons: dict[str, str]) -> str:
     )
 
 
+ENERGY_NOT_CONFIRMED = (
+    "The electricity rates and machine kW are not confirmed in Settings, "
+    "so this plan is not recommended for its saving."
+)
+
+
 def explanation_parts(
     candidate: Candidate,
     margin: Decimal,
@@ -300,10 +306,14 @@ def explanation_parts(
         )
     if candidate.energy_kwh is not None and candidate.energy_cost is not None:
         detail.append(
-            f"Electricity is about {candidate.energy_kwh:.0f} kWh, costing {candidate.energy_cost:.2f} {settings.currency}."
+            f"Estimated electricity is {candidate.energy_kwh:.0f} kWh, costing {candidate.energy_cost:.2f} {settings.currency}."
         )
     if candidate.energy_saving:
-        detail.append(f"That is {candidate.energy_saving:.2f} {settings.currency} less than the normal plan.")
+        detail.append(
+            f"That is an estimated {candidate.energy_saving:.2f} {settings.currency} less than the normal plan."
+        )
+        if not candidate.energy_confirmed:
+            detail.append(ENERGY_NOT_CONFIRMED)
     if candidate.days_later > 0:
         later = f"It finishes {candidate.days_later} day(s) later than the normal plan"
         detail.append(f"{later}, so it is offered but not recommended."

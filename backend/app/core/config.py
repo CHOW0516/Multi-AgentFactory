@@ -133,7 +133,8 @@ class Settings(BaseSettings):
     energy_peak_rate: float = 0.50  # demo value per kWh; replace with the rate on your bill
     energy_offpeak_rate: float = 0.30  # demo value per kWh
     energy_heavy_machine_kw: float = 15  # machines at or above this are kept out of peak when it saves money
-    energy_rates_confirmed: float = 0  # set to 1 when an admin saves the Energy settings
+    energy_rates_confirmed: float = 0  # no longer read; older desktop apps still send it when saving Energy
+    energy_figures_confirmed: float = 0  # 1 = an admin ticked that the rates and machine kW are the real ones
     energy_idle_alert_minutes: float = 30  # idle but switched on for this long = waste alert
     energy_warmup_minutes: float = 30  # no idle alert when the next job starts within this time
     energy_abnormal_percent: float = 25  # running power this much above normal = possible fault
@@ -214,6 +215,7 @@ EDITABLE_SETTING_KEYS = [
     "energy_offpeak_rate",
     "energy_heavy_machine_kw",
     "energy_rates_confirmed",
+    "energy_figures_confirmed",
     "energy_idle_alert_minutes",
     "energy_warmup_minutes",
     "energy_abnormal_percent",
@@ -234,6 +236,7 @@ SETTING_LIMITS = {
     "energy_peak_weekends": (0, 1),
     "energy_peak_holidays": (0, 1),
     "energy_rates_confirmed": (0, 1),
+    "energy_figures_confirmed": (0, 1),
     "energy_idle_alert_minutes": (1, 1440),
     "energy_warmup_minutes": (0, 1440),
     "energy_abnormal_percent": (1, 500),

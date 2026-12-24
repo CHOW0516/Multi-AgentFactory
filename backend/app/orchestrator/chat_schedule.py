@@ -150,7 +150,7 @@ async def preview_schedule(session, order, request):
         candidates,
         key=lambda option: (
             bool(due and option.finish_date > due),
-            option.finish if request.prefer_earliest else option.total_cost,
+            option.finish if request.prefer_earliest else option.ranking_cost,
             option.finish,
         ),
     )
