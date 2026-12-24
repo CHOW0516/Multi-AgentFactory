@@ -24,7 +24,7 @@ Unify customer purchase orders, shared Gmail intake, material reservations, OR-T
 
 **Factory Commit** helps small and medium contract manufacturers verify material availability, machine capacity, and delivery dates *before* committing to a customer order.
 
-Behind the scenes, an event-driven **Orchestrator** coordinates six specialized domain agents (**Order**, **Material**, **Planning**, **Quality**, **Monitoring**, and **Maintenance**). Users interact with live operations through the desktop app and **Ping**, the built-in AI assistant that investigates order blockers, answers floor questions, and drafts proposals—while keeping every consequential change behind explicit human approval.
+Behind the scenes, an event-driven **Orchestrator** coordinates five specialized domain agents (**Order**, **Material**, **Planning**, **Monitoring**, and **Maintenance**). Users interact with live operations through the desktop app and **Ping**, the built-in AI assistant that investigates order blockers, answers floor questions, and drafts proposals—while keeping every consequential change behind explicit human approval.
 
 ---
 
@@ -66,6 +66,46 @@ On a freshly seeded deployment, sign in with one of the built-in department acco
 
 ---
 
+## Run Locally
+
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/), Node.js 22 and an API key for the AI provider (Grafilab by default; any OpenAI-compatible provider works).
+
+1. Get the code and create the settings file:
+
+   ```bash
+   git clone https://github.com/CHOW0516/Multi-AgentFactory.git
+   cd Multi-AgentFactory
+   cp .env.example .env
+   ```
+
+2. Open `.env`, replace every `change-me` value and set `AI_API_KEY`. Use the same database password in `POSTGRES_PASSWORD` and `DATABASE_URL`, and the same RabbitMQ password in `RABBITMQ_DEFAULT_PASS` and `RABBITMQ_URL`.
+
+3. Start the backend with demo data:
+
+   ```bash
+   docker compose up -d postgres rabbitmq greenmail
+   docker compose run --rm migrate
+   docker compose run --rm seed
+   docker compose up -d
+   curl http://localhost:8000/api/health
+   ```
+
+   The last command should show `"status":"ok"`.
+
+4. Start the desktop app:
+
+   ```bash
+   cd desktop
+   npm ci
+   npm run dev
+   ```
+
+5. Sign in as `admin@factory.local` with the `ADMIN_INITIAL_PASSWORD` from your `.env`.
+
+The demo uses sample orders and simulated machine data. Seed only an empty database. For daily use, backups and recovery, see the [Runbook](docs/RUNBOOK.md).
+
+---
+
 ## System Architecture
 
 ```mermaid
@@ -77,7 +117,7 @@ flowchart LR
     subgraph Cloud["Cloud Backend (Render)"]
         API["FastAPI + WebSockets (/ws)"]
         ORCH["Orchestrator + Ping AI"]
-        AGENTS["6 Embedded Agents<br/>Order · Material · Planning<br/>Quality · Monitoring · Maintenance"]
+        AGENTS["5 Embedded Agents<br/>Order · Material · Planning<br/>Monitoring · Maintenance"]
         API <--> ORCH
         ORCH <--> AGENTS
     end
@@ -144,7 +184,7 @@ For the full step-by-step cloud setup, see **[Cloud Deployment & Windows Release
 
 | Directory | Description |
 | :--- | :--- |
-| `backend/` | FastAPI server, Orchestrator, 6 domain agents, Alembic migrations, and pytest suite |
+| `backend/` | FastAPI server, Orchestrator, 5 domain agents, Alembic migrations, and pytest suite |
 | `desktop/` | Electron & React desktop application, isometric floor UI, and Vitest suite |
 | `deploy/` | Production container entrypoint and cloud deployment configs |
 | `plc/` | OpenPLC Ladder/ST programs, Modbus register maps, and telemetry tools |
