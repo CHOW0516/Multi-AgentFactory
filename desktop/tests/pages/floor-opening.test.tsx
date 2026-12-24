@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, NavLink, RouterProvider } from "react-router-dom";
@@ -9,12 +9,13 @@ import { logInAs } from "./helpers";
 
 const campus = vi.hoisted(() => ({
   startOpen: vi.fn(),
+  handlers: null as { onOpenRoof: () => void } | null,
   view: Object.fromEntries(["setFloor", "setDark", "setMotion", "setCovered", "setRoof", "playOpening", "standBefore", "stepBack", "deliverTo", "zoom", "turn", "reset", "pause", "destroy", "setEditor"]
     .map((name) => [name, vi.fn()])),
 }));
 vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-api")).mockedClient(importOriginal));
 vi.mock("../../src/pages/factory-floor/campus/campus-view", () => ({
-  createCampusView: (_canvas: unknown, _handlers: unknown, startOpen: boolean) => { campus.startOpen(startOpen); return campus.view; },
+  createCampusView: (_canvas: unknown, handlers: { onOpenRoof: () => void }, startOpen: boolean) => { campus.handlers = handlers; campus.startOpen(startOpen); return campus.view; },
 }));
 
 async function openFloor(address: string) {
@@ -83,6 +84,16 @@ it("keeps the factory while another page is open instead of building it again", 
   expect(campus.view.standBefore).toHaveBeenCalledOnce();
   expect(campus.startOpen).toHaveBeenCalledOnce();
   expect(campus.view.destroy).not.toHaveBeenCalled();
+});
+
+it("opens the roof when the closed factory is pressed", async () => {
+  await openFloor("/");
+  await waitFor(() => expect(campus.startOpen).toHaveBeenCalledOnce());
+  await userEvent.click(await screen.findByRole("button", { name: "Close roof" }));
+  expect(campus.view.setRoof).toHaveBeenLastCalledWith(false);
+  act(() => campus.handlers!.onOpenRoof());
+  expect(campus.view.setRoof).toHaveBeenLastCalledWith(true);
+  expect(screen.getByRole("button", { name: "Close roof" })).toBeInTheDocument();
 });
 
 it("edits in the same factory and gives it back when the editor closes", async () => {

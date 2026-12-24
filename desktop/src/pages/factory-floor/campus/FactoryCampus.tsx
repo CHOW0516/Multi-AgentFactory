@@ -73,6 +73,7 @@ export function FactoryCampus({ machines, layout, site, active, onInspect, onHov
       onSpots: (spots: Map<string, Spot>) => { lastSpots.current = spots; placeLatest.current(); },
       onHover: (id: string | null) => latest.current.onHover(id),
       onPick: (id: string) => latest.current.onInspect(id),
+      onOpenRoof: () => setRoofOpen(true),
       onReady: () => setDrawn(true),
     };
     const kept = keptCampus();
