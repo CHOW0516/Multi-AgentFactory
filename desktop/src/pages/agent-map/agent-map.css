@@ -14,7 +14,9 @@
 .agent-workspace .p5-list summary { cursor: pointer; }
 .agent-workspace .p5-list summary strong { display: inline; }
 .agent-workspace .p5-list summary small { display: block; }
-/* The replay stands beside the list, and moves to the edge when the list folds away for an open agent. */
+/* Beside the title, because in the middle it would cover the name of the Material agent. */
+.agent-workspace .floor-side-toggle { top: calc(var(--floor-inset) + 26px); }
+/* The replay stands beside the list, and moves to the edge when the list folds away. */
 .agent-replay {
   --beside: 312px;
   position: absolute; bottom: var(--floor-inset); left: calc(var(--beside) + var(--floor-inset) * 2); z-index: 3; border: 1px solid var(--color-border); border-radius: 22px; overflow: hidden;
@@ -22,7 +24,7 @@
 }
 .agent-replay[open] { width: min(560px, calc(100% - var(--beside) - var(--floor-inset) * 4 - 240px)); padding-bottom: 18px; }
 .agent-replay[open] > :not(summary) { margin-inline: 18px; }
-.agent-workspace[data-inspecting] .agent-replay { left: var(--floor-inset); }
+.agent-workspace:is([data-inspecting], [data-list-hidden]) .agent-replay { left: var(--floor-inset); }
 .agent-workspace[data-inspecting] .agent-replay[open] { width: min(560px, calc(100% - var(--floor-inspector-width) - var(--floor-inset) * 4 - 240px)); }
 .agent-replay > summary { display: flex; align-items: center; gap: 8px; padding: 10px 16px; font-size: var(--text-footnote); font-weight: var(--weight-semibold); cursor: pointer; list-style: none; }
 .agent-replay > summary > svg:last-child { margin-left: auto; transition: transform var(--motion-fast); }
@@ -85,6 +87,8 @@
   flex-direction: column;
   gap: 8px;
 }
+/* Without the list the engine stands half a list further to the left. */
+@media (min-width: 761px) { .agent-workspace[data-list-hidden] .agent-preview-card { left: calc(268px + var(--floor-inset)); } }
 /* An open replay takes the place above it. */
 .agent-workspace:has(.agent-replay[open]) .agent-preview-card { top: var(--floor-inset); bottom: auto; }
 .agent-preview-head {

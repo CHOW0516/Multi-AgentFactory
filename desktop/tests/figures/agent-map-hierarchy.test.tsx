@@ -11,6 +11,7 @@ import { useAuthStore } from "../../src/shell/auth-store";
 let client: QueryClient;
 
 beforeEach(() => {
+  localStorage.clear();
   installAgentMocks();
   useAuthStore.setState({
     token: "test",
@@ -105,4 +106,17 @@ describe("Agent Map hierarchy bays, tool node, and hover/focus preview card", ()
     fireEvent.click(screen.getByRole("button", { name: "Reset camera" }));
     await waitFor(() => expect(svg.getAttribute("data-zoom")).toBe(agentMapInitialView.zoom.toFixed(2)));
   });
+});
+
+it("hides the agent list and remembers it, apart from the Factory floor's list", async () => {
+  const first = renderMap();
+  const workspace = () => document.querySelector(".agent-workspace");
+  fireEvent.click(await screen.findByRole("button", { name: "Hide panel" }));
+  expect(workspace()).toHaveAttribute("data-list-hidden");
+  expect(localStorage.getItem("factory-floor-list-hidden")).toBeNull();
+  first.unmount();
+  renderMap();
+  expect(workspace()).toHaveAttribute("data-list-hidden");
+  fireEvent.click(await screen.findByRole("button", { name: "Show panel" }));
+  expect(workspace()).not.toHaveAttribute("data-list-hidden");
 });

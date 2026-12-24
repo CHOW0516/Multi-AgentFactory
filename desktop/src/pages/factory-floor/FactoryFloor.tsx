@@ -4,7 +4,6 @@ import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { apiFetch, useLiveEvents } from "../../api/client";
 import type { FloorSite, FloorLayout, FloorMachine, FloorOut, LiveEventDataMap, MachineOverview, MachineStatus } from "../../api/types";
 import { useRole } from "../../components/roles";
-import { Icon } from "../../shell/icons";
 import { QueryNotice } from "../../figures/figure-ui";
 import { useDemoEvents } from "../../figures/demo-events";
 import { useGuide, type OrderGuide } from "../../global/guide/guide-store";
@@ -15,6 +14,7 @@ import { FactoryCampus } from "./campus/FactoryCampus";
 import type { CampusView } from "./campus/campus-view";
 import { FloorScene, type CartArrival, type FocusRequest } from "./FloorScene";
 import { MachineDrawer } from "./MachineDrawer";
+import { PanelToggle, useHiddenPanel } from "./PanelToggle";
 import type { FloorEditor } from "./FloorEditor";
 import { floorKey, issueDestination, overviewKey, statusNames, withMachineStatus } from "./model";
 import { createRefresher } from "./refresh-scheduler";
@@ -25,8 +25,6 @@ import { nameText } from "../../i18n/names";
 
 /** Only people who edit need this code. */
 const loadEditor = () => import("./FloorEditor");
-
-const LIST_HIDDEN_KEY = "factory-floor-list-hidden";
 
 const emptyMachines: FloorOut["machines"] = [];
 
@@ -112,7 +110,7 @@ export function FactoryFloor() {
     gcTime: Infinity }); // kept like the 3D factory, so both are there at once after a long time on other pages
   const [selected, setSelected] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
-  const [listHiddenByUser, setListHiddenByUser] = useState(() => localStorage.getItem(LIST_HIDDEN_KEY) === "true");
+  const [listHiddenByUser, setListHiddenByUser] = useHiddenPanel("factory-floor-list-hidden");
   const guidePointsAtList = useGuide((state) => state.guide?.steps[state.index]?.target === "machine-list");
   const [covered, setCovered] = useState({ left: 0, right: 0 });
   const [drawnFloor, setDrawnFloor] = useState(typeof WebGL2RenderingContext === "undefined"); // no 3D on this computer
@@ -167,10 +165,6 @@ export function FactoryFloor() {
   // Error messages and Ping's guide are in the list, so it stays open for them.
   const listNeeded = floor.isError || cannotEdit || guidePointsAtList;
   const listHidden = listHiddenByUser && !listNeeded && !editor;
-  const toggleList = () => {
-    setListHiddenByUser(!listHidden);
-    localStorage.setItem(LIST_HIDDEN_KEY, String(!listHidden));
-  };
   const hasFloor = Boolean(floor.data);
   useEffect(() => {
     const workspace = page.current;
@@ -261,10 +255,7 @@ export function FactoryFloor() {
       {floor.data && machines.length === 0 && <p className="p5-notice">{t("No machines are registered.")}</p>}
       {machines.length > 0 && <MachineList machines={machines} selected={selected} onInspect={inspect} onHover={setHover} />}
     </aside>}
-    {!editor && !inspecting && !listNeeded && <button type="button" className="floor-side-toggle" aria-expanded={!listHidden}
-      aria-label={listHidden ? t("Show panel") : t("Hide panel")} data-tooltip={listHidden ? t("Show panel") : t("Hide panel")} onClick={toggleList}>
-      <Icon name={listHidden ? "chevron-right" : "chevron-left"} size={16} />
-    </button>}
+    {!editor && !inspecting && !listNeeded && <PanelToggle hidden={listHidden} onChange={setListHiddenByUser} />}
     {machine && !editor && <MachineDrawer key={machine.id} machine={machine} machines={machines} onSelectMachine={inspect} onLocate={() => setFocus({ id: machine.id })} onClose={closeInspector} />}
   </section>;
 }
