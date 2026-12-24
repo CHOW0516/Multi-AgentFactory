@@ -103,6 +103,9 @@ This plan meets the date by adding overtime.	此计划通过加班来满足交�
 This plan meets the date by moving other orders later.	此计划通过推后其他订单来满足交期。	Pelan ini memenuhi tarikh dengan melewatkan pesanan lain.
 This plan still meets the date but keeps heavy machines out of peak tariff hours.	此计划仍能满足交期，并让高耗电设备避开用电高峰时段。	Pelan ini masih memenuhi tarikh tetapi mengelakkan mesin berat daripada waktu tarif puncak.
 Overtime is {hours} hours, costing {cost}.	加班 {hours} 小时，费用 {cost}。	Kerja lebih masa ialah {hours} jam, berharga {cost}.
+Estimated electricity is {energy} kWh, costing {cost}.	估算用电 {energy} kWh，费用 {cost}。	Anggaran elektrik ialah {energy} kWh, berharga {cost}.
+That is an estimated {cost} less than the normal plan.	估算比正常计划少 {cost}。	Itu dianggarkan {cost} kurang daripada pelan biasa.
+The electricity rates and machine kW are not confirmed in Settings, so this plan is not recommended for its saving.	设置中的电价和设备 kW 尚未确认，因此不会因为省电费而推荐此计划。	Kadar elektrik dan kW mesin belum disahkan dalam Tetapan, jadi pelan ini tidak disyorkan kerana penjimatannya.
 Electricity is about {energy} kWh, costing {cost}.	用电约 {energy} kWh，费用 {cost}。	Elektrik kira-kira {energy} kWh, berharga {cost}.
 That is {cost} less than the normal plan.	比正常计划少 {cost}。	Itu {cost} kurang daripada pelan biasa.
 This option moves {count} other order(s).	此方案会移动 {count} 张其他订单。	Pilihan ini mengalihkan {count} pesanan lain.
@@ -1007,7 +1010,11 @@ Shift	班次	Syif
 Overtime	加班	Kerja lebih masa
 Extra cost	额外成本	Kos tambahan
 Electricity	用电	Elektrik
-Margin	利润率	Margin
+Estimate, {energy} kWh	估算，{energy} kWh	Anggaran, {energy} kWh
+Saves {cost} (estimate)	省 {cost}（估算）	Jimat {cost} (anggaran)
+Before labour and overheads	未扣人工和间接费用	Sebelum upah dan overhed
+Electricity (estimate)	用电（估算）	Elektrik (anggaran)
+Margin	毛利	Margin
 Confidence	置信度	Keyakinan
 Late	延迟	Lewat
 On time	准时	Tepat pada masa
@@ -1042,7 +1049,8 @@ Every value must be a number of 0 or more.	所有值都必须是大于或等于�
 Save rules	保存规则	Simpan peraturan
 Save energy settings	保存能源设置	Simpan tetapan tenaga
 Energy features on	启用能源功能	Aktifkan ciri tenaga
-These are demo values. Replace them with your own and save.	这些是演示值，请替换为实际值并保存。	Ini ialah nilai demo. Gantikan dengan nilai anda dan simpan.
+These are our real figures: the rates are from our electricity bill and the kW on the Machines tab are from our machines	这些是我们的真实数据：电价来自电费账单，Machines 页的 kW 来自实际设备	Ini angka sebenar kami: kadar daripada bil elektrik dan kW di tab Mesin daripada mesin kami
+Until you tick the box below, electricity costs are rough estimates and the planner does not recommend a plan for its electricity saving.	在勾选下方选项之前，电费只是粗略估算，计划智能体不会因为省电费而推荐某个计划。	Sehingga anda menandakan kotak di bawah, kos elektrik hanyalah anggaran kasar dan perancang tidak mengesyorkan pelan kerana penjimatan elektriknya.
 Peak starts	高峰时段开始	Mula waktu puncak
 Peak ends	高峰时段结束	Tamat waktu puncak
 Same start and end means there is no peak time.	开始和结束时间相同表示没有高峰时段。	Masa mula dan tamat yang sama bermakna tiada waktu puncak.

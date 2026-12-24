@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from app.agents.planning import service
 from app.agents.planning.energy import Tariff, energy_use
+from app.agents.planning.options import Candidate
 from app.models import AppSetting, Machine, PlanOption
 
 MONDAY = date(2027, 1, 4)
@@ -25,6 +26,7 @@ PEAK_SETTINGS = {
     "energy_peak_rate": 1.0,
     "energy_offpeak_rate": 0.5,
     "energy_heavy_machine_kw": 15,
+    "energy_figures_confirmed": 1,
 }
 
 
@@ -119,11 +121,37 @@ async def test_cheaper_energy_option_is_offered_and_recommended(capacity, make_o
     assert cheaper.energy_cost == Decimal("20.00")
     assert cheaper.finish_date <= WEDNESDAY
     assert result.recommended_option_id == cheaper.id
-    assert "20.00 MYR less than the normal plan" in cheaper.explanation
+    assert "That is an estimated 20.00 MYR less than the normal plan." in cheaper.explanation
+    assert "not confirmed" not in cheaper.explanation
     for slot in await service.option_slots(db_session, cheaper.id):
         assert tariff().peak_seconds(slot.start_at, slot.end_at) == 0
     # Energy is a real cost, so it lowers the margin.
     assert cheaper.margin - normal.margin == Decimal("20.00")
+
+
+async def test_cheaper_energy_is_not_recommended_on_unconfirmed_figures(capacity, make_order, db_session):
+    await heavy_machine(db_session, capacity)
+    # The old "rates saved" flag must not count as confirming the figures.
+    await energy_settings(db_session, energy_figures_confirmed=0, energy_rates_confirmed=1)
+    order = await make_order(quantity=2, due_date=WEDNESDAY)
+    result = await service.plan_order(db_session, order.id, MONDAY)
+    proposed = await options(db_session, result)
+    normal, cheaper = proposed["as_requested"], proposed["cheaper_energy"]
+    assert result.recommended_option_id == normal.id
+    assert not cheaper.is_recommended
+    assert "Estimated electricity is 40 kWh, costing 20.00 MYR." in cheaper.explanation
+    assert service.ENERGY_NOT_CONFIRMED in cheaper.explanation
+    assert service.ENERGY_NOT_CONFIRMED not in normal.explanation
+
+
+def test_electricity_counts_in_the_ranking_only_when_confirmed():
+    costs = {"extra_cost": Decimal(10), "energy_cost": Decimal(5)}
+    base = dict.fromkeys(
+        ("kind", "placements", "finish", "finish_date", "first_quantity", "first_finish", "overtime_seconds",
+         "load", "impacted", "optimal")
+    )
+    assert Candidate(**base, **costs).ranking_cost == Decimal(10)
+    assert Candidate(**base, **costs, energy_confirmed=True).ranking_cost == Decimal(15)
 
 
 async def test_cheaper_energy_days_later_is_offered_but_not_recommended(capacity, make_order, db_session):

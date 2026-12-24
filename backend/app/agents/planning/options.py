@@ -160,11 +160,17 @@ class Candidate:
     energy_cost: Decimal | None = None
     days_later: int = 0  # cheaper_energy only: finishes this many days after the normal plan
     energy_saving: Decimal | None = None  # cheaper_energy only: saved compared with the normal plan
+    energy_confirmed: bool = False  # the rates and machine kW behind the electricity cost are real
     adaptive_notes: list[str] | None = None
 
     @property
     def total_cost(self) -> Decimal:
         return self.extra_cost + (self.energy_cost or 0)
+
+    @property
+    def ranking_cost(self) -> Decimal:
+        """The cost used to choose a plan. Electricity counts only when its figures are confirmed."""
+        return self.total_cost if self.energy_confirmed else self.extra_cost
 
 
 def slot_snapshot(slot: ScheduleSlot) -> dict[str, str]:
@@ -287,6 +293,7 @@ def make_candidate(
         optimal,
         energy_kwh=energy.kwh if energy else None,
         energy_cost=energy.cost if energy else None,
+        energy_confirmed=scenario.tariff.figures_confirmed,
         adaptive_notes=adaptive_notes or None,
     )
 
@@ -457,10 +464,11 @@ def propose(
     meets = [
         option for option in options
         if scenario.due_date and option.finish_date <= scenario.due_date and option.days_later <= MAX_DAYS_LATER_TO_SAVE
+        and (option.kind != "cheaper_energy" or option.energy_confirmed)
     ]
     if meets:
         winner = min(
-            meets, key=lambda option: (option.total_cost, option.finish, option.kind != "as_requested")
+            meets, key=lambda option: (option.ranking_cost, option.finish, option.kind != "as_requested")
         )
     else:
         winner = delay or min(options, key=lambda item: item.finish, default=None)

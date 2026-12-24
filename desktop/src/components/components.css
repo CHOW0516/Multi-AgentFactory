@@ -507,6 +507,7 @@ button.gantt-bar { cursor: pointer; }
 .plan-tiles > div { padding: 8px 10px; border-radius: var(--radius-xs); background: var(--color-surface); }
 .plan-tiles dt { font-size: var(--text-caption); }
 .plan-tiles dd { font-size: var(--text-headline); font-weight: var(--weight-semibold); }
+.plan-tiles dd small { display: block; font-size: var(--text-caption); font-weight: var(--weight-regular); color: var(--color-text-muted); }
 .chance-ring { --ring: var(--status-running); display: grid; place-content: center; flex: none; width: 92px; height: 92px; border-radius: 50%; text-align: center; background: radial-gradient(closest-side, var(--color-surface) 78%, transparent 80%), conic-gradient(var(--ring) var(--chance), var(--color-border-strong) 0); }
 .chance-ring[data-level="fair"] { --ring: var(--status-setup); }
 .chance-ring[data-level="poor"] { --ring: var(--status-down); }
