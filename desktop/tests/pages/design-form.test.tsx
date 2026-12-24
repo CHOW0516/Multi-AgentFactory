@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { ApiError, registerMock } from "../../src/api/client";
 import type { DesignPlan, OrderLineOut } from "../../src/api/types";
+import { sizeText, specificationFromCode } from "../../src/components/material-size";
 import { DesignReview, joinSize, revisionCode, sizeParts } from "../../src/pages/order-detail/DesignReview";
 import { fieldLabel } from "../../src/pages/order-detail/FieldCheck";
 import { logInAs, renderPage } from "./helpers";
@@ -21,6 +22,13 @@ registerMock("GET", "/orders/d1/design/drawings", () => []);
 registerMock("GET", "/orders/d2/design", () => plan);
 registerMock("GET", "/orders/d2/design/drawings", () => []);
 registerMock("PATCH", "/orders/d2/design", () => { throw new ApiError(422, "Before completing DFM: revision."); });
+registerMock("GET", "/orders/d3/design", () => ({ ...plan, materials: [
+  { material_id: "m1", code: "AL6061-RD-20", unit: "m", grade: "", size: "", quantity: "61.8" },
+  { material_id: "m2", code: "SS304-PL-12", unit: "kg", grade: "", size: "", quantity: "1" },
+  { material_id: "m3", code: "SS304-RD-25", unit: "m", grade: "B", size: "1 x 1 x 1", quantity: "1" },
+  { material_id: "m4", code: "M4-SCR-SS", unit: "pcs", grade: "", size: "", quantity: "1" },
+] }));
+registerMock("GET", "/orders/d3/design/drawings", () => []);
 registerMock("GET", "/materials", () => []);
 registerMock("GET", "/machines", () => [
   { id: "a", code: "CNC-01", name: "CNC 1", machine_type: "cnc_mill", status: "idle", floor_x: 0, floor_y: 0 },
@@ -87,4 +95,32 @@ it("fills in the confirmed revision, and marks and focuses the box when it does 
   await userEvent.clear(box);
   await userEvent.type(box, "rev b");
   expect(box).not.toHaveAttribute("aria-invalid");
+});
+
+it("reads the grade and size from stock codes only", () => {
+  expect(["AL6061-RD-20", "BR-C360-RD-12", "S45C-RD-30", "SPCC-SH-1.2", "GI-SH-1.0", "DOWEL-6x20", "PWD-COAT-BLK"].map(specificationFromCode)).toEqual([
+    { grade: "6061", size: "20" }, { grade: "C360", size: "12" }, { grade: "S45C", size: "30" },
+    { grade: "SPCC", size: "x x 1.2" }, { grade: "GI", size: "x x 1.0" }, { grade: "", size: "" }, { grade: "", size: "" },
+  ]);
+  expect(sizeText("AL6061-RD-20", "20")).toBe("Ø20 mm");
+  expect(sizeText("AL6061-PL-10", "x x 10")).toBe("– × – × 10");
+  expect(sizeText("AL6061-RD-20", "1 x 1 x 1")).toBe("1 x 1 x 1");
+  expect(sizeText("AL-01", "25 mm")).toBe("25 mm");
+});
+
+it("fills in grade and size from the material code and keeps what a person entered", async () => {
+  logInAs("planner");
+  renderPage(<DesignReview orderId="d3" lines={[]} active matches={[]} />);
+  const diameter = await screen.findByLabelText("AL6061-RD-20 Diameter (mm)");
+  expect(diameter).toHaveValue("20");
+  expect(screen.getByLabelText("AL6061-RD-20 Grade")).toHaveTextContent("6061");
+  expect(screen.queryByLabelText("AL6061-RD-20 Length (mm)")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("SS304-PL-12 Thickness (mm)")).toHaveValue("12");
+  expect(screen.getByLabelText("SS304-PL-12 Length (mm)")).toHaveValue("");
+  expect(screen.getByLabelText("SS304-RD-25 Length (mm)")).toHaveValue("1");
+  expect(screen.getByLabelText("M4-SCR-SS Length (mm)")).toHaveValue("");
+  expect(screen.getByLabelText("I reviewed the drawings and specifications")).not.toBeChecked();
+  await userEvent.clear(diameter);
+  await userEvent.type(diameter, "22");
+  expect(diameter).toHaveValue("22");
 });

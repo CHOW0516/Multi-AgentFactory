@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { apiFetch } from "../../api/client";
+import { sizeText } from "../../components/material-size";
 import { ConfirmDialog } from "../../components/Dialog";
 import { PdfViewer } from "../../components/PdfViewer";
 import { formatDate, formatDateTime, formatMoney, formatNumber, stateLabel } from "../../components/format";
@@ -39,7 +40,7 @@ function ReuseDesignReview({ change }: Extract<ActionProposal, { kind: "reuse_de
     {preview && <PdfViewer title={change.file_name}
       path={`/orders/${change.order_id}/design/reuse/drawing?${new URLSearchParams({ drawing_id, source_order_id })}`} />}
     <p>{t("Machine steps")} · {plan.routes.map(step => stateLabel(step.machine_type)).join(" → ")}</p>
-    <p>{t("Materials")} · {plan.materials.map(m => [m.code, m.grade, m.size, formatNumber(m.quantity, 3), m.unit].filter(Boolean).join(" ")).join(", ")}</p>
+    <p>{t("Materials")} · {plan.materials.map(m => [m.code, m.grade, sizeText(m.code, m.size), formatNumber(m.quantity, 3), m.unit].filter(Boolean).join(" ")).join(", ")}</p>
     <details><summary>{t("DFM details")}</summary>
       {plan.routes.map(step => <p key={step.step_number}>{step.step_number}. {stateLabel(step.machine_type)} · {step.setup_minutes} min + {step.cycle_seconds_per_part} s/{t("part")}</p>)}
       {[[ "Manufacturing steps", plan.manufacturing_steps ], ["Tooling or fixtures", plan.tooling],
