@@ -29,7 +29,7 @@ export function FactoryCampus({ machines, layout, site, active, onInspect, onHov
   onView: (view: CampusView) => void;
   onLeave: () => void;
   covered: { left: number; right: number };
-  /** Changes each time the page is opened from the menu, which plays the opening. Null when a link leads to one machine. */
+  /** Changes each time Factory floor is pressed in the menu. Pressing it again while here plays the opening. Null when a link leads to one machine. */
   visit: string | null;
   onUnavailable: () => void;
 }) {
@@ -41,10 +41,10 @@ export function FactoryCampus({ machines, layout, site, active, onInspect, onHov
   const latest = useRef({ onInspect, onHover, onUnavailable });
   latest.current = { onInspect, onHover, onUnavailable };
   const lastSpots = useRef(new Map<string, Spot>());
-  const playedVisit = useRef(keptCampus() ? keptCampus()!.playedVisit : visit);
+  const playedVisit = useRef(visit);
   const [view, setView] = useState<CampusView | null>(null);
   const [drawn, setDrawn] = useState(Boolean(keptCampus()?.drawn));
-  const [roofOpen, setRoofOpen] = useState(true);
+  const [roofOpen, setRoofOpen] = useState(!keptCampus()); // going to another page closed it
   const { visible, reduced } = useMotionVisibility(pictureRef);
   const dark = useThemeStore((state) => state.theme) === "dark";
 
@@ -115,7 +115,6 @@ export function FactoryCampus({ machines, layout, site, active, onInspect, onHov
     if (!view || editing || visit === playedVisit.current) return;
     playedVisit.current = visit;
     if (visit === null) return;
-    keptCampus()!.playedVisit = visit;
     setRoofOpen(true);
     view.playOpening();
   }, [view, visit, editing]);

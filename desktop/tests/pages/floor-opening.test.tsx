@@ -75,6 +75,10 @@ it("keeps the factory while another page is open instead of building it again", 
   expect(campus.view.pause).toHaveBeenCalledOnce();
   await openFloor("/");
   await waitFor(() => expect(document.querySelector("canvas")).toBe(canvas));
+  // Going away closed the roof, and it stays closed until someone opens it.
+  expect(await screen.findByRole("button", { name: "Open roof" })).toBeInTheDocument();
+  expect(campus.view.setRoof).toHaveBeenLastCalledWith(false);
+  expect(campus.view.playOpening).not.toHaveBeenCalled();
   await userEvent.click((await screen.findAllByRole("button", { name: /LASER-01/ }))[0]);
   expect(campus.view.standBefore).toHaveBeenCalledOnce();
   expect(campus.startOpen).toHaveBeenCalledOnce();

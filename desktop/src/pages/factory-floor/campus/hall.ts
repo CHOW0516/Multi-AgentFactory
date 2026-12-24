@@ -12,6 +12,7 @@ export interface HallSize { left: number; right: number; back: number; front: nu
 
 const OUTDOOR = new Set(["road", "road_mark", "curb", "loading_wing", "dispatch"]);
 const HEIGHT = 1.75;
+export const ROOF_TOP = HEIGHT + 0.16;
 const LOW_WALL = 0.42;
 const CUBE = 0.26;
 const NEARLY = 0.01; // rounding

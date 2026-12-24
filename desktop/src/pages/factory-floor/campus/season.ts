@@ -1,9 +1,10 @@
 // The season outside the factory, taken from today's date: its colours, and what falls or flies over the campus.
 import {
-  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector4,
+  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector2, Vector4,
 } from "three";
 import type { HallSize } from "./hall";
 import type { Paints } from "./parts";
+import { IN_FRONT_OF_HALL, STRONGEST_SPEED, WIND_DIRECTION } from "./wind";
 
 export type Season = "winter" | "spring" | "summer" | "autumn";
 
@@ -56,12 +57,12 @@ const SHAPES = {
     [-0.2, 0.5], [-0.45, 0.65], [-0.5, 0.3], [-0.95, 0.05], [-0.42, -0.2], [-0.55, -0.6], [-0.07, -0.75]], 0.35),
 };
 
-/** `size` is half the width in campus units, `speed` in units a second. */
-const AIR: Record<Season, { count: number; size: number; speed: number; colors: [string, string, string] }> = {
-  winter: { count: 2400, size: 0.065, speed: 0.85, colors: ["#ffffff", "#ffffff", "#f3f8ff"] },
-  spring: { count: 800, size: 0.085, speed: 0.6, colors: ["#f7a8c4", "#fcc9da", "#ee8db0"] },
-  summer: { count: 20, size: 0.15, speed: 0.35, colors: ["#f59a23", "#3f8fe0", "#f7d23e"] },
-  autumn: { count: 300, size: 0.12, speed: 0.75, colors: ["#d9582b", "#efa02f", "#b5402a"] },
+/** `count` is on a still day and `most` in the strongest wind; butterflies hide from it. `size` is half the width in campus units, `speed` in units a second. */
+const AIR: Record<Season, { count: number; most: number; size: number; speed: number; colors: [string, string, string] }> = {
+  winter: { count: 2400, most: 6500, size: 0.065, speed: 0.85, colors: ["#ffffff", "#ffffff", "#f3f8ff"] },
+  spring: { count: 800, most: 2000, size: 0.085, speed: 0.6, colors: ["#f7a8c4", "#fcc9da", "#ee8db0"] },
+  summer: { count: 20, most: 0, size: 0.15, speed: 0.35, colors: ["#f59a23", "#3f8fe0", "#f7d23e"] },
+  autumn: { count: 300, most: 900, size: 0.12, speed: 0.75, colors: ["#d9582b", "#efa02f", "#b5402a"] },
 };
 export const PIECE_COLORS: Record<Exclude<Season, "winter">, string[]> = {
   spring: AIR.spring.colors, summer: ["#ffffff", "#ffd84a", "#f58fb4"], autumn: AIR.autumn.colors,
@@ -80,7 +81,7 @@ export function pieceShape(season: Exclude<Season, "winter">): BufferGeometry {
 
 const MARGIN = 15; // how far around the hall
 const TOP = 13;
-export const LOOP_SECONDS = 7200; // starts over now and then, so the numbers stay small enough to be exact
+const LOOP_SECONDS = 7200; // starts over now and then, so the numbers stay small enough to be exact
 
 // The graphics card works out every place from the time alone, so a thousand flakes cost one draw call and no work for the processor.
 const vertexShader = `
@@ -88,6 +89,11 @@ attribute vec4 chance;
 uniform float seconds;
 uniform float size;
 uniform float speed;
+uniform float wind; // 0 to 1
+uniform vec2 windSpeed;
+uniform vec2 drift; // shares of the area
+uniform float turning;
+uniform float roofOpen;
 uniform vec4 area; // left, back, width, depth
 uniform vec4 hall; // left, back, right, front
 uniform vec3 colors[3];
@@ -99,6 +105,8 @@ const float TURN = 6.2831853;
 vec3 turned(vec3 point, vec3 axis, float angle) {
   return mix(dot(axis, point) * axis, point, cos(angle)) + cross(axis, point) * sin(angle);
 }
+
+${IN_FRONT_OF_HALL}
 
 void main() {
   vec3 place;
@@ -123,17 +131,17 @@ void main() {
   bright = 0.82 + 0.18 * cos(flap);
 #else
   float fallen = fract(chance.z + seconds * speed * (0.75 + 0.5 * chance.w) / ${TOP.toFixed(1)});
-  float wind = seconds * 0.35 * speed;
-  vec2 across = fract(chance.xy + vec2(wind, wind * 0.3) / area.zw);
+  vec2 across = fract(chance.xy + drift);
   place = vec3(area.x + across.x * area.z, ${TOP.toFixed(1)} * (1.0 - fallen), area.y + across.y * area.w);
-  place.x += 0.35 * sin(seconds * (0.6 + 0.5 * chance.x) + phase);
+  place.y += wind * 0.5 * sin(seconds * 2.0 + phase) * min(1.0, place.y);
+  place.x += (0.35 + 0.5 * wind) * sin(seconds * (0.6 + 0.5 * chance.x) + phase);
   place.z += 0.3 * cos(seconds * (0.5 + 0.5 * chance.y) + phase);
   // They come and go softly, at the top, on the ground and at the edges.
   vec2 edge = min(across, 1.0 - across);
   scale *= smoothstep(0.0, 0.08, fallen) * smoothstep(1.0, 0.985, fallen) * smoothstep(0.0, 0.05, min(edge.x, edge.y));
   #ifndef ROUND
     vec3 axis = normalize(vec3(chance.x - 0.5, 0.4 + chance.y, chance.z - 0.5));
-    float angle = seconds * (0.9 + 1.6 * chance.y) + phase;
+    float angle = turning * (0.9 + 1.6 * chance.y) + phase;
     offset = turned(turned(position, vec3(1.0, 0.0, 0.0), angle * 0.8), axis, angle);
     vec3 facing = turned(turned(vec3(0.0, 0.0, 1.0), vec3(1.0, 0.0, 0.0), angle * 0.8), axis, angle);
     bright = 0.84 + 0.16 * abs(facing.y);
@@ -142,11 +150,14 @@ void main() {
 
   // Nothing falls on the machines when the roof is open, and nothing hangs right before the eye.
   bool inside = place.x > hall.x && place.x < hall.z && place.z > hall.y && place.z < hall.w && place.y < 1.95;
+  scale *= 1.0 - inFrontOfHall(place, hall) * roofOpen;
   scale *= inside ? 0.0 : smoothstep(5.0, 11.0, distance(cameraPosition, place));
 
   vec4 seen = viewMatrix * vec4(place, 1.0);
 #ifdef ROUND
-  seen.xyz += position * scale;
+  // Fast flakes are drawn out along their way.
+  vec2 way = normalize((mat3(viewMatrix) * vec3(windSpeed.x, -speed, windSpeed.y)).xy);
+  seen.xy += (way * position.x * (1.0 + 3.2 * wind) + vec2(-way.y, way.x) * position.y) * scale;
 #else
   seen = viewMatrix * vec4(place + offset * scale, 1.0);
 #endif
@@ -171,16 +182,17 @@ export type Falling = Mesh<InstancedBufferGeometry, ShaderMaterial>;
 
 /** Snow, petals or leaves falling around the hall, or butterflies in summer. */
 export function seasonAir(season: Season, hall: HallSize): Falling {
-  const { count, size, speed, colors } = AIR[season];
+  const { count, most, size, speed, colors } = AIR[season];
   const shape = new InstancedBufferGeometry();
   shape.setAttribute("position", SHAPES[season]().getAttribute("position"));
   shape.instanceCount = count;
-  shape.setAttribute("chance", new InstancedBufferAttribute(Float32Array.from({ length: count * 4 }, () => Math.random()), 4));
+  shape.setAttribute("chance", new InstancedBufferAttribute(Float32Array.from({ length: Math.max(count, most) * 4 }, () => Math.random()), 4));
   const margin = season === "summer" ? 3 : MARGIN;
   const air = new Mesh(shape, new ShaderMaterial({
     vertexShader, fragmentShader, side: DoubleSide, transparent: season === "winter", depthWrite: season !== "winter",
     defines: { ...(season === "winter" && { ROUND: "" }), ...(season === "summer" && { FLIES: "" }) },
     uniforms: {
+      wind: { value: 0 }, windSpeed: { value: new Vector2() }, drift: { value: new Vector2() }, turning: { value: 0 }, roofOpen: { value: 0 },
       seconds: { value: 0 }, light: { value: 1 }, size: { value: size }, speed: { value: speed },
       area: { value: new Vector4(hall.left - margin, hall.back - margin, hall.right - hall.left + margin * 2, hall.front - hall.back + margin * 2) },
       hall: { value: new Vector4(hall.left - 0.3, hall.back - 0.3, hall.right + 0.3, hall.front + 0.2) },
@@ -189,4 +201,18 @@ export function seasonAir(season: Season, hall: HallSize): Falling {
   }));
   air.frustumCulled = false; // its real places are known only to the graphics card
   return air;
+}
+
+/** Let some time pass in the air. */
+export function blowAir({ geometry, material: { uniforms } }: Falling, season: Season, passed: number, seconds: number, wind: number, roofOpen: number) {
+  const { count, most, speed } = AIR[season];
+  geometry.instanceCount = Math.max(0, Math.round(count + (most - count) * Math.min(1, season === "summer" ? wind * 2.5 : wind)));
+  uniforms.seconds.value = seconds % LOOP_SECONDS;
+  uniforms.wind.value = wind;
+  uniforms.roofOpen.value = roofOpen;
+  uniforms.turning.value = (uniforms.turning.value + passed * (1 + wind * 3)) % LOOP_SECONDS;
+  const breeze = 0.35 * speed;
+  const windSpeed = (uniforms.windSpeed.value as Vector2).set(breeze, breeze * 0.3).addScaledVector(WIND_DIRECTION, wind * STRONGEST_SPEED);
+  const [drift, area] = [uniforms.drift.value as Vector2, uniforms.area.value as Vector4];
+  drift.set((drift.x + (windSpeed.x * passed) / area.z + 1) % 1, (drift.y + (windSpeed.y * passed) / area.w + 1) % 1);
 }

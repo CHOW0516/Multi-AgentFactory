@@ -9,6 +9,8 @@ const USER_KEY = "auth-user";
 interface AuthState {
   token: string | null;
   user: UserOut | null;
+  /** When this person logged in, or the app opened with a saved login. */
+  signedInAt: number;
   ready: boolean; // true once the saved session has been loaded
   /** Department capabilities from /auth/me; null until loaded. Never persisted: always re-read. */
   capabilities: Capability[] | null;
@@ -25,6 +27,7 @@ interface AuthState {
 export const useAuthStore = create<AuthState>((set, get) => ({
   token: null,
   user: null,
+  signedInAt: Date.now(),
   ready: false,
   capabilities: null,
   sessionEnded: false,
@@ -32,7 +35,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ capabilities });
   },
   async login(token, user) {
-    set({ token, user, ready: true, capabilities: null, sessionEnded: false });
+    set({ token, user, signedInAt: Date.now(), ready: true, capabilities: null, sessionEnded: false });
     await desktop.secureStore.set(TOKEN_KEY, token);
     await desktop.secureStore.set(USER_KEY, JSON.stringify(user));
   },
@@ -48,7 +51,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     ]);
     let user: UserOut | null = null;
     try { user = userJson ? (JSON.parse(userJson) as UserOut) : null; } catch { user = null; }
-    set({ token: token && user ? token : null, user: token ? user : null, ready: true });
+    set({ token: token && user ? token : null, user: token ? user : null, signedInAt: Date.now(), ready: true });
   },
   hasRole(...roles) {
     const role = get().user?.role;

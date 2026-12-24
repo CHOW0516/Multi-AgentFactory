@@ -14,9 +14,11 @@ import { machineBody, machineState, type MachineBody } from "./machines";
 import { createPaints, type Paints } from "./parts";
 import { FLOOR, standAt, standsAt, type Pose } from "./poses";
 import { robotArm, type RobotArm } from "./robot-arm";
-import { LOOP_SECONDS, paintSeason, seasonAir, seasonOf, skyColor, type Falling, type Season } from "./season";
+import { blowAir, paintSeason, seasonAir, seasonOf, skyColor, type Falling, type Season } from "./season";
 import { buildSettled, type Settled } from "./settled";
 import { buildSurroundings, type Surroundings } from "./surroundings";
+import { buildWind, createSway, windAt, type Wind } from "./wind";
+import { useAuthStore } from "../../../shell/auth-store";
 
 export type CampusLayout = FloorDocument & { catalog?: FloorCatalogItem[] };
 /** Where a machine is on the screen, in pixels of the picture. */
@@ -103,7 +105,7 @@ export interface CampusView {
   zoom: (ratio: number) => void;
   turn: (degrees: number, tilt?: number) => void;
   reset: () => void;
-  /** The page is closed but the factory is kept for the next visit. */
+  /** The page is closed but the factory is kept for the next visit, which finds the roof closed. */
   pause: () => void;
   destroy: () => void;
 }
@@ -160,6 +162,10 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   let siteVersion: string | null = null;
   let season: Season = seasonOf(new Date());
   let air: Falling | null = null; // snow, petals, leaves or butterflies
+  let wind: Wind | null = null;
+  let windTurned = 0; // how far the turbines have turned
+  let storm = 0; // a snowstorm over the closed roof dims the light
+  const sway = createSway([paints.crown, paints.paleCrown, paints.lowLeaf, paints.middleLeaf, paints.topLeaf, paints.snow]);
   let settled: Settled | null = null; // what lies on the ground
   const furniture = new Map<string, Thing & { key: string }>();
   let armsKey = "";
@@ -425,8 +431,14 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
 
   function animate(passed: number) {
     seconds += passed;
-    if (air) air.material.uniforms.seconds.value = seconds % LOOP_SECONDS;
-    surroundings?.rotors.forEach((rotor, index) => { rotor.rotation.z = -seconds * 1.4 + index; });
+    const strength = windAt((Date.now() - useAuthStore.getState().signedInAt) / 1000);
+    if (air) blowAir(air, season, passed, seconds, strength, roofOpen);
+    wind?.blow(passed, strength, roofOpen);
+    sway(passed, strength);
+    const nextStorm = season === "winter" ? strength * (1 - roofOpen) : 0;
+    if (Math.abs(nextStorm - storm) > 0.004) { storm = nextStorm; light(night ?? nightGoal); }
+    windTurned += passed * (0.5 + strength * 6);
+    surroundings?.rotors.forEach((rotor, index) => { rotor.rotation.z = -windTurned + index; });
     surroundings?.drive(truck, seconds);
     let place = 0;
     for (const machine of standing.values()) {
@@ -445,17 +457,18 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     const mix = (day: number, dark: number) => day + (dark - day) * amount;
     between(skyColor(season), "#18233a", background);
     haze.color.copy(background);
-    scene.environmentIntensity = mix(0.42, 0.1);
+    scene.environmentIntensity = mix(0.42, 0.1) * (1 - storm * 0.35);
     between("#f4f8ff", "#8fa9dc", sky.color);
     between("#cfd8e6", "#1d2942", sky.groundColor);
-    sky.intensity = mix(1.15, 0.42);
+    sky.intensity = mix(1.15, 0.42) * (1 - storm * 0.35);
     between("#fff4e2", "#a9c1f5", sun.color);
-    sun.intensity = mix(2.1, 0.5);
+    sun.intensity = mix(2.1, 0.5) * (1 - storm * 0.55);
     for (const lit of [paints.windows, paints.paleWindows]) {
       lit.emissive.set("#ffd58a");
       lit.emissiveIntensity = mix(0, 0.32);
     }
     if (air) air.material.uniforms.light.value = mix(1, 0.62);
+    wind?.setNight(amount);
   }
 
   const isMoving = () => Math.abs(goal.around - view.around) + Math.abs(goal.up - view.up) > 0.0008
@@ -493,6 +506,8 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     }
     if (lively) animate(passed);
     if (air) air.visible = lively || (calming && !reduced); // nothing hangs still in the air
+    if (wind) wind.object.visible = lively && !calm;
+    if (settled) settled.roof.visible = roofOpen === 0;
     if (!calmGoal) settledShare = lively ? Math.min(1, settledShare + passed / SETTLING_SECONDS) : 1;
     if (calming) {
       const before = calm;
@@ -710,13 +725,15 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     surroundingsAreOld = false;
     if (surroundings) removeShapes(surroundings.object);
     if (air) { removeShapes(air); air.material.dispose(); }
+    if (wind) { removeShapes(wind.object); wind.free(); }
     if (settled) { removeShapes(settled.object); settled.free(); }
     surroundings = buildSurroundings(size!, paints, season, realSite);
     surroundings.drive(truck, seconds); // without motion nothing else puts it on its road
     air = seasonAir(season, size!);
     airSize = air.material.uniforms.size.value;
     settled = buildSettled(size!, surroundings.roads, season, paints);
-    scene.add(surroundings.object, settled.object, air);
+    wind = buildWind(size!, season);
+    scene.add(surroundings.object, settled.object, air, wind.object);
     renderer.shadowMap.needsUpdate = true;
   }
 
@@ -951,6 +968,10 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     reset,
     pause() {
       shown = false;
+      [roofOpen, roofGoal] = [0, 0];
+      hall?.open(0);
+      renderer.shadowMap.needsUpdate = true;
+      changed = true;
       cancelAnimationFrame(frame);
       frame = 0;
       pointers.clear();
