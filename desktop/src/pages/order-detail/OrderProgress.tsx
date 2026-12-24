@@ -33,10 +33,6 @@ export const STAGE_LABELS: Record<StageKey, string> = {
   production: "Production",
 };
 
-const STAGE_ICONS: Record<StageKey, string> = {
-  po_review: "orders", designing: "quality", materials: "materials", schedule: "schedule", production: "factory",
-};
-
 export const STAGE_STATE_LABELS: Record<StageState, string> = {
   pending: "Pending",
   active: "In progress",
@@ -631,10 +627,8 @@ export function OrderProgress({
                   key={`${blocker.code}-${blocker.stage}`}
                   type="button"
                   className="stage-note"
-                  data-owner={blocker.owner}
                   onClick={() => slideTo(blocker.stage)}
                 >
-                  <span className="stage-note-icon" aria-hidden="true"><Icon name={STAGE_ICONS[blocker.stage]} size={17} /></span>
                   <span>
                     <strong>{t(STAGE_LABELS[blocker.stage])}</strong>
                     <small>{serverText(blocker.message)}</small>

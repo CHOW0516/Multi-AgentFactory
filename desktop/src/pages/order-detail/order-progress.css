@@ -228,63 +228,32 @@
   color: var(--color-text-muted);
   padding-top: var(--space-1);
 }
-.stage-note {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 10px 12px;
-  border: 0;
-  border-radius: var(--radius);
-  background: var(--color-accent-soft);
-  color: var(--color-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.stage-note[data-owner="person"] { background: var(--color-warning-soft); }
-.stage-note:hover { background: var(--color-surface-hover); }
-.stage-note > span:nth-child(2) { flex: 1; min-width: 0; }
-.stage-note strong { display: block; font-size: var(--text-callout); }
-.stage-note small { color: var(--color-text-muted); font-size: var(--text-footnote); }
-.stage-note-icon { display: grid; place-content: center; flex: none; width: 32px; height: 32px; border-radius: var(--radius-small); background: var(--color-surface); color: var(--color-accent); }
-.stage-note[data-owner="person"] .stage-note-icon { color: var(--color-warning); }
+.stage-note { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 0; border: 0; border-top: 1px solid var(--color-border); background: none; color: var(--color-text); font: inherit; text-align: left; cursor: pointer; }
+.stage-note:hover strong { color: var(--color-accent); }
+.stage-note > span { flex: 1; min-width: 0; }
+.stage-note strong { margin-right: 8px; }
+.stage-note small { color: var(--color-text-muted); font-size: inherit; }
 
-/* Materials step: one clear answer on top, then a card with a bar for each material */
-.material-status { --tone: var(--status-running); display: flex; align-items: center; flex-wrap: wrap; gap: 14px; padding: 16px 18px; border-radius: var(--radius-large); background: color-mix(in srgb, var(--tone) 11%, var(--color-surface)); }
-.material-status[data-short] { --tone: var(--status-setup); }
-.material-status-icon { display: grid; place-content: center; flex: none; width: 46px; height: 46px; border-radius: 50%; background: var(--tone); color: var(--color-surface); }
-.material-status-text { flex: 1 1 200px; min-width: 0; }
-.material-status-text strong { display: block; font-family: var(--font-display); font-size: var(--text-title-2); font-weight: var(--weight-bold); line-height: 1.25; letter-spacing: -0.015em; }
-.material-status-text span { color: var(--color-text-muted); font-size: var(--text-body); }
-.material-day { display: flex; align-items: center; gap: 10px; color: var(--color-text-muted); font-size: var(--text-footnote); }
-.material-day > :last-child { max-width: 88px; }
-.material-day-page { flex: none; width: 48px; overflow: hidden; border-radius: var(--radius-medium); background: var(--color-surface); box-shadow: var(--shadow-button); text-align: center; }
-.material-day-page small { display: block; padding: 2px 0; background: var(--tone); color: var(--color-surface); font-size: var(--text-caption); font-weight: var(--weight-bold); }
-.material-day-page strong { display: block; padding: 3px 0 4px; color: var(--color-text); font-size: var(--text-title-2); line-height: 1.2; }
-
-.material-cards { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
-.material-card { padding: 14px 16px; border: 1px solid var(--color-border); border-radius: var(--radius-large); }
-.material-card[data-short] { border-color: var(--color-danger-border); }
-.material-card-head { display: flex; align-items: center; gap: 12px; }
-.material-card-icon { display: grid; place-content: center; flex: none; width: 38px; height: 38px; border-radius: var(--radius-medium); background: var(--color-accent-soft); color: var(--color-accent); }
-.material-card-name { flex: 1; min-width: 0; }
-.material-card-name strong { display: block; font-size: var(--text-headline); font-weight: var(--weight-semibold); }
-.material-card-name small { color: var(--color-text-muted); font-size: var(--text-footnote); overflow-wrap: anywhere; }
-/* Green is covered for this order; the rest is stock left over, or the part that is missing. */
-.material-card-bar { display: block; height: 12px; margin: 14px 0 12px; overflow: hidden; border-radius: var(--radius-full); background: color-mix(in srgb, var(--status-running) 22%, var(--color-surface)); }
-.material-card[data-short] .material-card-bar { background: var(--status-down); }
-.material-card-bar i { display: block; height: 100%; background: var(--status-running); box-shadow: 2px 0 var(--color-surface); transform-origin: left; animation: material-fill 700ms ease-out; }
-@keyframes material-fill { from { transform: scaleX(0); } }
-@media (prefers-reduced-motion: reduce) { .material-card-bar i { animation: none; } }
-.material-card-numbers { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0; }
-.material-card-head + .material-card-numbers { margin-top: 12px; }
-.material-card-numbers dt { display: flex; align-items: center; gap: 6px; color: var(--color-text-muted); font-size: var(--text-footnote); }
-.material-card-numbers [data-part] dt::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--status-running); }
-.material-card-numbers [data-part="stock"] dt::before { background: color-mix(in srgb, var(--status-running) 35%, var(--color-surface)); }
-.material-card-numbers [data-part="short"] dt::before { background: var(--status-down); }
-.material-card-numbers dd { margin: 0; font-size: var(--text-title-3); font-weight: var(--weight-semibold); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.material-card-numbers [data-part="short"] dd { color: var(--color-danger); }
+/* Materials step: the answer in one sentence, then each material drawn with this order's share cut off */
+.material-answer { margin: 4px 0 0; color: var(--color-text-muted); font-family: var(--font-display); font-size: var(--text-title-2); line-height: 1.35; letter-spacing: -0.01em; text-wrap: pretty; }
+.material-answer strong { color: var(--color-text); font-weight: var(--weight-semibold); }
+.material-items { display: grid; gap: 30px; margin: 10px 0 6px; padding: 0; list-style: none; }
+.material-item-name { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 16px; }
+.material-item-name strong { font-size: var(--text-headline); font-weight: var(--weight-semibold); }
+.material-item-name span { color: var(--color-text-muted); font-size: var(--text-footnote); }
+.material-item p { margin: 6px 0 0; color: var(--color-text-muted); }
+.material-item-amounts { display: flex; justify-content: space-between; gap: 20px; color: var(--color-text-muted); font-size: var(--text-body); }
+.material-item-amounts > span + span { text-align: right; }
+.material-item-amounts strong { display: block; color: var(--color-text); font-family: var(--font-display); font-size: var(--text-title-1); font-weight: var(--weight-semibold); line-height: 1.2; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.material-item-amounts [data-short] strong { color: var(--color-danger); }
+.material-drawing { --metal-light: color-mix(in srgb, var(--metal) 45%, white); --metal-dark: color-mix(in srgb, var(--metal) 78%, #1e293b); display: block; width: 100%; height: auto; margin: 2px 0 4px; overflow: visible; }
+.material-drawing-solid { stroke: color-mix(in srgb, var(--metal) 55%, #1e293b); stroke-width: 1; stroke-linejoin: round; }
+.material-drawing-missing { stroke: var(--color-danger); stroke-width: 1.25; stroke-dasharray: 5 4; }
+.material-drawing-hole { fill: var(--color-surface); }
+/* What stays in the store steps back, moving away from the cut once. */
+.material-drawing-rest { opacity: 0.42; animation: material-cut 600ms ease-out; }
+@keyframes material-cut { from { opacity: 1; transform: translateX(-14px); } }
+@media (prefers-reduced-motion: reduce) { .material-drawing-rest { animation: none; } }
 
 .stage-history-head {
   display: flex;

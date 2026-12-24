@@ -2532,9 +2532,11 @@ Industrial building	工业建筑	Bangunan perindustrian
 House	房屋	Rumah
 Tower	高楼	Menara
 Building	建筑物	Bangunan
-Waiting for material	等待材料	Menunggu bahan
-Material is ready	材料已备齐	Bahan sudah sedia
 There is enough stock, but not all of it is reserved for this order yet.	库存足够，但尚未全部为此订单预留。	Stok mencukupi, tetapi belum semuanya ditempah untuk pesanan ini.
-Material was taken from stock	材料已从库存领出	Bahan telah diambil daripada stok
-Taken from stock	已领出	Diambil daripada stok
-Nothing more is needed for this order.	此订单不再需要更多材料。	Tiada lagi yang diperlukan untuk pesanan ini.
+The material was taken from stock. Nothing more is needed.	材料已从库存领出，不再需要更多材料。	Bahan telah diambil daripada stok. Tiada lagi yang diperlukan.
+Taken from stock. {left} left.	已从库存领出，剩余 {left}。	Diambil daripada stok. Baki {left}.
+reserved, {needed} needed	已预留，需要 {needed}	ditempah, perlu {needed}
+in stock, {needed} needed	有库存，需要 {needed}	dalam stok, perlu {needed}
+short, arrives {date}	短缺，{date} 到货	kurang, tiba {date}
+short, no arrival date yet	短缺，尚无到货日期	kurang, belum ada tarikh tiba
+left over, {stock} in stock	剩余，库存共 {stock}	baki, {stock} dalam stok
