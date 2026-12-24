@@ -60,7 +60,7 @@ function MachineList({ machines, selected, onInspect, onHover }: {
     </div>
     <input type="search" className="floor-find" value={filter} aria-label={t("Find a machine")} placeholder={t("Find a machine")}
       onChange={(event) => setFilter(event.target.value)} />
-    <ul className="floor-machine-list">
+    <ul className="floor-machine-list" data-guide="machine-list">
       {shown.map((machine) => <li key={machine.id}>
         <button type="button" aria-pressed={machine.id === selected} onClick={() => onInspect(machine.id)}
           onPointerEnter={() => onHover(machine.id)} onPointerLeave={() => onHover(null)}>

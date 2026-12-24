@@ -29,11 +29,12 @@ interface DataTableProps<Row> {
   emptyAction?: ReactNode; // a way out, e.g. Clear filters
   place?: ListPlace; // from useListPlace: Back restores the sort and scroll position
   caption?: string;
+  guide?: string; // data-guide name of the rows, for Ping's guides
 }
 
 export function DataTable<Row>({
   columns, rows, rowKey, onRowClick, rowTestId, rowClassName, isLoading, error, onRetry,
-  emptyText = "Nothing here yet.", emptyAction, caption, place,
+  emptyText = "Nothing here yet.", emptyAction, caption, place, guide,
 }: DataTableProps<Row>) {
   const t = useText();
   const visibleColumns = columns.filter((column) => !column.hidden);
@@ -101,7 +102,7 @@ export function DataTable<Row>({
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody data-guide={guide}>
           {sortedRows.map((row) => (
             <tr key={rowKey(row)} data-testid={rowTestId?.(row)}
               className={[onRowClick ? "clickable" : "", rowClassName?.(row) ?? ""].join(" ").trim() || undefined}

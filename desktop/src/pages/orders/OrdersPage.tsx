@@ -92,7 +92,14 @@ export function OrdersPage() {
   const canUpload = useCan("orders.review");
   const canSeeProposals = useCan("assistant.actions", "email.send");
   const canDelete = useCan("orders.manage");
-  const [uploadOpen, setUploadOpen] = useState(false);
+  // In the URL, so that a shortcut (Tutorials page) can open the upload.
+  const uploadOpen = canUpload && searchParams.get("upload") === "1";
+  const setUploadOpen = (open: boolean) => setSearchParams((current) => {
+    const next = new URLSearchParams(current);
+    if (open) next.set("upload", "1");
+    else next.delete("upload");
+    return next;
+  }, { replace: true });
   const [deleting, setDeleting] = useState<OrderSummary | null>(null);
   const closeDelete = useCallback(() => setDeleting(null), []); // stable, or the dialog takes the focus again on every render
   const { search, setSearch, term } = useUrlSearch(searchParams, setSearchParams);
@@ -244,7 +251,7 @@ export function OrdersPage() {
           {canSeeProposals && needsDecisionOnly ? (
             <Link to="/approvals?view=chat" className="button">{t("Pending proposals")}</Link>
           ) : null}
-          {canUpload ? <button type="button" className="button button-primary" onClick={() => setUploadOpen(true)}>{t("Upload PO")}</button> : null}
+          {canUpload ? <button type="button" className="button button-primary" data-guide="upload-po" onClick={() => setUploadOpen(true)}>{t("Upload PO")}</button> : null}
         </>} />
       <div className="orders-tools">
         <div className="segment-bar" role="group" aria-label={t("Quick order views")}>
@@ -265,7 +272,7 @@ export function OrdersPage() {
           </button>
         </div>
         <div className="orders-search-row" role="search">
-          <input id="order-search" type="search" maxLength={300} aria-label={t("Search")} placeholder={t("Order, PO or customer")}
+          <input id="order-search" type="search" data-guide="field:order-search" maxLength={300} aria-label={t("Search")} placeholder={t("Order, PO or customer")}
             value={search} onChange={(event) => setSearch(event.target.value)} />
           <button type="button" className="button" aria-expanded={filtersOpen} aria-controls="order-filters"
             onClick={() => setFiltersOpen(!filtersOpen)}>
@@ -314,7 +321,7 @@ export function OrdersPage() {
         isLoading={ordersQuery.isPending} error={ordersQuery.error} onRetry={() => void ordersQuery.refetch()}
         place={place}
         emptyAction={filtered ? <button type="button" className="button" onClick={clearFilters}>{t("Clear filters")}</button> : undefined}
-        emptyText={t("No orders match these filters.")} caption={t("Orders")} />
+        emptyText={t("No orders match these filters.")} caption={t("Orders")} guide="order-rows" />
       {deleting ? <DeleteOrderDialog order={deleting} onClose={closeDelete} /> : null}
       <UploadPoDrawer open={uploadOpen} onClose={() => setUploadOpen(false)} />
     </div>

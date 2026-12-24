@@ -88,7 +88,7 @@ export function MaterialsPage() {
             onRowClick={(material) => navigate(`/materials/${material.id}`)}
             rowClassName={(material) => (material.warnings.length > 0 ? "row-warning" : "")}
             isLoading={materialsQuery.isPending} error={materialsQuery.error} onRetry={() => void materialsQuery.refetch()}
-            place={place} emptyText={t("No materials found.")} caption={t("Material stock")} />
+            place={place} emptyText={t("No materials found.")} caption={t("Material stock")} guide="material-rows" />
         </>
       ) : null}
       {tab === "holds" ? <HoldsTab codeOf={codeOf} /> : null}
@@ -205,7 +205,7 @@ function CycleCountTab({ materials }: { materials: MaterialOut[] }) {
   const difference = material && counted !== "" ? typedNumber(counted) - Number(material.stock) : null;
   return (
     <form className="card compact" style={{ maxWidth: 520 }} onSubmit={submit} aria-label={t("Cycle count")} noValidate>
-      <div className="field">
+      <div className="field" data-guide="field:count-material">
         <label htmlFor="count-material">{t("Material (oldest count first)")}</label>
         <Select alwaysSearchable id="count-material" value={materialId} disabled={save.isPending} onChange={(event) => {
           if (event.target.value === materialId) return;
@@ -223,7 +223,7 @@ function CycleCountTab({ materials }: { materials: MaterialOut[] }) {
           ))}
         </Select>
       </div>
-      <div className="field">
+      <div className="field" data-guide="field:count-quantity">
         <label htmlFor="count-quantity">{t("Counted quantity")}{material ? ` (${material.unit})` : ""}</label>
         <input id="count-quantity" inputMode="decimal" value={counted} onChange={(event) => { setCounted(event.target.value); if (!save.isIdle && !save.isPending) save.reset(); }} />
         {difference !== null && !Number.isNaN(difference) ? (
@@ -239,7 +239,7 @@ function CycleCountTab({ materials }: { materials: MaterialOut[] }) {
       {problem ? <p className="error-text" role="alert">{t(problem)}</p> : null}
       {save.isSuccess ? <p className="small inline-icon inline-icon-ok" role="status"><Icon name="check" size={13} /> {t("Count saved.")}</p> : null}
       {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {errorText(save.error)}</p> : null}
-      <button type="submit" className="button button-primary" disabled={save.isPending}>{t("Save count")}</button>
+      <button type="submit" className="button button-primary" data-guide="count-save" disabled={save.isPending}>{t("Save count")}</button>
     </form>
   );
 }

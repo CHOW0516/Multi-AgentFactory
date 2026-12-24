@@ -40,11 +40,12 @@ function bubblePlace(box: Box | null) {
 }
 
 function onPage(path: string, location: { pathname: string; search: string }) {
+  if (!path) return true;
   const [pathname, search = ""] = path.split("?");
   if (pathname !== location.pathname) return false;
   const wanted = new URLSearchParams(search);
   const current = new URLSearchParams(location.search);
-  for (const key of ["stage", "tab", "machine"]) {
+  for (const key of ["stage", "tab", "machine", "status", "upload"]) {
     const value = wanted.get(key);
     if (value && current.get(key) !== value) return false;
   }
@@ -105,7 +106,8 @@ export function GuideOverlay() {
         return;
       }
       if (scrolled !== element) {
-        if ("scrollIntoView" in element && typeof element.scrollIntoView === "function") {
+        const tall = element.getBoundingClientRect().height > window.innerHeight * 0.7; // a long list: its start is already in view
+        if (!tall && "scrollIntoView" in element && typeof element.scrollIntoView === "function") {
           element.scrollIntoView({ block: "center", behavior: reducedMotion ? "auto" : "smooth" });
         }
         scrolled = element;
@@ -150,12 +152,12 @@ export function GuideOverlay() {
     <section className="guide-bubble" role="dialog" aria-label={t("Ping guide")} data-testid="guide-bubble"
       style={{ left: bubble.left, top: bubble.top, width: bubble.width }}>
       <div className="guide-bubble-head">
-        <strong>{guide.order_number} · {t(guide.title)}</strong>
+        <strong>{guide.order_number ? `${guide.order_number} · ` : null}{t(guide.title)}</strong>
         <button type="button" className="icon-button" aria-label={t("Close guide")} onClick={stop}><Icon name="close" size={16} /></button>
       </div>
       <span className="small muted">{t("Step {current} of {total}", { current: index + 1, total: guide.steps.length })}</span>
       <p>{serverText(step.text)}</p>
-      {step.target && !box && !searching ? <p className="small muted">{t("Ping can't see this spot on the page right now.")}</p> : null}
+      {step.target && !box && !searching ? <p className="small muted">{t(step.missing ?? "Ping can't see this spot on the page right now.")}</p> : null}
       <div className="guide-bubble-actions">
         {step.ping_prompt && mascotShown ? <button type="button" className="button button-small"
           onClick={() => askPing(step.ping_prompt as string)}>{t("Ask Ping to do it")}</button> : null}

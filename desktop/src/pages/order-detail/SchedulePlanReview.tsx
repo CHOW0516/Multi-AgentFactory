@@ -256,7 +256,7 @@ export function SchedulePlanReview({
               </div>
 
               {waiting && hasAnyDecision ? (
-                <div className="decision-bar" data-testid="schedule-decision-bar">
+                <div className="decision-bar" data-testid="schedule-decision-bar" data-guide="plan-decision">
                   <DuplicateWarning orders={pack.duplicate_orders} />
                   <span className="spacer" />
                   {canAsk ? (

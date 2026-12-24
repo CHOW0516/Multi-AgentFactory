@@ -61,7 +61,7 @@ export function UploadPoDrawer({ open, onClose }: { open: boolean; onClose: () =
   return (
     <Drawer open={open} title={t("Upload a purchase order")} onClose={onClose}>
       <p className="muted small">{t("The Order agent reads it the same way as an emailed PO.")}</p>
-      <label className={`drop-zone${dragging ? " dragging" : ""}`}
+      <label data-guide="field:po-file" className={`drop-zone${dragging ? " dragging" : ""}`}
         onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)} onDrop={onDrop}>
         <input type="file" accept={ACCEPTED_TYPES} className="visually-hidden"
@@ -74,7 +74,7 @@ export function UploadPoDrawer({ open, onClose }: { open: boolean; onClose: () =
       {error ? <p className="error-text" role="alert">{t(error)}</p> : null}
       <div className="dialog-footer">
         <button type="button" className="button" onClick={onClose}>{t("Cancel")}</button>
-        <button type="button" className="button button-primary" disabled={!file || upload.isPending}
+        <button type="button" className="button button-primary" data-guide="upload-submit" disabled={!file || upload.isPending}
           onClick={() => {
             // The mutation cache knows at once: a second press can come before the button is drawn as disabled, and would make a second order.
             if (file && !queryClient.isMutating({ mutationKey: ["po-upload"] })) upload.mutate({ chosen: file, startedAt: Date.now() });
