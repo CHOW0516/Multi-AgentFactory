@@ -68,7 +68,7 @@ export function ProposalChanges({ proposal }: { proposal: ActionProposal }) {
         }</dd></div>
         <div><dt>{t("Overtime")}</dt><dd>{formatNumber(change.overtime_hours, 2)} h</dd></div>
         <div><dt>{t("Extra cost")}</dt><dd>{formatMoney(change.extra_cost, change.currency)}</dd></div>
-        {change.energy_cost && <div><dt>{t("Electricity")}</dt><dd>{formatMoney(change.energy_cost, change.currency)}</dd></div>}
+        {change.energy_cost && <div><dt>{t("Electricity (estimate)")}</dt><dd>{formatMoney(change.energy_cost, change.currency)}</dd></div>}
         <div><dt>{t("Time zone")}</dt><dd>{change.timezone}</dd></div>
       </dl>
       {!change.meets_target && <p role="status" className="banner">{t("This plan misses the requested finish date.")}</p>}

@@ -1,6 +1,6 @@
 // The plans made for this order side by side, for a quick look. Choosing one happens in the plan review.
 import type { PlanOptionOut } from "../../api/types";
-import { formatDate, formatNumber, nameLabel } from "../../components/format";
+import { formatDate, formatMoney, formatNumber, nameLabel } from "../../components/format";
 import { Money } from "../../components/Money";
 import { useText } from "../../i18n/locale";
 import { OPTION_TITLES } from "../approval-detail/ApprovalPackView";
@@ -17,6 +17,7 @@ export function PlanChoices({ plans, chosenId, dueDate }: { plans: PlanOptionOut
     if (days > 0) return t(days === 1 ? "1 day" : "{count} days", { count: days });
     return <span className="mismatch">{t(days === -1 ? "1 day late" : "{count} days late", { count: -days })}</span>;
   };
+  const normalEnergyCost = plans.find((plan) => plan.option_type === "as_requested")?.energy_cost;
   return (
     <table className="plan-choices" data-testid="plan-choices">
       <thead><tr>
@@ -27,7 +28,9 @@ export function PlanChoices({ plans, chosenId, dueDate }: { plans: PlanOptionOut
           const note = plan.status === "chosen" || plan.status === "locked" ? t("Chosen")
             : plan.is_recommended ? t("Recommended")
             : plan.split_quantity_first ? t("First {count} by {date}", { count: formatNumber(plan.split_quantity_first), date: formatDate(plan.split_finish_date_first) })
-            : Number(plan.overtime_hours) > 0 ? t("{hours} h overtime", { hours: formatNumber(plan.overtime_hours, 1) }) : null;
+            : Number(plan.overtime_hours) > 0 ? t("{hours} h overtime", { hours: formatNumber(plan.overtime_hours, 1) })
+            : plan.option_type === "cheaper_energy" && plan.energy_cost != null && normalEnergyCost != null
+              ? t("Saves {cost} (estimate)", { cost: formatMoney(Number(normalEnergyCost) - Number(plan.energy_cost)) }) : null;
           const chance = plan.confidence?.chance_on_time;
           return (
             <tr key={plan.id} data-chosen={plan.id === chosenId || undefined}>

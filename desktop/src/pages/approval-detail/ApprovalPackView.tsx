@@ -84,9 +84,9 @@ export function RecommendedPlanSummary({
           <div><dt>{t("Overtime")}</dt><dd>{Number(option.overtime_hours) > 0 ? `${formatNumber(option.overtime_hours, 1)} h` : t("None")}</dd></div>
           <div><dt>{t("Extra cost")}</dt><dd>{Number(option.extra_cost) > 0 ? <Money value={option.extra_cost} /> : t("None")}</dd></div>
           {option.energy_cost != null ? (
-            <div><dt>{t("Electricity")}</dt><dd>{formatNumber(option.energy_kwh, 0)} {t("kWh,")} <Money value={option.energy_cost} /></dd></div>
+            <div><dt>{t("Electricity")}</dt><dd><Money value={option.energy_cost} /><small>{t("Estimate, {energy} kWh", { energy: formatNumber(option.energy_kwh, 0) })}</small></dd></div>
           ) : null}
-          {option.margin !== null ? <div><dt>{t("Margin")}</dt><dd><span className={Number(option.margin) < 0 ? "mismatch" : undefined}><Money value={option.margin} /></span></dd></div> : null}
+          {option.margin !== null ? <div><dt>{t("Margin")}</dt><dd><span className={Number(option.margin) < 0 ? "mismatch" : undefined}><Money value={option.margin} /></span><small>{t("Before labour and overheads")}</small></dd></div> : null}
           <div><dt>{t("Other orders")}</dt><dd>{option.impacted_orders.length === 0 ? t("None move") : t("{count} move", { count: option.impacted_orders.length })}</dd></div>
         </dl>
       </div>

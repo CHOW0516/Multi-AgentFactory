@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { PlanOptionOut } from "../../src/api/types";
 import { appSettings, machines } from "../../src/components/mock-data";
 import { RecommendedPlanSummary } from "../../src/pages/approval-detail/ApprovalPackView";
+import { PlanChoices } from "../../src/pages/order-detail/PlanChoices";
 import { SettingsPage } from "../../src/pages/settings/SettingsPage";
 import { logInAs, renderPage } from "./helpers";
 
@@ -21,21 +22,41 @@ describe("energy on plan options", () => {
     renderPage(<RecommendedPlanSummary option={option({})} />);
     expect(screen.getByRole("heading", { name: "Cheaper energy" })).toBeInTheDocument();
     expect(screen.getByText("Electricity")).toBeInTheDocument();
-    expect(screen.getByText(/40 kWh/)).toBeInTheDocument();
+    expect(screen.getByText("Estimate, 40 kWh")).toBeInTheDocument();
   });
   it("hides the electricity row when energy is not tracked", () => {
     logInAs("manager");
     renderPage(<RecommendedPlanSummary option={option({ option_type: "delay", energy_kwh: null, energy_cost: null })} />);
-    expect(screen.queryByText("Electricity")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Electricity/)).not.toBeInTheDocument();
+  });
+});
+
+describe("plan list", () => {
+  it("shows the cheaper energy saving as an estimate", () => {
+    logInAs("manager");
+    renderPage(<PlanChoices dueDate="2027-01-15" plans={[
+      option({ id: "o1", option_type: "as_requested", energy_cost: "61.63" }),
+      option({ id: "o2", energy_cost: "42.74", is_recommended: false }),
+    ]} />);
+    expect(screen.getByText(/Saves .*18\.89 \(estimate\)/)).toBeInTheDocument();
+  });
+});
+
+describe("margin on plan options", () => {
+  it("says what the margin leaves out", () => {
+    logInAs("manager");
+    renderPage(<RecommendedPlanSummary option={option({ margin: "2700.17" })} />);
+    expect(screen.getByText("Margin")).toBeInTheDocument();
+    expect(screen.getByText("Before labour and overheads")).toBeInTheDocument();
   });
 });
 
 describe("energy settings", () => {
-  it("saves peak times and rates and marks them as the factory's own", async () => {
+  it("saves peak times and rates, and confirms the figures only when the box is ticked", async () => {
     logInAs("admin");
     renderPage(<SettingsPage />);
     await userEvent.click(await screen.findByRole("tab", { name: "Energy" }));
-    expect(await screen.findByText(/These are demo values/)).toBeInTheDocument();
+    expect(await screen.findByText(/electricity costs are rough estimates/)).toBeInTheDocument();
     const peakRate = screen.getByLabelText(/Peak rate/);
     await userEvent.clear(peakRate);
     await userEvent.type(peakRate, "0.62");
@@ -43,8 +64,11 @@ describe("energy settings", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save energy settings" }));
     await waitFor(() => expect(appSettings.values.energy_peak_rate).toBe(0.62));
     expect(appSettings.values.energy_peak_weekends).toBe(1);
-    expect(appSettings.values.energy_rates_confirmed).toBe(1);
+    expect(appSettings.values.energy_figures_confirmed).toBe(0);
     expect(appSettings.values.energy_peak_start_minute).toBe(840);
+    await userEvent.click(screen.getByLabelText(/These are our real figures/));
+    await userEvent.click(screen.getByRole("button", { name: "Save energy settings" }));
+    await waitFor(() => expect(appSettings.values.energy_figures_confirmed).toBe(1));
   });
   it("blocks a negative rate", async () => {
     logInAs("admin");

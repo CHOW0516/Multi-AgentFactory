@@ -33,6 +33,7 @@ class Tariff:
     peak_rate: Decimal
     offpeak_rate: Decimal
     heavy_machine_kw: Decimal
+    figures_confirmed: bool  # the rates and machine kW are real, not demo values
 
     @classmethod
     def from_config(cls, config: dict[str, float], zone: ZoneInfo, holidays: Iterable[date]) -> "Tariff":
@@ -47,6 +48,7 @@ class Tariff:
             peak_rate=Decimal(str(config.get("energy_peak_rate", 0))),
             offpeak_rate=Decimal(str(config.get("energy_offpeak_rate", 0))),
             heavy_machine_kw=Decimal(str(config.get("energy_heavy_machine_kw", 0))),
+            figures_confirmed=config.get("energy_figures_confirmed", 0) >= 1,
         )
 
     @property

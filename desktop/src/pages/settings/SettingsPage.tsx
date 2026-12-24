@@ -372,6 +372,7 @@ function EnergyTab({ settings }: { settings: SettingsOut }) {
   const values = settings.values;
   const [draft, setDraft] = useState({
     enabled: values.energy_enabled !== 0,
+    figuresConfirmed: values.energy_figures_confirmed === 1,
     peakStart: toClock(values.energy_peak_start_minute ?? 840),
     peakEnd: toClock(values.energy_peak_end_minute ?? 1320),
     peakWeekends: values.energy_peak_weekends === 1,
@@ -407,11 +408,11 @@ function EnergyTab({ settings }: { settings: SettingsOut }) {
         energy_warmup_minutes: Number(draft.warmupMinutes),
         energy_abnormal_percent: Number(draft.abnormalPercent),
         energy_abnormal_minutes: Number(draft.abnormalMinutes),
-        energy_rates_confirmed: 1,
+        energy_figures_confirmed: draft.figuresConfirmed ? 1 : 0,
       } });
     }}>
       <p className="small muted">{t("Use the times and rates on your electricity bill. The planner uses them for the electricity cost of each plan, and offers a \"Cheaper energy\" plan that keeps heavy machines out of peak hours when the due date allows. Times are in")} {settings.timezone}.</p>
-      {values.energy_rates_confirmed === 0 ? <p className="small" role="note">{t("These are demo values. Replace them with your own and save.")}</p> : null}
+      {values.energy_figures_confirmed !== 1 ? <p className="small" role="note">{t("Until you tick the box below, electricity costs are rough estimates and the planner does not recommend a plan for its electricity saving.")}</p> : null}
       <label className="row small"><input type="checkbox" checked={draft.enabled} onChange={(event) => setDraft({ ...draft, enabled: event.target.checked })} />{t("Energy features on")}</label>
       <div className="grid-2">
         <div className="field"><label htmlFor="energy-peak-start">{t("Peak starts")}</label><TimePicker id="energy-peak-start" value={draft.peakStart} required onChange={(peakStart) => setDraft({ ...draft, peakStart })} /></div>
@@ -427,6 +428,7 @@ function EnergyTab({ settings }: { settings: SettingsOut }) {
       </div>
       <div className="field"><label htmlFor="energy-heavy-kw">{t("Heavy machine from (kW)")}</label><input id="energy-heavy-kw" inputMode="decimal" value={draft.heavyKw} onChange={(event) => setDraft({ ...draft, heavyKw: event.target.value })} /></div>
       <p className="small muted">{t("Set each machine's power use on the Machines tab.")}</p>
+      <label className="row small"><input type="checkbox" checked={draft.figuresConfirmed} onChange={(event) => setDraft({ ...draft, figuresConfirmed: event.target.checked })} />{t("These are our real figures: the rates are from our electricity bill and the kW on the Machines tab are from our machines")}</label>
       <h3 className="section-title">{t("Waste alerts")}</h3>
       <p className="small muted">{t("Shown in Needs attention on Dashboards and in the morning briefing.")}</p>
       <div className="grid-2">
