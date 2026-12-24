@@ -4,6 +4,7 @@ import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { apiFetch, useLiveEvents } from "../../api/client";
 import type { FloorSite, FloorLayout, FloorMachine, FloorOut, LiveEventDataMap, MachineOverview, MachineStatus } from "../../api/types";
 import { useRole } from "../../components/roles";
+import { Icon } from "../../shell/icons";
 import { QueryNotice } from "../../figures/figure-ui";
 import { useDemoEvents } from "../../figures/demo-events";
 import { useGuide, type OrderGuide } from "../../global/guide/guide-store";
@@ -24,6 +25,8 @@ import { nameText } from "../../i18n/names";
 
 /** Only people who edit need this code. */
 const loadEditor = () => import("./FloorEditor");
+
+const LIST_HIDDEN_KEY = "factory-floor-list-hidden";
 
 const emptyMachines: FloorOut["machines"] = [];
 
@@ -109,6 +112,8 @@ export function FactoryFloor() {
     gcTime: Infinity }); // kept like the 3D factory, so both are there at once after a long time on other pages
   const [selected, setSelected] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
+  const [listHiddenByUser, setListHiddenByUser] = useState(() => localStorage.getItem(LIST_HIDDEN_KEY) === "true");
+  const guidePointsAtList = useGuide((state) => state.guide?.steps[state.index]?.target === "machine-list");
   const [covered, setCovered] = useState({ left: 0, right: 0 });
   const [drawnFloor, setDrawnFloor] = useState(typeof WebGL2RenderingContext === "undefined"); // no 3D on this computer
   const [arrival, setArrival] = useState<CartArrival | null>(null);
@@ -158,6 +163,14 @@ export function FactoryFloor() {
 
   // The hall stays centred in what the panels leave free.
   const inspecting = Boolean(machine) && !editor;
+  const cannotEdit = editing && role === "admin" && (layout.isError || editorMissing);
+  // Error messages and Ping's guide are in the list, so it stays open for them.
+  const listNeeded = floor.isError || cannotEdit || guidePointsAtList;
+  const listHidden = listHiddenByUser && !listNeeded && !editor;
+  const toggleList = () => {
+    setListHiddenByUser(!listHidden);
+    localStorage.setItem(LIST_HIDDEN_KEY, String(!listHidden));
+  };
   const hasFloor = Boolean(floor.data);
   useEffect(() => {
     const workspace = page.current;
@@ -166,14 +179,14 @@ export function FactoryFloor() {
       const whole = workspace.getBoundingClientRect();
       // Offsets, because both panels may still be sliding. The list is folded away while a machine is open.
       const beside = (element: HTMLElement | null) => (element && element.offsetWidth < whole.width * 0.6 ? element : null);
-      const left = inspecting ? null : beside(workspace.querySelector<HTMLElement>(".floor-side"));
+      const left = inspecting || listHidden ? null : beside(workspace.querySelector<HTMLElement>(".floor-side"));
       const right = beside(workspace.querySelector<HTMLElement>(".floor-inspector"));
       setCovered({ left: left ? left.offsetLeft + left.offsetWidth : 0, right: right ? Math.round(whole.width) - right.offsetLeft : 0 });
     };
     const observer = new ResizeObserver(measure);
     observer.observe(workspace);
     return () => observer.disconnect();
-  }, [inspecting, hasFloor, Boolean(editor)]);
+  }, [inspecting, listHidden, hasFloor, Boolean(editor)]);
 
   useDemoEvents();
   const floorRefresh = useMemo(() => createRefresher(client, floorKey), [client]);
@@ -217,10 +230,9 @@ export function FactoryFloor() {
     void floor.refetch();
     requestAnimationFrame(() => editButton.current?.focus({ preventScroll: true }));
   };
-  const cannotEdit = editing && role === "admin" && (layout.isError || editorMissing);
 
   return <section ref={page} className="floor-workspace p5-page iso" data-theme={theme}
-    data-inspecting={inspecting || undefined} onKeyDown={(event) => {
+    data-inspecting={inspecting || undefined} data-list-hidden={listHidden || undefined} onKeyDown={(event) => {
       if (event.key === "Escape" && machine) { event.stopPropagation(); closeInspector(); }
     }}>
     {floor.isPending && !editor && <SceneSkeleton />}
@@ -249,6 +261,10 @@ export function FactoryFloor() {
       {floor.data && machines.length === 0 && <p className="p5-notice">{t("No machines are registered.")}</p>}
       {machines.length > 0 && <MachineList machines={machines} selected={selected} onInspect={inspect} onHover={setHover} />}
     </aside>}
+    {!editor && !inspecting && !listNeeded && <button type="button" className="floor-side-toggle" aria-expanded={!listHidden}
+      aria-label={listHidden ? t("Show panel") : t("Hide panel")} data-tooltip={listHidden ? t("Show panel") : t("Hide panel")} onClick={toggleList}>
+      <Icon name={listHidden ? "chevron-right" : "chevron-left"} size={16} />
+    </button>}
     {machine && !editor && <MachineDrawer key={machine.id} machine={machine} machines={machines} onSelectMachine={inspect} onLocate={() => setFocus({ id: machine.id })} onClose={closeInspector} />}
   </section>;
 }

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, NavLink, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { dropKeptCampus } from "../../src/pages/factory-floor/campus/kept-campus";
+import { useGuide } from "../../src/global/guide/guide-store";
 import { installFloorMocks } from "../../src/pages/factory-floor/mocks";
 import { logInAs } from "./helpers";
 
@@ -28,6 +29,8 @@ async function openFloor(address: string) {
 beforeEach(() => {
   vi.stubGlobal("WebGL2RenderingContext", class {});
   dropKeptCampus();
+  localStorage.clear();
+  useGuide.getState().stop();
   vi.clearAllMocks();
   installFloorMocks();
   logInAs("manager");
@@ -114,4 +117,21 @@ it("edits in the same factory and gives it back when the editor closes", async (
   expect(campus.view.setEditor).toHaveBeenLastCalledWith(null);
   expect(campus.startOpen).toHaveBeenCalledOnce();
   expect(screen.queryByRole("button", { name: "About the map" })).toBeNull();
+});
+
+it("hides the machine list, remembers it, and opens it when Ping's guide points there", async () => {
+  const workspace = () => document.querySelector(".floor-workspace");
+  const firstVisit = await openFloor("/");
+  expect(workspace()).not.toHaveAttribute("data-list-hidden");
+  await userEvent.click(await screen.findByRole("button", { name: "Hide panel" }));
+  expect(workspace()).toHaveAttribute("data-list-hidden");
+  firstVisit.unmount();
+  await openFloor("/");
+  expect(await screen.findByRole("button", { name: "Show panel" })).toHaveAttribute("aria-expanded", "false");
+  act(() => useGuide.getState().start({ title: "Guide", steps: [{ path: "/", text: "Press the machine.", target: "machine-list", ping_prompt: null }] }));
+  expect(workspace()).not.toHaveAttribute("data-list-hidden");
+  act(() => useGuide.getState().stop());
+  expect(workspace()).toHaveAttribute("data-list-hidden");
+  await userEvent.click(screen.getByRole("button", { name: "Show panel" }));
+  expect(workspace()).not.toHaveAttribute("data-list-hidden");
 });

@@ -21,11 +21,22 @@
   background: color-mix(in srgb, var(--color-surface) 90%, transparent); backdrop-filter: blur(18px); box-shadow: var(--shadow-card);
   transition: translate 420ms cubic-bezier(.3,.7,.2,1), opacity 260ms;
 }
-/* An open machine gets the whole view: the list folds away and comes back when the machine is closed. */
-.floor-workspace[data-inspecting] .floor-side {
+/* An open machine gets the whole view: the list folds away and comes back when the machine is closed. People can also hide it themselves. */
+.floor-workspace:is([data-inspecting], [data-list-hidden]) .floor-side {
   translate: calc(-100% - var(--floor-inset) * 2); opacity: 0; visibility: hidden;
   transition: translate 420ms cubic-bezier(.5,0,.7,.4), opacity 320ms, visibility 0s 420ms;
 }
+/* The small tab on the edge of the list that hides it and brings it back. */
+.floor-side-toggle {
+  position: absolute; z-index: 2; left: calc(var(--floor-inset) + 312px); top: calc(var(--floor-inset) + min(720px, 100% - var(--floor-inset) * 2) / 2 - 28px);
+  display: grid; place-items: center; width: 24px; height: 56px; padding: 0; border: 0; border-radius: 0 12px 12px 0; cursor: pointer;
+  background: color-mix(in srgb, var(--color-surface) 90%, transparent); color: var(--color-text-muted); box-shadow: var(--shadow-card);
+  clip-path: inset(-20px -20px -20px 0); /* no shadow on the list itself */
+  transition: left 420ms cubic-bezier(.3,.7,.2,1), color var(--motion-fast);
+}
+.floor-side-toggle:hover { color: var(--color-text); }
+.floor-side-toggle:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -3px; }
+.floor-workspace[data-list-hidden] .floor-side-toggle { left: 0; }
 .floor-side > :not(.floor-machines) { margin-inline: 22px; }
 .floor-side header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .floor-side h1 { margin: 0; font-size: var(--text-title-1); font-weight: var(--weight-bold); letter-spacing: -0.015em; }
@@ -61,18 +72,20 @@
 
 /* Without 3D the drawn floor sits beside the panel. */
 .floor-workspace .floor-viewport { left: calc(312px + var(--floor-inset)); }
-.floor-workspace[data-inspecting] .floor-viewport { left: 0; }
+.floor-workspace:is([data-inspecting], [data-list-hidden]) .floor-viewport { left: 0; }
 
 @media (max-width: 1080px) {
   .floor-side { width: 264px; }
-  .floor-workspace:not([data-inspecting]) .floor-viewport { left: calc(264px + var(--floor-inset)); }
+  .floor-side-toggle { left: calc(var(--floor-inset) + 264px); }
+  .floor-workspace:not([data-inspecting], [data-list-hidden]) .floor-viewport { left: calc(264px + var(--floor-inset)); }
 }
 @media (max-width: 760px) {
   .floor-side { inset: auto var(--floor-inset) var(--floor-inset); width: auto; max-height: 48%; padding-top: 16px; gap: 10px; }
-  .floor-side .floor-filters, .floor-workspace[data-inspecting] .floor-side { display: none; }
+  .floor-side .floor-filters, .floor-workspace[data-inspecting] .floor-side, .floor-side-toggle { display: none; }
+  .floor-workspace[data-list-hidden] .floor-side { translate: none; opacity: 1; visibility: visible; } /* the list is below the floor here, with no tab */
   .floor-workspace .floor-viewport { left: 0; bottom: 48%; }
   .campus-controls, .floor-workspace[data-inspecting] .campus-controls { inset: var(--floor-inset) var(--floor-inset) auto auto; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .floor-side, .floor-workspace[data-inspecting] .floor-side { transition: none; }
+  .floor-side, .floor-workspace:is([data-inspecting], [data-list-hidden]) .floor-side, .floor-side-toggle { transition: none; }
 }
