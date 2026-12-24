@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { orders } from "../../src/components/mock-data";
 import { logInAs, renderPage } from "./helpers";
 import { describe, expect, it, vi } from "vitest";
-import { groupedByCustomer, OrdersPage } from "../../src/pages/orders/OrdersPage";
+import { groupedByCustomer, orderTitle, OrdersPage } from "../../src/pages/orders/OrdersPage";
 
 vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-api")).mockedClient(importOriginal));
 
@@ -32,6 +32,23 @@ it("keeps late and production counts independent and shows both filters together
     expect(screen.queryByText(orders.find(order => order.status === "COMPLETED")!.order_number)).not.toBeInTheDocument();
   } finally {
     job.late_risk = previous;
+  }
+});
+
+it("shows and finds an order by its sender while no customer is matched", async () => {
+  logInAs("sales");
+  const job = orders[0];
+  const before = { ...job };
+  Object.assign(job, { customer_id: null, customer_name: null, customer_hint: "Ali <ali@newbuyer.example>", status: "SENDER_REVIEW" });
+  try {
+    renderPage(<OrdersPage />);
+    expect(await screen.findByText("Ali <ali@newbuyer.example>")).toBeInTheDocument();
+    expect(screen.getByText(job.order_number)).toBeInTheDocument();
+    expect(screen.getByText("Customer not matched yet")).toBeInTheDocument();
+    expect(orderTitle(job)).toContain("Ali <ali@newbuyer.example>");
+  } finally {
+    Object.assign(job, before);
+    delete job.customer_hint;
   }
 });
 

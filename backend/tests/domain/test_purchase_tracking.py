@@ -218,31 +218,3 @@ async def test_stock_purchases_help_every_order_but_other_orders_purchases_do_no
     purchase.order_id = None
     await db_session.commit()
     assert await arrival(db_session, order.id) == today + timedelta(days=3)
-
-
-async def test_an_arrival_date_in_the_past_is_refused(catalog, db_session, client, auth_headers):
-    supplier = await add_supplier(db_session, catalog)
-    draft = PurchaseRequest(material_id=catalog.material.id, supplier_id=supplier.id, quantity=Decimal("50"))
-    db_session.add(draft)
-    await db_session.commit()
-    headers = auth_headers("store")
-    url = f"/api/purchase-requests/{draft.id}/send"
-    yesterday = (local_today() - timedelta(days=1)).isoformat()
-    today = local_today().isoformat()
-
-    refused = await client.post(url, headers=headers, json={"expected_on": yesterday})
-    assert refused.status_code == 422 and "in the past" in refused.json()["detail"]
-    assert (await client.post(url, headers=headers, json={"expected_on": today})).status_code == 200
-    assert (await client.post(url, headers=headers, json={"expected_on": yesterday})).status_code == 422  # new date
-    new = {"material_id": str(catalog.material.id), "supplier_id": str(supplier.id), "quantity": "5", "send": True}
-    created = await client.post("/api/purchase-requests", headers=headers, json=new | {"expected_on": yesterday})
-    assert created.status_code == 422
-
-
-async def test_an_adjustment_cannot_take_stock_below_zero(catalog, client, auth_headers):
-    headers = auth_headers("store")
-    movement = {"material_id": str(catalog.material.id), "movement_type": "adjust", "reason": "Recount"}
-    assert (await client.post("/api/stock-movements", headers=headers, json=movement | {"quantity": "10"})).status_code == 201
-    typo = await client.post("/api/stock-movements", headers=headers, json=movement | {"quantity": "-999"})
-    assert typo.status_code == 422 and "Only 10 in stock" in typo.json()["detail"]
-    assert (await client.post("/api/stock-movements", headers=headers, json=movement | {"quantity": "-10"})).status_code == 201

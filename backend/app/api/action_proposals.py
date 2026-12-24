@@ -307,10 +307,13 @@ async def draft(
         if routing is None:
             raise ValueError(f"Part {part.part_number} has no routing step for {machine.machine_type}.")
         new_cycle = (
-            request.cycle_seconds_per_part
+            # Two decimals, as stored: the card must show exactly what Apply saves.
+            request.cycle_seconds_per_part.quantize(Decimal("0.01"))
             if request.cycle_seconds_per_part is not None
             else routing.cycle_seconds_per_part
         )
+        if request.cycle_seconds_per_part is not None and not new_cycle:
+            raise ValueError("The cycle time must be at least 0.01 seconds per part.")
         new_setup = request.setup_minutes if request.setup_minutes is not None else routing.setup_minutes
         if new_cycle == routing.cycle_seconds_per_part and new_setup == routing.setup_minutes:
             raise ValueError("Provide a changed cycle_seconds_per_part or setup_minutes to calibrate.")

@@ -4,6 +4,7 @@ import { apiFetch } from "../../api/client";
 import type { PermissionsOut } from "../../api/types";
 import { DataTable, type Column } from "../../components/DataTable";
 import { nameLabel } from "../../components/format";
+import { errorText } from "../../components/server-text";
 import { useText } from "../../i18n/locale";
 
 type CapabilityRow = PermissionsOut["capabilities"][number];
@@ -51,7 +52,7 @@ export function PermissionsTab() {
   return (
     <div className="stack">
       <p className="small muted">{t("Choose what each department can see and do. Admins can always do everything. Changes apply to signed-in users within a minute and are recorded in History.")}</p>
-      {save.isError && <span role="alert" className="error-text">{t(save.error.message)}</span>}
+      {save.isError && <span role="alert" className="error-text">{t(errorText(save.error))}</span>}
       <DataTable columns={columns} rows={data?.capabilities} rowKey={(row) => row.key} isLoading={permissionsQuery.isPending}
         error={permissionsQuery.error} onRetry={() => void permissionsQuery.refetch()} caption={t("Department permissions")} />
     </div>

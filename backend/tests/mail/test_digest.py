@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from app.api.chat import read_tool
 from app.core.permissions import load_capabilities
-from app.mail.digest import clean_snippet, notify_urgent_order
+from app.mail.digest import MAX_UNLINKED_FOR_LLM, clean_snippet, notify_urgent_order, pick_for_summary
 from app.models import Customer, Notification, Order
 from app.models.mail import InboundMessage
 from app.orchestrator.attention import send_morning_briefing
@@ -15,6 +15,16 @@ def test_clean_snippet_strips_quotes_and_truncates():
     body = "Need 200 shafts by Friday.\n\nOn Mon someone wrote:\n> old thread text\n> ignore this"
     assert clean_snippet(body) == "Need 200 shafts by Friday."
     assert len(clean_snippet("x" * 500, limit=50)) == 50
+
+
+def test_new_senders_keep_places_in_the_summary():
+    known = [{"known_customer": True, "n": n} for n in range(20)]
+    new = [{"known_customer": False, "n": n} for n in range(8)]
+    batch = pick_for_summary(known + new)
+    assert len(batch) == MAX_UNLINKED_FOR_LLM
+    assert [row["n"] for row in batch if not row["known_customer"]] == [0, 1, 2, 3, 4]
+    assert [row["n"] for row in batch if row["known_customer"]] == list(range(10))
+    assert pick_for_summary(known[:3]) == known[:3] and pick_for_summary(new) == new
 
 
 async def test_urgent_order_notifies_with_zero_ai_calls_and_dedupes(db_session, users, fake_ai):

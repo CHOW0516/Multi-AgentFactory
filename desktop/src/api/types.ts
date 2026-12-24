@@ -40,12 +40,13 @@ export interface SupplierOut { id: Uuid; name: string; email: string | null }
 export interface MachineOut { id: Uuid; code: string; name: string; machine_type: string; status: MachineStatus; floor_x: number; floor_y: number; running_kw?: DecimalString | null; idle_kw?: DecimalString | null }
 export interface ShiftOut { id: Uuid; name: string; weekday: number; start_time: string; end_time: string }
 export interface HolidayOut { id: Uuid; holiday_date: IsoDate; name: string }
+export interface FactoryMemoryOut { id: Uuid; scope_type: string; scope_key: string; summary: string; source_type: string; source_id: Uuid | null; confidence: number; created_at: IsoDateTime; created_by_name: string | null }
 export interface SettingsOut { app_mode: "demo" | "production"; currency: string; timezone: string; values: Record<string, number> }
 export interface HealthOut { status: "ok" | "degraded"; database: boolean; app_mode: string }
 
 // ---- orders (P2) ----
 export interface OrderLineOut { id: Uuid; line_number: number; part_id: Uuid | null; part_number_text: string | null; revision_text: string | null; quantity: DecimalString; unit_price: DecimalString | null }
-export interface OrderSummary { id: Uuid; order_number: string; customer_id: Uuid | null; customer_name: string | null; po_number: string | null; status: OrderState; due_date: IsoDate | null; promised_date: IsoDate | null; late_risk: boolean; created_at: IsoDateTime; stage?: StageSummary }
+export interface OrderSummary { id: Uuid; order_number: string; customer_id: Uuid | null; customer_name: string | null; customer_hint?: string | null; po_number: string | null; status: OrderState; due_date: IsoDate | null; promised_date: IsoDate | null; late_risk: boolean; created_at: IsoDateTime; stage?: StageSummary }
 export interface OrderDetail extends OrderSummary { po_revision: string | null; delivery_address: string | null; notes: string | null; quotation_id: Uuid | null; source_document_id: Uuid | null; lines: OrderLineOut[]; progress?: OrderProgress }
 export interface ExtractedFieldOut { id: Uuid; field_name: string; value: string | null; confidence: DecimalString; source_page: number | null; source_text: string | null; needs_check: boolean; check_reason: string | null; corrected_value: string | null; corrected_by: Uuid | null }
 export interface FieldCorrection { field_id: Uuid; corrected_value: string }
@@ -295,6 +296,7 @@ export interface DesignPlan {
   inspection: string;
   missing_information: string;
   proposed_changes: string;
+  version?: number;
   missing_resolved: boolean;
   customer_approved: boolean;
   drawings_reviewed: boolean;
@@ -390,3 +392,24 @@ export interface StageSummary {
   label: string;
   blocker: string | null;
 }
+
+export type SitePoint = [x: number, z: number];
+export interface SiteBuilding { outline: SitePoint[]; levels: number | null; height: number | null; kind: "industrial" | "house" | "tower" | "other" }
+export interface SiteRoad { line: SitePoint[]; kind: "main" | "street" | "path" | "rail" }
+export interface SiteGround { outline: SitePoint[]; kind: "green" | "trees" | "water" | "parking" }
+/** A rectangle on the ground: its middle, its size in metres and how far it is turned, in degrees clockwise seen from above. */
+export interface SiteRect { x: number; z: number; width: number; depth: number; angle: number }
+/** What stands around the factory, in metres from the middle of its own building, already turned: x along the hall, z towards its front. */
+export interface FloorSite {
+  version: string; label: string; latitude: number; longitude: number;
+  building: { width: number; depth: number };
+  buildings: SiteBuilding[]; roads: SiteRoad[]; grounds: SiteGround[];
+}
+/** The map to pick a building from, in metres from its middle: x to the east, z to the south. */
+export interface SiteArea {
+  latitude: number; longitude: number; radius: number;
+  buildings: (SiteBuilding & { id: string; rect: SiteRect })[]; roads: SiteRoad[]; grounds: SiteGround[];
+}
+export interface SitePlace { label: string; latitude: number; longitude: number }
+/** `front` is how many quarter turns clockwise the front of the hall is away from the side that faces most to the south. */
+export interface SiteChoice { label: string; latitude: number; longitude: number; building_id: string | null; rect: SiteRect; front: 0 | 1 | 2 | 3 }

@@ -174,6 +174,15 @@ async def require_free_stock(session: AsyncSession, material_id: UUID, quantity:
         raise HTTPException(409, "Insufficient unreserved stock. Refresh inventory and check other orders' holds.")
 
 
+async def require_issued(session: AsyncSession, material_id: UUID, quantity: Decimal, order_id: UUID):
+    """An order cannot give back more than it took out. Lock the material first."""
+    net = await session.scalar(select(func.coalesce(func.sum(StockMovement.quantity), 0)).where(
+        StockMovement.order_id == order_id, StockMovement.material_id == material_id,
+        StockMovement.movement_type.in_(("issue", "return"))))
+    if quantity > -net:
+        raise HTTPException(409, "This is more than the order took out of stock. Check the order and the quantity.")
+
+
 async def consume_holds(session: AsyncSession, order_id: UUID, material_id: UUID, quantity, user: User):
     """Issued material is no longer reserved: reduce the order's holds by the issued quantity.
     Without this the issue lowers stock and the hold stays, so available stock drops twice."""
@@ -237,11 +246,12 @@ async def add_movement(
         await require_free_stock(
             session, body.material_id, abs(body.quantity), body.order_id if kind == "issue" else None
         )
-    if kind == "adjust" and body.quantity < 0:
+    elif kind == "return" and body.order_id is not None:
+        await require_issued(session, body.material_id, body.quantity, body.order_id)
+    elif kind == "adjust" and body.quantity < 0:
         stock, _ = await balances(session, [body.material_id], datetime.now(UTC))
-        on_hand = stock.get(body.material_id, ZERO)
-        if on_hand + body.quantity < 0:
-            raise HTTPException(422, f"Stock cannot go below zero. Only {on_hand.normalize():f} in stock.")
+        if stock.get(body.material_id, ZERO) + body.quantity < 0:
+            raise HTTPException(409, "This would take the stock below zero. Refresh the page and check the quantity.")
     row = StockMovement(**values, user_id=user.id)
     await save_movement(session, row, user)
     if kind == "issue" and body.order_id is not None:
@@ -399,13 +409,10 @@ async def material_supply(
     )
 
 
-def require_future_arrival(chosen: date | None) -> None:
-    if chosen is not None and chosen < local_today():
-        raise HTTPException(422, "The expected arrival date is in the past. Choose today or a later date.")
-
-
 async def expected_date(session: AsyncSession, row: PurchaseRequest, chosen: date | None) -> date | None:
     if chosen is not None:
+        if chosen < local_today():
+            raise HTTPException(422, "The expected arrival date has passed. Choose today or a later date.")
         return chosen
     if row.supplier_id is None:
         return None
@@ -437,7 +444,6 @@ async def create_purchase_request(
     validate_quantity(body.quantity)
     if body.quantity <= 0:
         raise HTTPException(422, "Quantity must be more than zero")
-    require_future_arrival(body.expected_on)
     await get_or_404(session, Material, body.material_id)
     if body.supplier_id is not None:
         await get_or_404(session, Supplier, body.supplier_id)
@@ -469,7 +475,6 @@ async def send_purchase_request(
     session: AsyncSession = Depends(get_session),
     user: User = Depends(require("materials.manage")),
 ):
-    require_future_arrival(body.expected_on)
     row = await lock_request(session, request_id)
     if row.status not in ("draft", "sent"):
         raise HTTPException(409, f"This purchase is already {row.status}")
@@ -488,7 +493,7 @@ async def send_purchase_request(
         row.sent_at = datetime.now(UTC)
         row.expected_on = await expected_date(session, row, body.expected_on)
     elif body.expected_on is not None:  # the supplier gave a new date
-        row.expected_on = body.expected_on
+        row.expected_on = await expected_date(session, row, body.expected_on)
     await audit_request(session, user, "send", row, before)
     await session.commit()
     return (await purchase_rows(session, [row]))[0]

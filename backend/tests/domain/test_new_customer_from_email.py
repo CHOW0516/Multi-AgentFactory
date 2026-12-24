@@ -157,3 +157,59 @@ async def test_no_customer_is_added_outside_the_field_check(catalog, make_order,
     order = await make_order(status="PLANNED")
     answer = await client.post(f"/api/orders/{order.id}/new-customer", headers=auth_headers("sales"), json={"name": "New Ltd"})
     assert answer.status_code == 409
+
+
+async def test_a_colleague_who_forwards_a_po_is_not_the_customer(catalog, fake_ai, db_session, client, auth_headers):
+    order, _, _ = await read_po(  # the test users are all @test.local
+        fake_ai, db_session, extraction(customer="Forwarded Buyer"), mail=email("Mei <mei@test.local>")
+    )
+    assert order.customer_id is None
+    assert await db_session.scalar(select(func.count()).select_from(Customer)) == 1
+    order.status = "NEEDS_FIELD_CHECK"
+    order_id = order.id
+    await db_session.commit()
+    added = await client.post(
+        f"/api/orders/{order_id}/new-customer", headers=auth_headers("sales"), json={"name": "Forwarded Buyer"}
+    )
+    customer = await db_session.scalar(select(Customer).where(Customer.name == "Forwarded Buyer"))
+    assert added.status_code == 201 and customer.email is None
+
+
+async def test_a_claimed_customer_name_from_another_address_is_flagged(catalog, fake_ai, db_session):
+    order, result, customer_row = await read_po(
+        fake_ai, db_session, extraction(), mail=email("Acme <x@evil.example>")
+    )
+    assert "customer_name" in result.fields_needing_check
+    assert customer_row.check_reason.startswith("Sent from x@evil.example, which is not on file for ACME")
+    _, _, customer_row = await read_po(
+        fake_ai, db_session, extraction(), mail=email("Bob <bob@example.test>", "<po-2@example.invalid>")
+    )
+    assert "not on file" not in (customer_row.check_reason or "")  # a second contact on the customer's own domain
+
+
+async def test_the_button_keeps_the_address_of_an_emailed_po(catalog, fake_ai, db_session, client, auth_headers):
+    order, _, _ = await read_po(fake_ai, db_session, extraction(customer=""), mail=email("Ali <Ali@NewBuyer.example>"))
+    order.status = "NEEDS_FIELD_CHECK"
+    order_id = order.id
+    await db_session.commit()
+    added = await client.post(
+        f"/api/orders/{order_id}/new-customer", headers=auth_headers("sales"), json={"name": "New Buyer"}
+    )
+    assert added.status_code == 201, added.text
+    customer = await db_session.scalar(select(Customer).where(Customer.name == "New Buyer"))
+    assert customer.email == "ali@newbuyer.example"
+
+
+async def test_lists_say_who_an_unmatched_order_is_from(catalog, db_session, client, auth_headers):
+    (order,) = await store_documents(
+        [Attachment(FILES[0].name, FILES[0].read_bytes())], email=email("Ali <ali@newbuyer.example>")
+    )
+    assert order.status == "SENDER_REVIEW"
+    headers = auth_headers("sales")
+    for path in ("/api/orders", "/api/orders?search=newbuyer"):
+        page = (await client.get(path, headers=headers)).json()
+        assert page["total"] == 1, path
+        assert (page["items"][0]["customer_name"], page["items"][0]["customer_hint"]) == (None, "Ali <ali@newbuyer.example>")
+    assert (await client.get(f"/api/orders/{order.id}", headers=headers)).json()["customer_hint"] == "Ali <ali@newbuyer.example>"
+    sheet = (await client.get("/api/master-sheet?search=newbuyer", headers=headers)).json()
+    assert [row["customer_hint"] for row in sheet["items"]] == ["Ali <ali@newbuyer.example>"]

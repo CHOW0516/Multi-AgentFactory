@@ -1,7 +1,7 @@
 import json
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import func, select
@@ -83,6 +83,13 @@ async def test_dfm_stock_gate_and_schedule_reply(
     assert listing == [drawing.json()]
     assert (await client.get(design_path + "/" + listing[0]["id"], headers=planner)).content == sample
     proposal = (await client.get(base + "/design", headers=planner)).json()
+    # Two windows on one design: quick saves from one window are fine, the other window cannot overwrite them.
+    mine, theirs = dict(proposal, editor=str(uuid4())), dict(proposal, editor=str(uuid4()))
+    codes = [(await client.patch(base + "/design", headers=planner, json=body)).status_code for body in (mine, mine, theirs)]
+    assert codes == [200, 200, 409]
+    newest = (await client.get(base + "/design", headers=planner)).json()["version"]
+    theirs["version"] = newest
+    assert (await client.patch(base + "/design", headers=planner, json=theirs)).status_code == 200
     proposal.update(tooling="Soft jaws", tolerances="±0.02 mm", finishes="Deburr", inspection="Gauge each part",
                     drawings_reviewed=True, proposed_changes="Use a larger starting blank", complete=True,
                     drawing_id=listing[0]["id"], drawing_revision="A")

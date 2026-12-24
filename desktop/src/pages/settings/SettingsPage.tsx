@@ -3,31 +3,35 @@ import { useCan } from "../../components/roles";
 import { DatePicker } from "../../components/DatePicker";
 import { TimePicker } from "../../components/TimePicker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { apiFetch } from "../../api/client";
 import type { AssignableRole, HolidayOut, MachineOut, SettingsOut, ShiftOut, UserOut } from "../../api/types";
 import { Avatar } from "../../components/Avatar";
-import { ConfirmDialog } from "../../components/Dialog";
+import { ConfirmDialog, Dialog } from "../../components/Dialog";
 import { DataTable, type Column } from "../../components/DataTable";
 import { formatDate, nameLabel } from "../../components/format";
 import { PageHeader } from "../../components/PageHeader";
 import { QueryState } from "../../components/QueryState";
+import { errorText } from "../../components/server-text";
 import { MachineStatusBadge } from "../../components/StatusBadge";
 import { Link, useSearchParams } from "react-router-dom";
 import { Icon } from "../../shell/icons";
 import { useAuthStore } from "../../shell/auth-store";
 import { useText } from "../../i18n/locale";
 import { PreferencesTab, TeamApprovalsTab } from "./AccountSettings";
+import { FactoryLocationTab } from "./FactoryLocation";
 import { PermissionsTab } from "./PermissionsTab";
 import { MailboxTab } from "./MailboxTab";
+import { MemoriesTab } from "./MemoriesTab";
+import { RowActions } from "./RowActions";
 import { PlcTab } from "./PlcTab";
 import { nameText } from "../../i18n/names";
 
-type Tab = "preferences" | "approvals" | "factory" | "users" | "permissions" | "machines" | "plc" | "calendar" | "thresholds" | "energy" | "demo" | "mailbox";
-const ALL_TABS = new Set<Tab>(["preferences", "approvals", "factory", "users", "permissions", "machines", "plc", "calendar", "thresholds", "energy", "demo", "mailbox"]);
+type Tab = "preferences" | "approvals" | "factory" | "users" | "permissions" | "machines" | "plc" | "calendar" | "location" | "thresholds" | "energy" | "demo" | "mailbox" | "memories";
+const ALL_TABS = new Set<Tab>(["preferences", "approvals", "factory", "users", "permissions", "machines", "plc", "calendar", "location", "thresholds", "energy", "demo", "mailbox", "memories"]);
 const TAB_ICONS: Record<Tab, string> = {
-  preferences: "settings", approvals: "approvals", factory: "factory", machines: "factory", plc: "line", calendar: "schedule",
-  energy: "bolt", users: "agents", permissions: "quality", thresholds: "filter", mailbox: "mail", demo: "play",
+  preferences: "settings", approvals: "approvals", factory: "factory", machines: "factory", plc: "line", calendar: "schedule", location: "home",
+  energy: "bolt", users: "agents", permissions: "quality", thresholds: "filter", mailbox: "mail", demo: "play", memories: "history",
 };
 const ROLES: AssignableRole[] = ["manager", "sales", "planner", "store", "admin"];
 // The server counts weekdays from 0 = Monday.
@@ -59,8 +63,8 @@ export function SettingsPage() {
   }, [requestedTab, role]);
   const t = useText();
   const settingsQuery = useQuery({ queryKey: ["settings"], queryFn: () => apiFetch<SettingsOut>("/settings"), enabled: role === "admin" });
-  const floorTabs: [Tab, string][] = [["machines", "Machines"], ["plc", "PLC"], ["calendar", "Shifts and holidays"], ["energy", "Energy"]];
-  const governanceTabs: [Tab, string][] = [["users", "Users"], ["permissions", "Permissions"], ["thresholds", "Business rules"], ["mailbox", "Mailbox"]];
+  const floorTabs: [Tab, string][] = [["machines", "Machines"], ["plc", "PLC"], ["calendar", "Shifts and holidays"], ["location", "Factory location"], ["energy", "Energy"]];
+  const governanceTabs: [Tab, string][] = [["users", "Users"], ["permissions", "Permissions"], ["thresholds", "Business rules"], ["mailbox", "Mailbox"], ["memories", "What Ping remembers"]];
   if (settingsQuery.data?.app_mode === "demo") governanceTabs.push(["demo", "Demo"]);
   const factoryTabs = [...floorTabs, ...governanceTabs];
   const factory = role === "admin" && factoryTabs.some(([key]) => key === tab);
@@ -100,9 +104,11 @@ export function SettingsPage() {
               {tab === "users" && <UsersTab />}
               {tab === "permissions" && <PermissionsTab />}
               {tab === "mailbox" && <MailboxTab />}
+              {tab === "memories" && <MemoriesTab />}
               {tab === "machines" && <MachinesTab />}
               {tab === "plc" && <PlcTab />}
               {tab === "calendar" && <CalendarTab />}
+              {tab === "location" && <FactoryLocationTab />}
               {tab === "thresholds" && <QueryState query={settingsQuery}>{(settings) => <ThresholdsTab settings={settings} />}</QueryState>}
               {tab === "energy" && <QueryState query={settingsQuery}>{(settings) => <EnergyTab settings={settings} />}</QueryState>}
               {tab === "demo" && <DemoTab />}
@@ -161,7 +167,7 @@ function UsersTab() {
 
   return (
     <div className="stack">
-      {updateUser.isError ? <p className="error-text" role="alert">{t("Could not update:")} {updateUser.error.message}</p> : null}
+      {updateUser.isError ? <p className="error-text" role="alert">{t("Could not update:")} {errorText(updateUser.error)}</p> : null}
       <DataTable columns={columns} rows={users} rowKey={(user) => user.id} isLoading={usersQuery.isPending} error={usersQuery.error}
         onRetry={() => void usersQuery.refetch()} caption={t("Users")} />
       <form className="card compact" onSubmit={submit} aria-label={t("Add a user")} noValidate>
@@ -175,7 +181,7 @@ function UsersTab() {
         <div className="field" style={{ maxWidth: 320 }}><label htmlFor="user-password">{t("First password")}</label>
           <input id="user-password" type="password" autoComplete="new-password" value={draft.password} onChange={(event) => setDraft({ ...draft, password: event.target.value })} /></div>
         {problem ? <p className="error-text" role="alert">{t(problem)}</p> : null}
-        {createUser.isError ? <p className="error-text" role="alert">{createUser.error.message}</p> : null}
+        {createUser.isError ? <p className="error-text" role="alert">{errorText(createUser.error)}</p> : null}
         <button type="submit" className="button button-primary" disabled={createUser.isPending}>{t("Add user")}</button>
       </form>
     </div>
@@ -211,7 +217,7 @@ function MachinePowerForm({ machine }: { machine: MachineOut }) {
   const [idle, setIdle] = useState(machine.idle_kw ?? "");
   const save = useSave(`/machines/${machine.id}/energy`, "PATCH", "machines");
   const toValue = (text: string) => (text.trim() === "" ? null : Number(text));
-  const invalid = [running, idle].some((text) => text.trim() !== "" && (Number.isNaN(Number(text)) || Number(text) < 0));
+  const invalid = [running, idle].some((text) => text.trim() !== "" && (!Number.isFinite(Number(text)) || Number(text) < 0));
   const changed = running !== (machine.running_kw ?? "") || idle !== (machine.idle_kw ?? "");
   return (
     <form className="row small" aria-label={t("{machine} power use", { machine: machine.code })} onSubmit={(event) => {
@@ -223,7 +229,8 @@ function MachinePowerForm({ machine }: { machine: MachineOut }) {
       <input style={{ width: 72 }} inputMode="decimal" aria-label={t("{machine} idle kW", { machine: machine.code })} placeholder={t("Idle")}
         value={idle} aria-invalid={invalid} onChange={(event) => setIdle(event.target.value)} />
       {changed ? <button type="submit" className="button" disabled={save.isPending || invalid}>{t("Save")}</button> : null}
-      {save.isError ? <span className="error-text" role="alert">{save.error.message}</span> : null}
+      {invalid ? <span className="error-text" role="alert">{t("Every value must be a number of 0 or more.")}</span>
+        : save.isError ? <span className="error-text" role="alert">{errorText(save.error)}</span> : null}
     </form>
   );
 }
@@ -232,52 +239,99 @@ function CalendarTab() {
   const t = useText();
   const shiftsQuery = useQuery({ queryKey: ["shifts"], queryFn: () => apiFetch<ShiftOut[]>("/shifts") });
   const holidaysQuery = useQuery({ queryKey: ["holidays"], queryFn: () => apiFetch<HolidayOut[]>("/holidays") });
-  const createShift = useSave("/shifts", "POST", "shifts");
-  const createHoliday = useSave("/holidays", "POST", "holidays");
-  const [shift, setShift] = useState({ name: "Day", weekday: "0", start_time: "08:00", end_time: "17:00" });
-  const [holiday, setHoliday] = useState({ holiday_date: "", name: "" });
+  const [editedShift, setEditedShift] = useState<ShiftOut | null>(null);
+  const [editedHoliday, setEditedHoliday] = useState<HolidayOut | null>(null);
+  const closeShift = useCallback(() => setEditedShift(null), []);
+  const closeHoliday = useCallback(() => setEditedHoliday(null), []);
   const shiftColumns: Column<ShiftOut>[] = [
-    { key: "day", header: "Day", render: (row) => WEEKDAYS[row.weekday] ?? row.weekday, sortValue: (row) => row.weekday * 10000 + Number(row.start_time.replace(":", "")) },
+    { key: "day", header: "Day", render: (row) => t(WEEKDAYS[row.weekday] ?? String(row.weekday)), sortValue: (row) => row.weekday * 10000 + Number(row.start_time.replace(":", "")) },
     { key: "name", header: "Shift", render: (row) => row.name },
-    { key: "time", header: "Time", render: (row) => `${row.start_time.slice(0, 5)}–${row.end_time.slice(0, 5)}` },
+    { key: "time", header: "Time", render: (row) => <>{row.start_time.slice(0, 5)}–{row.end_time.slice(0, 5)}
+      {endsNextDay(row) ? <div className="small muted">{t("ends the next day")}</div> : null}</> },
+    { key: "actions", header: "", render: (row) => {
+      const name = `${t(WEEKDAYS[row.weekday] ?? "")} ${row.name}`;
+      return <RowActions path={`/shifts/${row.id}`} invalidate="shifts" name={name} onEdit={() => setEditedShift(row)}
+        title={t("Delete this shift?")} message={t("{name} will be deleted. New plans will not use these hours.", { name })} />;
+    } },
   ];
   const holidayColumns: Column<HolidayOut>[] = [
     { key: "date", header: "Date", render: (row) => formatDate(row.holiday_date), sortValue: (row) => row.holiday_date },
     { key: "name", header: "Name", render: (row) => row.name },
+    { key: "actions", header: "", render: (row) => (
+      <RowActions path={`/holidays/${row.id}`} invalidate="holidays" name={row.name} onEdit={() => setEditedHoliday(row)}
+        title={t("Delete this holiday?")} message={t("{name} will be deleted. New plans will treat this day as a working day.", { name: row.name })} />
+    ) },
   ];
   return (
-    <div className="grid-2">
+    <div className="grid-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 480px), 1fr))" }}>
       <section className="stack" aria-label={t("Shifts")}>
-        <DataTable columns={shiftColumns} rows={shiftsQuery.data} rowKey={(row) => row.id} isLoading={shiftsQuery.isPending} error={shiftsQuery.error} caption={t("Shifts")} />
-        <form className="card compact" aria-label={t("Add a shift")} onSubmit={(event) => {
-          event.preventDefault();
-          if (shift.start_time < shift.end_time) createShift.mutate({ ...shift, weekday: Number(shift.weekday) });
-        }}>
-          <div className="grid-2">
-            <div className="field"><label htmlFor="shift-day">{t("Day")}</label><Select id="shift-day" value={shift.weekday} onChange={(event) => setShift({ ...shift, weekday: event.target.value })}>
-              {WEEKDAYS.map((day, index) => <option key={day} value={index}>{day}</option>)}</Select></div>
-            <div className="field"><label htmlFor="shift-name">{t("Name")}</label><input id="shift-name" value={shift.name} onChange={(event) => setShift({ ...shift, name: event.target.value })} /></div>
-            <div className="field"><label htmlFor="shift-start">{t("Start")}</label><TimePicker id="shift-start" value={shift.start_time} required onChange={(start_time) => setShift({ ...shift, start_time })} /></div>
-            <div className="field"><label htmlFor="shift-end">{t("End")}</label><TimePicker id="shift-end" value={shift.end_time} required onChange={(end_time) => setShift({ ...shift, end_time })} /></div>
-          </div>
-          {shift.start_time >= shift.end_time ? <p className="error-text">{t("End must be after start.")}</p> : null}
-          <button type="submit" className="button" disabled={createShift.isPending}>{t("Add shift")}</button>
-        </form>
+        <DataTable columns={shiftColumns} rows={shiftsQuery.data} rowKey={(row) => row.id} isLoading={shiftsQuery.isPending} error={shiftsQuery.error} onRetry={() => void shiftsQuery.refetch()} caption={t("Shifts")} />
+        <div className="card compact"><ShiftForm /></div>
       </section>
       <section className="stack" aria-label={t("Holidays")}>
-        <DataTable columns={holidayColumns} rows={holidaysQuery.data} rowKey={(row) => row.id} isLoading={holidaysQuery.isPending} error={holidaysQuery.error} caption={t("Holidays")} />
-        <form className="card compact" aria-label={t("Add a holiday")} onSubmit={(event) => {
-          event.preventDefault();
-          if (holiday.holiday_date && holiday.name.trim()) createHoliday.mutate(holiday, { onSuccess: () => setHoliday({ holiday_date: "", name: "" }) });
-        }}>
-          <div className="grid-2">
-            <div className="field"><label htmlFor="holiday-date">{t("Date")}</label><DatePicker id="holiday-date" value={holiday.holiday_date} required onChange={(holiday_date) => setHoliday({ ...holiday, holiday_date })} /></div>
-            <div className="field"><label htmlFor="holiday-name">{t("Name")}</label><input id="holiday-name" value={holiday.name} onChange={(event) => setHoliday({ ...holiday, name: event.target.value })} /></div>
-          </div>
-          <button type="submit" className="button" disabled={createHoliday.isPending || !holiday.holiday_date || !holiday.name.trim()}>{t("Add holiday")}</button>
-        </form>
+        <DataTable columns={holidayColumns} rows={holidaysQuery.data} rowKey={(row) => row.id} isLoading={holidaysQuery.isPending} error={holidaysQuery.error} onRetry={() => void holidaysQuery.refetch()} caption={t("Holidays")} />
+        <div className="card compact"><HolidayForm /></div>
       </section>
+      <Dialog open={editedShift !== null} title={t("Edit shift")} onClose={closeShift}>
+        {editedShift ? <ShiftForm row={editedShift} onSaved={closeShift} /> : null}
+      </Dialog>
+      <Dialog open={editedHoliday !== null} title={t("Edit holiday")} onClose={closeHoliday}>
+        {editedHoliday ? <HolidayForm row={editedHoliday} onSaved={closeHoliday} /> : null}
+      </Dialog>
     </div>
+  );
+}
+
+const endsNextDay = (shift: { start_time: string; end_time: string }) => shift.end_time.slice(0, 5) < shift.start_time.slice(0, 5);
+
+/** Adds a shift, or changes `row`. */
+function ShiftForm({ row, onSaved }: { row?: ShiftOut; onSaved?: () => void }) {
+  const t = useText();
+  const save = useSave(row ? `/shifts/${row.id}` : "/shifts", row ? "PATCH" : "POST", "shifts");
+  const [shift, setShift] = useState({
+    name: row?.name ?? "Day", weekday: String(row?.weekday ?? 0),
+    start_time: row?.start_time.slice(0, 5) ?? "08:00", end_time: row?.end_time.slice(0, 5) ?? "17:00",
+  });
+  const id = row ? "shift-edit" : "shift";
+  const noLength = shift.start_time === shift.end_time;
+  return (
+    <form aria-label={t(row ? "Edit shift" : "Add a shift")} onSubmit={(event) => {
+      event.preventDefault();
+      if (!noLength) save.mutate({ ...shift, name: shift.name.trim(), weekday: Number(shift.weekday) }, { onSuccess: onSaved });
+    }}>
+      <div className="grid-2">
+        <div className="field"><label htmlFor={`${id}-day`}>{t("Day")}</label><Select id={`${id}-day`} value={shift.weekday} onChange={(event) => setShift({ ...shift, weekday: event.target.value })}>
+          {WEEKDAYS.map((day, index) => <option key={day} value={index}>{t(day)}</option>)}</Select></div>
+        <div className="field"><label htmlFor={`${id}-name`}>{t("Name")}</label><input id={`${id}-name`} value={shift.name} maxLength={60} onChange={(event) => setShift({ ...shift, name: event.target.value })} /></div>
+        <div className="field"><label htmlFor={`${id}-start`}>{t("Start")}</label><TimePicker id={`${id}-start`} value={shift.start_time} required onChange={(start_time) => setShift({ ...shift, start_time })} /></div>
+        <div className="field"><label htmlFor={`${id}-end`}>{t("End")}</label><TimePicker id={`${id}-end`} value={shift.end_time} required onChange={(end_time) => setShift({ ...shift, end_time })} />
+          {endsNextDay(shift) ? <p className="small muted" role="status">{t("ends the next day")}</p> : null}</div>
+      </div>
+      {noLength ? <p className="error-text">{t("Start and end must be different.")}</p> : null}
+      {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {errorText(save.error)}</p> : null}
+      <button type="submit" className="button" disabled={save.isPending || noLength || !shift.name.trim()}>{t(row ? "Save changes" : "Add shift")}</button>
+    </form>
+  );
+}
+
+/** Adds a holiday, or changes `row`. */
+function HolidayForm({ row, onSaved }: { row?: HolidayOut; onSaved?: () => void }) {
+  const t = useText();
+  const save = useSave(row ? `/holidays/${row.id}` : "/holidays", row ? "PATCH" : "POST", "holidays");
+  const [holiday, setHoliday] = useState({ holiday_date: row?.holiday_date ?? "", name: row?.name ?? "" });
+  const id = row ? "holiday-edit" : "holiday";
+  return (
+    <form aria-label={t(row ? "Edit holiday" : "Add a holiday")} onSubmit={(event) => {
+      event.preventDefault();
+      if (holiday.holiday_date && holiday.name.trim()) save.mutate(holiday, { onSuccess: onSaved ?? (() => setHoliday({ holiday_date: "", name: "" })) });
+    }}>
+      <div className="grid-2">
+        <div className="field"><label htmlFor={`${id}-date`}>{t("Date")}</label><DatePicker id={`${id}-date`} value={holiday.holiday_date} required onChange={(holiday_date) => setHoliday({ ...holiday, holiday_date })} /></div>
+        <div className="field"><label htmlFor={`${id}-name`}>{t("Name")}</label><input id={`${id}-name`} value={holiday.name} maxLength={120} onChange={(event) => setHoliday({ ...holiday, name: event.target.value })} /></div>
+      </div>
+      {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {errorText(save.error)}</p> : null}
+      <button type="submit" className="button" disabled={save.isPending || !holiday.holiday_date || !holiday.name.trim()}>{t(row ? "Save changes" : "Add holiday")}</button>
+    </form>
   );
 }
 
@@ -286,7 +340,7 @@ function ThresholdsTab({ settings }: { settings: SettingsOut }) {
   const [values, setValues] = useState<Record<string, string>>(Object.fromEntries(Object.entries(settings.values)
     .filter(([key]) => !key.startsWith("energy_")).map(([key, value]) => [key, String(value)])));
   const save = useSave("/settings", "PATCH", "settings");
-  const invalid = Object.entries(values).filter(([, value]) => value.trim() === "" || Number.isNaN(Number(value)) || Number(value) < 0).map(([key]) => key);
+  const invalid = Object.entries(values).filter(([, value]) => value.trim() === "" || !Number.isFinite(Number(value)) || Number(value) < 0).map(([key]) => key);
   return (
     <form className="card compact" style={{ maxWidth: 640 }} aria-label={t("Business rules")} onSubmit={(event) => {
       event.preventDefault();
@@ -302,7 +356,7 @@ function ThresholdsTab({ settings }: { settings: SettingsOut }) {
       ))}
       {invalid.length > 0 ? <p className="error-text">{t("Every value must be a number of 0 or more.")}</p> : null}
       {save.isSuccess ? <p className="small inline-icon inline-icon-ok" role="status"><Icon name="check" size={13} /> {t("Saved.")}</p> : null}
-      {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {save.error.message}</p> : null}
+      {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {errorText(save.error)}</p> : null}
       <button type="submit" className="button button-primary" disabled={save.isPending || invalid.length > 0}>{t("Save rules")}</button>
     </form>
   );
@@ -331,7 +385,7 @@ function EnergyTab({ settings }: { settings: SettingsOut }) {
   const save = useSave("/settings", "PATCH", "settings");
   const numbers = [draft.peakRate, draft.offpeakRate, draft.heavyKw, draft.warmupMinutes];
   const atLeastOne = [draft.idleMinutes, draft.abnormalPercent, draft.abnormalMinutes];
-  const bad = (text: string, low: number) => text.trim() === "" || Number.isNaN(Number(text)) || Number(text) < low;
+  const bad = (text: string, low: number) => text.trim() === "" || !Number.isFinite(Number(text)) || Number(text) < low;
   const invalid = numbers.some((text) => bad(text, 0)) || atLeastOne.some((text) => bad(text, 1));
   const crossesMidnight = draft.peakEnd < draft.peakStart;
   return (
@@ -381,7 +435,7 @@ function EnergyTab({ settings }: { settings: SettingsOut }) {
       </div>
       {invalid ? <p className="error-text">{t("Rates, kW and warm-up must be 0 or more; the other alert values must be 1 or more.")}</p> : null}
       {save.isSuccess ? <p className="small inline-icon inline-icon-ok" role="status"><Icon name="check" size={13} /> {t("Saved.")}</p> : null}
-      {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {save.error.message}</p> : null}
+      {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {errorText(save.error)}</p> : null}
       <button type="submit" className="button button-primary" disabled={save.isPending || invalid}>{t("Save energy settings")}</button>
     </form>
   );
@@ -397,7 +451,7 @@ function DemoTab() {
       <h2 className="section-title">{t("Reset demo data")}</h2>
       <p className="small">{t("Deletes every order, approval and stock movement and loads the demo factory again. Everyone, including you, must log in again afterwards. Only possible in demo mode.")}</p>
       {reset.isSuccess ? <p className="small inline-icon inline-icon-ok" role="status"><Icon name="check" size={13} /> {t("Demo data was reset.")}</p> : null}
-      {reset.isError ? <p className="error-text" role="alert">{t("Could not reset:")} {reset.error.message}</p> : null}
+      {reset.isError ? <p className="error-text" role="alert">{t("Could not reset:")} {errorText(reset.error)}</p> : null}
       <button type="button" className="button button-danger" disabled={reset.isPending} onClick={() => setConfirming(true)}>{t("Reset demo data")}</button>
       <ConfirmDialog open={confirming} title={t("Reset all demo data?")} danger confirmLabel={t("Reset")} onClose={() => setConfirming(false)}
         message={t("All current demo orders and changes are lost. This cannot be undone.")}

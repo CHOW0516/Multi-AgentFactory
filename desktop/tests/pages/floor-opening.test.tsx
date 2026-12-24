@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, NavLink } from "react-router-dom";
+import { createMemoryRouter, NavLink, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { dropKeptCampus } from "../../src/pages/factory-floor/campus/kept-campus";
 import { installFloorMocks } from "../../src/pages/factory-floor/mocks";
@@ -9,7 +9,7 @@ import { logInAs } from "./helpers";
 
 const campus = vi.hoisted(() => ({
   startOpen: vi.fn(),
-  view: Object.fromEntries(["setFloor", "setDark", "setMotion", "setCovered", "setRoof", "playOpening", "standBefore", "stepBack", "deliverTo", "zoom", "turn", "reset", "pause", "destroy"]
+  view: Object.fromEntries(["setFloor", "setDark", "setMotion", "setCovered", "setRoof", "playOpening", "standBefore", "stepBack", "deliverTo", "zoom", "turn", "reset", "pause", "destroy", "setEditor"]
     .map((name) => [name, vi.fn()])),
 }));
 vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-api")).mockedClient(importOriginal));
@@ -20,7 +20,7 @@ vi.mock("../../src/pages/factory-floor/campus/campus-view", () => ({
 async function openFloor(address: string) {
   const { FactoryFloor } = await import("../../src/pages/factory-floor/FactoryFloor");
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <MemoryRouter initialEntries={[address]}><NavLink to="/">Menu entry</NavLink><FactoryFloor /></MemoryRouter>
+    <RouterProvider router={createMemoryRouter([{ path: "/", element: <><NavLink to="/">Menu entry</NavLink><FactoryFloor /></> }], { initialEntries: [address] })} />
   </QueryClientProvider>);
 }
 
@@ -79,4 +79,24 @@ it("keeps the factory while another page is open instead of building it again", 
   expect(campus.view.standBefore).toHaveBeenCalledOnce();
   expect(campus.startOpen).toHaveBeenCalledOnce();
   expect(campus.view.destroy).not.toHaveBeenCalled();
+});
+
+it("edits in the same factory and gives it back when the editor closes", async () => {
+  logInAs("admin");
+  await openFloor("/");
+  await waitFor(() => expect(campus.startOpen).toHaveBeenCalledOnce());
+  const canvas = document.querySelector("canvas");
+  await userEvent.click(await screen.findByRole("button", { name: "Edit floor" }));
+  expect(await screen.findByRole("heading", { name: "Edit floor" })).toBeInTheDocument();
+  expect(document.querySelector("canvas")).toBe(canvas);
+  expect(campus.view.setEditor).toHaveBeenLastCalledWith(expect.any(Function));
+  // Things on the floor stay reachable without a mouse, also the road that the usual view leaves out.
+  expect(screen.getByRole("button", { name: /^CNC Lathe 1,/ })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Road / apron" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Exit edit mode" }));
+  expect(await screen.findByRole("heading", { name: "Factory floor" })).toBeInTheDocument();
+  expect(document.querySelector("canvas")).toBe(canvas);
+  expect(campus.view.setEditor).toHaveBeenLastCalledWith(null);
+  expect(campus.startOpen).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("button", { name: "About the map" })).toBeNull();
 });

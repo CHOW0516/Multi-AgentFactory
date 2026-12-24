@@ -93,7 +93,7 @@ async def resend_draft(identifier: uuid.UUID, body: ResendInput, session=Depends
 
 @router.get('/emails')
 async def emails(session=Depends(get_session), user=Depends(require('email.view'))):
-    rows = await session.scalars(select(InboundMessage).order_by(InboundMessage.received_at.desc()).limit(100))
+    rows = await session.scalars(select(InboundMessage).where(InboundMessage.status != 'filtered').order_by(InboundMessage.received_at.desc()).limit(100))
     return [{key: getattr(row, key) for key in ('id', 'sender', 'subject', 'received_at', 'status', 'order_id', 'last_error')} for row in rows]
 
 

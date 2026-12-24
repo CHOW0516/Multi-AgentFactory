@@ -21,7 +21,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; }
-.kpi-value, .floor-metric dd, .floor-inspector-metrics dd { font-family: var(--font-display); font-variant-numeric: tabular-nums; }
+.kpi-value, .floor-inspector-metrics dd { font-family: var(--font-display); font-variant-numeric: tabular-nums; }
 :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 
 /* Shared accessible cross-section link style */

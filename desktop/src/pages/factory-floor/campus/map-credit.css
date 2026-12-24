@@ -1,0 +1,26 @@
+.map-credit {
+  position: absolute; left: calc(var(--floor-inset, 16px) * 2 + 312px); bottom: var(--floor-inset, 16px); z-index: 2;
+  display: flex; align-items: center; height: 26px; font-size: var(--text-caption); color: var(--color-text-muted);
+}
+.floor-workspace[data-inspecting] .map-credit { left: var(--floor-inset, 16px); }
+.map-credit button {
+  position: relative; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent); color: inherit; box-shadow: var(--shadow-card);
+  font: italic var(--weight-semibold) 13px/24px Georgia, serif;
+}
+.map-credit button::after { content: ""; position: absolute; inset: -8px; } /* easier to hit */
+.map-credit button:hover { color: var(--color-text); }
+.map-credit button:focus-visible, .map-credit a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.map-credit-text {
+  margin-left: 6px; padding: 5px 10px; border-radius: var(--radius-full); white-space: nowrap;
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent); box-shadow: var(--shadow-card);
+  opacity: 0; visibility: hidden; translate: -4px 0; transition: opacity 400ms, translate 400ms, visibility 0s 400ms;
+}
+.map-credit[data-open] .map-credit-text { opacity: 1; visibility: visible; translate: 0 0; transition: opacity 200ms, translate 200ms; }
+.map-credit a { color: inherit; text-decoration: none; }
+.map-credit a:hover { color: var(--color-text); text-decoration: underline; }
+@media (max-width: 1080px) { .map-credit { left: calc(var(--floor-inset, 16px) * 2 + 264px); } }
+@media (max-width: 760px) {
+  .map-credit, .floor-workspace[data-inspecting] .map-credit { left: var(--floor-inset, 16px); bottom: auto; top: var(--floor-inset, 16px); }
+}
+@media (prefers-reduced-motion: reduce) { .map-credit-text, .map-credit[data-open] .map-credit-text { translate: none; transition: none; } }

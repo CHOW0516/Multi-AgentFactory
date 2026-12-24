@@ -5,6 +5,7 @@ import { apiFetch } from "../../api/client";
 import type { OrderMaterialUse } from "../../api/types";
 import { QueryState } from "../../components/QueryState";
 import { useCan } from "../../components/roles";
+import { errorText } from "../../components/server-text";
 import { useText } from "../../i18n/locale";
 import { nameText } from "../../i18n/names";
 
@@ -64,7 +65,7 @@ function OrderMaterials({ order }: { order: OrderMaterialUse }) {
           ))}
         </tbody>
       </table>
-      {save.isError ? <p className="error-text" role="alert">{save.error.message}</p> : null}
+      {save.isError ? <p className="error-text" role="alert">{errorText(save.error)}</p> : null}
       {canEdit ? (
         <div className="dialog-footer">
           <button type="submit" className="button button-primary" disabled={save.isPending || !Object.keys(changed).length}>{save.isPending ? t("Saving…") : t("Save correction")}</button>

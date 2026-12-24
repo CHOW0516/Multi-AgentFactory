@@ -20,7 +20,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.order.documents import ensure_document
 from app.agents.order.events import flush_events, stage_event
-from app.agents.order.intake import address_of, document_path, sender_customer_ids
+from app.agents.order.intake import PUBLIC_MAIL_DOMAINS, address_of, document_path, sender_customer_ids
+from app.agents.order.po_filter import page_texts
 from app.api.settings import effective_settings
 from app.core.audit import write_audit
 from app.core.config import settings
@@ -106,6 +107,7 @@ PROTECTED_FROM_REVISION = ("IN_PRODUCTION", "COMPLETED")
 
 # A PDF with less text than this is treated as a scan and sent as an image.
 MIN_PDF_TEXT_CHARS = 80
+MAX_PDF_BYTES = 5_000_000  # drawing commands of all pages together
 
 
 def pdf_text(data: bytes) -> str:
@@ -113,9 +115,8 @@ def pdf_text(data: bytes) -> str:
     from pypdf import PdfReader
 
     try:
-        reader = PdfReader(BytesIO(data))
-        pages = [page.extract_text(extraction_mode="layout") or "" for page in reader.pages]
-    except Exception:  # a damaged or encrypted PDF: fall back to sending it as an image
+        pages = [page_text for _, page_text in page_texts(PdfReader(BytesIO(data)).pages, MAX_PDF_BYTES)]
+    except Exception:  # a damaged, encrypted or far too heavy PDF: fall back to sending it as an image
         logger.info("Could not read the PDF text layer; sending the PDF as an image")
         return ""
     lines = [re.sub(r" {3,}", "   ", line.rstrip()) for page in pages for line in page.splitlines()]
@@ -427,6 +428,24 @@ def new_customer_code(name: str, taken: set[str]) -> str:
     return code
 
 
+async def lock_new_customers(session: AsyncSession) -> None:
+    """One new customer at a time: two POs, two contacts or two clicks at once must not add the same name or code twice."""
+    await session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended('customer.new', 0))"))
+
+
+async def new_customer_email(session: AsyncSession, sender: str | None) -> str | None:
+    """The sender's address when it can belong to a new customer. None when an existing customer has it, or when
+    it is ours: a colleague who forwards a PO is not the customer."""
+    address = address_of(sender or "")
+    if "@" not in address or len(address) > 200 or await sender_customer_ids(session, address):
+        return None
+    domain = address.rsplit("@", 1)[1]
+    ours = [email.strip().lower() for email in await session.scalars(select(User.email))]
+    if address in ours or (domain not in PUBLIC_MAIL_DOMAINS and any(email.endswith("@" + domain) for email in ours)):
+        return None
+    return address
+
+
 async def add_customer(
     session: AsyncSession, name: str, *, source: str, actor: User | str = "order",
     email: str | None = None, address: str | None = None,
@@ -452,7 +471,15 @@ async def customer_from_sender(
     if row is None or not document.email_from:
         return
     name = (row.corrected_value if row.corrected_value is not None else row.value or "").strip()
-    if name and await match_customer(session, name):
+    if name and (named := await match_customer(session, name)):
+        # Anyone can print a customer's name on a PO. Say so when the sender's address is not that customer's.
+        address = address_of(document.email_from)
+        if (linked_customer_id is None and row.corrected_value is None
+                and named.id not in await sender_customer_ids(session, document.email_from)):
+            note = f"Sent from {address[:80]}, which is not on file for {named.code}. Check who sent it"
+            row.needs_check = True
+            if note not in (row.check_reason or ""):
+                row.check_reason = "; ".join(filter(None, [note, row.check_reason]))[:200]
         return
     linked = await session.get(Customer, linked_customer_id) if linked_customer_id else None
     if linked is not None:
@@ -461,18 +488,14 @@ async def customer_from_sender(
         note = f"Order is linked to {linked.code} ({linked.name}) but the PO names {name or 'no customer'}"
         row.check_reason = "; ".join(filter(None, [note, row.check_reason]))[:200]
         return
-    address = address_of(document.email_from)
-    # Two POs from the same new sender at once must not add the customer twice.
-    await session.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": f"customer.new:{address}"}
-    )
+    await lock_new_customers(session)
     known = await sender_customer_ids(session, document.email_from)
     if len(known) == 1:
         customer = await session.get(Customer, known[0])
         row.corrected_value = customer.code
         note = f"Matched by sender email to customer {customer.code}"
-    elif known or not name or len(name) > 200 or "@" not in address:
-        return  # several customers share the sender, or nothing to name it by: sales decides
+    elif not name or len(name) > 200 or not (address := await new_customer_email(session, document.email_from)):
+        return  # several customers share the sender, a colleague forwarded it, or nothing to name it by: sales decides
     elif await session.scalar(
         select(Customer.id).where(func.lower(func.trim(Customer.name)) == name.lower()).limit(1)
     ):
@@ -480,7 +503,7 @@ async def customer_from_sender(
     else:
         delivery = next((item.value for item in rows if item.field_name == "delivery_address"), None)
         customer = await add_customer(
-            session, name, source="po_email", email=address[:200], address=(delivery or "").strip()[:500] or None,
+            session, name, source="po_email", email=address, address=(delivery or "").strip()[:500] or None,
         )
         note = f"New customer {customer.code} added from this email. Check the details in Master data"
     row.needs_check = True
@@ -529,9 +552,10 @@ def parse_date(value: str | None) -> date | None:
     if not value:
         return None
     try:
-        return date.fromisoformat(value)
+        day = date.fromisoformat(value)
     except ValueError:
         return None
+    return day if 2000 <= day.year <= 2100 else None  # a mistyped year such as 0206 stops the planner
 
 
 def parse_decimal(value: str | None, *, scale: int, minimum: Decimal) -> Decimal | None:

@@ -4,6 +4,7 @@ import { EmptyState, ErrorState, LoadingSkeleton } from "./QueryState";
 import { Icon } from "../shell/icons";
 import { useText } from "../i18n/locale";
 import type { ListPlace } from "./list-place";
+import { keepsData } from "./server-text";
 
 export interface Column<Row> {
   key: string;
@@ -55,7 +56,8 @@ export function DataTable<Row>({
     });
   }, [rows, sortKey, sortAscending, visibleColumns]);
 
-  const showsRows = !isLoading && !error && sortedRows.length > 0;
+  const stale = Boolean(error) && sortedRows.length > 0 && keepsData(error); // a failed refresh keeps the rows
+  const showsRows = !isLoading && (!error || stale) && sortedRows.length > 0;
   useLayoutEffect(() => {
     const table = wrap.current;
     if (!place || !showsRows || !table) return;
@@ -69,7 +71,7 @@ export function DataTable<Row>({
   }, [place, showsRows]);
 
   if (isLoading) return <LoadingSkeleton />;
-  if (error) return <ErrorState error={error} onRetry={onRetry} />;
+  if (error && !stale) return <ErrorState error={error} onRetry={onRetry} />;
   if (sortedRows.length === 0) return emptyAction
     ? <div className="empty-with-action"><EmptyState>{t(emptyText)}</EmptyState>{emptyAction}</div>
     : <EmptyState>{t(emptyText)}</EmptyState>;
@@ -80,6 +82,8 @@ export function DataTable<Row>({
   }
 
   return (
+    <>
+    {stale ? <ErrorState error={error} stale onRetry={onRetry} /> : null}
     <div className="table-wrap" ref={wrap}>
       <table className="data-table">
         {caption ? <caption className="visually-hidden">{t(caption)}</caption> : null}
@@ -112,5 +116,6 @@ export function DataTable<Row>({
         </tbody>
       </table>
     </div>
+    </>
   );
 }

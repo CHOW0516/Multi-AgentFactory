@@ -1,4 +1,5 @@
 // Dashboard chart with headline summary readout, target reference lines, hover tooltip, legend, and table toggle.
+import { ON_TIME_TARGET } from "./OnTimePicture";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -57,8 +58,8 @@ function summarizeChart(definition: ChartDefinition, chart: ChartOut | null | un
   const avg = values.reduce((a, b) => a + b, 0) / values.length;
   return {
     headline: `${formatNumber(avg, definition.unit === "" ? 1 : 1)}${definition.unit ? ` ${definition.unit}` : ""}`,
-    badge: definition.name === "on_time_delivery" ? translate("Target 95%") : null,
-    badgeClass: avg >= 95 ? "badge-ok" : "badge-warn",
+    badge: definition.name === "on_time_delivery" ? translate("Target {percent}%", { percent: ON_TIME_TARGET }) : null,
+    badgeClass: avg >= ON_TIME_TARGET ? "badge-ok" : "badge-warn",
   };
 }
 
@@ -115,7 +116,7 @@ export function ChartCard({ definition, range }: { definition: ChartDefinition; 
         </div>
       ) : null}
       {chartQuery.isPending ? <LoadingSkeleton rows={5} /> : null}
-      {chartQuery.isError ? <ErrorState error={chartQuery.error} onRetry={() => void chartQuery.refetch()} /> : null}
+      {chartQuery.isError ? <ErrorState stale={rows.length > 0} error={chartQuery.error} onRetry={() => void chartQuery.refetch()} /> : null}
       {chartQuery.isSuccess && rows.length === 0 ? <p className="empty-state">{t("No data for this period.")}</p> : null}
       {rows.length > 0 && showTable ? (
         <table className="field-table">
@@ -145,7 +146,7 @@ export function ChartCard({ definition, range }: { definition: ChartDefinition; 
                 <YAxis tick={axisStyle} tickLine={false} axisLine={false} width={44} allowDecimals={definition.unit !== ""} />
                 <Tooltip content={<ChartTooltip unit={definition.unit} />} cursor={{ stroke: "var(--color-text-muted)", strokeWidth: 1 }} />
                 {definition.name === "on_time_delivery" ? (
-                  <ReferenceLine y={95} stroke="var(--color-warning)" strokeDasharray="4 4" strokeWidth={1.25} />
+                  <ReferenceLine y={ON_TIME_TARGET} stroke="var(--color-warning)" strokeDasharray="4 4" strokeWidth={1.25} />
                 ) : null}
                 {seriesNames.map((name, index) => (
                   <Line

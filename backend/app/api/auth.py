@@ -1,4 +1,5 @@
 import asyncio
+import math
 import os
 import time
 from collections import deque
@@ -17,8 +18,10 @@ from app.schemas.api import HealthOut, LoginRequest, MeOut, TokenResponse, UserO
 
 router = APIRouter(tags=["auth"])
 
-# Simple guard against password guessing: per email and per client address, in this API process.
-MAX_FAILED_LOGINS = 5  # per email
+# Simple guard against password guessing, in this API process. The low limit counts one email from one address, so
+# somebody else's wrong guesses do not lock the real person out. The limit per email slows guessing from many addresses.
+MAX_FAILED_LOGINS = 5  # per email from one address
+MAX_FAILED_LOGINS_PER_EMAIL = 50  # per email from all addresses together
 MAX_FAILED_LOGINS_PER_CLIENT = 20  # per address; higher because people may share one office address
 FAILED_LOGIN_WINDOW_SECONDS = 15 * 60
 MAX_TRACKED_KEYS = 10_000  # above this, expired entries are swept out
@@ -46,13 +49,14 @@ def record_attempt(keys: list[str], now: float) -> None:
 
 
 def forget_attempt(keys: list[str], now: float) -> None:
-    """A correct password clears the email's failures and takes this attempt off the shared address."""
+    """A correct password clears this person's failures here and takes the attempt off the shared counts."""
     failed_logins.pop(keys[0], None)
-    attempts = failed_logins.get(keys[1])
-    if attempts and now in attempts:
-        attempts.remove(now)
-        if not attempts:
-            del failed_logins[keys[1]]
+    for key in keys[1:]:
+        attempts = failed_logins.get(key)
+        if attempts and now in attempts:
+            attempts.remove(now)
+            if not attempts:
+                del failed_logins[key]
 
 
 @router.post("/auth/login", response_model=TokenResponse)
@@ -60,11 +64,20 @@ async def login(
     body: LoginRequest, request: Request, session: AsyncSession = Depends(get_session)
 ) -> TokenResponse:
     email = body.email.strip().lower()
-    keys = [f"email:{email}", f"client:{request.client.host if request.client else 'unknown'}"]
+    client = request.client.host if request.client else "unknown"
+    keys = [f"login:{client}:{email}", f"client:{client}", f"email:{email}"]
     now = time.monotonic()
-    limits = (MAX_FAILED_LOGINS, MAX_FAILED_LOGINS_PER_CLIENT)
-    if any(recent_failures(key, now) >= limit for key, limit in zip(keys, limits, strict=True)):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many failed logins. Try again later.")
+    limits = (MAX_FAILED_LOGINS, MAX_FAILED_LOGINS_PER_CLIENT, MAX_FAILED_LOGINS_PER_EMAIL)
+    waits = [
+        failed_logins[key][-limit] + FAILED_LOGIN_WINDOW_SECONDS - now
+        for key, limit in zip(keys, limits, strict=True)
+        if recent_failures(key, now) >= limit
+    ]
+    if waits:
+        minutes = math.ceil(max(waits) / 60)
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, f"Too many failed logins. Try again in {minutes} minute(s)."
+        )
     # Count the attempt before the first await, or parallel guesses would all pass the check above.
     record_attempt(keys, now)
     user = await session.scalar(select(User).where(func.lower(User.email) == email))

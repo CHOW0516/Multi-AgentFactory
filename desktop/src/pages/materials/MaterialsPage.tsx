@@ -7,8 +7,8 @@ import type { MaterialOut, OrderSummary, Page, PurchaseRequestOut, StockHoldOut 
 import { itemsOf } from "../../components/api-helpers";
 import { DataTable, type Column } from "../../components/DataTable";
 import { Drawer } from "../../components/Dialog";
-import { formatDateTime, formatNumber, timeSince } from "../../components/format";
-import { serverText } from "../../components/server-text";
+import { formatDateTime, formatNumber, timeSince, typedNumber } from "../../components/format";
+import { errorText, serverText } from "../../components/server-text";
 import { Money } from "../../components/Money";
 import { useListPlace, useUrlSearch } from "../../components/list-place";
 import { PageHeader } from "../../components/PageHeader";
@@ -187,7 +187,7 @@ function CycleCountTab({ materials }: { materials: MaterialOut[] }) {
   const [problem, setProblem] = useState<string | null>(null);
   const material = materials.find((candidate) => candidate.id === materialId);
   const save = useMutation({
-    mutationFn: () => apiFetch("/cycle-counts", { method: "POST", body: { material_id: materialId, counted_quantity: Number(counted), note: note.trim() || null } }),
+    mutationFn: () => apiFetch("/cycle-counts", { method: "POST", body: { material_id: materialId, counted_quantity: typedNumber(counted), note: note.trim() || null } }),
     onSuccess: () => { setCounted(""); setNote(""); void queryClient.invalidateQueries({ queryKey: ["materials"] }); },
   });
   // Oldest counts first: these need counting most.
@@ -195,13 +195,14 @@ function CycleCountTab({ materials }: { materials: MaterialOut[] }) {
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    save.reset(); // "Count saved" of the last count must not stand beside this one's problem
     if (!material) { setProblem("Choose a material."); return; }
-    if (counted.trim() === "" || !Number.isFinite(Number(counted)) || Number(counted) < 0) { setProblem("Enter the counted quantity (0 or more)."); return; }
+    if (!(typedNumber(counted) >= 0)) { setProblem("Enter the counted quantity (0 or more)."); return; }
     setProblem(null);
     save.mutate();
   }
 
-  const difference = material && counted !== "" ? Number(counted) - Number(material.stock) : null;
+  const difference = material && counted !== "" ? typedNumber(counted) - Number(material.stock) : null;
   return (
     <form className="card compact" style={{ maxWidth: 520 }} onSubmit={submit} aria-label={t("Cycle count")} noValidate>
       <div className="field">
@@ -224,7 +225,7 @@ function CycleCountTab({ materials }: { materials: MaterialOut[] }) {
       </div>
       <div className="field">
         <label htmlFor="count-quantity">{t("Counted quantity")}{material ? ` (${material.unit})` : ""}</label>
-        <input id="count-quantity" inputMode="decimal" value={counted} onChange={(event) => setCounted(event.target.value)} />
+        <input id="count-quantity" inputMode="decimal" value={counted} onChange={(event) => { setCounted(event.target.value); if (!save.isIdle && !save.isPending) save.reset(); }} />
         {difference !== null && !Number.isNaN(difference) ? (
           <span className={`small${difference !== 0 ? " mismatch" : " muted"}`}>
             {t("System says")} {formatNumber(material?.stock)}{t("; difference")} {difference > 0 ? "+" : ""}{formatNumber(difference)}
@@ -237,7 +238,7 @@ function CycleCountTab({ materials }: { materials: MaterialOut[] }) {
       </div>
       {problem ? <p className="error-text" role="alert">{t(problem)}</p> : null}
       {save.isSuccess ? <p className="small inline-icon inline-icon-ok" role="status"><Icon name="check" size={13} /> {t("Count saved.")}</p> : null}
-      {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {save.error.message}</p> : null}
+      {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {errorText(save.error)}</p> : null}
       <button type="submit" className="button button-primary" disabled={save.isPending}>{t("Save count")}</button>
     </form>
   );

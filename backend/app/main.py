@@ -89,12 +89,15 @@ def create_app() -> FastAPI:
 
 class DesktopUiFiles(StaticFiles):
     """Built desktop screens. index.html and version.json are never cached, so a new deploy shows at once.
-    Other files have content hashes in their names, so normal caching is safe."""
+    Files in assets/ have content hashes in their names, so they are kept and never asked for again."""
 
     def file_response(self, full_path, stat_result, scope, status_code=200):
         response = super().file_response(full_path, stat_result, scope, status_code)
-        if Path(full_path).name in {"index.html", "version.json"}:
+        path = Path(full_path)
+        if path.name in {"index.html", "version.json"}:
             response.headers["Cache-Control"] = "no-cache"
+        elif path.parent.name == "assets":
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         return response
 
 

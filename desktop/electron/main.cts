@@ -52,8 +52,9 @@ async function createWindow(): Promise<void> {
   const window = new BrowserWindow({
     width: 1440,
     height: 900,
-    minWidth: 1280,
-    minHeight: 800,
+    // Small enough for a 1366x768 laptop with its taskbar.
+    minWidth: 1024,
+    minHeight: 700,
     title: "Factory Commit",
     backgroundColor: "#f7f7f5",
     webPreferences: {
@@ -61,6 +62,7 @@ async function createWindow(): Promise<void> {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      devTools: !app.isPackaged, // they would show the login of whoever left the app open
     },
   });
   // The app uses no camera, microphone, location or other browser permission, so a page never gets one.
@@ -89,6 +91,16 @@ async function createWindow(): Promise<void> {
     });
     if (choice === 1) event.preventDefault();
   });
+  // A crashed page is a blank window. Load it again, at most once a minute.
+  let reloadedAt = 0;
+  window.webContents.on("render-process-gone", (_event, { reason }) => {
+    if (reason === "clean-exit") return;
+    setTimeout(() => {
+      if (window.isDestroyed()) return;
+      reloadedAt = Date.now();
+      window.webContents.reload();
+    }, Math.max(0, reloadedAt + 60_000 - Date.now()));
+  });
   if (DEV_SERVER_URL) {
     void window.loadURL(DEV_SERVER_URL);
     return;
@@ -102,12 +114,16 @@ async function createWindow(): Promise<void> {
   window.webContents.on("did-fail-load", (_event, _code, _description, url, isMainFrame) => {
     if (isMainFrame && serverUiUrl && url.startsWith(serverUiUrl)) void window.loadURL(BUILT_IN_UI_URL);
   });
+  // During a deploy the server can answer with an error page, which is not a failed load.
+  window.webContents.on("did-navigate", (_event, url, httpStatus) => {
+    if (httpStatus >= 400 && serverUiUrl && url.startsWith(serverUiUrl)) void window.loadURL(BUILT_IN_UI_URL);
+  });
   void window.loadURL(useServerUi ? `${serverUiUrl}index.html` : BUILT_IN_UI_URL);
 }
 
 async function readSecureStore(): Promise<Record<string, string>> {
   try {
-    return JSON.parse(await fs.readFile(SECURE_STORE_FILE(), "utf8"));
+    return { ...JSON.parse(await fs.readFile(SECURE_STORE_FILE(), "utf8")) }; // a damaged file can hold just "null"
   } catch {
     return {};
   }
@@ -179,6 +195,14 @@ function checkSignedReleases() {
   check();
   setInterval(check, 6 * 60 * 60 * 1000).unref();
 }
+
+// One running app only: two would overwrite each other's saved login. Starting it again shows the open window.
+if (!app.requestSingleInstanceLock()) app.exit();
+app.on("second-instance", () => {
+  const [window] = BrowserWindow.getAllWindows();
+  if (window?.isMinimized()) window.restore();
+  window?.focus();
+});
 
 app.whenReady().then(() => {
   protocol.handle("app", (request) => {

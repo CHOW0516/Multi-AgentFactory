@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 
 from app.agents.monitoring import ManualSource, jobs_for, slot_for
@@ -127,15 +127,26 @@ async def breakdown(
     hours = body.expected_hours
     if hours is not None and (not math.isfinite(hours) or not 0 < hours < 100000):
         raise HTTPException(422, "Expected hours must be positive and less than 100,000")
+    # One report at a time: a second click or a second person adds to the open breakdown, not a new one.
+    await session.scalar(select(Machine.id).where(Machine.id == machine_id).with_for_update(key_share=True))
     now = datetime.now(UTC)
-    event = MaintenanceEvent(
-        machine_id=machine_id,
-        maintenance_type="breakdown",
-        note=body.note,
-        start_at=now,
-        end_at=now + timedelta(hours=hours) if hours is not None else None,
+    event = await session.scalar(
+        select(MaintenanceEvent)
+        .where(
+            MaintenanceEvent.machine_id == machine_id,
+            MaintenanceEvent.maintenance_type == "breakdown",
+            MaintenanceEvent.start_at <= now,
+            or_(MaintenanceEvent.end_at.is_(None), MaintenanceEvent.end_at > now),
+        )
+        .order_by(MaintenanceEvent.start_at.desc())
+        .limit(1)
     )
-    session.add(event)
+    if event is None:
+        event = MaintenanceEvent(machine_id=machine_id, maintenance_type="breakdown", start_at=now)
+        session.add(event)
+    event.note = body.note or event.note
+    if hours is not None:
+        event.end_at = now + timedelta(hours=hours)
     await session.flush()
     await write_audit(
         session,

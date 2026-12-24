@@ -86,6 +86,11 @@ class Settings(BaseSettings):
     email_poll_seconds: int = 60
     document_storage_path: str = "/data/documents"
 
+    # OpenStreetMap, for the real surroundings of the factory. Only an admin's request asks these services.
+    map_search_url: str = "https://nominatim.openstreetmap.org/search"
+    map_area_url: str = "https://overpass-api.de/api/interpreter"
+    map_user_agent: str = "factory-floor-map/1.0"
+
     # Business rules
     extraction_confidence_threshold: float = 0.85
     hold_expiry_hours: int = 48

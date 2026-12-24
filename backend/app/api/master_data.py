@@ -5,11 +5,11 @@ Everyone logged in can read. Users are edited by admin; other master data by adm
 
 import asyncio
 import uuid
-from datetime import time
-from typing import Any
+from datetime import datetime, time
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -100,6 +100,44 @@ async def update_row(session: AsyncSession, user: User, row: TableBase, values: 
     return row
 
 
+async def delete_row(session: AsyncSession, user: User, row: TableBase) -> None:
+    await write_audit(session, user, "delete", row.__tablename__, row.id, snapshot(row), None)
+    await session.delete(row)
+    await commit_or_conflict(session)
+
+
+async def refuse_twin(session: AsyncSession, model: type[TableBase], values: dict, message: str,
+                      row: TableBase | None = None) -> None:
+    """409 when another row has the same values, ignoring case: "Acme" and "ACME " are one customer."""
+    if row is not None and all(getattr(row, key) == value for key, value in values.items()):
+        return  # unchanged, so an old duplicate does not block other edits
+    same = [
+        func.lower(func.trim(getattr(model, key))) == func.lower(value)
+        if isinstance(value, str) else getattr(model, key).is_not_distinct_from(value)
+        for key, value in values.items()
+    ]
+    if row is not None:
+        same.append(model.id != row.id)
+    if await session.scalar(select(model.id).where(*same).limit(1)):
+        raise HTTPException(409, message)
+
+
+async def refuse_customer_twin(session: AsyncSession, body: CustomerIn, row: Customer | None = None) -> None:
+    await refuse_twin(session, Customer, {"code": body.code}, "Another customer already uses this code.", row)
+    await refuse_twin(session, Customer, {"name": body.name}, "A customer with this name already exists.", row)
+
+
+async def refuse_part_twin(session: AsyncSession, body: PartIn, row: Part | None = None) -> None:
+    await refuse_twin(session, Part, body.model_dump(include={"part_number", "revision", "customer_id"}),
+                      "This customer already has this part number and revision.", row)
+
+
+async def lock_part(session: AsyncSession, part_id: uuid.UUID) -> None:
+    """One replacement of a part's materials or steps at a time, or two people's lists are both saved."""
+    if await session.scalar(select(Part.id).where(Part.id == part_id).with_for_update(key_share=True)) is None:
+        raise HTTPException(404, "Part not found")
+
+
 def changed_values(body: BaseModel) -> dict:
     return body.model_dump(exclude_unset=True)
 
@@ -129,7 +167,8 @@ async def update_user(
     user: User = Depends(require("settings.manage")),
 ):
     target = await get_or_404(session, User, user_id)
-    values = changed_values(body)
+    # Only the backup approver can be cleared; null means "not changed" for the other fields.
+    values = {key: value for key, value in changed_values(body).items() if value is not None or key == "backup_approver_id"}
     if (password := values.pop("password", None)) is not None:
         values["password_hash"] = await asyncio.to_thread(hash_password, password)
     if values.get("backup_approver_id") == user_id:
@@ -165,6 +204,7 @@ async def list_customers(session: AsyncSession = Depends(get_session), user: Use
 async def create_customer(
     body: CustomerIn, session: AsyncSession = Depends(get_session), user: User = Depends(require("master_data.manage"))
 ):
+    await refuse_customer_twin(session, body)
     return await create_row(session, user, Customer, body.model_dump())
 
 
@@ -189,6 +229,7 @@ async def update_customer(
                 "them, and new POs with the old name will no longer match. To test with another customer, add a new "
                 "one instead. To rename anyway, send confirm_rename=true.",
             )
+    await refuse_customer_twin(session, body, customer)
     return await update_row(session, user, customer, values)
 
 
@@ -209,6 +250,7 @@ async def list_parts(
 async def create_part(
     body: PartIn, session: AsyncSession = Depends(get_session), user: User = Depends(require("master_data.manage"))
 ):
+    await refuse_part_twin(session, body)
     return await create_row(session, user, Part, body.model_dump())
 
 
@@ -219,7 +261,9 @@ async def update_part(
     session: AsyncSession = Depends(get_session),
     user: User = Depends(require("master_data.manage")),
 ):
-    return await update_row(session, user, await get_or_404(session, Part, part_id), changed_values(body))
+    part = await get_or_404(session, Part, part_id)
+    await refuse_part_twin(session, body, part)
+    return await update_row(session, user, part, changed_values(body))
 
 
 @router.get("/parts/{part_id}/bom", response_model=list[BomLineOut])
@@ -233,12 +277,14 @@ async def get_bom(
 @router.post("/parts/{part_id}/bom", response_model=list[BomLineOut])
 async def replace_bom(
     part_id: uuid.UUID,
-    body: list[BomLineIn],
+    body: Annotated[list[BomLineIn], Field(max_length=500)],
     session: AsyncSession = Depends(get_session),
     user: User = Depends(require("master_data.manage")),
 ):
     """Replaces the whole BOM of a part."""
-    await get_or_404(session, Part, part_id)
+    if len({line.material_id for line in body}) != len(body):
+        raise HTTPException(422, "Each material can appear only once")
+    await lock_part(session, part_id)
     old_lines = (await session.scalars(select(BomLine).where(BomLine.part_id == part_id))).all()
     before = [
         {"material_id": str(line.material_id), "quantity_per_part": str(line.quantity_per_part)}
@@ -272,12 +318,12 @@ async def get_routing(
 @router.post("/parts/{part_id}/routing", response_model=list[RoutingStepOut])
 async def replace_routing(
     part_id: uuid.UUID,
-    body: list[RoutingStepIn],
+    body: Annotated[list[RoutingStepIn], Field(max_length=50)],
     session: AsyncSession = Depends(get_session),
     user: User = Depends(require("master_data.manage")),
 ):
     """Replaces the whole routing of a part."""
-    await get_or_404(session, Part, part_id)
+    await lock_part(session, part_id)
     step_numbers = [step.step_number for step in body]
     if len(step_numbers) != len(set(step_numbers)):
         raise HTTPException(422, "Step numbers must be unique")
@@ -308,6 +354,7 @@ async def list_suppliers(session: AsyncSession = Depends(get_session), user: Use
 async def create_supplier(
     body: SupplierIn, session: AsyncSession = Depends(get_session), user: User = Depends(require("master_data.manage"))
 ):
+    await refuse_twin(session, Supplier, {"name": body.name}, "A supplier with this name already exists.")
     return await create_row(session, user, Supplier, body.model_dump())
 
 
@@ -318,9 +365,9 @@ async def update_supplier(
     session: AsyncSession = Depends(get_session),
     user: User = Depends(require("master_data.manage")),
 ):
-    return await update_row(
-        session, user, await get_or_404(session, Supplier, supplier_id), changed_values(body)
-    )
+    supplier = await get_or_404(session, Supplier, supplier_id)
+    await refuse_twin(session, Supplier, {"name": body.name}, "A supplier with this name already exists.", supplier)
+    return await update_row(session, user, supplier, changed_values(body))
 
 
 # ---- machines ----
@@ -371,7 +418,7 @@ async def update_machine_energy(
 # ---- shifts and holidays ----
 def parse_clock(value: str) -> time:
     try:
-        return time.fromisoformat(value)
+        return datetime.strptime(value, "%H:%M").time()
     except ValueError as error:
         raise HTTPException(422, f"Time must be HH:MM, got {value!r}") from error
 
@@ -386,13 +433,15 @@ def shift_out(shift: Shift) -> ShiftOut:
     )
 
 
-def shift_values(body: ShiftIn) -> dict:
+async def shift_values(session: AsyncSession, body: ShiftIn, row: Shift | None = None) -> dict:
     if not 0 <= body.weekday <= 6:
         raise HTTPException(422, "weekday must be 0 (Monday) to 6 (Sunday)")
     start, end = parse_clock(body.start_time), parse_clock(body.end_time)
     if start == end:
         raise HTTPException(422, "A shift cannot start and end at the same time")
-    return {"name": body.name, "weekday": body.weekday, "start_time": start, "end_time": end}
+    times = {"weekday": body.weekday, "start_time": start, "end_time": end}
+    await refuse_twin(session, Shift, times, "This shift already exists.", row)
+    return {"name": body.name, **times}
 
 
 @router.get("/shifts", response_model=list[ShiftOut])
@@ -405,7 +454,7 @@ async def list_shifts(session: AsyncSession = Depends(get_session), user: User =
 async def create_shift(
     body: ShiftIn, session: AsyncSession = Depends(get_session), user: User = Depends(require("master_data.manage"))
 ):
-    return shift_out(await create_row(session, user, Shift, shift_values(body)))
+    return shift_out(await create_row(session, user, Shift, await shift_values(session, body)))
 
 
 @router.patch("/shifts/{shift_id}", response_model=ShiftOut)
@@ -416,7 +465,23 @@ async def update_shift(
     user: User = Depends(require("master_data.manage")),
 ):
     row = await get_or_404(session, Shift, shift_id)
-    return shift_out(await update_row(session, user, row, shift_values(body)))
+    return shift_out(await update_row(session, user, row, await shift_values(session, body, row)))
+
+
+@router.delete("/shifts/{shift_id}", status_code=204)
+async def delete_shift(
+    shift_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("master_data.manage")),
+):
+    # All rows are locked, so two people cannot each delete one of the last two shifts.
+    rows = (await session.scalars(select(Shift).order_by(Shift.id).with_for_update())).all()
+    row = next((shift for shift in rows if shift.id == shift_id), None)
+    if row is None:
+        raise HTTPException(404, "Shift not found")
+    if len(rows) == 1:
+        raise HTTPException(409, "This is the only shift. Without a shift, no order can be planned. Add another shift first.")
+    await delete_row(session, user, row)
 
 
 @router.get("/holidays", response_model=list[HolidayOut])
@@ -441,3 +506,15 @@ async def update_holiday(
     return await update_row(
         session, user, await get_or_404(session, Holiday, holiday_id), changed_values(body)
     )
+
+
+@router.delete("/holidays/{holiday_id}", status_code=204)
+async def delete_holiday(
+    holiday_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(require("master_data.manage")),
+):
+    row = await session.get(Holiday, holiday_id, with_for_update=True)
+    if row is None:
+        raise HTTPException(404, "Holiday not found")
+    await delete_row(session, user, row)

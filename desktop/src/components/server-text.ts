@@ -1,5 +1,6 @@
 // Fixed sentences the server and the agents write in English, shown in the chosen language.
 // Every sentence here has a row in i18n/messages.tsv. A sentence that is not here stays as the server wrote it.
+import { ApiError } from "../api/client";
 import { translate, useLocale } from "../i18n/locale";
 import { formatDate, stateLabel } from "./format";
 
@@ -10,8 +11,6 @@ const SENTENCES = [
   "{material}: {quantity} on the way, expected {date}.",
   "Send the purchase for {materials} to the supplier and enter its arrival date. Then this plan can be approved.",
   "Send the purchase for {materials} to the supplier and enter its arrival date before approving.",
-  "The expected arrival date is in the past. Choose today or a later date.",
-  "Stock cannot go below zero. Only {quantity} in stock.",
   "The material is now expected on {date}. The last plan used {planned}.",
   "The material is now expected on {date}, after the booked start on {start}.",
   "Material for this order is short now, so the plan must wait for it.",
@@ -22,6 +21,8 @@ const SENTENCES = [
   "{material}: last stock count is older than {days} days.",
   "{task} failed after {count} attempts.",
   "{task} failed.",
+  "{setting} must be between {low} and {high}",
+  "Too many failed logins. Try again in {minutes} minute(s).",
   "Reason: {reason}.",
   "Required materials are no longer fully available.",
   "In production · no counts recorded",
@@ -101,6 +102,8 @@ const SENTENCES = [
   "Delivery date differs from the printed date",
   "Order is linked to {code} ({name}) but the PO names {other}",
   "Matched by sender email to customer {code}",
+  "From {sender}",
+  "Sent from {address}, which is not on file for {code}. Check who sent it",
   "New customer {code} added from this email. Check the details in Master data",
   "Value exceeds its maximum length",
   "Low extraction confidence",
@@ -278,4 +281,24 @@ export function serverText(message: string): string {
     else if (rest && separator) result += chinese && result.endsWith("。") ? "" : " ";
   }
   return result;
+}
+
+/** ["body", "routes", 0, "setup_minutes"] -> "Routes 1 · Setup minutes" */
+function refusedField(location: unknown): string {
+  const names = (Array.isArray(location) ? location : []).filter((part) => part !== "body" && part !== "query" && part !== "path");
+  return names.map((part) => typeof part === "number" ? String(part + 1) : stateLabel(String(part))).join(" ").replace(/ (\d+) /g, " $1 · ");
+}
+
+/** Why a request failed, in the chosen language. When the server names the boxes it refused, so does this. */
+export function errorText(error: unknown): string {
+  if (error instanceof ApiError && Array.isArray(error.detail)) {
+    const fields = [...new Set(error.detail.map((problem: { loc?: unknown }) => refusedField(problem?.loc)).filter(Boolean))];
+    if (fields.length) return translate("Check this and try again: {fields}.", { fields: fields.join(", ") });
+  }
+  return error instanceof Error ? serverText(error.message) : translate("Something went wrong.");
+}
+
+/** After a failed refresh the last data stays on screen, unless it is gone or this person may no longer see it. */
+export function keepsData(error: unknown): boolean {
+  return !(error instanceof ApiError && (error.status === 403 || error.status === 404));
 }

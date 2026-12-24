@@ -32,9 +32,9 @@ async def save_layout(body: LayoutIn, session=Depends(get_session), user=Depends
     if errors:
         raise HTTPException(422, "; ".join(errors[:12]))
     machines = {m.id: m for m in await session.scalars(select(Machine).order_by(Machine.id).with_for_update())}
-    codes = {m.code: m.id for m in machines.values()}
+    codes = {m.code.casefold(): m.id for m in machines.values()}
     for item in body.machines:
-        if item.code in codes and codes[item.code] != item.id:
+        if codes.get(item.code.casefold(), item.id) != item.id:
             raise HTTPException(409, f"Machine code {item.code} is already registered")
     try:
         layout = await session.scalar(select(FloorLayout).where(FloorLayout.singleton == 1))

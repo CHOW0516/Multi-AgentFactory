@@ -150,6 +150,7 @@ Multiple delivery dates. Confirm the schedule before planning.	有多个交货�
 Delivery date differs from the printed date	交货日期与 PO 上的日期不同	Tarikh penghantaran berbeza daripada tarikh bercetak
 Order is linked to {code} ({name}) but the PO names {other}	订单已关联到 {code}（{name}），但 PO 上写的是 {other}	Pesanan dipautkan kepada {code} ({name}) tetapi PO menamakan {other}
 Matched by sender email to customer {code}	已按发件人邮箱匹配到客户 {code}	Dipadankan dengan pelanggan {code} melalui e-mel penghantar
+Sent from {address}, which is not on file for {code}. Check who sent it	发件地址 {address} 不在 {code} 的档案中。请核对发件人	Dihantar daripada {address}, yang tiada dalam rekod {code}. Semak siapa penghantarnya
 New customer {code} added from this email. Check the details in Master data	已根据此邮件新增客户 {code}。请在主数据中检查资料	Pelanggan baharu {code} ditambah daripada e-mel ini. Semak butirannya dalam Data induk
 Value exceeds its maximum length	数值超过最大长度	Nilai melebihi panjang maksimum
 Low extraction confidence	读取把握较低	Keyakinan bacaan rendah
@@ -376,7 +377,6 @@ Ping turns & memory	Ping 对话次数与记忆	Giliran dan memori Ping
 Total	总计	Jumlah
 Avg	平均	Purata
 On target	达到目标	Mencapai sasaran
-Target 95%	目标 95%	Sasaran 95%
 {percent}% idle waste	空转浪费 {percent}%	{percent}% pembaziran melahu
 Selected reporting period	所选报告期间	Tempoh laporan dipilih
 Orders awaiting plan sign-off	等待批准计划的订单	Pesanan menunggu kelulusan pelan
@@ -1108,6 +1108,8 @@ Failures observed today	今日失败数	Kegagalan dikesan hari ini
 Drag to orbit · Right-drag to pan · Scroll to zoom	拖动旋转 · 右键拖动平移 · 滚动缩放	Seret untuk mengorbit · Seret kanan untuk mengalih · Tatal untuk zum
 Drag to orbit · Pinch to zoom	拖动旋转 · 双指缩放	Seret untuk mengorbit · Cubit untuk zum
 Agents in the control room	控制室内的智能体	Ejen dalam bilik kawalan
+Agent states	智能体状态	Status ejen
+Last: {activity}	上次：{activity}	Terakhir: {activity}
 Agents	智能体	Ejen
 Find an agent	查找智能体	Cari ejen
 No matching agents.	没有符合条件的智能体。	Tiada ejen sepadan.
@@ -2021,6 +2023,26 @@ Linked message not found.	找不到链接的消息。	Mesej yang dipautkan tidak
 Not a PO	不是采购订单	Bukan PO
 Not a purchase order	不是采购订单	Bukan pesanan belian
 This is a PO, read it	这是采购订单，读取它	Ini PO, baca ia
+Filtered out	已过滤	Ditapis
+Check sender	核对发件人	Semak penghantar
+Not junk, move to inbox	不是垃圾邮件，移到收件箱	Bukan sampah, alih ke peti masuk
+Junk, test and unsafe emails are kept here, not deleted. Open one to bring it back. These checks are not an antivirus.	垃圾、测试和不安全的邮件保留在这里，不会删除。打开一封即可移回。这些检查不是杀毒软件。	E-mel sampah, ujian dan tidak selamat disimpan di sini, tidak dipadam. Buka satu untuk membawanya balik. Semakan ini bukan antivirus.
+Could not do this. Check that Gmail is connected and the email has a file or text to read.	无法完成。请检查 Gmail 是否已连接，以及邮件是否有可读取的文件或文字。	Tidak dapat dilakukan. Semak sama ada Gmail disambungkan dan e-mel mempunyai fail atau teks untuk dibaca.
+Gmail marked this email as spam	Gmail 将此邮件标为垃圾邮件	Gmail menandakan e-mel ini sebagai spam
+An unknown sender attached a program	未知发件人附上了程序文件	Penghantar tidak dikenali melampirkan program
+Automatic delivery failure or away message	自动退信或外出回复	Mesej automatik gagal hantar atau tiada di pejabat
+Empty or test message with no order, question or file	空白或测试邮件，没有订单、问题或文件	Mesej kosong atau ujian tanpa pesanan, soalan atau fail
+Looks like a scam or phishing email	疑似诈骗或钓鱼邮件	Kelihatan seperti e-mel penipuan atau pancingan data
+Newsletter or advertising	简报或广告	Surat berita atau iklan
+Automated notice, not written by a customer	自动通知，并非客户所写	Notis automatik, bukan ditulis oleh pelanggan
+The same message was sent many times	同一邮件被多次发送	Mesej yang sama dihantar berkali-kali
+An unsafe file in this email was blocked. Ask the sender for a plain PDF.	此邮件中的不安全文件已被拦截。请向发件人索取普通 PDF。	Fail tidak selamat dalam e-mel ini telah disekat. Minta PDF biasa daripada penghantar.
+The sender address is not proven. Check by phone before you act on this email.	发件人地址未经验证。处理此邮件前请先电话核实。	Alamat penghantar tidak disahkan. Semak melalui telefon sebelum bertindak atas e-mel ini.
+Be careful: check the sender before you open links, pay or change bank details.	请小心：打开链接、付款或更改银行资料前，请先核对发件人。	Berhati-hati: semak penghantar sebelum membuka pautan, membayar atau menukar butiran bank.
+This email mentions a PO but has no order details. Ask the customer for the PO file.	此邮件提到采购订单，但没有订单内容。请向客户索取采购订单文件。	E-mel ini menyebut PO tetapi tiada butiran pesanan. Minta fail PO daripada pelanggan.
+Sent from this mailbox to itself, so no order was made. If it is a PO, choose “This is a PO, read it”.	此邮件由本邮箱发给自己，因此没有创建订单。如果是采购订单，请选择“这是采购订单，读取它”。	Dihantar dari peti mel ini kepada dirinya sendiri, jadi tiada pesanan dibuat. Jika ia PO, pilih “Ini PO, baca ia”.
+PO email from an address that is not proven: {sender}	来自未经验证地址的采购订单邮件：{sender}	E-mel PO daripada alamat yang tidak disahkan: {sender}
+Someone may be using this name. Phone the customer on a number you know before you release it.	可能有人冒用此名称。放行前，请拨打您已知的号码向客户核实。	Mungkin ada orang menggunakan nama ini. Telefon pelanggan pada nombor yang anda tahu sebelum melepaskannya.
 Emails that are not purchase orders	不是采购订单的邮件	E-mel yang bukan pesanan belian
 New emails are checked first: only emails with PO words or a real file become orders, and emails the AI finds no PO in go to Not a PO. Use this once to move older non-PO emails out of PO review. Nothing is deleted.	新邮件会先被检查：只有包含采购订单字眼或真实文件的邮件才会成为订单，AI 找不到采购订单的邮件会归入“不是采购订单”。用此按钮一次，把旧的非采购订单邮件移出采购订单审核。不会删除任何内容。	E-mel baharu disemak dahulu: hanya e-mel dengan perkataan PO atau fail sebenar menjadi pesanan, dan e-mel yang AI tidak jumpa PO pergi ke Bukan PO. Gunakan ini sekali untuk alihkan e-mel lama yang bukan PO keluar dari semakan PO. Tiada apa dipadam.
 Move non-PO emails out of review	把非采购订单邮件移出审核	Alihkan e-mel bukan PO keluar dari semakan
@@ -2246,7 +2268,12 @@ Check material used for {order}	请核对 {order} 的实际用料	Semak bahan di
 Stock was lower than the plan for {materials}. Enter what was really used.	{materials} 的库存低于计划用量。请填写实际用量。	Stok lebih rendah daripada rancangan untuk {materials}. Masukkan jumlah sebenar yang digunakan.
 PO details	订单详情	Butiran PO
 Before due date	早于交货日期	Sebelum tarikh akhir
-By week. Blue is the latest week.	按周显示。蓝色为最近一周。	Mengikut minggu. Biru ialah minggu terkini.
+Latest week: {week}	最近一周：{week}	Minggu terkini: {week}
+Up {points} pt from {week}	较 {week} 上升 {points} 个百分点	Naik {points} mata peratusan dari {week}
+Down {points} pt from {week}	较 {week} 下降 {points} 个百分点	Turun {points} mata peratusan dari {week}
+Same as {week}	与 {week} 持平	Sama seperti {week}
+Target {percent}%	目标 {percent}%	Sasaran {percent}%
+Scale starts at {percent}%	刻度从 {percent}% 开始	Skala bermula pada {percent}%
 Chosen	已选择	Dipilih
 Close roof	关闭屋顶	Tutup bumbung
 Open roof	打开屋顶	Buka bumbung
@@ -2263,10 +2290,14 @@ On the day	当天	Pada hari itu
 Order sections	订单栏目	Bahagian pesanan
 Plan & communications	计划与沟通	Pelan & komunikasi
 Planned finish	计划完成	Jangka siap
-Press to spin, drag to turn	按住旋转，拖动转向	Tekan untuk putar, seret untuk pusing
 Short materials	短缺材料	Bahan tidak cukup
-Show the 3D picture	显示 3D 图	Tunjuk gambar 3D
-Show the PO file here	在此显示 PO 文件	Tunjuk fail PO di sini
+3D picture	3D 图	Gambar 3D
+Drawing file	图纸文件	Fail lukisan
+What to show here	此处显示的内容	Apa yang ditunjukkan di sini
+And {count} more lines	另有 {count} 行	Dan {count} baris lagi
+Parts on this order	此订单的零件	Bahagian dalam pesanan ini
+It went on from PO review without a design review. The purchase order is shown here instead.	此订单在采购订单审核后未经设计审核即继续。此处改为显示采购订单。	Pesanan ini diteruskan selepas semakan PO tanpa semakan reka bentuk. Pesanan belian ditunjukkan di sini.
+Filled in from this order's data. Open the file to see the original.	根据此订单的数据填写。打开文件可查看原件。	Diisi daripada data pesanan ini. Buka fail untuk melihat yang asal.
 Turn	转动	Pusing
 Whole factory	整个工厂	Seluruh kilang
 {count} parts	{count} 件	{count} bahagian
@@ -2328,6 +2359,76 @@ This PO may be a duplicate	此采购订单可能重复	PO ini mungkin pendua
 Same customer, PO number and revision as:	与以下订单的客户、PO 编号和版本相同：	Pelanggan, nombor PO dan semakan sama dengan:
 Check that order first. If this PO was sent twice, cancel this order instead of approving it.	请先检查该订单。如果此 PO 被重复发送，请取消此订单，不要批准。	Semak pesanan itu dahulu. Jika PO ini dihantar dua kali, batalkan pesanan ini dan jangan luluskannya.
 Possible duplicate: {orders} has the same customer and PO number.	可能重复：{orders} 的客户和 PO 编号相同。	Mungkin pendua: {orders} mempunyai pelanggan dan nombor PO yang sama.
+From {sender}	来自 {sender}	Daripada {sender}
+The sender's address could not be proven. Phone the customer before reading this PO.	无法证实发件人地址。读取此 PO 前请致电客户。	Alamat pengirim tidak dapat dibuktikan. Telefon pelanggan sebelum membaca PO ini.
+The server had a problem. Try again in a moment.	服务器出现问题，请稍后重试。	Pelayan menghadapi masalah. Cuba lagi sebentar lagi.
+Some of the values are missing, too long or not allowed. Check them and try again.	部分内容缺失、过长或不符合要求，请检查后重试。	Sesetengah nilai tiada, terlalu panjang atau tidak dibenarkan. Semak dan cuba lagi.
+The server could not do this. Check what you entered and try again.	服务器无法完成此操作，请检查输入内容后重试。	Pelayan tidak dapat melakukannya. Semak apa yang anda masukkan dan cuba lagi.
+Your session has ended. Log in again to continue.	您的登录已失效，请重新登录以继续。	Sesi anda telah tamat. Log masuk semula untuk meneruskan.
+A line can have at most {count} blocks. Remove one to add another.	一条生产线最多可有 {count} 个模块，请先移除一个再添加。	Satu barisan boleh mempunyai paling banyak {count} blok. Alih keluar satu untuk menambah yang lain.
+This email names several orders. Read it in Factory Mail before you confirm an answer.	此邮件提到多个订单。确认答复前，请先在工厂邮件中阅读。	E-mel ini menyebut beberapa pesanan. Baca di Mel kilang sebelum anda mengesahkan jawapan.
+What you typed is not saved yet.	您输入的内容尚未保存。	Apa yang anda taip belum disimpan.
+Keep editing	继续编辑	Terus menyunting
+Could not refresh this. What you see may be out of date.	无法刷新，当前显示的内容可能已过时。	Tidak dapat menyegarkan ini. Apa yang anda lihat mungkin lapuk.
+Check this and try again: {fields}.	请检查以下内容后重试：{fields}。	Semak ini dan cuba lagi: {fields}.
+Enter a plain number, like 1500 or 2.5.	请输入纯数字，例如 1500 或 2.5。	Masukkan nombor biasa, seperti 1500 atau 2.5.
+Enter a quantity more than zero, like 1500 or 2.5.	请输入大于零的数量，例如 1500 或 2.5。	Masukkan kuantiti lebih daripada sifar, seperti 1500 atau 2.5.
+Setup minutes	准备时间（分钟）	Minit persediaan
+Cycle seconds per part	每件加工秒数	Saat kitaran setiap bahagian
+Routes	工序	Laluan proses
+Write an opening and a closing. The closing cannot have an empty line in it.	请填写开头和结尾。结尾中不能有空行。	Tulis pembuka dan penutup. Penutup tidak boleh ada baris kosong.
+Quantity must fit stock precision and have at most three decimal places	数量最多三位小数，且不能过大	Kuantiti mesti tidak terlalu besar dan paling banyak tiga tempat perpuluhan
+Unit price must be non-negative with at most two decimal places	单价不能为负数，且最多两位小数	Harga seunit tidak boleh negatif dan paling banyak dua tempat perpuluhan
+Movement reason or reference is too long	出入库原因或参考号过长	Sebab atau rujukan pergerakan terlalu panjang
+Received quantity must be more than zero	收货数量必须大于零	Kuantiti diterima mesti lebih daripada sifar
+This purchase is already received	此采购已收货	Pembelian ini sudah diterima
+Only the newest {count} emails are listed here. Search to find an older one.	此处仅列出最新的 {count} 封邮件。请搜索以查找更早的邮件。	Hanya {count} e-mel terbaru disenaraikan di sini. Cari untuk mencari yang lebih lama.
+This would take the stock below zero. Refresh the page and check the quantity.	这会使库存低于零。请刷新页面并检查数量。	Ini akan menjadikan stok di bawah sifar. Muat semula halaman dan semak kuantiti.
+This is more than the order took out of stock. Check the order and the quantity.	这超过了该订单从库存领出的数量。请检查订单和数量。	Ini melebihi jumlah yang diambil oleh pesanan daripada stok. Semak pesanan dan kuantiti.
+The expected arrival date has passed. Choose today or a later date.	预计到货日期已过。请选择今天或之后的日期。	Tarikh jangkaan tiba telah berlalu. Pilih hari ini atau tarikh yang lebih lewat.
+This shift already exists.	该班次已存在。	Syif ini sudah wujud.
+Another customer already uses this code.	其他客户已使用此代码。	Pelanggan lain sudah menggunakan kod ini.
+A customer with this name already exists.	已有同名客户。	Pelanggan dengan nama ini sudah wujud.
+A supplier with this name already exists.	已有同名供应商。	Pembekal dengan nama ini sudah wujud.
+This customer already has this part number and revision.	该客户已有此零件编号和版本。	Pelanggan ini sudah mempunyai nombor bahagian dan semakan ini.
+Each material can appear only once	每种材料只能出现一次	Setiap bahan hanya boleh muncul sekali
+Too many failed logins. Try again in {minutes} minute(s).	登录失败次数过多，请在 {minutes} 分钟后重试。	Terlalu banyak log masuk yang gagal. Cuba lagi dalam {minutes} minit.
+Check the year of the due date	请检查交货日期的年份	Semak tahun pada tarikh akhir
+Try again	重试	Cuba lagi
+Prepared {time} ago	{time}前准备	Disediakan {time} lalu
+{count} of {max} characters	{count} / {max} 个字符	{count} daripada {max} aksara
+This is the only shift. Without a shift, no order can be planned. Add another shift first.	这是唯一的班次。没有班次就无法排产任何订单。请先添加另一个班次。	Ini satu-satunya syif. Tanpa syif, tiada pesanan boleh dirancang. Tambah syif lain dahulu.
+This memory was already removed.	这条记忆已被移除。	Memori ini sudah dibuang.
+Shift not found	找不到该班次	Syif tidak dijumpai
+Holiday not found	找不到该假日	Cuti tidak dijumpai
+Edit shift	编辑班次	Sunting syif
+Edit holiday	编辑假期	Sunting cuti
+ends the next day	次日结束	tamat pada hari berikutnya
+Start and end must be different.	开始时间和结束时间不能相同。	Masa mula dan masa tamat mesti berbeza.
+Delete this shift?	删除此班次？	Padam syif ini?
+Delete this holiday?	删除此假期？	Padam cuti ini?
+{name} will be deleted. New plans will not use these hours.	将删除 {name}。新计划不会再使用这段时间。	{name} akan dipadam. Pelan baharu tidak akan menggunakan waktu ini.
+{name} will be deleted. New plans will treat this day as a working day.	将删除 {name}。新计划会把这一天当作工作日。	{name} akan dipadam. Pelan baharu akan menganggap hari ini sebagai hari bekerja.
+Edit {name}	编辑 {name}	Sunting {name}
+Delete {name}	删除 {name}	Padam {name}
+What Ping remembers	Ping 记住的内容	Apa yang Ping ingat
+What to remember	记住的内容	Perkara yang diingati
+Written by	记录人	Ditulis oleh
+Remove this memory?	移除这条记忆？	Alih keluar ingatan ini?
+Ping and the agents will no longer follow it: {text}	Ping 和智能体将不再遵循：{text}	Ping dan ejen tidak lagi akan mengikutinya: {text}
+Ping and the agents follow these when they answer and plan. Remove one that is wrong or out of date.	Ping 和智能体在回答和制定计划时会遵循这些内容。请移除错误或过时的内容。	Ping dan ejen mengikuti perkara ini semasa menjawab dan merancang. Alih keluar yang salah atau lapuk.
+Ping remembers nothing yet. Tell it in the chat, for example: Remember that this customer never accepts part deliveries.	Ping 还没有记住任何内容。您可以在聊天中告诉它，例如：“记住，这位客户从不接受分批交货。”	Ping belum mengingati apa-apa. Beritahu dalam sembang, contohnya: Ingat bahawa pelanggan ini tidak pernah menerima penghantaran separa.
+Only {count} memories are shown.	仅显示 {count} 条记忆。	Hanya {count} ingatan dipaparkan.
+Update breakdown	更新故障	Kemas kini kerosakan
+Breakdown already reported at {time}	故障已于 {time} 上报	Kerosakan sudah dilaporkan pada {time}
+This is more than the order took out: {quantity} {unit}.	超过该订单领出的数量：{quantity} {unit}。	Ini melebihi jumlah yang dikeluarkan untuk pesanan: {quantity} {unit}.
+Which order brings it back?	由哪个订单退回？	Pesanan mana yang memulangkannya?
+No order	无订单	Tiada pesanan
+This order took out {quantity} {unit}.	该订单已领出 {quantity} {unit}。	Pesanan ini telah mengeluarkan {quantity} {unit}.
+{setting} must be between {low} and {high}	{setting} 必须在 {low} 到 {high} 之间	{setting} mesti antara {low} dan {high}
+Customer name	客户名称	Nama pelanggan
+Sent by sales	由销售发送	Dihantar oleh jualan
+Sent by gmail	通过 Gmail 发送	Dihantar melalui Gmail
 Watch the tutorial	观看教程	Tonton tutorial
 How the app works	应用使用教程	Cara aplikasi ini berfungsi
 The video could not be loaded. Check your connection and try again.	视频无法加载。请检查网络后重试。	Video tidak dapat dimuatkan. Semak sambungan anda dan cuba lagi.
@@ -2370,8 +2471,6 @@ Approve opens after the store sends the purchase to the supplier and enters its 
 {material}: {quantity} on the way, expected {date}.	{material}：{quantity} 正在运送，预计 {date} 到货。	{material}: {quantity} dalam perjalanan, dijangka tiba {date}.
 Send the purchase for {materials} to the supplier and enter its arrival date. Then this plan can be approved.	请将 {materials} 的采购发送给供应商并填写到货日期，然后才能批准此计划。	Hantar belian untuk {materials} kepada pembekal dan masukkan tarikh tibanya. Kemudian pelan ini boleh diluluskan.
 Send the purchase for {materials} to the supplier and enter its arrival date before approving.	批准前，请将 {materials} 的采购发送给供应商并填写到货日期。	Hantar belian untuk {materials} kepada pembekal dan masukkan tarikh tibanya sebelum meluluskan.
-The expected arrival date is in the past. Choose today or a later date.	预计到货日期已过。请选择今天或之后的日期。	Tarikh ketibaan dijangka sudah lepas. Pilih hari ini atau tarikh kemudian.
-Stock cannot go below zero. Only {quantity} in stock.	库存不能低于零。目前只有 {quantity} 库存。	Stok tidak boleh kurang daripada sifar. Hanya {quantity} dalam stok.
 The material is now expected on {date}. The last plan used {planned}.	物料现预计 {date} 到货。上一个计划使用的是 {planned}。	Bahan kini dijangka tiba pada {date}. Pelan terakhir menggunakan {planned}.
 The material is now expected on {date}, after the booked start on {start}.	物料现预计 {date} 到货，晚于已预订的开工日期 {start}。	Bahan kini dijangka tiba pada {date}, selepas tarikh mula yang ditempah pada {start}.
 The material has arrived, so this plan can start earlier.	物料已到货，因此此计划可以提前开始。	Bahan telah tiba, jadi pelan ini boleh bermula lebih awal.
@@ -2379,3 +2478,56 @@ The material has arrived, so this plan can start earlier.	物料已到货，因�
 The purchase was cancelled, but this order still needs {materials}. Order it again or change the plan.	采购已取消，但此订单仍需要 {materials}。请重新采购或更改计划。	Belian telah dibatalkan, tetapi pesanan ini masih memerlukan {materials}. Pesan semula atau ubah pelan.
 Open Materials	打开物料	Buka Bahan
 Material for this order is short now, so the plan must wait for it.	此订单的物料现在短缺，因此计划必须等待物料。	Bahan untuk pesanan ini kini tidak mencukupi, jadi pelan mesti menunggunya.
+Someone else changed this design. Reload the page to see the newest version, then add your changes again.	其他人已更改此设计。请重新加载页面查看最新版本，然后再次添加您的更改。	Orang lain telah mengubah reka bentuk ini. Muat semula halaman untuk melihat versi terkini, kemudian tambah semula perubahan anda.
+The map service did not answer. Try again in a minute.	地图服务没有响应。请一分钟后再试。	Perkhidmatan peta tidak menjawab. Cuba lagi dalam seminit.
+The map service sent an answer we cannot read. Try again in a minute.	地图服务的回复无法读取。请一分钟后再试。	Perkhidmatan peta menghantar jawapan yang tidak dapat dibaca. Cuba lagi dalam seminit.
+There is too much on the map around this place. Try a point nearby.	这个地点周围的地图内容太多。请试试附近的点。	Terlalu banyak butiran peta di sekitar tempat ini. Cuba titik berdekatan.
+Latitude must be from -85 to 85 and longitude from -180 to 180.	纬度必须在 -85 到 85 之间，经度必须在 -180 到 180 之间。	Latitud mesti dari -85 hingga 85 dan longitud dari -180 hingga 180.
+Choose a building within 300 metres of the point.	请选择距该点 300 米以内的建筑。	Pilih bangunan dalam lingkungan 300 meter dari titik itu.
+This building is not on the map here any more. Choose it again.	此建筑已不在这里的地图上。请重新选择。	Bangunan ini tiada lagi pada peta di sini. Pilih semula.
+Items on the floor	工厂布局中的项目	Item di atas lantai
+Drag an item to move it, or the floor to turn the view. Right-drag pans, scrolling zooms.	拖动项目即可移动，拖动地面可旋转视图。右键拖动平移，滚动缩放。	Seret item untuk mengalihkannya, atau lantai untuk memusing paparan. Seret klik kanan mengalih paparan, tatal mengezum.
+Column {column}, row {row}	第 {column} 列，第 {row} 行	Lajur {column}, baris {row}
+Drag along the floor to draw the wall.	在地面上拖动以绘制墙体。	Seret di atas lantai untuk melukis dinding.
+Rotate	旋转	Putar
+Stop placing	停止放置	Berhenti meletakkan
+{size} cells	{size} 格	{size} petak
+Size: {size}	尺寸：{size}	Saiz: {size}
+Wait for the save to finish before leaving.	请等待保存完成后再离开。	Tunggu sehingga simpanan selesai sebelum keluar.
+Outside the hall this shows only while you edit. The surroundings are drawn separately.	在厂房外，此项目仅在编辑时显示。周边环境另行绘制。	Di luar dewan, item ini hanya kelihatan semasa anda menyunting. Kawasan sekitar dilukis secara berasingan.
+© OpenStreetMap contributors	© OpenStreetMap 贡献者	© Penyumbang OpenStreetMap
+About the map	关于地图	Tentang peta
+Map of the buildings. Arrow keys move it, plus and minus zoom.	建筑物地图。方向键移动，加号和减号缩放。	Peta bangunan. Kekunci anak panah menggerakkannya, tambah dan tolak mengezum.
+Factory location	工厂位置	Lokasi kilang
+Find your building on the map. The factory floor then shows the real streets and buildings around it.	在地图上找到您的建筑物。工厂车间随后会显示周围真实的街道和建筑物。	Cari bangunan anda pada peta. Lantai kilang kemudian menunjukkan jalan dan bangunan sebenar di sekelilingnya.
+Drag a box between 8 and 600 metres on each side.	请拖出每边 8 到 600 米的方框。	Seret kotak antara 8 hingga 600 meter pada setiap sisi.
+This is too far from the middle of the map. Press Search around here first.	此处离地图中心太远。请先按“在此处附近搜索”。	Ini terlalu jauh dari tengah peta. Tekan Cari di sekitar sini dahulu.
+The factory floor shows	工厂车间显示	Lantai kilang menunjukkan
+See it on the factory floor	在工厂车间查看	Lihat di lantai kilang
+Use the drawn scenery	使用绘制的景观	Guna pemandangan lukisan
+Use the drawn scenery?	使用绘制的景观？	Guna pemandangan lukisan?
+Address or coordinates	地址或坐标	Alamat atau koordinat
+Search an address, or paste coordinates	搜索地址，或粘贴坐标	Cari alamat, atau tampal koordinat
+Searching…	正在搜索…	Mencari…
+The place you search for is sent to OpenStreetMap.	您搜索的地点会发送给 OpenStreetMap。	Tempat yang anda cari dihantar kepada OpenStreetMap.
+Nothing found. Try the street and town, or paste coordinates such as 3.0555, 101.5320.	未找到结果。请尝试街道和城镇名称，或粘贴坐标，例如 3.0555, 101.5320。	Tiada yang ditemui. Cuba jalan dan bandar, atau tampal koordinat seperti 3.0555, 101.5320.
+Loading the map. This can take some seconds…	正在加载地图，可能需要几秒钟…	Memuatkan peta. Ini mungkin mengambil beberapa saat…
+Search around here	在此处附近搜索	Cari di sekitar sini
+Draw your building	绘制您的建筑物	Lukis bangunan anda
+Choose your building	选择您的建筑物	Pilih bangunan anda
+Drag a box over the place where your building stands. With the keyboard, move the map and press Enter.	在您的建筑物所在位置拖出一个方框。使用键盘时，移动地图并按回车键。	Seret kotak di tempat bangunan anda berdiri. Dengan papan kekunci, gerakkan peta dan tekan Enter.
+Few buildings are mapped here. Draw your own, and the streets around it still show.	此处地图上的建筑物很少。您可以自行绘制，周围的街道仍会显示。	Tidak banyak bangunan dipetakan di sini. Lukis bangunan anda, dan jalan di sekelilingnya tetap ditunjukkan.
+Click it on the map, or choose from the ones nearest to the middle.	在地图上点击它，或从最靠近中心的建筑物中选择。	Klik pada peta, atau pilih daripada yang paling dekat dengan tengah.
+Buildings near the middle	靠近中心的建筑物	Bangunan berhampiran tengah
+My building is not on the map	我的建筑物不在地图上	Bangunan saya tiada pada peta
+Which side is the front?	哪一侧是正面？	Sisi mana ialah hadapan?
+Your own box	您绘制的方框	Kotak anda sendiri
+The arrow points out of the front. On the factory floor this side faces you.	箭头从正面指向外。在工厂车间中，这一侧面向您。	Anak panah menunjuk keluar dari hadapan. Di lantai kilang, sisi ini menghadap anda.
+Turn front	转动正面	Pusing hadapan
+Choose another building	选择其他建筑物	Pilih bangunan lain
+Saved. The factory floor now shows this place.	已保存。工厂车间现在显示此地点。	Disimpan. Lantai kilang kini menunjukkan tempat ini.
+The real surroundings will be removed for everyone. To get them back, choose the building again.	所有人的真实周边环境都将被移除。如需恢复，请重新选择建筑物。	Kawasan sekitar sebenar akan dibuang untuk semua orang. Untuk mendapatkannya semula, pilih bangunan itu sekali lagi.
+Industrial building	工业建筑	Bangunan perindustrian
+House	房屋	Rumah
+Tower	高楼	Menara
+Building	建筑物	Bangunan

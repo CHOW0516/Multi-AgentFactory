@@ -178,7 +178,8 @@ describe("OrderProgress across all 7 contract fixtures", () => {
     const use = previous.getByRole("button", { name: "Reuse design" });
     expect(use).toBeDisabled();
     await userEvent.click(previous.getByRole("button", { name: "Preview second.pdf" }));
-    expect((await previous.findByTitle("second.pdf")).getAttribute("src")).toMatch(/^blob:/);
+    // The file opens beside the review, where the PO file shows too.
+    expect((await screen.findByTitle("second.pdf")).getAttribute("src")).toMatch(/^blob:/);
     expect(use).toBeDisabled();
     await userEvent.click(secondChoice);
     expect(firstChoice).not.toBeChecked();

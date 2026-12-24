@@ -1,6 +1,7 @@
 """Factory Mail: the shared Gmail inbox as conversations, with what each email became in the app.
 
-Read-only (a translation is shown, never saved or sent). Everything shown here is already saved by Gmail intake (inbound_messages), the order agent
+Read-only (a translation is shown, never saved or sent), except that sales can bring back a filtered email
+or say that an email is a PO. Everything shown here is already saved by Gmail intake (inbound_messages), the order agent
 (orders, order lines, customer replies) and "Send by Gmail" (outbound_emails).
 """
 import re
@@ -10,12 +11,14 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import String, cast, func, literal, or_, select, union_all
 
+from app.core.audit import write_audit
 from app.core.config import settings
 from app.core.db import get_session
 from app.core.permissions import has, require
 from app.llm.client import DailyCostLimitReached, LlmRefused, LlmUnavailable, call_ai
+from app.mail.screening import NO_DETAILS, SELF_SENT
 from app.models import Customer, CustomerMessage, CustomerReply, Order, OrderLine, Part, SourceDocument, User
-from app.models.mail import InboundMessage, OutboundEmail
+from app.models.mail import InboundMessage, MailConnection, OutboundEmail
 
 router = APIRouter()
 
@@ -37,6 +40,11 @@ def snippet(body: str | None) -> str:
 
 def thread_key(inbound: InboundMessage) -> str:
     return inbound.thread_id or str(inbound.id)
+
+
+def notes_of(row: InboundMessage) -> list[str]:
+    """Warnings the free checks saved on an email that is shown."""
+    return (row.last_error or '').splitlines() if row.status == 'processed' else []
 
 
 async def orders_by_message(session, inbound_rows) -> dict[str, list[Order]]:
@@ -63,15 +71,17 @@ async def names(session, model, identifiers) -> dict:
     return {row.id: row.name for row in await session.scalars(select(model).where(model.id.in_(identifiers)))}
 
 
-async def conversation_page(session, page, page_size, search, order_id):
+async def conversation_page(session, page, page_size, search, order_id, filtered=False):
     # Page by the last activity of each whole conversation. Filtering individual messages
     # before grouping would drop the rest of a matching conversation.
     incoming, outgoing = InboundMessage, OutboundEmail
     key = func.coalesce(func.nullif(incoming.thread_id, ''), cast(incoming.id, String))
     known_threads = select(incoming.thread_id).where(incoming.thread_id != '').distinct().subquery()
     sent_key = func.coalesce(key, known_threads.c.thread_id, literal('sent:') + cast(outgoing.id, String))
-    inbound = select(key.label('key'), incoming.received_at.label('at'))
-    outbound = select(sent_key.label('key'), func.coalesce(outgoing.sent_at, outgoing.created_at).label('at')).select_from(
+    inbound = select(key.label('key'), incoming.received_at.label('at'), (incoming.status != 'filtered').label('shown'))
+    outbound = select(
+        sent_key.label('key'), func.coalesce(outgoing.sent_at, outgoing.created_at).label('at'), literal(True).label('shown')
+    ).select_from(
         outgoing
     ).outerjoin(incoming, incoming.id == outgoing.inbound_id).outerjoin(
         known_threads, known_threads.c.thread_id == outgoing.gmail_thread_id
@@ -97,7 +107,9 @@ async def conversation_page(session, page, page_size, search, order_id):
         inbound = inbound.add_columns(received_match.label('matches'))
         outbound = outbound.add_columns(sent_match.label('matches'))
     activity = union_all(inbound, outbound).subquery()
-    query = select(activity.c.key).group_by(activity.c.key)
+    # Junk stays out of the inbox and the search. One good message brings its whole conversation in.
+    shown = func.bool_or(activity.c.shown)
+    query = select(activity.c.key).group_by(activity.c.key).having(~shown if filtered else shown)
     if search or order_id:
         query = query.having(func.bool_or(activity.c.matches))
     query = query.order_by(func.max(activity.c.at).desc(), activity.c.key).offset((page - 1) * page_size)
@@ -124,12 +136,12 @@ async def mailbox_sync(user=Depends(require('email.view'))):
 async def mailbox_threads(
     session=Depends(get_session), user=Depends(require('email.view')),
     page: int = Query(1, ge=1), page_size: int = Query(LIST_LIMIT, ge=1, le=LIST_LIMIT),
-    search: str = Query('', max_length=200), order_id: uuid.UUID | None = None,
+    search: str = Query('', max_length=200), order_id: uuid.UUID | None = None, filtered: bool = False,
 ):
-    """Page complete threads and resolve order links beyond the latest page."""
+    """Page complete threads and resolve order links beyond the latest page. `filtered`: only the hidden junk."""
     if search.strip() and order_id:
         raise HTTPException(422, 'Choose a search or a specific order')
-    inbound_rows, outbound_rows, more = await conversation_page(session, page, page_size, search.strip(), order_id)
+    inbound_rows, outbound_rows, more = await conversation_page(session, page, page_size, search.strip(), order_id, filtered)
     created = await orders_by_message(session, inbound_rows)
     reply_ids = [row.customer_reply_id for row in inbound_rows if row.customer_reply_id]
     replies = {row.id: row for row in await session.scalars(
@@ -177,6 +189,8 @@ async def mailbox_threads(
             'message_count': len(messages),
             'has_attachment': any(created.get(row.rfc822_message_id) for row in received),
             'intake_error': any(row.status == 'error' for row in received),
+            'filtered': received[-1].last_error if received and received[-1].status == 'filtered' else None,
+            'check_sender': any(note not in (NO_DETAILS, SELF_SENT) for row in received for note in notes_of(row)),
             'send_failed': bool(sent and sent[-1].status == 'failed'),
             'delivery_unknown': any(row.status == 'unknown' for row in sent),
             'sent_count': sum(row.status == 'sent' for row in sent),
@@ -247,6 +261,7 @@ async def mailbox_thread(identifier: uuid.UUID, session=Depends(get_session), us
         messages.append({
             'kind': 'received', 'id': row.id, 'at': row.received_at, 'sender': row.sender, 'subject': row.subject,
             'body': row.body, 'intake_error': row.last_error if row.status == 'error' else None,
+            'filtered': row.last_error if row.status == 'filtered' else None, 'notes': notes_of(row),
             'attachments': [{'id': document.id, 'name': document.file_name,
                              'url': f'/emails/{row.id}/attachments/{document.id}'}
                             for document in documents if document.email_message_id == row.rfc822_message_id
@@ -273,6 +288,44 @@ async def mailbox_thread(identifier: uuid.UUID, session=Depends(get_session), us
             orders.append(await order_card(session, order, has(user, 'prices.view')))
     first = inbound_rows[0] if inbound_rows else outbound_rows[0]
     return {'id': identifier, 'subject': first.subject, 'messages': messages, 'orders': orders}
+
+
+@router.post('/mailbox/messages/{identifier}/restore')
+async def restore_message(identifier: uuid.UUID, as_po: bool = False, session=Depends(get_session),
+                          user=Depends(require('orders.review'))):
+    """Bring a filtered email back, or (`as_po`) read an email as a PO when the rules found none. Unsafe files stay blocked."""
+    from app.mail.google import GoogleError, authenticated
+    from app.mail.sync import process_message
+
+    row = await session.get(InboundMessage, identifier)
+    if row is None:
+        raise HTTPException(404, 'Email not found')
+    if row.status != 'filtered' and not (as_po and row.order_id is None):
+        raise HTTPException(409, 'This email is already in the inbox')
+    before, gmail_id = {'status': row.status, 'reason': row.last_error}, row.gmail_message_id
+    if gmail_id.startswith('imap:'):  # its files are only in the IMAP mailbox
+        if as_po:
+            raise HTTPException(409, 'Upload the PO file on the Orders page')
+        row.status, row.last_error = 'processed', None
+        await write_audit(session, user, 'restore_email', 'inbound_messages', identifier, before, {'status': row.status})
+        await session.commit()
+        return {'order_id': row.order_id}
+    connection = await session.scalar(select(MailConnection))
+    if connection is None or not connection.encrypted_token:
+        raise HTTPException(409, 'Connect Gmail in Settings, Mailbox first')
+    await session.commit()  # nothing to save: the intake below uses its own transaction on the same row
+    try:
+        async with authenticated(connection) as client:
+            await process_message(client, gmail_id, restore=True, as_po=as_po)
+    except GoogleError:
+        raise HTTPException(502, 'Could not read this email from Gmail. Try again.') from None
+    row = await session.get(InboundMessage, identifier, populate_existing=True)
+    if as_po and row.order_id is None:
+        raise HTTPException(422, 'This email has no file or text to read as a PO')
+    await write_audit(session, user, 'restore_email', 'inbound_messages', identifier, before,
+                      {'status': row.status, 'as_po': as_po})
+    await session.commit()
+    return {'order_id': row.order_id}
 
 
 def digits_in(text: str) -> set[str]:

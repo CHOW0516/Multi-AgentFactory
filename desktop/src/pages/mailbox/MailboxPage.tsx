@@ -5,11 +5,12 @@ import "./mailbox.css";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { apiFetch, downloadFile } from "../../api/client";
+import { ApiError, apiFetch, downloadFile } from "../../api/client";
 import type { OrderState } from "../../api/types";
 import { AgentBadge } from "../../components/AgentBadge";
 import { formatDate, formatDateTime, formatMoney, formatNumber, stateLabel } from "../../components/format";
 import { Avatar, avatarColour } from "../../components/Avatar";
+import { ErrorState } from "../../components/QueryState";
 import { useCan } from "../../components/roles";
 import { OrderStatusBadge, orderTone } from "../../components/StatusBadge";
 import { languages, translate, useLocale, useText, type Language } from "../../i18n/locale";
@@ -32,6 +33,8 @@ export interface ThreadSummary {
   send_failed: boolean;
   sent_count: number;
   orders_created?: number;
+  filtered?: string | null;
+  check_sender?: boolean;
   order: { id: string; order_number: string; status: OrderState; customer_id: string | null; customer_name: string | null } | null;
   reply: { verdict: Verdict; status: "open" | "accepted" | "rejected" | "ignored" } | null;
 }
@@ -40,6 +43,7 @@ interface ThreadList { source: "gmail" | "imap"; threads: ThreadSummary[]; page?
 
 type ThreadMessage =
   | { kind: "received"; id: string; at: string; sender: string; subject: string; body: string; intake_error: string | null;
+      filtered?: string | null; notes?: string[];
       attachments: { id: string; name: string; url: string }[]; order_ids: string[];
       reply: { order_id: string; verdict: Verdict; confidence: string | null; quote: string | null; status: string } | null }
   | { kind: "sent"; id: string; at: string; recipient: string; subject: string; body: string;
@@ -64,6 +68,8 @@ export const FOLDERS = [
   { key: "sent", label: "Sent", match: (thread: ThreadSummary) => thread.sent_count > 0 },
   { key: "not_po", label: "Not a PO", match: (thread: ThreadSummary) => thread.order?.status === "NOT_PO" },
   { key: "failed", label: "Failed", match: failed },
+  // Junk has its own list from the server, so it never mixes with the inbox.
+  { key: "filtered", label: "Filtered out", match: () => false },
 ] as const;
 type FolderKey = (typeof FOLDERS)[number]["key"];
 
@@ -86,6 +92,7 @@ export function threadChip(thread: ThreadSummary): { text: string; tone: "green"
     return { text: `${thread.order.order_number} · ${stateLabel(thread.order.status)}`,
       tone: tone === "action" ? "amber" : tone === "problem" ? "red" : tone === "done" ? "green" : "blue" };
   }
+  if (thread.check_sender) return { text: translate("Check sender"), tone: "amber" };
   return null;
 }
 
@@ -149,6 +156,12 @@ export function MailboxPage() {
     },
   });
   const threads = useMemo(() => list.data?.threads ?? [], [list.data]);
+  const junkOpen = folder === "filtered" && !customer && !orderId;
+  const junk = useQuery({
+    queryKey: ["mailbox", "filtered", filter], enabled: junkOpen,
+    queryFn: ({ signal }) => apiFetch<ThreadList>(`/mailbox/threads?filtered=true${filter ? `&${filter}` : ""}`, { signal }),
+  });
+  const shownList = junkOpen ? junk : list;
 
   // Opened from an order page: show that order's email conversation.
   useEffect(() => {
@@ -167,7 +180,7 @@ export function MailboxPage() {
     return [...found.entries()].sort((first, second) => first[1].localeCompare(second[1]));
   }, [threads]);
 
-  const shown = threads.filter((thread) => {
+  const shown = junkOpen ? junk.data?.threads ?? [] : threads.filter((thread) => {
     if (customer) { if (thread.order?.customer_id !== customer) return false; }
     else if (!FOLDERS.find((item) => item.key === folder)?.match(thread)) return false;
     // Server matches can come from an earlier message, outside the visible snippet.
@@ -221,19 +234,22 @@ export function MailboxPage() {
           ))}
         </nav>
         <section className="fmail-main">
-          {list.isError ? <p className="fmail-empty" role="alert">{t("Could not load the mailbox.")}</p>
-            : openId ? <ThreadView id={openId} onBack={() => go({ thread: null })} />
+          {openId ? <ThreadView id={openId} onBack={() => go({ thread: null })} />
             : (
               <>
                 <div className="fmail-toolbar">
                   <button type="button" className="icon-button" aria-label={t("Refresh")}
-                    onClick={() => void list.refetch()}><Icon name="refresh" size={16} /></button>
+                    onClick={() => void shownList.refetch()}><Icon name="refresh" size={16} /></button>
                   <span className="fmail-range">{shown.length ? `1–${shown.length} ${t("of")} ${shown.length}` : ""}</span>
                 </div>
-                {list.data?.source === "imap" ? (
+                {list.data?.source === "imap" && !threads.length ? (
                   <p className="fmail-note">{t("Factory Mail shows the shared Gmail inbox. Connect Gmail in Settings, Mailbox to see emails here.")}</p>
                 ) : null}
-                {list.isLoading ? <p className="fmail-empty">{t("Loading…")}</p>
+                {junkOpen ? <p className="fmail-note">{t("Junk, test and unsafe emails are kept here, not deleted. Open one to bring it back. These checks are not an antivirus.")}</p> : null}
+                {shownList.isError ? <ErrorState error={shownList.error} stale={Boolean(shownList.data)} onRetry={() => void shownList.refetch()} /> : null}
+                {shownList.data?.has_more ? <p className="fmail-note">{t("Only the newest {count} emails are listed here. Search to find an older one.", { count: shownList.data.threads.length })}</p> : null}
+                {shownList.isLoading ? <p className="fmail-empty">{t("Loading…")}</p>
+                  : !shownList.data ? null
                   : shown.length === 0 ? <p className="fmail-empty">{t(words ? "No emails match your search." : "No emails here.")}</p>
                   : (
                     <ul className="fmail-list">
@@ -261,7 +277,7 @@ function ThreadRow({ thread, unread, onOpen }: { thread: ThreadSummary; unread: 
         <span className="fmail-mid">
           {chip ? <span className={`fmail-chip ${chip.tone}`}>{t(chip.text)}</span> : null}
           <span className="fmail-subject">{thread.subject || t("(no subject)")}</span>
-          <span className="fmail-snippet"> – {thread.snippet}</span>
+          <span className="fmail-snippet"> – {thread.filtered ? t(thread.filtered) : thread.snippet}</span>
         </span>
         {thread.has_attachment ? <span className="fmail-clip" title={t("Has a PO file")} aria-label={t("Has a PO file")}><Icon name="paperclip" size={14} /></span> : null}
         <span className="fmail-time">{listTime(thread.last_at)}</span>
@@ -277,7 +293,9 @@ function ThreadView({ id, onBack }: { id: string; onBack: () => void }) {
   const navigate = useNavigate();
   const detail = useQuery({ queryKey: ["mailbox", "thread", id], queryFn: () => apiFetch<ThreadDetail>(`/mailbox/threads/${id}`) });
   if (detail.isLoading) return <p className="fmail-empty">{t("Loading…")}</p>;
-  if (!detail.data) return <p className="fmail-empty" role="alert">{t("This email could not be found.")}</p>;
+  if (!detail.data) return detail.error instanceof ApiError && detail.error.status < 500
+    ? <p className="fmail-empty" role="alert">{t("This email could not be found.")}</p>
+    : <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />;
   const { messages, orders } = detail.data;
   const orderFor = (orderId: string) => orders.find((order) => order.id === orderId);
   const lastOrder = orders.at(-1);
@@ -298,6 +316,7 @@ function ThreadView({ id, onBack }: { id: string; onBack: () => void }) {
           {message.kind === "received" && message.intake_error ? (
             <div className="fmail-box red" role="alert">{t("The app could not read this email.")} {message.intake_error}</div>
           ) : null}
+          {message.kind === "received" ? <ScreeningBox message={message} /> : null}
           {message.kind === "received" ? message.order_ids.map((orderId) => {
             const order = orderFor(orderId);
             return order ? <ReadBox key={orderId} order={order} /> : null;
@@ -367,6 +386,35 @@ function MessageView({ message }: { message: ThreadMessage }) {
         ) : null}
       </div>
     </article>
+  );
+}
+
+/** Why an email was filtered out or needs care, and the way back when the free checks were wrong. */
+function ScreeningBox({ message }: { message: Extract<ThreadMessage, { kind: "received" }> }) {
+  const t = useText();
+  const queryClient = useQueryClient();
+  const canReview = useCan("orders.review");
+  const restore = useMutation({
+    mutationFn: () => apiFetch(`/mailbox/messages/${message.id}/restore${message.filtered ? "" : "?as_po=true"}`, { method: "POST" }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["mailbox"] });
+      void queryClient.invalidateQueries({ queryKey: ["orders"] });
+    },
+  });
+  const notes = message.notes ?? [];
+  const canRead = canReview && !message.order_ids.length && !message.reply && !message.intake_error;
+  if (!message.filtered && !notes.length && !canRead) return null;
+  return (
+    <div className="fmail-box grey" data-testid="mail-screening">
+      {message.filtered ? <div className="fmail-box-title">{t("Filtered out")}: {t(message.filtered)}</div> : null}
+      {notes.map((note) => <p key={note} className="fmail-status amber">{t(note)}</p>)}
+      {canRead ? (
+        <button type="button" className="button button-small" disabled={restore.isPending} onClick={() => restore.mutate()}>
+          {message.filtered ? t("Not junk, move to inbox") : t("This is a PO, read it")}
+        </button>
+      ) : null}
+      {restore.isError ? <p className="fmail-status red" role="alert">{t("Could not do this. Check that Gmail is connected and the email has a file or text to read.")}</p> : null}
+    </div>
   );
 }
 

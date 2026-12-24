@@ -1,15 +1,23 @@
 // The five things an order goes through, as real objects: the purchase order, the drawing, the store shelf,
 // the calendar and the machine. The papers and screens carry the order's own data.
-import { Group, MeshBasicMaterial, MeshStandardMaterial, TorusGeometry, Mesh, type Object3D } from "three";
-import type { StageKey } from "../api/types";
-import type { SolidItem } from "./turntable";
+import { Group, LinearFilter, MeshBasicMaterial, MeshStandardMaterial, TorusGeometry, Mesh, type Object3D } from "three";
+import type { SolidItem } from "./studio";
 import { block, face, glass, glow, paint, printed, rod } from "./shapes";
 
+/** What is printed on the paper of a clipboard. */
+export interface SheetFacts {
+  title: string;
+  /** The number or name a person looks for first. */
+  heading: SheetValue;
+  below: SheetValue;
+  rows: ({ label: string } & SheetValue)[];
+  /** The order lines, when there is more than one. */
+  lines?: { columns: string[]; rows: SheetValue[][]; more: string };
+}
+export interface SheetValue { value: string; flagged?: boolean }
+
 export interface OrderFacts {
-  purchaseOrderTitle: string;
-  customer: string;
-  poNumber: string;
-  rows: { label: string; value: string; flagged: boolean }[];
+  sheet: SheetFacts;
   /** The day to mark on the calendar, as YYYY-MM-DD. */
   finishDate: string | null;
   today: string;
@@ -30,44 +38,128 @@ function shortened(pen: CanvasRenderingContext2D, text: string, width: number): 
   return `${kept.trimEnd()}…`;
 }
 
-function purchaseOrder(facts: OrderFacts): Object3D {
-  const board = new Group();
-  const [white, blue, steel] = [paint("#f3f5f8"), paint(BLUE, 0.35), paint("#cfd5dd", 0.26, 1)];
-  const sheet = paper(1000, 1360, (pen) => {
-    const font = fontFamily();
-    pen.fillStyle = "#fff";
-    pen.fillRect(0, 0, 1000, 1360);
-    pen.fillStyle = "#0f172a";
-    pen.font = `700 62px ${font}`;
-    pen.fillText(shortened(pen, facts.purchaseOrderTitle, 840), 80, 150);
-    pen.font = `500 36px ${font}`;
-    pen.fillText(shortened(pen, facts.customer, 840), 80, 214);
-    pen.fillText(shortened(pen, facts.poNumber, 840), 80, 264);
-    pen.fillStyle = BLUE;
-    pen.fillRect(80, 310, 840, 6);
-    facts.rows.slice(0, 8).forEach((row, index) => {
-      const baseline = 410 + index * 108;
-      if (row.flagged) {
-        pen.fillStyle = "#ffe9b0";
-        pen.beginPath();
-        pen.roundRect(56, baseline - 58, 888, 88, 18);
-        pen.fill();
-      }
-      pen.fillStyle = "#334155";
-      pen.font = `500 38px ${font}`;
-      pen.fillText(shortened(pen, row.label, 310), 80, baseline);
-      pen.fillStyle = "#000";
-      pen.font = `600 38px ${font}`;
-      pen.fillText(shortened(pen, row.value, 490), 420, baseline);
+const PAGE: [number, number] = [1000, 1414];
+const MARGIN = 70;
+const INNER = PAGE[0] - MARGIN * 2;
+
+/** One line in the largest size that fits; a long text goes over two lines before anything is cut. */
+function writeFitted(pen: CanvasRenderingContext2D, text: string, x: number, baseline: number, width: number, weight: number, size: number, lines = 2) {
+  const font = (pixels: number) => { pen.font = `${weight} ${pixels}px ${fontFamily()}`; };
+  const smallest = Math.min(size, 34);
+  font(size);
+  while (size > smallest && pen.measureText(text).width > width) font(size -= 2);
+  if (lines === 1 || pen.measureText(text).width <= width) {
+    pen.fillText(shortened(pen, text, width), x, baseline);
+    return;
+  }
+  const words = text.split(/(?<=[\s,])/);
+  let first = "";
+  while (words.length && pen.measureText(first + words[0]).width <= width) first += words.shift();
+  if (!first) { pen.fillText(shortened(pen, text, width), x, baseline); return; }
+  pen.fillText(first.trimEnd(), x, baseline - size * 0.55);
+  pen.fillText(shortened(pen, words.join(""), width), x, baseline + size * 0.6);
+}
+
+function mark(pen: CanvasRenderingContext2D, x: number, y: number, width: number, height: number) {
+  pen.fillStyle = "#ffe9b0";
+  pen.beginPath();
+  pen.roundRect(x, y, width, height, 16);
+  pen.fill();
+}
+
+/** Prints the facts over the whole page: the fewer there are, the more room each one gets. */
+export function printSheet(pen: CanvasRenderingContext2D, { title, heading, below, rows, lines }: SheetFacts) {
+  const [ink, grey] = ["#0b1220", "#475569"];
+  pen.fillStyle = "#fff";
+  pen.fillRect(0, 0, ...PAGE);
+  if (heading.flagged) mark(pen, MARGIN - 24, 122, INNER + 48, 92);
+  if (below.flagged) mark(pen, MARGIN - 24, 222, INNER + 48, 62);
+  pen.fillStyle = grey;
+  writeFitted(pen, title, MARGIN, 100, INNER, 500, 40, 1);
+  pen.fillStyle = ink;
+  writeFitted(pen, heading.value, MARGIN, 190, INNER, 700, 76, 1);
+  writeFitted(pen, below.value, MARGIN, 266, INNER, 500, 44, 1);
+  pen.fillStyle = BLUE;
+  pen.fillRect(MARGIN, 306, INNER, 6);
+
+  const [top, bottom] = [330, PAGE[1] - 30];
+  const lineHeight = 66;
+  const mostLines = Math.floor((bottom - top - rows.length * 112 - 64) / lineHeight);
+  const shownLines = !lines ? 0 : lines.rows.length <= mostLines ? lines.rows.length : Math.max(1, mostLines - 1);
+  const hidden = (lines?.rows.length ?? 0) - shownLines;
+  const tableHeight = lines ? 64 + (shownLines + (hidden ? 1 : 0)) * lineHeight : 0;
+  if (lines) {
+    const starts = lines.columns.length === 4 ? [0, 0.46, 0.6, 0.77] : [0, 0.58, 0.76];
+    const cell = (at: number) => ({ x: MARGIN + starts[at] * INNER, width: ((starts[at + 1] ?? 1) - starts[at]) * INNER - 16 });
+    pen.fillStyle = grey;
+    lines.columns.forEach((column, at) => writeFitted(pen, column, cell(at).x, top + 40, cell(at).width, 500, 30, 1));
+    lines.rows.slice(0, shownLines).forEach((row, index) => {
+      const y = top + 64 + index * lineHeight;
+      pen.fillStyle = "#dbe1ea";
+      pen.fillRect(MARGIN, y - 2, INNER, 2);
+      row.forEach(({ value, flagged }, at) => {
+        if (flagged) mark(pen, cell(at).x - 10, y + 5, cell(at).width + 14, lineHeight - 12);
+        pen.fillStyle = ink;
+        writeFitted(pen, value, cell(at).x, y + 45, cell(at).width, 600, 38, 1);
+      });
     });
+    pen.fillStyle = grey;
+    if (hidden) writeFitted(pen, lines.more.replace("{count}", String(hidden)), MARGIN, top + 64 + shownLines * lineHeight + 44, INNER, 500, 32, 1);
+  }
+  const rowHeight = Math.min(190, (bottom - top - tableHeight) / Math.max(1, rows.length));
+  rows.forEach(({ label, value, flagged }, index) => {
+    const y = top + tableHeight + index * rowHeight;
+    if (index || lines) {
+      pen.fillStyle = "#dbe1ea";
+      pen.fillRect(MARGIN, y - 1, INNER, 2);
+    }
+    if (flagged) mark(pen, MARGIN - 24, y + 6, INNER + 48, rowHeight - 12);
+    const middle = y + rowHeight / 2;
+    pen.fillStyle = grey;
+    writeFitted(pen, label, MARGIN, middle - 18, INNER, 500, 32, 1);
+    pen.fillStyle = ink;
+    writeFitted(pen, value, MARGIN, middle + 38, INNER, 600, rowHeight > 130 ? 52 : 44, rowHeight > 150 ? 2 : 1);
   });
-  block(board, [2.6, 3.5, 0.1], [0, 1.85, -0.08], blue, 0.09);
-  block(board, [2.36, 3.2, 0.03], [0, 1.78, 0], white, 0.02);
-  face(board, 2.34, 3.18, [0, 1.78, 0.017], sheet);
-  block(board, [0.95, 0.2, 0.14], [0, 3.52, 0.03], steel, 0.05);
-  block(board, [0.4, 0.16, 0.1], [0, 3.66, 0.02], steel, 0.05);
-  board.rotation.x = -0.1;
-  return board;
+}
+
+/** A clipboard with a printed sheet, or with the picture of a real page. `pixels` is how high its paper gets on the screen. */
+export function clipboard(paperFacts: SheetFacts | ImageBitmap, pixels: number): SolidItem {
+  const board = new Group();
+  const picture = "rows" in paperFacts ? null : paperFacts;
+  // A page that lies flat turns the board; a very long one keeps to a shape the board can hold.
+  const shape = picture ? Math.min(1.6, Math.max(0.62, picture.width / picture.height)) : PAGE[0] / PAGE[1];
+  const [across, high] = shape > 1 ? [4.1, 4.1 / shape] : [3.5 * shape, 3.5];
+  const paperHeight = Math.min(2048, Math.round(shape > 1 ? (pixels * 1.17) / shape : pixels));
+  const print = printed(Math.round(paperHeight * shape), paperHeight, (pen) => {
+    if (!picture) {
+      pen.scale(paperHeight / PAGE[1], paperHeight / PAGE[1]);
+      printSheet(pen, paperFacts as SheetFacts);
+      return;
+    }
+    const { width, height } = pen.canvas;
+    const fit = Math.min(width / picture.width, height / picture.height);
+    pen.fillStyle = "#fff";
+    pen.fillRect(0, 0, width, height);
+    pen.imageSmoothingQuality = "high";
+    pen.drawImage(picture, (width - picture.width * fit) / 2, (height - picture.height * fit) / 2, picture.width * fit, picture.height * fit);
+  });
+  // Printed a little larger than it is shown, so the smaller copies three.js mixes in would only blur the text.
+  print.generateMipmaps = false;
+  print.minFilter = LinearFilter;
+  const [blue, white, steel] = [paint(BLUE, 0.35), paint("#f3f5f8"), paint("#cfd5dd", 0.26, 1)];
+  const middle = high / 2 + 0.13;
+  block(board, [across + 0.26, high + 0.42, 0.1], [0, middle + 0.08, -0.08], blue, 0.09);
+  block(board, [across + 0.02, high + 0.02, 0.03], [0, middle, 0], white, 0.02);
+  // Ink on white paper, without the light of the room on it, so small text keeps its contrast.
+  face(board, across, high, [0, middle, 0.018], new MeshBasicMaterial({ map: print, toneMapped: false }));
+  const top = middle + high / 2;
+  block(board, [0.95, 0.2, 0.14], [0, top + 0.12, 0.03], steel, 0.05);
+  block(board, [0.4, 0.16, 0.1], [0, top + 0.26, 0.02], steel, 0.05);
+  board.rotation.x = -0.03;
+  // Seen from the front, a cast shadow is only a grey block beside the board; the soft one under it is enough.
+  board.traverse((part) => { part.castShadow = part.receiveShadow = false; });
+  const centre = (top + 0.34) / 2;
+  return { object: board, middle: centre, ground: [across + 0.4, 0.8], from: [-0.8, centre + 0.6, 11], frame: [across + 0.6, top + 0.5] };
 }
 
 function storeShelf(): Object3D {
@@ -240,9 +332,8 @@ function machine(facts: OrderFacts): Object3D {
   return lathe;
 }
 
-export function stepObject(stage: Exclude<StageKey, "designing">, facts: OrderFacts): SolidItem {
+export function stepObject(stage: "materials" | "schedule" | "production", facts: OrderFacts): SolidItem {
   switch (stage) {
-    case "po_review": return { object: purchaseOrder(facts), middle: 1.85, ground: [3, 0.9] };
     case "materials": return { object: storeShelf(), middle: 1.55, ground: [4, 1.7] };
     case "schedule": return { object: calendar(facts), middle: 1.55, ground: [4, 1.9] };
     case "production": return { object: machine(facts), middle: 1.35, ground: [4, 2.2] };

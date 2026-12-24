@@ -6,6 +6,7 @@ import { apiFetch } from "../../api/client";
 import type { OrderDetail } from "../../api/types";
 import { Dialog } from "../../components/Dialog";
 import { useCan } from "../../components/roles";
+import { errorText } from "../../components/server-text";
 import { useText } from "../../i18n/locale";
 
 const CLOSED = ["COMPLETED", "REJECTED", "DECLINED", "CANCELLED", "NOT_PO"];
@@ -60,7 +61,7 @@ export function OrderActions({ order }: { order: OrderDetail }) {
           {t("Cancel order")}
         </button>
       ) : null}
-      {action.isError ? <span className="error-text" role="alert">{String(action.error.message)}</span> : null}
+      {action.isError ? <span className="error-text" role="alert">{errorText(action.error)}</span> : null}
       <Dialog open={cancelOpen} title={t("Cancel this order")} onClose={() => setCancelOpen(false)} testId="cancel-dialog" footer={
         <>
           <button type="button" className="button" onClick={() => setCancelOpen(false)}>{t("Keep order")}</button>

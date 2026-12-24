@@ -1,18 +1,22 @@
 // The factory floor in 3D. Every machine also has a button behind the picture, for the keyboard, screen readers and Ping.
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { FloorMachine } from "../../../api/types";
+import type { FloorMachine, FloorSite } from "../../../api/types";
+import { SceneSkeleton } from "../../../components/SceneSkeleton";
 import { useMotionVisibility } from "../../../figures/motion";
 import { useText } from "../../../i18n/locale";
 import { useThemeStore } from "../../../theme/theme-store";
 import type { CartArrival, FocusRequest } from "../FloorScene";
 import { statusNames } from "../model";
 import type { CampusLayout, CampusView, Spot } from "./campus-view";
+import { MapCredit } from "./MapCredit";
 import { buildCampus, keptCampus } from "./kept-campus";
 import { nameText } from "../../../i18n/names";
 
-export function FactoryCampus({ machines, layout, active, onInspect, onHover, arrival, focus, inspecting, onLeave, covered, visit, onUnavailable }: {
+export function FactoryCampus({ machines, layout, site, active, onInspect, onHover, arrival, focus, inspecting, editing, onView, onLeave, covered, visit, onUnavailable }: {
   machines: FloorMachine[];
   layout?: CampusLayout;
+  /** The real neighbourhood, null for the drawn one, undefined while it is still being read. */
+  site: FloorSite | null | undefined;
   active: string | null;
   onInspect: (id: string) => void;
   onHover: (id: string | null) => void;
@@ -20,6 +24,9 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
   focus: FocusRequest | null;
   /** A machine is open: the camera stands in front of it. */
   inspecting: boolean;
+  /** "Edit floor" is open: it puts its own draft into this picture through the view it got from `onView`. */
+  editing: boolean;
+  onView: (view: CampusView) => void;
   onLeave: () => void;
   covered: { left: number; right: number };
   /** Changes each time the page is opened from the menu, which plays the opening. Null when a link leads to one machine. */
@@ -36,16 +43,18 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
   const lastSpots = useRef(new Map<string, Spot>());
   const playedVisit = useRef(keptCampus() ? keptCampus()!.playedVisit : visit);
   const [view, setView] = useState<CampusView | null>(null);
+  const [drawn, setDrawn] = useState(Boolean(keptCampus()?.drawn));
   const [roofOpen, setRoofOpen] = useState(true);
   const { visible, reduced } = useMotionVisibility(pictureRef);
   const dark = useThemeStore((state) => state.theme) === "dark";
 
   function placeSpots() {
+    // Read once: reading a size after each write makes the browser lay out the page again every time.
+    const width = canvasRef.current?.clientWidth ?? 0;
     for (const element of spotsRef.current?.querySelectorAll<HTMLElement>("[data-spot]") ?? []) {
       const spot = lastSpots.current.get(element.dataset.spot!);
       const isLabel = element.dataset.kind === "label";
       // A label for something behind a panel would only show as a stray edge.
-      const width = canvasRef.current?.clientWidth ?? 0;
       element.hidden = !spot || (isLabel && (spot.labelLeft < covered.left || spot.labelLeft > width - covered.right));
       if (!spot || element.hidden) continue;
       if (isLabel) {
@@ -64,12 +73,14 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
       onSpots: (spots: Map<string, Spot>) => { lastSpots.current = spots; placeLatest.current(); },
       onHover: (id: string | null) => latest.current.onHover(id),
       onPick: (id: string) => latest.current.onInspect(id),
+      onReady: () => setDrawn(true),
     };
     const kept = keptCampus();
     const canvas = kept?.canvas ?? document.createElement("canvas");
     canvas.className = "campus-canvas floor-model";
     canvas.tabIndex = 0;
     canvas.setAttribute("role", "img");
+    canvas.setAttribute("data-live-canvas", "");
     canvasRef.current = canvas;
     pictureRef.current!.append(canvas);
     if (kept) {
@@ -91,24 +102,26 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
     const canvas = canvasRef.current!;
     canvas.setAttribute("aria-label", t("Interactive 3D factory floor"));
     canvas.setAttribute("aria-describedby", help);
-    canvas.toggleAttribute("data-ready", Boolean(view));
-  }, [t, help, view]);
+    canvas.toggleAttribute("data-ready", drawn);
+  }, [t, help, drawn]);
   useEffect(() => view?.setDark(dark), [view, dark]);
   useEffect(() => view?.setMotion(visible, reduced), [view, visible, reduced]);
   useEffect(() => view?.setCovered(covered.left, covered.right), [view, covered.left, covered.right]);
-  useEffect(() => view?.setFloor(machines, layout), [view, machines, layout]);
+  useEffect(() => { if (site !== undefined && !editing) view?.setFloor(machines, layout, site); }, [view, machines, layout, site, editing]);
+  useEffect(() => { if (view) onView(view); }, [view, onView]);
+  useEffect(() => { if (editing) setRoofOpen(true); }, [editing]);
   useEffect(() => view?.setRoof(roofOpen), [view, roofOpen]);
   useEffect(() => {
-    if (!view || visit === playedVisit.current) return;
+    if (!view || editing || visit === playedVisit.current) return;
     playedVisit.current = visit;
     if (visit === null) return;
     keptCampus()!.playedVisit = visit;
     setRoofOpen(true);
     view.playOpening();
-  }, [view, visit]);
+  }, [view, visit, editing]);
   useEffect(() => { if (arrival) view?.deliverTo(arrival.x / 100 + 0.56); }, [view, arrival]);
   useEffect(() => {
-    if (!focus || !view) return;
+    if (!focus || !view || editing) return;
     setRoofOpen(true);
     view.standBefore(focus.id);
   }, [view, focus]);
@@ -116,9 +129,10 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
   useEffect(placeSpots); // labels that just appeared
 
   return <>
-    <span className="sr-only" id={help}>{t("Drag to orbit. Hold right click and drag to pan. Scroll or pinch to zoom. On the keyboard, use the arrows, plus, minus, and Home.")}</span>
+    <span className="sr-only" id={help}>{editing ? t("Click a palette item then a cell, or drag it onto the floor. Drag items to move. Arrows move the grid cursor; Enter places or moves the selected item. R rotates, Delete removes. Right-drag pans; scroll zooms.") : t("Drag to orbit. Hold right click and drag to pan. Scroll or pinch to zoom. On the keyboard, use the arrows, plus, minus, and Home.")}</span>
     <div ref={pictureRef} className="campus-picture" />
-    <div ref={spotsRef} className="campus-spots">
+    <SceneSkeleton done={drawn} />
+    {!editing && <div ref={spotsRef} className="campus-spots">
       {machines.map((machine) => {
         const plc = machine.telemetry?.source === "plc" && machine.telemetry.state !== "none" ? machine.telemetry.state : null;
         const pointedAt = active === machine.id;
@@ -140,13 +154,14 @@ export function FactoryCampus({ machines, layout, active, onInspect, onHover, ar
           ) : null}
         </div>;
       })}
-    </div>
+    </div>}
+    {site && <MapCredit />}
     <div className="campus-controls" role="group" aria-label={t("Camera controls")}>
       <button type="button" className="button" aria-label={t("Zoom in")} onClick={() => view?.zoom(1.25)}>+</button>
       <button type="button" className="button" aria-label={t("Zoom out")} onClick={() => view?.zoom(1 / 1.25)}>−</button>
       <button type="button" className="button" onClick={() => view?.turn(45)}>{t("Turn")}</button>
       <button type="button" className="button" onClick={() => (inspecting ? onLeave() : view?.reset())}>{t("Whole factory")}</button>
-      {!inspecting && <button type="button" className="button" onClick={() => setRoofOpen(!roofOpen)}>{roofOpen ? t("Close roof") : t("Open roof")}</button>}
+      {!inspecting && !editing && <button type="button" className="button" onClick={() => setRoofOpen(!roofOpen)}>{roofOpen ? t("Close roof") : t("Open roof")}</button>}
     </div>
   </>;
 }

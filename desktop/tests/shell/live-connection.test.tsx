@@ -2,7 +2,7 @@ import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { disconnectLiveEvents, queryClient, useLiveEvents } from "../../src/api/client";
+import { apiFetch, disconnectLiveEvents, queryClient, useLiveEvents } from "../../src/api/client";
 import { useAuthStore } from "../../src/shell/auth-store";
 import ConnectionStatus from "../../src/global/connection-status";
 import { TooltipLayer } from "../../src/components/TooltipLayer";
@@ -319,4 +319,43 @@ it("keeps heartbeat filtering and event delivery unchanged", () => {
     current.onmessage!({ data: JSON.stringify({ type: "machine_status_changed", data: {}, at: "now" }) } as MessageEvent);
   });
   expect(onEvent).toHaveBeenCalledOnce();
+});
+
+it("opens a new connection when the old one falls silent, as after sleep", async () => {
+  render(<><Listener /><ConnectionStatus /></>);
+  const first = FakeWebSocket.instances[0];
+  act(() => first.open());
+  await act(async () => { await vi.advanceTimersByTimeAsync(40_000); });
+  act(() => first.onmessage!({ data: JSON.stringify({ type: "heartbeat" }) } as MessageEvent));
+  await act(async () => { await vi.advanceTimersByTimeAsync(40_000); });
+  expect(FakeWebSocket.instances).toHaveLength(1);
+  await act(async () => { await vi.advanceTimersByTimeAsync(12_000); });
+  expect(first.readyState).toBe(2);
+  expect(FakeWebSocket.instances).toHaveLength(2);
+});
+
+it("forgets loaded data when the person changes", () => {
+  const person = (id: string) => ({ id, name: id, email: `${id}@x.co`, role: "manager" as const, backup_approver_id: null, is_active: true });
+  useAuthStore.setState({ token: "a", user: person("first") });
+  queryClient.setQueryData(["mailbox", "threads", ""], ["private"]);
+  useAuthStore.getState().logout();
+  expect(queryClient.getQueryData(["mailbox", "threads", ""])).toBeUndefined();
+});
+
+it("explains a failed request in a plain sentence", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+  await expect(apiFetch("/orders")).rejects.toThrow("Cannot reach the server. Check that it is running.");
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("<h1>502</h1>", { status: 502, statusText: "Bad Gateway" })));
+  await expect(apiFetch("/orders")).rejects.toThrow("The server had a problem. Try again in a moment.");
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ detail: [{ msg: "too long" }] }, { status: 422 })));
+  await expect(apiFetch("/orders")).rejects.toThrow("Some of the values are missing, too long or not allowed.");
+});
+
+it("remembers that the server ended the session, but not after a normal log out", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ detail: "Not authenticated" }, { status: 401 })));
+  await expect(apiFetch("/orders")).rejects.toThrow();
+  expect(useAuthStore.getState()).toMatchObject({ token: null, sessionEnded: true });
+  useAuthStore.setState({ token: "again", sessionEnded: false });
+  useAuthStore.getState().logout();
+  expect(useAuthStore.getState().sessionEnded).toBe(false);
 });

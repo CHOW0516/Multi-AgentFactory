@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent }
 import { Link } from "react-router-dom";
 import { apiFetch } from "../../api/client";
 import { useChatPanel } from "../../components/chat-store";
-import { formatDate, formatDateTime } from "../../components/format";
+import { formatDate, formatDateTime, formatNumber, timeSince } from "../../components/format";
 import { useLocale, useText } from "../../i18n/locale";
 import { ProposalConflicts } from "../../pages/approvals/ProposalConflicts";
 import { oneTapKinds, proposalLabels, proposalStatusLabel, type ActionProposal } from "../../pages/approvals/proposal-types";
@@ -28,6 +28,10 @@ import {
   type POChatUpdate,
 } from "./threads";
 import { useOpenPage } from "./open-page";
+
+const MAX_MESSAGE = 8000;
+const COUNT_FROM = 7500;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function PurchaseOrderUpdate({ entry, onNavigate, compact }: {
   entry: ChatEntry; onNavigate?: () => void; compact?: boolean;
@@ -76,9 +80,11 @@ export function ProposalCard({ proposal, onNavigate }: { proposal: ActionProposa
       ? <OneTapActions proposalId={proposal.id} applyLabel={proposal.kind === "send_reply" ? "Send by Gmail" : "Apply"} />
       : <Link className="button button-small" to={`/approvals?proposal=${proposal.id}`} onClick={onNavigate}>{t("Review proposal")}</Link>}>
     {proposal.source === "proactive" && <span className="badge">{t("Proactive")}</span>}
+    {proposal.status === "pending" && Date.now() - Date.parse(proposal.created_at) > DAY_MS &&
+      <p className="small muted">{t("Prepared {time} ago", { time: timeSince(proposal.created_at) })}</p>}
     <ProposalConflicts proposal={proposal} />
-    {(proposal.kind === "add_part" || proposal.kind === "reuse_design" || proposal.kind === "calibrate_routing" || proposal.kind === "send_reply"
-      || proposal.kind === "replan" || proposal.kind === "machine_status") && proposal.status === "pending" && (
+    {/* Whatever can be applied from here (Apply, or Approve all on a bundle) shows what it really does: Ping's text may be wrong. */}
+    {proposal.status === "pending" && (oneTapKinds.includes(proposal.kind) || proposal.bundle_id) && (
       <ProposalChanges proposal={proposal} />
     )}
     {proposal.kind === "reuse_design" && proposal.status === "applied" &&
@@ -146,9 +152,9 @@ export function LiveReply({ live, onNavigate, quick }: {
   </>;
 }
 
-export function ConversationEntry({ entry, live, onNavigate, quick, compactUpdates, part }: {
+export function ConversationEntry({ entry, live, onNavigate, quick, compactUpdates, part, onRetry, retryDisabled }: {
   entry: ChatEntry; live?: LiveTurnProgress; onNavigate?: () => void; quick?: boolean; compactUpdates?: boolean;
-  part?: "question" | "reply";
+  part?: "question" | "reply"; onRetry?: () => void; retryDisabled?: boolean;
 }) {
   const t = useText();
   const userId = useAuthStore((state) => state.user?.id);
@@ -182,6 +188,8 @@ export function ConversationEntry({ entry, live, onNavigate, quick, compactUpdat
       )}
     </article>}
     {part !== "question" && entry.status === "failed" && <NoticeCard category="Issue" title={t("Ping could not answer. Try again.")} />}
+    {part !== "question" && onRetry && <p><button type="button" className="button button-small" disabled={retryDisabled}
+      onClick={onRetry}>{t("Try again")}</button></p>}
     {part !== "question" && proposals.length > 0 && <div data-testid={quick ? "quick-chat-proposals" : undefined}>
       <ProposalBundle proposals={proposals} bundleId={entry.details?.bundle_id} onNavigate={onNavigate} />
     </div>}
@@ -264,6 +272,7 @@ export function ChatPanel({ threadId, onNavigate, standalone = false, compactUpd
   const composing = useRef(false);
   const attempt = useRef<{ request_id: string; message: string } | null>(null);
   const submittedPrompt = useRef<string | null>(null);
+  const retried = useRef<{ entry: string; request_id: string } | null>(null);
   const sendKey = ["chat", account, "send", threadId];
   const isSending = useIsMutating({ mutationKey: sendKey }) > 0;
   const pendingPrompt = useChatPanel((state) => standalone ? null : state.pendingPrompt);
@@ -294,6 +303,10 @@ export function ChatPanel({ threadId, onNavigate, standalone = false, compactUpd
   const newestPosition = Math.max(0, ...entries.map((entry) => entry.reply_position ?? entry.position));
   const hasQueued = entries.some((entry) => entry.status === "queued" || entry.status === "running");
   const isWorking = isSending || hasQueued;
+  const lastTurn = entries.filter((entry) => entry.kind === "turn").at(-1);
+  const userId = useAuthStore((state) => state.user?.id);
+  const canRetry = !readOnly && lastTurn?.author_id === userId
+    && (lastTurn?.details?.stop === "unavailable" || lastTurn?.details?.stop === "error");
   const hasError = send.isError || messages.isError;
   const targetFound = Boolean(targetMessage && timeline.some((item) => item.key === targetMessage));
   const jump = targetMessage ? `${targetNavigation}:${targetMessage}` : undefined;
@@ -369,6 +382,13 @@ export function ChatPanel({ threadId, onNavigate, standalone = false, compactUpd
     if (prompt) sendMessage({ message: prompt, request_id: crypto.randomUUID() });
   }, [isSending, pendingPrompt, sendMessage]);
 
+  /** One request ID for each failed answer, so a double click asks only once. */
+  function retry(entry: ChatEntry) {
+    if (!entry.content || isWorking) return;
+    if (retried.current?.entry !== entry.id) retried.current = { entry: entry.id, request_id: crypto.randomUUID() };
+    send.mutate({ message: entry.content, request_id: retried.current.request_id });
+  }
+
   function submit(event?: FormEvent) {
     event?.preventDefault();
     if (!input.trim() || isSending || composing.current) return;
@@ -402,7 +422,8 @@ export function ChatPanel({ threadId, onNavigate, standalone = false, compactUpd
         const message = "notice" in item ? <OrderNotice key={item.key} notice={item.notice} orderId={orderId} onNavigate={onNavigate} />
           : "update" in item ? <WorkflowUpdate key={item.key} update={item.update} orderId={orderId} onNavigate={onNavigate} />
           : <ConversationEntry key={item.key} entry={item.entry} part={item.part} live={liveProgress[item.entry.id]}
-              compactUpdates={compactUpdates} onNavigate={onNavigate} quick={Boolean(quick)} />;
+              compactUpdates={compactUpdates} onNavigate={onNavigate} quick={Boolean(quick)}
+              onRetry={canRetry && item.entry.id === lastTurn?.id ? () => retry(item.entry) : undefined} retryDisabled={isWorking} />;
         return item.key === targetMessage
           ? <div key={item.key} className="agent-chat-linked-message" ref={linkedMessage}>{message}</div>
           : message;
@@ -411,7 +432,7 @@ export function ChatPanel({ threadId, onNavigate, standalone = false, compactUpd
     </div>
     {!readOnly && <form className="chat-input" onSubmit={submit}>
       {send.isError && <p role="alert" className="error-text">{t("Could not send the message. Try again.")}</p>}
-      <textarea ref={composer} aria-label={t("Message")} rows={2} value={input} maxLength={8000} autoFocus={Boolean(quick)}
+      <textarea ref={composer} aria-label={t("Message")} rows={2} value={input} maxLength={MAX_MESSAGE} autoFocus={Boolean(quick)}
         placeholder={t("Ask Ping anything…")} onChange={(event) => {
           setInput(event.target.value);
           quick?.onDraftChange(Boolean(event.target.value.trim()));
@@ -424,6 +445,9 @@ export function ChatPanel({ threadId, onNavigate, standalone = false, compactUpd
           }
         }} />
       <button type="submit" className="button button-primary" disabled={!input.trim() || isSending || messages.isError}>{t("Send")}</button>
+      {input.length >= COUNT_FROM && <p className="small muted chat-count">{t("{count} of {max} characters", {
+        count: formatNumber(input.length, 0), max: formatNumber(MAX_MESSAGE, 0),
+      })}</p>}
     </form>}
   </div>;
 }

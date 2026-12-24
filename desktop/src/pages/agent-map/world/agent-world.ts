@@ -1,5 +1,6 @@
-// The Agent map in 3D. The orchestrator is the engine in the middle: it breathes slowly, its light runs along the pipes and every agent
+// The Agent map in 3D. The orchestrator stands on the engine in the middle: it breathes slowly, its light runs along the pipes and every agent
 // rises with it. An agent at work breathes deeply, a resting one only a little, and one that failed stands still in red.
+// On each platform a robot does the job of its agent, see agent-models.ts.
 import {
   CanvasTexture, CatmullRomCurve3, Color, CylinderGeometry, DirectionalLight, Fog, Group, HemisphereLight, Mesh, MeshBasicMaterial, NeutralToneMapping,
   OctahedronGeometry, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Raycaster, Scene, ShadowMaterial, SphereGeometry, TorusGeometry,
@@ -10,19 +11,19 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { MapNode, Station } from "../../../figures/agent-geometry";
 import { block, discard, glass, glow, paint, rod } from "../../../solid/shapes";
-import { slab } from "../../factory-floor/campus/parts";
-import type { ScheduledParcel } from "../model";
-import { agentModel } from "./agent-models";
+import { joined, slab } from "../../factory-floor/campus/parts";
+import type { AgentState, ScheduledParcel } from "../model";
+import { agentModel, deskLamps, type AgentModel } from "./agent-models";
 import { floorWaves } from "./floor-waves";
+import { drawCrew } from "./robots";
 
-export type AgentState = "resting" | "working" | "failed";
 export interface AgentWorld {
   setStates: (states: Map<MapNode, AgentState>) => void;
   setActive: (node: MapNode | null) => void;
   setDark: (dark: boolean) => void;
   setMotion: (shown: boolean, reduced: boolean) => void;
-  /** Pixels on the right that are covered by a panel. */
-  setCovered: (right: number) => void;
+  /** Pixels on the right, and on the left, that are covered by a panel; the agents are centred between them. */
+  setCovered: (right: number, left?: number) => void;
   lookAt: (node: MapNode) => void;
   showAll: () => void;
   zoom: (ratio: number) => void;
@@ -32,13 +33,13 @@ export interface AgentWorld {
 }
 
 export const places: Record<MapNode, [x: number, z: number]> = {
-  orchestrator: [0, 0.2], order: [-5.3, -2.5], material: [-5.5, 2.9], planning: [4.6, -3.3], line_simulator: [8, -3.3],
-  plc: [4.4, 0.6], monitoring: [8.2, 0.6], maintenance: [6.3, 4],
+  orchestrator: [0, 0.2], order: [-5.3, -3.3], material: [-5.5, 3], planning: [4.6, -4.5], line_simulator: [8, -4.5],
+  plc: [4.4, 0.3], monitoring: [8.2, 0.3], maintenance: [6.3, 4.9],
 };
 /** The way of the messages, from the orchestrator to each agent. */
 export const routes: Record<Station, [x: number, z: number][]> = {
-  order: [[-1, -0.3], [-2.8, -1.7]], material: [[-1, 0.8], [-2.9, 2.3]], planning: [[1, -0.5], [2.6, -2.3]],
-  plc: [[1.2, 0.3], [2.7, 0.5]], monitoring: [[1.1, -0.1], [3.6, -1.2], [6.4, -0.9]], maintenance: [[0.8, 1], [2.1, 3.1], [4.1, 4]],
+  order: [[-1, -0.4], [-2.8, -2.3]], material: [[-1, 0.8], [-2.9, 2.4]], planning: [[1, -0.6], [2.6, -3.2]],
+  plc: [[1.2, 0.3], [2.7, 0.3]], monitoring: [[1.1, -0.2], [3.4, -1.75], [6.4, -1.6]], maintenance: [[0.8, 1], [2.1, 3.6], [4.1, 4.9]],
 };
 const messageColors: Record<ScheduledParcel["kind"], string> = { task: "#2f62e6", result: "#16a34a", event: "#d98a16", failed: "#e5383b" };
 const stateColors: Record<AgentState, string> = { resting: "#8db4f7", working: "#2f6bff", failed: "#ef3b3b" };
@@ -47,14 +48,18 @@ export const depthOfBreath: Record<AgentState, number> = { resting: 0.32, workin
 const BREATH_SECONDS = 4.6;
 const REACH_SECONDS = 0.7; // from the engine to the agents
 const PIPE_HEIGHT = 0.16;
-const HOME = { x: 1.1, z: 0.35, up: 44, around: 5, halfWidth: 8.9, halfHeight: 4.9 };
-const PANELS = { top: 150, bottom: 56 }; // px kept free for the numbers above and the bar below
+const HOME = { x: 1.1, z: 0.05, up: 44, around: 5, halfWidth: 8.9, halfHeight: 5.6 };
+const PANELS = { top: 70, bottom: 56 }; // px kept free for the key above and the bar below
 const LENS = 26;
 const NEAR_DISTANCE = 13;
 const FRAME = 31; // ms between pictures
 const SLOW_FRAME = 90;
 const SLOW_PICTURES = 20; // in a row
+const THEME_SECONDS = 0.7;
 const PARCELS = 48;
+const PLATFORM = 1.26; // radius
+/** Where the label hangs, high enough to show what stands at the back. */
+const tops: Partial<Record<MapNode, number>> = { planning: 2.45, monitoring: 2.4, plc: 2.25, material: 2.1, line_simulator: 1.6, maintenance: 2.1 };
 const breathAt = (seconds: number) => (1 - Math.cos((seconds * Math.PI * 2) / BREATH_SECONDS)) / 2;
 
 export function createAgentWorld(canvas: HTMLCanvasElement, names: Station[], handlers: {
@@ -64,8 +69,11 @@ export function createAgentWorld(canvas: HTMLCanvasElement, names: Station[], ha
   onPickPipe: (name: Station) => void;
   /** The messages on their way, and the time on their clock. */
   parcelsAfter: (milliseconds: number) => { parcels: ScheduledParcel[]; time: number };
+  /** The first picture has been drawn. */
+  onReady?: () => void;
 }): AgentWorld {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
+  renderer.debug.checkShaderErrors = false; // checking waits for each shader in turn
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.toneMapping = NeutralToneMapping;
   renderer.shadowMap.enabled = true;
@@ -104,16 +112,18 @@ export function createAgentWorld(canvas: HTMLCanvasElement, names: Station[], ha
   const nodes: MapNode[] = ["orchestrator", "line_simulator", ...names];
 
   // An agent and its helpers share one plate on the floor
-  slab(world, [3.2, -4.7, 0.005], [6.2, 2.8, 0.07], 0.6, pad, 0.02);
-  slab(world, [3, -0.8, 0.005], [6.6, 6.2, 0.07], 0.6, pad, 0.02);
+  slab(world, [3.1, -6.05, 0.005], [6.4, 3.1, 0.07], 0.6, pad, 0.02);
+  slab(world, [2.9, -1.2, 0.005], [6.8, 7.6, 0.07], 0.6, pad, 0.02);
+  const dots = new Group();
   const owned: [MapNode, MapNode][] = [["planning", "line_simulator"], ["plc", "monitoring"], ["plc", "maintenance"]];
   for (const [parent, child] of owned) {
     const [from, to] = [places[parent], places[child]];
     const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
-    for (let at = 1.15; at < length - 1.05; at += 0.2) {
-      block(world, [0.09, 0.02, 0.09], [from[0] + ((to[0] - from[0]) * at) / length, 0.09, from[1] + ((to[1] - from[1]) * at) / length], steel, 0.008);
+    for (let at = PLATFORM + 0.12; at < length - PLATFORM - 0.04; at += 0.2) {
+      block(dots, [0.09, 0.02, 0.09], [from[0] + ((to[0] - from[0]) * at) / length, 0.09, from[1] + ((to[1] - from[1]) * at) / length], steel, 0.008);
     }
   }
+  world.add(joined(dots));
 
   const haloSheet = document.createElement("canvas");
   haloSheet.width = haloSheet.height = 256;
@@ -131,9 +141,9 @@ export function createAgentWorld(canvas: HTMLCanvasElement, names: Station[], ha
     return mesh;
   }
 
-  interface Standing { lift: Group; light: MeshStandardMaterial; halo: ReturnType<typeof halo>; state: AgentState; strength: number; color: Color; target: Mesh; top: number }
+  interface Standing { lift: Group; light: MeshStandardMaterial; halo: ReturnType<typeof halo>; state: AgentState; strength: number; color: Color; target: Mesh; top: number; model: AgentModel }
   const standing = new Map<MapNode, Standing>();
-  function stand(node: MapNode, radius: number, top: number): Group {
+  function stand(node: MapNode, radius: number, top: number): Standing { // the label hangs at `top`
     const [x, z] = places[node];
     rod(world, radius * 0.8, 0.1, [x, 0.06, z], dark, "y", 48);
     const lift = new Group();
@@ -146,38 +156,41 @@ export function createAgentWorld(canvas: HTMLCanvasElement, names: Station[], ha
     lift.add(rim);
     world.add(lift);
     // An unseen body around it catches the pointer
-    const target = new Mesh(new CylinderGeometry(radius, radius, top, 12), new MeshBasicMaterial({ visible: false }));
-    target.position.set(x, top / 2, z);
+    const target = new Mesh(new CylinderGeometry(radius, radius, top * 0.8, 12), new MeshBasicMaterial({ visible: false }));
+    target.position.set(x, top * 0.4, z);
     target.userData.node = node;
     world.add(target);
-    standing.set(node, { lift, light, halo: halo(x, z, radius * 4), state: "resting", strength: depthOfBreath.resting, color: new Color(stateColors.resting), target, top });
-    return lift;
+    const entry: Standing = {
+      lift, light, halo: halo(x, z, radius * 3.6), state: "resting", strength: depthOfBreath.resting, color: new Color(stateColors.resting), target, top, model: agentModel(node),
+    };
+    standing.set(node, entry);
+    return entry;
   }
 
-  // The engine: white rings around a core of light. Breathing in, the rings move apart and the light shows.
-  const engine = stand("orchestrator", 1.3, 2.75);
+  // The engine: white rings around a core of light. Breathing in, the rings move apart and the light shows. The orchestrator stands on top.
+  const conductor = stand("orchestrator", 1.3, 2.95);
   const coreLight = glow("#3d78ff", 1);
-  const core = new Mesh(new CylinderGeometry(0.76, 0.92, 1, 48), coreLight);
-  engine.add(core);
-  const rings = [1.02, 0.98, 0.94, 0.9, 0.86].map((radius) => {
+  const core = new Mesh(new CylinderGeometry(0.84, 0.94, 1, 48), coreLight);
+  conductor.lift.add(core);
+  const rings = [1.06, 1.02, 0.98].map((radius) => {
     const ring = new Group();
     rod(ring, radius, 0.19, [0, 0, 0], white, "y", 64);
-    engine.add(ring);
+    conductor.lift.add(ring);
     return ring;
   });
-  const cap = rings[rings.length - 1];
-  rod(cap, 0.6, 0.12, [0, 0.14, 0], steel, "y", 48);
-  const capLight = new Mesh(new CylinderGeometry(0.34, 0.34, 0.06, 40), coreLight);
-  capLight.position.y = 0.21;
-  cap.add(capLight);
+  conductor.model.object.position.y = 0.095;
+  rings[rings.length - 1].add(conductor.model.object);
 
   for (const node of nodes) {
     if (node === "orchestrator") continue;
-    const model = agentModel(node);
-    model.position.y = 0.16;
-    model.rotation.y = 0.12;
-    stand(node, 1.06, 1.9).add(model);
+    const { lift, model } = stand(node, PLATFORM, tops[node] ?? 1.95);
+    model.object.position.y = 0.16;
+    model.object.rotation.y = 0.06;
+    lift.add(model.object);
   }
+  const models = [...standing.values()].map((entry) => entry.model);
+  const crew = drawCrew(models.flatMap((model) => model.worker ?? []), models.flatMap((model) => model.lamps));
+  world.add(crew.object);
 
   const pipes = new Map<Station, { curve: CatmullRomCurve3; light: MeshStandardMaterial; target: Mesh }>();
   const pipeGlass = glass("#c4d8f7", 0.34);
@@ -210,7 +223,7 @@ export function createAgentWorld(canvas: HTMLCanvasElement, names: Station[], ha
   const controls = new OrbitControls(camera, canvas);
   Object.assign(controls, { enableDamping: true, dampingFactor: 0.12, minDistance: 8, maxDistance: 48, maxPolarAngle: 1.35, minPolarAngle: 0.25, zoomSpeed: 0.8 });
   let [width, height] = [1, 1];
-  let covered = 0;
+  let covered = { left: 0, right: 0 };
   let shift = 0;
   let atHome = true;
   let journey: { target: Vector3; position: Vector3 } | null = null;
@@ -228,9 +241,35 @@ export function createAgentWorld(canvas: HTMLCanvasElement, names: Station[], ha
   }
   function goHome(atOnce = false) {
     atHome = true;
-    const share = Math.max(0.4, (width - covered) / width);
+    const share = Math.max(0.4, (width - covered.left - covered.right) / width);
     const across = Math.tan((LENS * Math.PI) / 360) * (width / height) * share;
     travel(HOME.x, HOME.z, Math.max(HOME.halfWidth / across, HOME.halfHeight / (Math.tan((LENS * Math.PI) / 360) * Math.max(0.4, (height - PANELS.top - PANELS.bottom) / height))), HOME.around, HOME.up, atOnce);
+  }
+
+  // ---- light and dark ----
+  const looks = {
+    background: [new Color("#e9f0fa"), new Color("#131d30")], sky: [new Color("#fff"), new Color("#8fa9dc")], below: [new Color("#dbe5f4"), new Color("#1d2942")],
+    pad: [new Color("#d5e0f3"), new Color("#43557a")], crest: [new Color("#ffffff"), new Color("#4a78d6")], valley: [new Color("#a3c0f5"), new Color("#060b18")],
+  };
+  let darkGoal: number | null = null;
+  let darkness = 0;
+  /** `share`: 0 is light and 1 is dark. */
+  function applyTheme(share: number) {
+    const eased = share * share * (3 - 2 * share);
+    const blend = (target: Color, [light, night]: Color[]) => target.lerpColors(light, night, eased);
+    const between = (light: number, night: number) => light + (night - light) * eased;
+    const { crest, valley, depth } = waves.material.uniforms;
+    blend(background, looks.background);
+    scene.fog!.color.copy(background);
+    blend(sky.color, looks.sky);
+    blend(sky.groundColor, looks.below);
+    blend(pad.color, looks.pad);
+    blend(crest.value, looks.crest);
+    blend(valley.value, looks.valley);
+    scene.environmentIntensity = between(0.55, 0.22);
+    sky.intensity = between(1.15, 0.5);
+    sun.intensity = between(1.7, 0.55);
+    depth.value = between(0.6, 0.26);
   }
 
   // ---- motion ----
@@ -245,6 +284,7 @@ export function createAgentWorld(canvas: HTMLCanvasElement, names: Station[], ha
     const ease = 1 - Math.exp(-passed * 3);
     const own = standing.get("orchestrator")!;
     for (const [node, entry] of standing) {
+      entry.model.move(passed, entry.state, active === node, reduced);
       entry.strength += (depthOfBreath[entry.state] - entry.strength) * (reduced ? 1 : ease);
       entry.color.lerp(color.set(stateColors[entry.state]), reduced ? 1 : ease);
       const breath = reduced ? 0.5 : breathAt(seconds - (node === "orchestrator" ? 0 : REACH_SECONDS));
@@ -266,11 +306,17 @@ export function createAgentWorld(canvas: HTMLCanvasElement, names: Station[], ha
     }
     // The engine always turns over, and deeper when it has work itself
     const full = (reduced ? 0.5 : breathAt(seconds)) * (0.55 + own.strength * 0.45);
-    const gap = 0.2 + full * 0.25;
+    const gap = 0.2 + full * 0.14;
     rings.forEach((ring, index) => { ring.position.y = 0.3 + index * gap; });
     core.scale.y = gap * (rings.length - 1);
     core.position.y = 0.3 + core.scale.y / 2;
     coreLight.emissiveIntensity = 0.35 + full * 0.9;
+    deskLamps.forEach((name, index) => {
+      const agent = standing.get(name);
+      if (agent) conductor.model.lamps[index].color.copy(agent.color);
+    });
+    world.updateMatrixWorld();
+    crew.sync();
     const wave = waves.material.uniforms;
     if (!reduced) wave.breaths.value = seconds / BREATH_SECONDS;
     wave.strength.value = 0.6 + own.strength * 0.4;
@@ -303,7 +349,13 @@ export function createAgentWorld(canvas: HTMLCanvasElement, names: Station[], ha
     handlers.onSpots(spots);
   }
 
+  let [compiled, destroyed] = [false, false];
   function draw(passed: number) {
+    if (darkGoal !== null && darkness !== darkGoal) {
+      const step = reduced ? 1 : passed / THEME_SECONDS;
+      darkness = darkness < darkGoal ? Math.min(darkGoal, darkness + step) : Math.max(darkGoal, darkness - step);
+      applyTheme(darkness);
+    }
     breathe(passed);
     moveParcels(passed * 1000);
     if (journey) {
@@ -312,7 +364,7 @@ export function createAgentWorld(canvas: HTMLCanvasElement, names: Station[], ha
       camera.position.lerp(journey.position, ease);
       if (camera.position.distanceTo(journey.position) < 0.02) journey = null;
     }
-    shift += (covered / 2 - shift) * (reduced ? 1 : 1 - Math.exp(-passed * 5));
+    shift += ((covered.right - covered.left) / 2 - shift) * (reduced ? 1 : 1 - Math.exp(-passed * 5));
     controls.update();
     camera.setViewOffset(width, height, shift, (PANELS.bottom - PANELS.top) / 2, width, height);
     camera.updateMatrixWorld();
@@ -333,10 +385,11 @@ export function createAgentWorld(canvas: HTMLCanvasElement, names: Station[], ha
     }
     draw(Math.min(0.1, since / 1000));
     // With reduced motion a picture is drawn only when something changes.
-    if (!reduced || journey) frame = requestAnimationFrame(step);
+    // Moving the camera may have asked for one already, and a second one would run on for ever
+    if (!reduced || journey || darkness !== (darkGoal ?? darkness)) wake();
   }
   function wake() {
-    if (frame || !shown) return;
+    if (frame || !shown || !compiled || destroyed) return;
     frame = requestAnimationFrame(step);
   }
 
@@ -408,10 +461,20 @@ export function createAgentWorld(canvas: HTMLCanvasElement, names: Station[], ha
     camera.aspect = width / height;
     if (atHome) goHome(firstSize);
     firstSize = false;
-    draw(0);
+    if (compiled) draw(0);
     wake();
   });
   resize.observe(canvas);
+
+  // The graphics card prepares all shaders side by side before the first picture, while the page stays free
+  breathe(0);
+  renderer.compileAsync(scene, camera).catch(() => undefined).then(() => {
+    if (destroyed) return;
+    compiled = true;
+    draw(0);
+    wake();
+    handlers.onReady?.();
+  });
 
   return {
     setStates(states) {
@@ -420,21 +483,13 @@ export function createAgentWorld(canvas: HTMLCanvasElement, names: Station[], ha
     },
     setActive(node) { active = node; wake(); },
     setDark(isDark) {
-      background.set(isDark ? "#131d30" : "#e9f0fa");
-      scene.fog!.color.copy(background);
-      scene.environmentIntensity = isDark ? 0.22 : 0.55;
-      sky.color.set(isDark ? "#8fa9dc" : "#fff");
-      sky.groundColor.set(isDark ? "#1d2942" : "#dbe5f4");
-      sky.intensity = isDark ? 0.5 : 1.15;
-      sun.intensity = isDark ? 0.55 : 1.7;
-      pad.color.set(isDark ? "#43557a" : "#d5e0f3");
-      waves.material.uniforms.crest.value.set(isDark ? "#4a78d6" : "#ffffff");
-      waves.material.uniforms.valley.value.set(isDark ? "#060b18" : "#a3c0f5");
-      waves.material.uniforms.depth.value = isDark ? 0.26 : 0.6;
+      const first = darkGoal === null;
+      darkGoal = isDark ? 1 : 0;
+      if (first || reduced) applyTheme(darkness = darkGoal);
       wake();
     },
     setMotion(nextShown, nextReduced) { [shown, reduced] = [nextShown, nextReduced]; wake(); },
-    setCovered(right) { covered = right; if (atHome && !firstSize) goHome(); wake(); },
+    setCovered(right, left = 0) { covered = { left, right }; if (atHome && !firstSize) goHome(); wake(); },
     lookAt(node) {
       atHome = false;
       travel(...places[node], NEAR_DISTANCE, HOME.around, 30);
@@ -444,10 +499,12 @@ export function createAgentWorld(canvas: HTMLCanvasElement, names: Station[], ha
     turn: turnBy,
     redraw: wake,
     destroy() {
+      destroyed = true;
       cancelAnimationFrame(frame);
       listening.abort();
       resize.disconnect();
       controls.dispose();
+      crew.dispose();
       discard(world);
       Object.values(shapes).forEach((shape) => shape.dispose());
       Object.values(messagePaints).forEach((material) => material.dispose());

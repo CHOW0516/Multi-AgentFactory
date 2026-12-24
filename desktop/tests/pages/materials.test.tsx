@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { registerMock } from "../../src/api/client";
 import { materials } from "../../src/components/mock-data";
 import { MaterialsPage } from "../../src/pages/materials/MaterialsPage";
 import { signedQuantity, validateMovement, type MovementDraft } from "../../src/pages/materials/movement-rules";
@@ -10,7 +11,7 @@ import { logInAs, renderPage } from "./helpers";
 vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-api")).mockedClient(importOriginal));
 
 const draft = (change: Partial<MovementDraft>): MovementDraft => ({
-  materialCode: materials[0].code, movementType: "issue", quantity: "10", adjustDirection: "add", reference: "", reason: "", ...change,
+  materialCode: materials[0].code, movementType: "issue", quantity: "10", adjustDirection: "add", reference: "", reason: "", orderId: "", ...change,
 });
 
 describe("stock movement rules", () => {
@@ -44,7 +45,7 @@ describe("movement form", () => {
     renderPage(<MovementForm materials={materials} />);
     await userEvent.click(screen.getByRole("button", { name: "Save movement" }));
     expect(screen.getByText("Scan or type a material code.")).toBeInTheDocument();
-    expect(screen.getByText("Enter a number.")).toBeInTheDocument();
+    expect(screen.getByText("Enter a plain number, like 1500 or 2.5.")).toBeInTheDocument();
   });
 
   it("Enter in the code field (scanner) moves to quantity", async () => {
@@ -53,6 +54,34 @@ describe("movement form", () => {
     await userEvent.type(screen.getByLabelText("Material code"), `${materials[0].code}{Enter}`);
     expect(screen.getByLabelText(/Quantity/)).toHaveFocus();
   });
+});
+
+it("shows what an order still has out before a return, and refuses more", async () => {
+  logInAs("store");
+  const row = (order_id: string | null, movement_type: string, quantity: string, reference: string | null) => ({
+    id: `${order_id}${quantity}`, material_id: materials[0].id, order_id, movement_type, quantity, reference, reason: null, user_id: null, created_at: "2026-01-01T00:00:00Z",
+  });
+  registerMock("GET", "/stock-movements", () => [
+    row("one", "return", "2.1", null), row("one", "issue", "-20.3", "SO-1"), row("one", "receive", "50", "GRN"),
+    row("two", "issue", "-5", "SO-2"), row("two", "return", "5", null), row(null, "issue", "-9", "x"),
+  ]);
+  const saved = vi.fn();
+  registerMock("POST", "/stock-movements", ({ body }) => { saved(body); return {}; });
+  renderPage(<MovementForm materials={materials} />);
+  await userEvent.type(screen.getByLabelText("Material code"), materials[0].code);
+  await userEvent.selectOptions(screen.getByLabelText("Type"), "return");
+  const order = await screen.findByLabelText("Which order brings it back?");
+  expect(screen.queryByRole("option", { name: "SO-2" })).not.toBeInTheDocument();
+  await userEvent.selectOptions(order, "one");
+  expect(screen.getByText(`This order took out 18.2 ${materials[0].unit}.`)).toBeInTheDocument();
+  await userEvent.type(screen.getByLabelText(/Quantity/), "19");
+  expect(screen.getByRole("alert")).toHaveTextContent("more than the order took out: 18.2");
+  await userEvent.click(screen.getByRole("button", { name: "Save movement" }));
+  expect(saved).not.toHaveBeenCalled();
+  await userEvent.clear(screen.getByLabelText(/Quantity/));
+  await userEvent.type(screen.getByLabelText(/Quantity/), "18.2");
+  await userEvent.click(screen.getByRole("button", { name: "Save movement" }));
+  await waitFor(() => expect(saved).toHaveBeenCalledWith(expect.objectContaining({ order_id: "one", quantity: 18.2 })));
 });
 
 it("selects a cycle count material by part of its name", async () => {

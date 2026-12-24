@@ -1,21 +1,26 @@
 // The site around the hall: roads, neighbours, trees, solar panels and wind turbines. It is scenery and shows no data.
-import { CircleGeometry, Group, IcosahedronGeometry, LatheGeometry, Mesh, PlaneGeometry, Vector2, type Material } from "three";
+import { CircleGeometry, Group, IcosahedronGeometry, LatheGeometry, Mesh, PlaneGeometry, Vector2, type Material, type Object3D } from "three";
+import type { FloorSite } from "../../../api/types";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { rod } from "../../../solid/shapes";
 import type { HallSize } from "./hall";
 import { block, joined, slab, type Paints } from "./parts";
+import { buildRealSite } from "./real-site";
 import type { Season } from "./season";
+import type { Roads } from "./settled";
 
 export interface Surroundings {
   object: Group;
   /** Turbine heads, turned around z to make them spin. */
   rotors: Group[];
-  /** Middle of the road along the front, where the truck drives. */
-  frontRoad: number;
-  sideRoad: number;
+  /** The drawn roads past the front and the side, or the real ones. */
+  roads: Roads;
+  /** Put the delivery truck where it is after so many seconds. */
+  drive: (truck: Object3D, seconds: number) => void;
 }
 
-export function buildSurroundings(hall: HallSize, paints: Paints, season: Season): Surroundings {
+export function buildSurroundings(hall: HallSize, paints: Paints, season: Season, real: FloorSite | null): Surroundings {
+  if (real) return buildRealSite(hall, paints, season, real);
   // Drawn around a hall of 0..10 by 0..7 and pushed outwards when the real one is larger.
   const [west, east, north, south] = [Math.min(0, hall.left), Math.max(0, hall.right - 10), Math.min(0, hall.back), Math.max(0, hall.front - 7)];
   const across = (x: number) => (x > 10.5 ? x + east : x < -0.5 ? x + west : x);
@@ -166,7 +171,15 @@ export function buildSurroundings(hall: HallSize, paints: Paints, season: Season
   const heads = [turbine(across(13.6), along(9.9) + 0.2, 3.4), turbine(across(-7), along(9.95), 3.2), turbine(9.7, along(-10.5), 4.2)];
   const object = joined(site);
   object.add(ground, ...heads);
-  return { object, rotors, frontRoad, sideRoad };
+  return {
+    object, rotors, roads: { front: frontRoad, side: sideRoad },
+    drive: (truck, seconds) => {
+      truck.visible = true;
+      truck.rotation.y = 0;
+      truck.scale.setScalar(1);
+      truck.position.set(((seconds * 1.7 + 14) % 62) - 26, 0.03, frontRoad - 0.4);
+    },
+  };
 }
 
 export function roofUnits(parent: Group, x: number, z: number, bottom: number, paints: Paints) {

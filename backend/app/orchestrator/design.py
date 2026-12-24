@@ -54,10 +54,12 @@ class DesignPlan(BaseModel):
     drawing_revision: Specification = ""
     materials: list[DesignMaterial] = Field(default_factory=list, max_length=200)
     routes: list[DesignStep] = Field(default_factory=list, max_length=200)
+    version: int = 0  # goes up with every save
 
 
 class SaveDesign(DesignPlan):
     complete: bool = False
+    editor: UUID | None = None  # one open form; its own quick saves may overlap
 
 
 def approved_design(run):
@@ -334,13 +336,14 @@ async def catalog_inputs(session, lines):
 
 async def read_design(session, order, run):
     meta = run.attempts or {} if run else {}
+    version = (meta.get("design_saved") or {}).get("version", 0)
     if record := meta.get("approved_design") or meta.get("design_draft"):
-        return DesignPlan.model_validate(record)
+        return DesignPlan.model_validate(record).model_copy(update={"version": version})
     if not run or run.state != "DESIGNING":
         return None
     materials, routes = await catalog_inputs(session, await order_lines(session, order.id))
     steps = "\n".join(f"{row.part_number} · {row.step_number}. {row.machine_type}" for row in routes)
-    return DesignPlan(manufacturing_steps=steps, materials=materials, routes=routes)
+    return DesignPlan(manufacturing_steps=steps, materials=materials, routes=routes, version=version)
 
 
 DESIGN_NOTES = (
@@ -394,6 +397,11 @@ async def save_design(session, order, run, body, user):
     meta = run.attempts or {}
     if meta.get("reuse_candidates") or meta.get("reuse_selection"):
         raise HTTPException(409, "Finish the previous design review or choose to start a new DFM.")
+    last = meta.get("design_saved") or {"editor": None, "version": 0}
+    if body.editor and str(body.editor) != last["editor"] and body.version != last["version"]:
+        raise HTTPException(
+            409, "Someone else changed this design. Reload the page to see the newest version, then add your changes again."
+        )
     lines = await order_lines(session, order.id)
     parts = {line.part_id: line.part_number_text or "" for line in lines if line.part_id}
     submitted = {row.material_id: row for row in body.materials}
@@ -414,6 +422,8 @@ async def save_design(session, order, run, body, user):
         row.model_copy(update={"part_number": parts[row.part_id] or row.part_number})
         for row in sorted(record.routes, key=lambda step: (step.part_id, step.step_number))
     ]
+    record.version = last["version"] + 1
+    workflow.update(run, design_saved={"editor": str(body.editor) if body.editor else None, "version": record.version})
     if not body.complete:
         workflow.update(run, design_draft=record)
         return record

@@ -34,6 +34,7 @@ export function CommandPalette({
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
 
   const canOrders = useCan("orders.view");
   const canFloor = useCan("floor.view");
@@ -63,7 +64,9 @@ export function CommandPalette({
     if (open) {
       setQuery("");
       setActiveIndex(0);
+      const previousFocus = document.activeElement as HTMLElement | null;
       requestAnimationFrame(() => inputRef.current?.focus());
+      return () => previousFocus?.focus?.();
     }
   }, [open]);
 
@@ -82,13 +85,13 @@ export function CommandPalette({
       const orders = ordersQuery.data?.items ?? [];
       let added = 0;
       for (const order of orders) {
-        const hay = `${order.order_number} ${order.po_number ?? ""} ${order.customer_name ?? ""}`.toLowerCase();
+        const hay = `${order.order_number} ${order.po_number ?? ""} ${order.customer_name ?? order.customer_hint ?? ""}`.toLowerCase();
         if (!q || hay.includes(q)) {
           out.push({
             id: `order:${order.id}`,
             group: t("Orders"),
             label: order.order_number,
-            sub: order.customer_name ?? order.po_number ?? undefined,
+            sub: order.customer_name ?? order.customer_hint ?? order.po_number ?? undefined,
             icon: "orders",
             to: `/orders/${order.id}`,
           });
@@ -176,7 +179,10 @@ export function CommandPalette({
         } else if (event.key === "ArrowUp") {
           event.preventDefault();
           setActiveIndex((prev) => (items.length ? (prev - 1 + items.length) % items.length : 0));
-        } else if (event.key === "Enter") {
+        } else if (event.key === "Tab") { // the results are reached with the arrow keys, so only these two take the focus
+          event.preventDefault();
+          (event.target === inputRef.current ? closeRef : inputRef).current?.focus();
+        } else if (event.key === "Enter" && event.target !== closeRef.current) {
           event.preventDefault();
           go(items[activeIndex]);
         }
@@ -193,7 +199,7 @@ export function CommandPalette({
             aria-label={t("Search workspace")}
             onChange={(event) => setQuery(event.target.value)}
           />
-          <button type="button" className="icon-button" aria-label={t("Close")} onClick={onClose}>
+          <button ref={closeRef} type="button" className="icon-button" aria-label={t("Close")} onClick={onClose}>
             <Icon name="close" size={15} />
           </button>
         </div>

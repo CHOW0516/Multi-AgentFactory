@@ -78,12 +78,12 @@ function ChatLink({ label, to }: { label: string; to: string }) {
   return <Link className="button button-small chat-link" to={to} onClick={onNavigate}>{label}</Link>;
 }
 
-const IN_APP_LINK = /^\[([^\]]+)\]\((\/(?!\/)[^)\s]*)\)$/;
+const IN_APP_LINK = /^\[([^\]]+)\]\((\/(?!\/)[^)\s\\]*)\)$/;
 
 /** **bold**, *italic*, `code` and in-app links. Anything else stays plain text. */
 function renderInline(text: string): ReactNode[] {
   const parts: ReactNode[] = [];
-  const pattern = /(\[[^\]]+\]\(\/(?!\/)[^)\s]*\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*)/g;
+  const pattern = /(\[[^\]]+\]\(\/(?!\/)[^)\s\\]*\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*)/g;
   let last = 0;
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(text)) !== null) {

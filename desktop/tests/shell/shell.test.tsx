@@ -91,8 +91,8 @@ describe("App", () => {
   });
 
   it("logs in through the fallback form", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(
-      JSON.stringify({ access_token: "token-1", token_type: "bearer", user: manager }),
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(
+      JSON.stringify(url.endsWith("/auth/login") ? { access_token: "token-1", token_type: "bearer", user: manager } : []),
       { status: 200, headers: { "content-type": "application/json" } },
     )));
     renderApp("/login");
@@ -167,4 +167,23 @@ describe("mock registry", () => {
     const { answerForTest } = await import("./mock-helper");
     await waitFor(async () => expect(await answerForTest("GET", "/test-orders/42")).toEqual({ id: "42" }));
   });
+});
+
+it("keeps the focus inside the quick search and closes it with its button", async () => {
+  useAuthStore.setState({ token: "t", user: manager, ready: true });
+  renderApp();
+  const opener = await screen.findByRole("button", { name: "Search orders, machines, materials" });
+  await userEvent.click(opener);
+  const search = screen.getByRole("searchbox", { name: "Search workspace" });
+  await waitFor(() => expect(search).toHaveFocus());
+  await userEvent.tab();
+  const close = screen.getByRole("button", { name: "Close" });
+  expect(close).toHaveFocus();
+  await userEvent.tab();
+  expect(search).toHaveFocus();
+  await userEvent.tab();
+  await userEvent.keyboard("{Enter}");
+  expect(screen.queryByRole("dialog", { name: "Quick jump" })).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Floor page" })).toBeInTheDocument();
+  expect(opener).toHaveFocus();
 });

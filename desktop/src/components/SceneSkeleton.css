@@ -1,0 +1,17 @@
+.scene-loading { position: relative; height: 100%; }
+/* The colours of the 3D scenes' own background, so the picture appears without a jump. */
+.scene-skeleton {
+  --scene: #dce3ec; --scene-tone: #7f90a8;
+  position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; pointer-events: none;
+  background: var(--scene); transition: opacity 420ms ease;
+}
+:root[data-theme="dark"] .scene-skeleton { --scene: #18233a; --scene-tone: #9db2da; }
+.scene-skeleton[data-done] { opacity: 0; }
+.scene-skeleton svg { width: min(62%, 760px); }
+.scene-skeleton-ground { fill: color-mix(in srgb, var(--scene-tone) 14%, var(--scene)); }
+.scene-skeleton-top { fill: color-mix(in srgb, var(--scene-tone) 26%, var(--scene)); }
+.scene-skeleton-side { fill: color-mix(in srgb, var(--scene-tone) 38%, var(--scene)); }
+.scene-skeleton-end { fill: color-mix(in srgb, var(--scene-tone) 48%, var(--scene)); }
+.scene-skeleton g { animation: scene-skeleton-wait 1.5s ease-in-out infinite; }
+@keyframes scene-skeleton-wait { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .scene-skeleton g { animation: none; } .scene-skeleton { transition: none; } }

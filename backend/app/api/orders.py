@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, func, or_, select, text
+from sqlalchemy import String, and_, case, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.material.service import material_status, start_after
@@ -22,7 +22,9 @@ from app.agents.order.extraction import (
     add_customer_for_review,
     explain_blocking,
     link_previous,
+    lock_new_customers,
     match_customer,
+    new_customer_email,
     reconcile,
 )
 from app.agents.order.intake import (
@@ -98,7 +100,24 @@ def risk_expression():
     )
 
 
-def summary(row: Order, customer_name: str | None, late: bool, stage=None) -> OrderSummary:
+def customer_hint(user: User):
+    """Who an order is from while no customer is matched: the name read from the PO, else the email's sender.
+    Text from outside that nobody has verified: for people to read, never for the AI or for matching."""
+    if not has(user, "orders.view"):
+        return literal(None, String)
+    printed = (
+        select(func.coalesce(ExtractedField.corrected_value, ExtractedField.value))
+        .where(ExtractedField.order_id == Order.id, ExtractedField.field_name == "customer_name")
+        .limit(1).correlate(Order).scalar_subquery()
+    )
+    sender = (
+        select(SourceDocument.email_from).where(SourceDocument.id == Order.source_document_id)
+        .correlate(Order).scalar_subquery()
+    )
+    return case((Order.customer_id.is_(None), func.coalesce(func.nullif(func.trim(printed), ""), sender)), else_=None)
+
+
+def summary(row: Order, customer_name: str | None, late: bool, stage=None, hint: str | None = None) -> OrderSummary:
     return OrderSummary(
         stage=stage or StageSummary(current_stage=None if row.status in OUTCOMES else STATE_STAGE.get(row.status),
                                    state="failed" if row.status == "FAILED" else "done" if row.status in OUTCOMES else "active",
@@ -107,6 +126,7 @@ def summary(row: Order, customer_name: str | None, late: bool, stage=None) -> Or
         order_number=row.order_number,
         customer_id=row.customer_id,
         customer_name=customer_name,
+        customer_hint=hint,
         po_number=row.po_number,
         status=row.status,
         due_date=row.due_date,
@@ -148,6 +168,7 @@ async def list_orders(
         term = search.strip()
         filters.append(or_(Order.order_number.icontains(term, autoescape=True),
                            Order.po_number.icontains(term, autoescape=True),
+                           customer_hint(user).icontains(term, autoescape=True),
                            Order.customer_id.in_(select(Customer.id).where(Customer.name.icontains(term, autoescape=True)))))
     if through_id is not None:
         # Later pages must not shift if intake has since inserted newer orders.
@@ -158,7 +179,7 @@ async def list_orders(
                            and_(Order.created_at == anchor.created_at, Order.id >= anchor.id)))
     total = await session.scalar(select(func.count()).select_from(Order).where(*filters))
     rows = await session.execute(
-        select(Order, Customer.name, risk)
+        select(Order, Customer.name, risk, customer_hint(user))
         .outerjoin(Customer, Customer.id == Order.customer_id)
         .where(*filters)
         .order_by(Order.created_at.desc(), Order.id)
@@ -167,9 +188,9 @@ async def list_orders(
     )
     rows = rows.all()
     # Summary cards never consume the per-user action list. Resolve actions on detail reads only.
-    progress = await order_progress(session, [order for order, _, _ in rows])
+    progress = await order_progress(session, [order for order, *_ in rows])
     return Page[OrderSummary](
-        items=[summary(order, name, late, summarize(progress[order.id])) for order, name, late in rows],
+        items=[summary(order, name, late, summarize(progress[order.id]), hint) for order, name, late, hint in rows],
         total=total,
         page=page,
         page_size=page_size,
@@ -179,9 +200,9 @@ async def list_orders(
 @router.post("/orders/upload", response_model=OrderSummary, status_code=201)
 async def upload_order(file: UploadFile, user: User = Depends(require("orders.review"))):
     try:
-        name = Path((file.filename or "").replace("\\", "/")).name
+        name = Path((file.filename or "").replace("\\", "/")).name[-300:]
         attachment = Attachment(name, await file.read(MAX_DOCUMENT_BYTES + 1))
-        if attachment.suffix not in DOCUMENT_TYPES or len(name) > 300:
+        if attachment.suffix not in DOCUMENT_TYPES:
             raise ValueError(f"Unsupported PO file type: {attachment.suffix[:20]}")
         # The same check as email attachments: a small .docx or .xlsx can unpack to gigabytes.
         if not await asyncio.to_thread(signature_ok, attachment):
@@ -202,14 +223,14 @@ async def order_detail(
 ):
     row = (
         await session.execute(
-            select(Order, Customer.name, risk_expression())
+            select(Order, Customer.name, risk_expression(), customer_hint(user))
             .outerjoin(Customer, Customer.id == Order.customer_id)
             .where(Order.id == order_id)
         )
     ).first()
     if row is None:
         raise HTTPException(404, "Order not found")
-    order, name, late = row
+    order, name, late, hint = row
     lines = list(
         await session.scalars(
             select(OrderLine)
@@ -221,7 +242,7 @@ async def order_detail(
     progress = (await order_progress(session, [order], user))[order.id]
     return OrderDetail(
         progress=progress,
-        **summary(order, name, late, summarize(progress)).model_dump(),
+        **summary(order, name, late, summarize(progress), hint).model_dump(),
         po_revision=order.po_revision,
         delivery_address=order.delivery_address,
         notes=order.notes if can_see_prices else None,
@@ -308,14 +329,13 @@ async def upload_drawing(
     user: User = Depends(require("master_data.manage", "approvals.decide")),
 ):
     try:
-        name = Path((file.filename or "").replace("\\", "/")).name
+        name = Path((file.filename or "").replace("\\", "/")).name[-300:]
         attachment = Attachment(name, await file.read(MAX_DOCUMENT_BYTES + 1))
     finally:
         await file.close()
     if (
         attachment.suffix not in {".pdf", ".png", ".jpg", ".jpeg"}
         or not 0 < len(attachment.content) <= MAX_DOCUMENT_BYTES
-        or len(name) > 300
         or not await asyncio.to_thread(signature_ok, attachment)
     ):
         raise HTTPException(422, "Upload a valid PDF, PNG, or JPEG drawing up to 20 MB.")
@@ -526,18 +546,19 @@ async def add_new_customer(
     user: User = Depends(require("orders.review")),
 ):
     """Add the customer a PO names, when it is not in the system yet. Confirm fields then finds it by name."""
-    await review_order(session, order_id)
+    order = await review_order(session, order_id)
     name = body.name.strip()
     if not name:
         raise HTTPException(422, "The customer name is empty")
     # Two people pressing the button at once must not add the customer twice.
-    await session.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": f"customer.name:{name.lower()}"}
-    )
+    await lock_new_customers(session)
     same_name = await session.scalar(select(Customer.id).where(func.lower(func.trim(Customer.name)) == name.lower()).limit(1))
     if same_name or await match_customer(session, name):
         raise HTTPException(409, f"{name} is already a customer. Type its customer code instead.")
-    customer = await add_customer(session, name, source="po_review", actor=user)
+    # With the sender's address on file, the next PO from this customer is known.
+    document = await session.get(SourceDocument, order.source_document_id) if order.source_document_id else None
+    email = await new_customer_email(session, document.email_from) if document else None
+    customer = await add_customer(session, name, source="po_review", actor=user, email=email)
     await session.commit()
     return customer
 

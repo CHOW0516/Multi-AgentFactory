@@ -1,45 +1,45 @@
 // A 3D object on a page. three.js loads on its own, so the text beside it never waits for it.
-import { useEffect, useRef, useState } from "react";
-import { useText } from "../i18n/locale";
-import type { SolidItem, Turntable } from "./turntable";
+import "./solid-picture.css";
+import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import type { BuildItem } from "./studio";
 
-/** `contents` names what the object shows: it is only built again when that changes. */
-export function SolidPicture({ label, contents, build }: { label: string; contents: string; build: () => Promise<SolidItem> }) {
-  const t = useText();
+export const canDraw3D = typeof WebGL2RenderingContext !== "undefined";
+export const CLOSER = 1.5; // how much larger the picture gets under the pointer
+
+/** Grows the picture around the pointer: the place under it stays still. */
+function lookCloser(event: PointerEvent<HTMLElement>) {
+  if (event.pointerType !== "mouse") return; // a finger has no hover
+  const canvas = event.currentTarget.querySelector("canvas");
+  const box = event.currentTarget.getBoundingClientRect();
+  if (canvas) canvas.style.transform = `translate(${(1 - CLOSER) * (event.clientX - box.left)}px, ${(1 - CLOSER) * (event.clientY - box.top)}px) scale(${CLOSER})`;
+}
+function lookFromAfar(event: PointerEvent<HTMLElement>) {
+  event.currentTarget.querySelector("canvas")?.style.removeProperty("transform");
+}
+
+/** `contents` names what the object shows: it is only built again when that changes. While it is null, the picture waits. */
+export function SolidPicture({ label, contents, build }: { label: string; contents: string | null; build: BuildItem }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const latestBuild = useRef(build);
   latestBuild.current = build;
-  const [turntable, setTurntable] = useState<Turntable | null>(null);
-  const [unavailable, setUnavailable] = useState(typeof WebGL2RenderingContext === "undefined");
+  const [unavailable, setUnavailable] = useState(!canDraw3D);
 
-  useEffect(() => {
-    if (unavailable) return;
-    let current: Turntable | null = null;
+  // Before the page is painted, so an object that was built before is there at once.
+  useLayoutEffect(() => {
+    if (unavailable || contents === null) return;
     let left = false;
-    import("./turntable").then(({ createTurntable }) => {
-      if (left || !canvasRef.current) return;
-      current = createTurntable(canvasRef.current);
-      setTurntable(current);
-    }).catch(() => { if (!left) setUnavailable(true); });
-    return () => {
-      left = true;
-      setTurntable(null);
-      current?.destroy();
-    };
-  }, [unavailable]);
-
-  useEffect(() => {
-    if (!turntable) return;
-    let left = false;
-    latestBuild.current().then((item) => { if (!left) turntable.show(item); }, () => { if (!left) setUnavailable(true); });
-    return () => { left = true; };
-  }, [turntable, contents]);
+    let leave = () => {};
+    const failed = () => { if (!left) setUnavailable(true); };
+    import("./studio").then(({ showOn }) => {
+      if (!left && canvasRef.current) leave = showOn(canvasRef.current, contents, () => latestBuild.current(), failed);
+    }).catch(failed);
+    return () => { left = true; leave(); };
+  }, [unavailable, contents]);
 
   if (unavailable) return null;
   return (
-    <figure className="solid-picture">
-      <canvas ref={canvasRef} tabIndex={0} role="img" aria-label={label} data-testid="solid-picture" data-ready={turntable ? "true" : undefined} />
-      <figcaption>{t("Press to spin, drag to turn")}</figcaption>
+    <figure className="object-picture" onPointerMove={lookCloser} onPointerLeave={lookFromAfar} onPointerCancel={lookFromAfar}>
+      <canvas ref={canvasRef} data-live-canvas role="img" aria-label={label} data-testid="solid-picture" />
     </figure>
   );
 }

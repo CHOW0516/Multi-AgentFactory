@@ -30,12 +30,12 @@ export async function connectGoogleMail(apiBase: string, sessionToken: string, o
     const server = createServer(async (request, response) => {
       const address = server.address();
       const port = address && typeof address !== "string" ? address.port : 0;
-      const url = new URL(request.url ?? "/", `http://127.0.0.1:${port}`);
+      const url = URL.parse(request.url ?? "/", `http://127.0.0.1:${port}`);
       response.setHeader("Content-Type", "text/plain; charset=utf-8");
       response.setHeader("Cache-Control", "no-store");
       response.setHeader("Content-Security-Policy", "default-src 'none'");
       response.setHeader("Connection", "close");
-      if (request.method !== "GET" || request.headers.host !== `127.0.0.1:${port}` || url.pathname !== "/oauth/google/callback"
+      if (request.method !== "GET" || request.headers.host !== `127.0.0.1:${port}` || url?.pathname !== "/oauth/google/callback"
           || !expectedState || url.searchParams.get("state") !== expectedState || completing || (request.url?.length ?? 0) > 6000) {
         response.writeHead(400).end("Invalid connection response."); return;
       }

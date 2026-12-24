@@ -6,18 +6,18 @@
 }
 
 /* Press and release. :root puts these above each control's own colour transitions. */
-:root :is(.button, .icon-button, .tab, .triage-tab, .segment-pill, .assistant-pill, .floor-legend-chip, .stage-tab, .shell-cmd-trigger,
-  .kpi-tile-link, .fleet-tile, .option-card, .floor-metric-link, .ls-palette-item, .shell-nav a, .dashboard-disclosure, .cmd-item, .agent-chat-row, .select-option) {
+:root :is(.button, .icon-button, .tab, .triage-tab, .segment-pill, .assistant-pill, .stage-tab, .shell-cmd-trigger,
+  .kpi-tile-link, .fleet-tile, .option-card, .ls-palette-item, .shell-nav a, .dashboard-disclosure, .cmd-item, .agent-chat-row, .select-option) {
   transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast), opacity var(--motion-fast),
     scale var(--spring-tick), translate var(--spring);
 }
-:root :is(.button, .tab, .triage-tab, .segment-pill, .assistant-pill, .floor-legend-chip):not(:disabled):active { scale: 0.95; }
+:root :is(.button, .tab, .triage-tab, .segment-pill, .assistant-pill):not(:disabled):active { scale: 0.95; }
 :root .icon-button:not(:disabled):active { scale: 0.88; }
 /* The wider the control, the less it needs to give for the same distance at its edge. */
-:root :is(.kpi-tile-link, .fleet-tile, .option-card, .floor-metric-link, .ls-palette-item, .stage-tab, .shell-nav a, .shell-cmd-trigger):not(:disabled):active { scale: 0.98; }
+:root :is(.kpi-tile-link, .fleet-tile, .option-card, .ls-palette-item, .stage-tab, .shell-nav a, .shell-cmd-trigger):not(:disabled):active { scale: 0.98; }
 :root :is(.dashboard-disclosure, .cmd-item, .agent-chat-row, .select-option):not(:disabled):active { scale: 0.99; }
-:root :is(.button, .icon-button, .tab, .triage-tab, .segment-pill, .assistant-pill, .floor-legend-chip, .stage-tab, .shell-cmd-trigger,
-  .kpi-tile-link, .fleet-tile, .option-card, .floor-metric-link, .ls-palette-item, .shell-nav a, .dashboard-disclosure, .cmd-item, .agent-chat-row, .select-option):active { transition-duration: 70ms; transition-timing-function: ease-out; }
+:root :is(.button, .icon-button, .tab, .triage-tab, .segment-pill, .assistant-pill, .stage-tab, .shell-cmd-trigger,
+  .kpi-tile-link, .fleet-tile, .option-card, .ls-palette-item, .shell-nav a, .dashboard-disclosure, .cmd-item, .agent-chat-row, .select-option):active { transition-duration: 70ms; transition-timing-function: ease-out; }
 
 input:is([type="checkbox"], [type="radio"]) { transition: background-color var(--motion-fast), border-color var(--motion-fast), scale var(--spring-tick); }
 input:is([type="checkbox"], [type="radio"]):not(.switch, :disabled):active { scale: 0.84; transition-duration: 70ms; }
@@ -40,7 +40,7 @@ input:is([type="checkbox"], [type="radio"]):not(.switch, :disabled):active { sca
 .icon-button svg, .button svg, .shell-nav a svg { transition: scale var(--spring), translate var(--spring), rotate var(--spring); }
 @media (hover: hover) {
   /* Cards come closer. Growing, unlike rising, never slips out from under the pointer. */
-  :is(.kpi-tile-link, .fleet-tile, .option-card, .ls-palette-item, .floor-metric-link):not(:disabled, :active):hover { scale: 1.012; box-shadow: var(--shadow-float); }
+  :is(.kpi-tile-link, .fleet-tile, .option-card, .ls-palette-item):not(:disabled, :active):hover { scale: 1.012; box-shadow: var(--shadow-float); }
   .button-primary:not(:disabled, :active):hover { box-shadow: 0 3px 10px color-mix(in srgb, var(--color-accent) 32%, transparent); }
   :is(.icon-button, .button):not(:disabled):hover svg, .shell-nav a:hover svg { scale: 1.1; }
   /* Icons lean the way their button will take you. */
@@ -60,8 +60,8 @@ input:is([type="checkbox"], [type="radio"]):not(.switch, :disabled):active { sca
 @keyframes icon-land { from { scale: 0.8; } 45% { scale: 1.16; } to { scale: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
-  :root :is(.button, .icon-button, .tab, .triage-tab, .segment-pill, .assistant-pill, .floor-legend-chip, .stage-tab, .shell-cmd-trigger,
-    .kpi-tile-link, .fleet-tile, .option-card, .floor-metric-link, .ls-palette-item, .shell-nav a, .dashboard-disclosure, .cmd-item, .agent-chat-row, .select-option) {
+  :root :is(.button, .icon-button, .tab, .triage-tab, .segment-pill, .assistant-pill, .stage-tab, .shell-cmd-trigger,
+    .kpi-tile-link, .fleet-tile, .option-card, .ls-palette-item, .shell-nav a, .dashboard-disclosure, .cmd-item, .agent-chat-row, .select-option) {
     &, &:hover, &:not(:disabled):active, &:not(:disabled):hover svg { scale: none; translate: none; rotate: none; }
     &:not(:disabled):active { opacity: 0.8; }
   }
@@ -72,4 +72,7 @@ input:is([type="checkbox"], [type="radio"]):not(.switch, :disabled):active { sca
 /* The theme button: the new theme spreads over a still picture of the old one (theme-reveal.ts). */
 ::view-transition { pointer-events: none; }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+/* Ping and the 3D pictures stay live above it. What covers them changes with the circle. */
+::view-transition-old(*.live) { display: none; }
+::view-transition-new(*.live), ::view-transition-old(*.cover), ::view-transition-new(*.cover) { animation: none; mix-blend-mode: normal; }
 :root[data-revealing] * { transition: none !important; }

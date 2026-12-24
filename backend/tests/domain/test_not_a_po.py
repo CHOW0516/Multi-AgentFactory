@@ -30,12 +30,15 @@ def test_rules_keep_po_words_or_real_files_and_skip_the_rest():
     for body in ("Live PO notifications", "PO notes", "PO novelty"):
         assert not is_po_email(email("Release", body), [body_only(body)])
     assert is_po_email(email("", ""), [pdf("ACME-PO-261216-7354.pdf")])
-    assert is_po_email(email("", "PO No1234"), [body_only("PO No1234")])
+    assert is_po_email(email("", "PO No1234, qty 10"), [body_only("PO No1234, qty 10")])
+    # The words, or a number alone, are no order: there is nothing to read.
+    for text in ("PO", "Test PO", "PO No1234", "Purchase order"):
+        assert not is_po_email(email(text, ""), []) and not is_po_email(email("", text), [body_only(text)])
     phone_ad = "Your new Redmi Note 12 5G is waiting. Shop now."
     assert not is_po_email(email("Redmi Note 12 5G", phone_ad, "Google <no-reply@accounts.google.com>"), [body_only(phone_ad)])
     assert not is_po_email(email("Thanks!", "Thank you, received."), [body_only("Thank you, received.")])
     # A file from a machine sender (receipt, invoice from a shop) is skipped.
-    assert not is_po_email(email("Your receipt", "", "notifications@shop.example"), [pdf("receipt.pdf")])
+    assert not is_po_email(email("Your receipt", "", "notifications@shop.example"), [Attachment("receipt.pdf", b"scan")])
     # A small logo in a signature is not a document.
     assert not is_po_email(email("Hi", "See you."), [Attachment("logo.png", b"x" * 2_000)])
 
@@ -43,8 +46,8 @@ def test_rules_keep_po_words_or_real_files_and_skip_the_rest():
     assert is_po_email(email("Order", "PO No: 7788, qty 10"), [body_only("PO No: 7788")])
     assert is_po_email(email("New order", "Please see attached"), [pdf()])  # a file from a person
     assert is_po_email(email("Scan", ""), [Attachment("page1.jpg", b"x" * 60_000)])
-    assert is_po_email(email("订单", "附件是采购订单"), [body_only("附件是采购订单")])
-    # PO words win even from a machine sender (some ERPs send POs from noreply@).
+    assert is_po_email(email("订单", "附件是采购订单"), [pdf()])
+    # A real PO file wins even from a machine sender (some ERPs send POs from noreply@).
     assert is_po_email(email("PO-1234 from ERP", "", "noreply@erp.example"), [pdf("PO-1234.pdf")])
 
 

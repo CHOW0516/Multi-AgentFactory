@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.orders import customer_hint
 from app.core.db import get_session
 from app.core.permissions import has, require
 from app.models import Approval, Customer, Order, OrderLine, PurchaseRequest, User
@@ -54,6 +55,7 @@ class MasterRecord(BaseModel):
     po_number: str | None
     po_document_id: UUID | None
     customer: str | None
+    customer_hint: str | None = None
     status: str
     due_date: date | None
     lines: list[MasterLine]
@@ -82,19 +84,19 @@ async def master_sheet(
     sort: Literal["order", "customer", "po", "part", "quantity", "due", "status"] | None = None,
     descending: bool = False,
 ):
-    query = select(Order, Customer.name).outerjoin(Customer, Customer.id == Order.customer_id)
+    query = select(Order, Customer.name, customer_hint(user).label("hint")).outerjoin(Customer, Customer.id == Order.customer_id)
     if term := search.strip():
         query = query.where(or_(*(column.icontains(term, autoescape=True)
-                                  for column in (Order.order_number, Order.po_number, Customer.name))))
+                                  for column in (Order.order_number, Order.po_number, Customer.name, customer_hint(user)))))
     total = await session.scalar(select(func.count()).select_from(query.subquery()))
     if sort:
         value = SORT_VALUES[sort]
         query = query.order_by((value.desc() if descending else value.asc()).nulls_last())  # empty cells always last
     rows = (await session.execute(query.order_by(Order.created_at.desc(), Order.id)
                                   .offset((page - 1) * page_size).limit(page_size))).all()
-    ids = [order.id for order, _ in rows]
+    ids = [order.id for order, *_ in rows]
     now = datetime.now(UTC)
-    facts = await load_facts(session, [order for order, _ in rows], now)
+    facts = await load_facts(session, [order for order, *_ in rows], now)
     lines, requests, decisions = defaultdict(list), defaultdict(list), {}
     for line in await session.scalars(select(OrderLine).where(OrderLine.order_id.in_(ids))
                                      .order_by(OrderLine.line_number, OrderLine.id)):
@@ -107,7 +109,7 @@ async def master_sheet(
                                          .order_by(Approval.created_at.desc(), Approval.id.desc())):
         decisions.setdefault(approval.order_id, approval.status)
     records = []
-    for order, customer in rows:
+    for order, customer, hint in rows:
         fact = facts[order.id]
         design = approved_design(fact.run) or {}
         record = fact.meta.get("design_record") or {}
@@ -134,7 +136,7 @@ async def master_sheet(
         records.append(MasterRecord(
             order_id=order.id, order_number=order.order_number, po_number=order.po_number,
             po_document_id=order.source_document_id if has(user, "prices.view") else None,
-            customer=customer, status=order.status, due_date=order.due_date, lines=lines[order.id],
+            customer=customer, customer_hint=hint, status=order.status, due_date=order.due_date, lines=lines[order.id],
             design_method=method, drawing_id=design.get("drawing_id") or selection.get("drawing_id"),
             drawing_revision=design.get("drawing_revision") or selection.get("revision") or None,
             source_order_id=record.get("source_order_id") or selection.get("source_order_id"),

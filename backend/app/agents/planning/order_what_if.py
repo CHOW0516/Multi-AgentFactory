@@ -4,7 +4,6 @@ Each check plans the order again under one change and gives the new finish date.
 the machine times they have booked.
 """
 
-import asyncio
 from collections import defaultdict
 from datetime import date, timedelta
 from uuid import UUID
@@ -14,8 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.material.service import UNKNOWN_READY_DATE, forecast, order_requirements, requirements
 from app.agents.planning.calendar import Window
-from app.agents.planning.options import HOUR, OUT_OF_TIME, Candidate, Scenario, propose
-from app.agents.planning.service import load_scenario, option_slots
+from app.agents.planning.options import HOUR, OUT_OF_TIME, Candidate, Scenario
+from app.agents.planning.service import load_scenario, option_slots, propose_unsaved
 from app.core.config import settings
 from app.models import Order, OrderLine, PlanOption
 from app.schemas.api import (
@@ -64,7 +63,7 @@ async def order_what_if(session: AsyncSession, order: Order, request: OrderWhatI
         candidates, reasons = [], {}
         # propose() aims for a later date when the target has already passed, which is not what was asked.
         if scenario.due_cutoff() > scenario.now:
-            candidates, reasons = await asyncio.to_thread(propose, scenario, allow_moves=False, allow_split=False)
+            candidates, reasons = await propose_unsaved(session, scenario, allow_moves=False, allow_split=False)
         in_time = [option for option in candidates if option.finish_date <= target]
         chosen = min(in_time, key=lambda option: (option.overtime_seconds, option.finish), default=None)
     else:
@@ -73,7 +72,7 @@ async def order_what_if(session: AsyncSession, order: Order, request: OrderWhatI
         else:
             scenario = await scenario_for(order.due_date)
             scenario.extra_blocked = await rush_windows(session, scenario, request)
-        chosen, reasons = await plan_again(scenario, plan.option_type)
+        chosen, reasons = await plan_again(session, scenario, plan.option_type)
 
     return OrderWhatIfResult(
         plan_finish_date=plan.finish_date,
@@ -117,7 +116,7 @@ async def rush_windows(
         session, items, material.start_date, None, approval_lead_minutes=settings.plan_approval_lead_minutes
     )
     rush.locked = scenario.locked  # leaves out this order's own bookings, which the rush order goes ahead of
-    candidates, reasons = await asyncio.to_thread(propose, rush, what_if=True)
+    candidates, reasons = await propose_unsaved(session, rush, what_if=True)
     if not candidates:
         raise ValueError(f"The rush order could not be planned: {next(iter(reasons.values()), 'no schedule was found')}.")
     windows = defaultdict(list)
@@ -126,11 +125,11 @@ async def rush_windows(
     return dict(windows)
 
 
-async def plan_again(scenario: Scenario, kind: str) -> tuple[Candidate | None, dict[str, str]]:
+async def plan_again(session: AsyncSession, scenario: Scenario, kind: str) -> tuple[Candidate | None, dict[str, str]]:
     """The same kind of plan as the one waiting, or the normal plan when that kind no longer works."""
     if kind in NORMAL_PLANS:
-        candidates, reasons = await asyncio.to_thread(propose, scenario, what_if=True)
+        candidates, reasons = await propose_unsaved(session, scenario, what_if=True)
     else:
-        candidates, reasons = await asyncio.to_thread(propose, scenario)
+        candidates, reasons = await propose_unsaved(session, scenario)
     by_kind = {option.kind: option for option in candidates}
     return by_kind.get(kind) or by_kind.get("delay"), reasons

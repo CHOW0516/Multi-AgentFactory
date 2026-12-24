@@ -23,7 +23,7 @@ export function createPaints() {
     band: satin("#4a9fd8", 0.3), greenBand: satin("#7cc08b", 0.35), shutter: satin("#dce6f0", 0.4), orange: satin("#ee9a5b", 0.5), mint: satin("#a6e3d3", 0.4),
     solar: satin("#2b62c4", 0.25, 0.2),
     // Ground
-    ground: matte("#cfd6e0", 0.95), road: matte("#aab4c3", 0.9), lawn: matte("#79b86a", 0.9), parking: matte("#efd75c"),
+    ground: matte("#cfd6e0", 0.95), road: matte("#aab4c3", 0.9), lawn: matte("#79b86a", 0.9), water: matte("#8fc4e6", 0.25), parking: matte("#efd75c"),
     floor: matte("#dfe6ef", 0.5), aisle: matte("#cfe3f3", 0.7), trunk: matte("#b9936c"),
     lowLeaf: matte("#4c9b52"), middleLeaf: matte("#5cac5b"), topLeaf: matte("#7bbf6c"),
     // Their colours come from the season
@@ -34,6 +34,15 @@ export function createPaints() {
 export type Paints = ReturnType<typeof createPaints>;
 type Place = [x: number, y: number, height: number];
 type Size = [width: number, depth: number, height: number];
+
+// Working out rounded corners is slow and many parts have the same size, so each size is worked out once.
+const roundedBoxes = new Map<string, BufferGeometry>();
+function roundedBox(width: number, height: number, depth: number, segments: number, radius: number): BufferGeometry {
+  const key = [width, height, depth, segments, radius].join();
+  let known = roundedBoxes.get(key);
+  if (!known) roundedBoxes.set(key, known = new RoundedBoxGeometry(width, height, depth, segments, radius));
+  return new BufferGeometry().copy(known); // clone() would run the slow constructor again
+}
 
 function add(parent: Object3D, geometry: BufferGeometry, material: Material): Mesh {
   const mesh = new Mesh(geometry, material);
@@ -48,14 +57,14 @@ export function box(parent: Object3D, [x, y, height]: Place, [width, depth, tall
   const [w, h, d] = [width / 100, tall / 100, depth / 100];
   const thinnest = Math.min(w, h, d);
   const mesh = add(parent, thinnest > 0.035
-    ? new RoundedBoxGeometry(w, h, d, thinnest > 0.12 ? 2 : 1, Math.min(radius, thinnest / 2.05)) : new BoxGeometry(w, h, d), material);
+    ? roundedBox(w, h, d, thinnest > 0.12 ? 2 : 1, Math.min(radius, thinnest / 2.05)) : new BoxGeometry(w, h, d), material);
   mesh.position.set(x / 100 + w / 2, height / 100 + h / 2, y / 100 + d / 2);
   return mesh;
 }
 
 /** A box in campus units, placed by its middle. Seen from far away, so its edges are simple. */
 export function block(parent: Object3D, size: Point, position: Point, material: Material, radius = 0): Mesh {
-  const mesh = add(parent, radius > 0.015 ? new RoundedBoxGeometry(...size, 1, Math.min(radius, Math.min(...size) / 2.05)) : new BoxGeometry(...size), material);
+  const mesh = add(parent, radius > 0.015 ? roundedBox(...size, 1, Math.min(radius, Math.min(...size) / 2.05)) : new BoxGeometry(...size), material);
   mesh.position.set(...position);
   return mesh;
 }

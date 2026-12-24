@@ -51,7 +51,12 @@ export function startUiUpdateChecks(): void {
     const loggedOut = auth.ready && !auth.token;
     const idleFor = Date.now() - lastActivityAt;
     const safeToMove = loggedOut ? idleFor >= IDLE_BEFORE_REFRESH_LOGGED_OUT_MS : idleFor >= IDLE_BEFORE_REFRESH_MS && !isTyping();
-    if (safeToMove) window.location.href = `${serverUiUrl}index.html${window.location.hash}`;
+    // A page with unsaved work refuses "beforeunload"; ask it here so an idle user gets no question about closing.
+    if (!safeToMove || !window.dispatchEvent(new Event("beforeunload", { cancelable: true }))) return;
+    const newest = `${serverUiUrl}index.html`;
+    // Going to the address that is already open only moves within the page, so screens from the server reload instead.
+    if (window.location.href.split("#")[0] === newest) window.location.reload();
+    else window.location.href = newest + window.location.hash;
   };
   window.setInterval(() => { void check(); }, TICK_MS);
 }

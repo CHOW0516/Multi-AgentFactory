@@ -11,13 +11,15 @@ import { AgentBadge } from "../../components/AgentBadge";
 import { useChatPanel } from "../../components/chat-store";
 import { Dialog } from "../../components/Dialog";
 import { formatDate, formatDateTime, nameLabel } from "../../components/format";
-import { serverText } from "../../components/server-text";
+import { errorText, serverText } from "../../components/server-text";
 import { useText } from "../../i18n/locale";
 import { DuplicateWarning } from "../approval-detail/ApprovalPackView";
 import { Timeline } from "./Timeline";
-import { DesignReview } from "./DesignReview";
+import { DesignReview, NoDesign } from "./DesignReview";
 import { MaterialSummary } from "./MaterialSummary";
 import { ProductionCounts, stepCounts } from "./ProductionCounts";
+import type { ShownDrawing } from "./po-sheet";
+import { StepSide, useStepPicturesReady, type SideView, type StepFacts } from "./StepSide";
 import { moveCards } from "./step-move";
 
 export const STAGE_KEYS: StageKey[] = ["po_review", "designing", "materials", "schedule", "production"];
@@ -180,7 +182,9 @@ export function OrderProgress({
   onReviewFields,
   onReviewReply,
   scheduleExtra,
-  renderPicture,
+  facts,
+  poPath,
+  notice,
   stageContent,
   renderDetails,
   passingSteps = [],
@@ -191,12 +195,16 @@ export function OrderProgress({
   onOpenPlanReview?: (approvalId: string) => void;
   onReviewFields?: () => void;
   onReviewReply?: () => void;
-  /** Full-width plan review under the step line. */
+  /** Full-width plan review under the step. */
   scheduleExtra?: ReactNode;
-  renderPicture?: (stage: StageKey) => ReactNode;
+  /** What the pictures beside the steps show. */
+  facts?: StepFacts;
+  poPath?: string | null;
+  /** Shown under the step line, so the line itself keeps its place. */
+  notice?: ReactNode;
   /** What belongs to one step only, shown inside its card. */
   stageContent?: Partial<Record<StageKey, ReactNode>>;
-  /** The rest of the order under the step line. Without it, only the history shows there. */
+  /** The rest of the order under the step. Without it, only the history shows there. */
   renderDetails?: (stage: StageKey, history: ReactNode) => ReactNode;
   /** The steps the order went past, while the page moves on with it. */
   passingSteps?: StageKey[];
@@ -219,6 +227,10 @@ export function OrderProgress({
   const panelRef = useRef<HTMLDivElement>(null);
   const [passing, setPassing] = useState<StageKey[]>([]); // the steps in between, while the cards slide
   const shownStage = useRef(selected);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const [sideView, setSideView] = useState<SideView>("picture");
+  const [drawing, setDrawing] = useState<ShownDrawing | null>(null);
+  useStepPicturesReady(facts);
 
   // The steps stand side by side: the next one turns in from the right, an earlier one from the left.
   useLayoutEffect(() => {
@@ -226,6 +238,10 @@ export function OrderProgress({
     const order = progress.stages.map((stage) => stage.key);
     const side = order.indexOf(selected) > order.indexOf(shownStage.current) ? 1 : -1;
     shownStage.current = selected;
+    // Scrolled down, the line stands at the top of the window. It stays there, and the new step begins right under it.
+    const strip = stripRef.current;
+    const step = strip?.parentElement?.querySelector(".order-step");
+    if (strip && step && step.getBoundingClientRect().top < strip.getBoundingClientRect().bottom) step.scrollIntoView?.({ block: "start" });
     if (document.documentElement.dataset.stepMove || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     panelRef.current?.animate?.(
       [{ opacity: 0, transform: `perspective(1200px) translateX(${side * 70}px) rotateY(${side * 9}deg)` }, { opacity: 1, transform: "perspective(1200px)" }],
@@ -352,6 +368,7 @@ export function OrderProgress({
       return;
     }
     if (action.code === "review_fields" && onReviewFields) {
+      setSideView("po");
       onReviewFields();
       return;
     }
@@ -425,7 +442,7 @@ export function OrderProgress({
         <div>
           <div className="stage-panel-title">
             <h2>{t(STAGE_LABELS[inspected.key])}</h2>
-            <span className="stage-state-pill" data-stage-state={inspected.state}>{t(stageStateLabel(inspected))}</span>
+            <span className="stage-state-pill" data-stage-state={inspected.state}>{t(STAGE_STATE_LABELS[inspected.state])}</span>
             {progress.outcome ? (
               <span className={`badge ${progress.outcome === "completed" ? "badge-done" : "badge-problem"}`}
                 data-testid="order-progress-outcome">{t(OUTCOME_LABELS[progress.outcome])}</span>
@@ -460,6 +477,50 @@ export function OrderProgress({
         {announcement}
       </div>
 
+      <div
+        ref={stripRef}
+        className="stage-strip"
+        role="tablist"
+        aria-label={t("Order stages")}
+        aria-orientation={isNarrow ? "vertical" : "horizontal"}
+      >
+        {progress.stages.map((stage, index) => {
+          const isSelected = stage.key === inspected.key;
+          const isCurrent = progress.current_stage === stage.key;
+          const stateChanged = changedStages.includes(stage.key);
+          return (
+            <button
+              key={stage.key}
+              ref={(node) => { tabRefs.current[stage.key] = node; }}
+              type="button"
+              role="tab"
+              id={`stage-tab-${stage.key}`}
+              className="stage-tab"
+              aria-selected={isSelected}
+              aria-controls={`stage-panel-${stage.key}`}
+              aria-current={isCurrent ? "step" : undefined}
+              tabIndex={isSelected ? 0 : -1}
+              data-stage-key={stage.key}
+              data-stage-state={stage.state}
+              data-state-changed={stateChanged ? "true" : undefined}
+              data-agent-working={isCurrent && agentWorking ? "true" : undefined}
+              data-testid={`stage-tab-${stage.key}`}
+              onClick={() => slideTo(stage.key)}
+              onKeyDown={(event) => onTabKeyDown(event, index)}
+            >
+              <span className="stage-dot" aria-hidden="true" />
+              <span className="stage-tab-name">{t(STAGE_LABELS[stage.key])}</span>
+              <span className="stage-state-pill">
+                {t(isCurrent && agentWorking ? "AI working" : stageStateLabel(stage))}
+                {stage.state === "done" && stage.updated_at ? ` ${formatDate(stage.updated_at)}` : ""}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {notice}
+
       {!progress.consistent ? (
         <div className="banner banner-warning" role="status" data-testid="order-progress-inconsistent">
           {t("Order status and workflow records do not match. Refresh or check with an administrator before acting.")}
@@ -472,7 +533,7 @@ export function OrderProgress({
           return (
             <div key={stage.key} className="passing-step" aria-hidden="true"
               style={{ viewTransitionName: `step-passing-${place}` } as CSSProperties}>
-              {renderPicture?.(stage.key)}
+              <StepSide stage={stage.key} order={order} facts={facts} poPath={poPath} />
               <div className="stage-panel" data-stage-state={stage.state}>
                 <div className="stage-panel-title">
                   <h2>{t(STAGE_LABELS[stage.key])}</h2>
@@ -483,20 +544,21 @@ export function OrderProgress({
             </div>
           );
         })}
-        {renderPicture?.(inspected.key)}
+        <StepSide stage={inspected.key} order={order} facts={facts} poPath={poPath} drawing={drawing} view={sideView} onView={setSideView} />
         <div
           ref={panelRef}
           role="tabpanel"
           id={`stage-panel-${inspected.key}`}
           aria-labelledby={`stage-tab-${inspected.key}`}
-          className={inspected.key === "designing" ? "stage-panel dfm-stage-panel" : "stage-panel"}
+          className="stage-panel"
           data-stage-state={inspected.state}
           data-testid="stage-panel"
         >
           {showDesign ? (
             <DesignReview orderId={order.id} lines={order.lines} active={order.status === "DESIGNING"}
-              matches={progress.design_matches ?? []} selection={progress.design_selection} heading={stageHeading} />
-          ) : stageHeading}
+              matches={progress.design_matches ?? []} selection={progress.design_selection} heading={stageHeading}
+              onDrawing={setDrawing} onOpenFile={() => setSideView("drawing")} />
+          ) : <>{stageHeading}{inspected.key === "designing" ? <NoDesign lines={order.lines} skipped={inspected.state === "not_required"} /> : null}</>}
           {counts ? <ProductionCounts counts={counts} /> : null}
 
           {inspected.key === "materials" && !["pending", "not_required"].includes(inspected.state) ? (
@@ -608,51 +670,10 @@ export function OrderProgress({
             ) : null}
 
             {runAction.isError ? (
-              <p className="error-text" role="alert">{String(runAction.error.message)}</p>
+              <p className="error-text" role="alert">{errorText(runAction.error)}</p>
             ) : null}
           </div>
         </div>
-      </div>
-
-      <div
-        className="stage-strip"
-        role="tablist"
-        aria-label={t("Order stages")}
-        aria-orientation={isNarrow ? "vertical" : "horizontal"}
-      >
-        {progress.stages.map((stage, index) => {
-          const isSelected = stage.key === inspected.key;
-          const isCurrent = progress.current_stage === stage.key;
-          const stateChanged = changedStages.includes(stage.key);
-          return (
-            <button
-              key={stage.key}
-              ref={(node) => { tabRefs.current[stage.key] = node; }}
-              type="button"
-              role="tab"
-              id={`stage-tab-${stage.key}`}
-              className="stage-tab"
-              aria-selected={isSelected}
-              aria-controls={`stage-panel-${stage.key}`}
-              aria-current={isCurrent ? "step" : undefined}
-              tabIndex={isSelected ? 0 : -1}
-              data-stage-key={stage.key}
-              data-stage-state={stage.state}
-              data-state-changed={stateChanged ? "true" : undefined}
-              data-agent-working={isCurrent && agentWorking ? "true" : undefined}
-              data-testid={`stage-tab-${stage.key}`}
-              onClick={() => slideTo(stage.key)}
-              onKeyDown={(event) => onTabKeyDown(event, index)}
-            >
-              <span className="stage-dot" aria-hidden="true" />
-              <span className="stage-tab-name">{t(STAGE_LABELS[stage.key])}</span>
-              <span className="stage-state-pill">
-                {t(isCurrent && agentWorking ? "AI working" : stageStateLabel(stage))}
-                {stage.state === "done" && stage.updated_at ? ` ${formatDate(stage.updated_at)}` : ""}
-              </span>
-            </button>
-          );
-        })}
       </div>
 
       {inspected.key === "schedule" && scheduleExtra ? <section className="card">{scheduleExtra}</section> : null}
@@ -691,7 +712,7 @@ export function OrderProgress({
             onChange={(event) => setReasonText(event.target.value)}
           />
         </label>
-        {runAction.isError ? <p className="error-text" role="alert">{String(runAction.error.message)}</p> : null}
+        {runAction.isError ? <p className="error-text" role="alert">{errorText(runAction.error)}</p> : null}
       </Dialog>
     </section>
   );

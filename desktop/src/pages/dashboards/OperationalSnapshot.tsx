@@ -189,7 +189,7 @@ function DeliveryRiskCard({ ordersQuery }: { ordersQuery: ReturnType<typeof useO
                     </span>
                     <span className="ops-row-main">
                       <Link className="ops-row-link mono" to={`/orders/${order.id}`}><strong>{order.order_number}</strong></Link>
-                      <small>{order.customer_name ?? t("Customer")}</small>
+                      <small>{order.customer_name ?? order.customer_hint ?? t("Customer")}</small>
                       {order.stage?.current_stage ? <StageTrack stage={order.stage} /> : null}
                     </span>
                     <DaysLeft date={target} />
@@ -245,7 +245,7 @@ function ClientRequestsCard({ ordersQuery }: { ordersQuery: ReturnType<typeof us
                   <OrderStatusBadge state={order.status} />
                   <span className="ops-row-main">
                     <Link className="ops-row-link mono" to={`/orders/${order.id}`}><strong>{order.order_number}</strong></Link>
-                    <small>{order.customer_name ?? t("Customer")}{order.due_date ? ` — ${t("Due")} ${formatDate(order.due_date)}` : ""}</small>
+                    <small>{order.customer_name ?? order.customer_hint ?? t("Customer")}{order.due_date ? ` — ${t("Due")} ${formatDate(order.due_date)}` : ""}</small>
                   </span>
                 </li>
               ))}

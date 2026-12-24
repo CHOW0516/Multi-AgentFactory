@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ApiError, apiFetch } from "../../api/client";
 import type { TokenResponse } from "../../api/types";
+import { serverText } from "../../components/server-text";
 import { useAuthStore } from "../../shell/auth-store";
 import logo from "../../shell/logo.svg";
 import { chooseLanguageAtLogin, formatLocale, languages, useLocale, useText, type Language } from "../../i18n/locale";
@@ -47,6 +48,7 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const login = useAuthStore((state) => state.login);
+  const sessionEnded = useAuthStore((state) => state.sessionEnded);
   const navigate = useNavigate();
   const location = useLocation();
   const returnTo = (location.state as { from?: string } | null)?.from;
@@ -61,12 +63,15 @@ export function LoginPage() {
     setBusy(true);
     setError(null);
     try {
-      const response = await apiFetch<TokenResponse>("/auth/login", { method: "POST", body: { email: email.trim(), password } });
+      const response = await apiFetch<TokenResponse>("/auth/login", {
+        method: "POST", body: { email: email.trim(), password }, signal: AbortSignal.timeout(90_000), // a sleeping server needs up to a minute
+      });
+      if (!response.access_token) throw new Error("The answer did not come from the server."); // such as a hotel or office network page
       await login(response.access_token, response.user);
       navigate(returnTo && returnTo !== "/login" ? returnTo : "/", { replace: true });
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 401) setError("Wrong email or password.");
-      else if (caught instanceof ApiError) setError(caught.message);
+      else if (caught instanceof ApiError) setError(serverText(caught.message));
       else setError("Cannot reach the server. Check that it is running.");
     } finally {
       setBusy(false);
@@ -101,7 +106,7 @@ export function LoginPage() {
               onChange={(event) => { setPassword(event.target.value); setError(null); }} required />
           </div>
           {error ? <p className="error-text" role="alert">{t(error)}</p>
-            : <p>{t("Enter your details, then press the green button.")}</p>}
+            : <p role={sessionEnded ? "status" : undefined}>{t(sessionEnded ? "Your session has ended. Log in again to continue." : "Enter your details, then press the green button.")}</p>}
         </div>
         <div className="login-controls">
           <LanguageKnob />

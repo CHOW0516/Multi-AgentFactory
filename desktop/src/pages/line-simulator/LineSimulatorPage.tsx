@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "../../api/client";
 import type { MachineOut, OrderDetail, OrderLineOut, PlanOptionOut, RoutingStepOut } from "../../api/types";
-import { Dialog } from "../../components/Dialog";
+import { ConfirmDialog, Dialog } from "../../components/Dialog";
 import { formatDate } from "../../components/format";
 import { PageHeader } from "../../components/PageHeader";
 import { Select } from "../../components/Select";
@@ -20,8 +20,9 @@ import {
   CANVAS_WIDTH, CANVAS_HEIGHT, type CanvasBounds, type PaletteItem, type SimLineOut, type SimLineSummary,
 } from "./model";
 import { JobsPanel, ResultsPanel, SettingsPanel } from "./Panels";
+import { errorText } from "../../components/server-text";
 import { useText } from "../../i18n/locale";
-import { useSearchParams } from "react-router-dom";
+import { useBlocker, useSearchParams } from "react-router-dom";
 
 const PALETTE: PaletteItem[] = ["source", ...MACHINE_TYPES.map((info) => info.type), "sink"];
 const SPEEDS = [
@@ -34,6 +35,7 @@ const SPEEDS = [
 const DOT_SECONDS = 0.6;       // how long (real time) a dot takes to travel a link
 const MAX_DOTS = 80;
 const MAX_NEW_DOTS_PER_FRAME = 12;
+const MAX_BLOCKS = 100; // the server saves no more
 
 type Tab = "settings" | "jobs" | "results";
 interface OrderSource { order: OrderDetail; line: OrderLineOut; planFinish: string | null }
@@ -103,7 +105,23 @@ export function LineSimulatorPage() {
     setConfirm({ title: "Discard changes?", message: t("This line has changes that are not saved."), confirmLabel: "Discard", danger: true, run });
   }
 
+  // Leaving the page, logging out or closing the window asks too.
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
+  const [logOut, setLogOut] = useState<(() => void) | null>(null);
+  useEffect(() => {
+    if (!dirty) return;
+    const unload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    const leave = (event: Event) => {
+      event.preventDefault();
+      setLogOut(() => (event as CustomEvent<{ proceed(): void }>).detail.proceed);
+    };
+    window.addEventListener("beforeunload", unload);
+    window.addEventListener("workspace-leave", leave);
+    return () => { window.removeEventListener("beforeunload", unload); window.removeEventListener("workspace-leave", leave); };
+  }, [dirty]);
+
   const save = useMutation({
+    onMutate: () => setMessage(null),
     mutationFn: ({ asNew }: { asNew: boolean }) => {
       const body = { name: name.trim() || "Untitled line", design };
       return lineId && !asNew
@@ -139,15 +157,18 @@ export function LineSimulatorPage() {
   useEffect(() => {
     const orderId = search.get("order");
     if (orderId) {
-      fromOrder.mutate({ orderId });
+      guardUnsaved(() => fromOrder.mutate({ orderId }));
       setSearch({}, { replace: true });
       return;
     }
     const requested = search.get("line");
     if (!requested) return;
-    autorunLine.current = search.get("autorun") === "1" ? requested : null;
-    open.mutate(requested, {
-      onSuccess: () => setMessage(t("Scenario from Ping. Simulated results only: the live schedule and machines are not changed.")),
+    const autorun = search.get("autorun") === "1";
+    guardUnsaved(() => {
+      autorunLine.current = autorun ? requested : null;
+      open.mutate(requested, {
+        onSuccess: () => setMessage(t("Scenario from Ping. Simulated results only: the live schedule and machines are not changed.")),
+      });
     });
     setSearch({}, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -204,6 +225,10 @@ export function LineSimulatorPage() {
   });
 
   function addBlock(item: PaletteItem, x?: number, y?: number) {
+    if (design.blocks.length >= MAX_BLOCKS) {
+      setMessage(t("A line can have at most {count} blocks. Remove one to add another.", { count: MAX_BLOCKS }));
+      return;
+    }
     const spot = x === undefined || y === undefined ? freeSpot(design, viewport.current) : { x, y };
     const block = makeBlock(design, item, spot.x, spot.y);
     changeDesign({ ...design, blocks: [...design.blocks, block] });
@@ -369,11 +394,11 @@ export function LineSimulatorPage() {
         </div>
       ) : null}
       {fromOrder.isPending ? <p className="small muted" role="status">{t("Building the line from the order…")}</p> : null}
-      {fromOrder.isError ? <p className="error-text" role="alert">{t("Could not build the line from the order:")} {fromOrder.error.message}</p> : null}
-      {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {save.error.message}</p> : null}
-      {open.isError ? <p className="error-text" role="alert">{t("Could not open the line:")} {open.error.message}</p> : null}
-      {fromFactory.isError ? <p className="error-text" role="alert">{t("Could not load machines:")} {fromFactory.error.message}</p> : null}
-      {remove.isError ? <p className="error-text" role="alert">{t("Could not delete:")} {remove.error.message}</p> : null}
+      {fromOrder.isError ? <p className="error-text" role="alert">{t("Could not build the line from the order:")} {errorText(fromOrder.error)}</p> : null}
+      {save.isError ? <p className="error-text" role="alert">{t("Could not save:")} {errorText(save.error)}</p> : null}
+      {open.isError ? <p className="error-text" role="alert">{t("Could not open the line:")} {errorText(open.error)}</p> : null}
+      {fromFactory.isError ? <p className="error-text" role="alert">{t("Could not load machines:")} {errorText(fromFactory.error)}</p> : null}
+      {remove.isError ? <p className="error-text" role="alert">{t("Could not delete:")} {errorText(remove.error)}</p> : null}
 
       <div className="ls-layout">
         <aside className="ls-palette card compact" aria-label={t("Blocks you can add")}>
@@ -427,6 +452,10 @@ export function LineSimulatorPage() {
         </>}>
         <p>{confirm?.message}</p>
       </Dialog>
+      <ConfirmDialog open={blocker.state === "blocked" || logOut !== null} title={t("Discard changes?")}
+        message={t("This line has changes that are not saved.")} confirmLabel={t("Discard changes")} danger
+        onClose={() => { setLogOut(null); if (blocker.state === "blocked") blocker.reset(); }}
+        onConfirm={() => { if (blocker.state === "blocked") blocker.proceed(); else logOut?.(); }} />
     </div>
   );
 }

@@ -16,6 +16,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import ValidationError
 from sqlalchemy import func, or_, select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import aliased
 
 from app.agents.monitoring.energy import daily_energy, energy_alerts, tariff_for
@@ -43,7 +44,14 @@ from app.core.config import settings
 from app.core.db import session_scope
 from app.core.permissions import has, load_capabilities, require
 from app.core.security import create_access_token
-from app.llm.client import ContextTooLarge, DailyCostLimitReached, LlmRefused, LlmUnavailable, call_ai
+from app.llm.client import (
+    ContextTooLarge,
+    DailyCostLimitReached,
+    LlmRefused,
+    LlmUnavailable,
+    call_ai,
+    visible_text,
+)
 from app.mail.digest import summarize_inbox
 from app.messaging import get_broker
 from app.models import (
@@ -56,6 +64,7 @@ from app.models import (
     Material,
     Order,
     OrderLine,
+    Part,
     ScheduleSlot,
     User,
 )
@@ -106,7 +115,14 @@ def _wake_chat_worker() -> None:
         event.set()
 MAX_ROUNDS = 10
 MAX_PROPOSALS_PER_TURN = 4
+MAX_MEMORY_CHARS = 600
+# The user's message must ask for it (English, Malay, Chinese); a customer's email cannot.
+ASKS_TO_REMEMBER = re.compile(r"remember|memor|\bnote|\bsave|\brecord|ingat|\bcatat|\bnota\b|simpan|记|記|保存", re.I)
+# Turns one worker answers at the same time, so a slow answer to one person does not hold up the others.
+CHAT_TURNS_AT_ONCE = 3
 CLAIM_LEASE_SECONDS = 300
+# Shorter than the lease, so a slow provider never gets the same turn answered (and billed) twice.
+TURN_TIMEOUT_SECONDS = 240
 _CLAIM_OWNER = f"worker-{os.getpid()}-{uuid.uuid4().hex[:8]}"
 # Each round resends the history, so keep it short in legacy mode: the last 3 questions and answers.
 HISTORY_MESSAGES = 6
@@ -309,7 +325,7 @@ CHAT_CONTEXT_TOO_LARGE = {
 
 UUID = {"type": "string", "format": "uuid"}
 DATETIME = {"type": "string", "format": "date-time"}
-OFFSET = {"type": "integer", "minimum": 0}
+OFFSET = {"type": "integer", "minimum": 0, "maximum": 1_000_000}
 LIMIT_50 = {"type": "integer", "minimum": 1, "maximum": 50}
 LIMIT_30 = {"type": "integer", "minimum": 1, "maximum": 30}
 SPECS = {
@@ -444,13 +460,14 @@ SPECS = {
         [],
     ),
     "save_factory_memory": (
-        "Record an explicit, cited operational note/preference (for example a customer preference or machine quirk) so Ping and Huddles remember it in future threads. Use only when the user explicitly asks to remember a rule or operational lesson.",
+        "Record an explicit, cited operational note/preference (for example a customer preference or machine quirk) so Ping and Huddles remember it in future threads. Use only when the user explicitly asks to remember a rule or operational lesson. "
+        "It saves the user's current message word for word; if that message does not state the whole rule, ask for it in one short message first. "
+        "scope_key is an existing customer code, machine code or part number; leave it out for policy and general.",
         {
             "scope_type": {"type": "string", "enum": ["customer", "machine", "part", "policy", "general"]},
             "scope_key": {"type": "string"},
-            "summary": {"type": "string"},
         },
-        ["scope_type", "scope_key", "summary"],
+        ["scope_type"],
     ),
     "get_plc_status": (
         "Read complete live PLC telemetry from persisted records: per-machine connection state (live/stale/disconnected/none), "
@@ -803,7 +820,7 @@ TOOL_CAPABILITY = {
     "summarize_emails": ("email.view",),
     "get_machine_overview": ("floor.view",),
     "get_machine_performance": ("floor.view",),
-    "search_factory_memories": ("assistant.use",),
+    "search_factory_memories": ("orders.view",),  # same as GET /memories
     "save_factory_memory": ("assistant.actions",),
     "get_plc_status": ("floor.view",),
     "get_kpis": ("dashboards.view",),
@@ -825,7 +842,19 @@ def tool_allowed(user, name, arguments=None) -> bool:
     return name in TOOL_CAPABILITY and has(user, *TOOL_CAPABILITY[name])
 
 
-async def read_tool(name, arguments, order_id, user, app, request_id=None):
+async def memory_scope_key(session, scope_type: str, key: str) -> str | None:
+    """The existing record a memory is about. Never free text: it is shown to the AI in other people's chats."""
+    if scope_type in ("policy", "general"):
+        return "factory"
+    column, where = {
+        "customer": (Customer.code, or_(func.upper(Customer.code) == key.upper(), func.upper(Customer.name) == key.upper())),
+        "machine": (Machine.code, func.upper(Machine.code) == key.upper()),
+        "part": (Part.part_number, func.upper(Part.part_number) == key.upper()),
+    }[scope_type]
+    return await session.scalar(select(column).where(where).order_by(column).limit(1))
+
+
+async def read_tool(name, arguments, order_id, user, app, request_id=None, message=None):
     if name not in SPECS:
         return {"error": "Tool refused. Chat only reads factory data and cannot approve or change anything."}
     if not tool_allowed(user, name, arguments if isinstance(arguments, dict) else {}):
@@ -1048,11 +1077,21 @@ async def read_tool(name, arguments, order_id, user, app, request_id=None):
                     for row in rows
                 ]
             if name == "save_factory_memory":
+                # The person's own words, never the model's: a customer's text can steer the model, and a
+                # memory reaches everyone's later chats.
+                if not message or not ASKS_TO_REMEMBER.search(message):
+                    return {"error": "The user did not ask to remember anything in this message, so nothing was saved."}
+                if len(message) > MAX_MEMORY_CHARS:
+                    return {"error": f"Ask the user to state the rule in one message of up to {MAX_MEMORY_CHARS} characters."}
+                scope_type = arguments["scope_type"]
+                scope_key = await memory_scope_key(session, scope_type, (arguments.get("scope_key") or "").strip())
+                if scope_key is None:
+                    return {"error": f"No {scope_type} with that code. Ask the user which {scope_type} it is about."}
                 row = await record_memory(
                     session,
-                    scope_type=arguments["scope_type"],
-                    scope_key=arguments["scope_key"],
-                    summary=arguments["summary"],
+                    scope_type=scope_type,
+                    scope_key=scope_key,
+                    summary=message,
                     source_type="user_note",
                     confidence=0.90,
                     created_by=user.id,
@@ -1143,7 +1182,11 @@ async def read_tool(name, arguments, order_id, user, app, request_id=None):
                 "promised_date": order.promised_date,
                 "lines": [OrderLineOut.model_validate(line).model_dump(include=fields) for line in lines],
             }
-    except (ValidationError, ValueError, HTTPException, KeyError, TypeError):
+    except (ValidationError, ValueError, HTTPException, KeyError, TypeError, OverflowError):
+        return {"error": "The read request could not be completed with those arguments"}
+    except DBAPIError as error:
+        if not (getattr(error.orig, "sqlstate", None) or "").startswith("22"):  # 22: the value itself is bad
+            raise
         return {"error": "The read request could not be completed with those arguments"}
 
 
@@ -1183,6 +1226,13 @@ async def energy_summary(session, user, days: int) -> dict:
     return {"days": rows, "tariff": tariff_info, "alerts_now": alerts, "currency": settings.currency}
 
 
+def reply_languages(body, user) -> tuple[str, str]:
+    """(the language asked for, maybe "auto"; the language for the app's own sentences)"""
+    preferences = Preferences.model_validate(user.preferences or {})
+    language = body.reply_language or preferences.chat_language
+    return language, preferences.language if language == "auto" else language
+
+
 def chat_frame(kind, data, structured):
     if structured:
         return json.dumps({"type": kind, "data": data}, ensure_ascii=False) + "\n"
@@ -1209,9 +1259,7 @@ async def respond(
     memories: list[dict] | None = None,
 ):
     legacy_mode = settings.ai_chat_context_mode == "legacy"
-    preferences = Preferences.model_validate(user.preferences or {})
-    language = body.reply_language or preferences.chat_language
-    effective_lang = preferences.language if language == "auto" else language
+    language, effective_lang = reply_languages(body, user)
     errors = CHAT_ERRORS[effective_lang]
     truncation_notice = CHAT_TRUNCATION_NOTICES[effective_lang]
     context_too_large_error = CHAT_CONTEXT_TOO_LARGE[effective_lang]
@@ -1285,7 +1333,7 @@ async def respond(
         f" Reply in {LANGUAGE_NAMES[language]}."
         if language != "auto" else
         f" Reply in the latest substantive user message's language. For codes or short ambiguous replies, "
-        f"follow the recent conversation or use {LANGUAGE_NAMES[preferences.language]}."
+        f"follow the recent conversation or use {LANGUAGE_NAMES[effective_lang]}."
     )
     previous_proposal_payload = None
     if actions_enabled:
@@ -1588,7 +1636,9 @@ async def respond(
                                 label=TOOL_PROGRESS_LABELS.get(block.name, f"Running {block.name}"),
                             )
                             await _emit_tool_hop(block.name, body.order_id)
-                        data = await read_tool(block.name, block.input, body.order_id, user, app, body.request_id)
+                        data = await read_tool(
+                            block.name, block.input, body.order_id, user, app, body.request_id, message=body.message
+                        )
                         if block.name in SPECS:
                             await _emit_chat_progress(
                                 progress_ctx,
@@ -1845,29 +1895,34 @@ async def _run_turn_lock_free(app, entry_id: uuid.UUID, prep: dict) -> dict:
     answer = None
     stop_reason = "error"
     try:
-        async for kind, data in respond(
-            prep["body"],
-            prep["user"],
-            app,
-            prep["context_pack"].messages,
-            prep["actions"],
-            prep["saved_out"],
-            chat_entry_id=entry_id,
-            progress_ctx=prep["progress_ctx"],
-            memories=prep["memories"],
-        ):
-            if kind == "tool":
-                tools.append(data)
-            elif kind == "link":
-                links.append(data)
-            elif kind == "proposal":
-                pid = str(data["id"])
-                if pid not in proposal_ids:
-                    proposal_ids.append(pid)
-            elif kind == "text":
-                answer = data
-            elif kind == "stop":
-                stop_reason = data
+        async with asyncio.timeout(TURN_TIMEOUT_SECONDS):
+            async for kind, data in respond(
+                prep["body"],
+                prep["user"],
+                app,
+                prep["context_pack"].messages,
+                prep["actions"],
+                prep["saved_out"],
+                chat_entry_id=entry_id,
+                progress_ctx=prep["progress_ctx"],
+                memories=prep["memories"],
+            ):
+                if kind == "tool":
+                    tools.append(data)
+                elif kind == "link":
+                    links.append(data)
+                elif kind == "proposal":
+                    pid = str(data["id"])
+                    if pid not in proposal_ids:
+                        proposal_ids.append(pid)
+                elif kind == "text":
+                    answer = data
+                elif kind == "stop":
+                    stop_reason = data
+    except TimeoutError:
+        logger.warning("Chat entry %s took longer than %s s", entry_id, TURN_TIMEOUT_SECONDS)
+        answer = CHAT_ERRORS[reply_languages(prep["body"], prep["user"])[1]][3]
+        stop_reason = "unavailable"
     except Exception:
         logger.exception("Could not generate reply for chat entry %s", entry_id)
 
@@ -2015,6 +2070,10 @@ async def process_chat_turn(app, thread_id=None):
 
 
 async def chat_worker(app):
+    await asyncio.gather(*(_answer_queued_turns(app) for _ in range(CHAT_TURNS_AT_ONCE)))
+
+
+async def _answer_queued_turns(app):
     loop = asyncio.get_running_loop()
     wake = _WAKE_EVENTS.setdefault(loop, asyncio.Event())
     idle_sleep = 5.0 if _embedded_workers() else 1.0
@@ -2078,6 +2137,7 @@ async def replay_turn(app, identifier, thread_id, structured, user):
 
 @router.post("/chat")
 async def chat(request: Request, body: ChatRequest, user=Depends(require("assistant.use"))):
+    body.message = visible_text(body.message)  # text pasted from a PDF can carry characters nobody sees
     if not body.message.strip() or len(body.message) > 8000:
         raise HTTPException(422, "Enter a message of 1 to 8,000 characters")
     body.page_note = None  # built by the server from body.page, never taken from the client

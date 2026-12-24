@@ -24,6 +24,7 @@ from app.models import (
     MaintenanceEvent,
     Order,
     ScheduleSlot,
+    SourceDocument,
 )
 from app.models.factory import MachineTelemetryHealth
 
@@ -174,8 +175,11 @@ async def attention_items(session, now=None) -> list[dict]:
                           "Orders wait for this material. Send the requests to the supplier.", "/materials",
                           "Open materials"))
 
-    for order in await session.scalars(
-        select(Order).where(Order.status.in_(PERSON_STEPS)).order_by(Order.order_number)
+    for order, sender in await session.execute(
+        select(Order, SourceDocument.email_from)
+        .outerjoin(SourceDocument, SourceDocument.id == Order.source_document_id)
+        .where(Order.status.in_(PERSON_STEPS))
+        .order_by(Order.order_number)
         .execution_options(populate_existing=True)  # the order may have moved on since it was loaded above
     ):
         sentence, action = PERSON_STEPS[order.status]
@@ -184,7 +188,7 @@ async def attention_items(session, now=None) -> list[dict]:
                 "medium",
                 "person_needed",
                 f"{order.order_number}: {sentence}",
-                None,
+                f"From {sender}" if sender and order.status == "SENDER_REVIEW" else None,
                 f"/orders/{order.id}",
                 action,
             )

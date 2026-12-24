@@ -1,0 +1,83 @@
+/* Settings > Factory location. The map has its own few colours, one set for each theme. */
+.site-picker {
+  --map-land: #eef2f7; --map-road: #ffffff; --map-road-edge: #d5dde8; --map-path: #dbe2ec; --map-rail: #b3bfcf; --map-building: #c6d1df; --map-building-edge: #aab8ca;
+  --map-green: #d3eacb; --map-trees: #bfe0b6; --map-water: #bfdef2; --map-parking: #e1e7ef;
+  display: grid; gap: var(--space-4); container-type: inline-size;
+}
+:root[data-theme="dark"] .site-picker {
+  --map-land: #16202f; --map-road: #33435a; --map-road-edge: #16202f; --map-path: #263449; --map-rail: #50637f; --map-building: #52657f; --map-building-edge: #6d819d;
+  --map-green: #1d3b33; --map-trees: #1f4638; --map-water: #1a3d5a; --map-parking: #1f2c3f;
+}
+.site-picker h2, .site-picker h3, .site-picker p { margin: 0; }
+.site-picker h2 { font-size: var(--text-title-3); }
+.site-picker h2 + p { margin-top: 4px; }
+.site-picker h3 { font-size: var(--text-headline); }
+
+.site-now { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: 12px 14px; border-radius: var(--radius-large); background: var(--color-surface-muted); }
+.site-now > div { flex: 1 1 220px; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+
+.site-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 6px var(--space-2); }
+.site-search .field { margin: 0; }
+.site-search .button { min-height: 36px; }
+.site-search p { grid-column: 1 / -1; }
+
+.site-places { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.site-places button {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 38px; padding: 8px 10px; border: 0;
+  border-radius: var(--radius-medium); background: none; color: var(--color-text); font-size: var(--text-body); text-align: left; cursor: pointer; overflow-wrap: anywhere;
+}
+.site-places button:hover { background: var(--color-surface-muted); }
+.site-places button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.site-places svg, .site-places .small { flex: none; color: var(--color-text-muted); }
+
+.site-choose { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: var(--space-5); align-items: start; }
+.site-steps { display: grid; gap: var(--space-3); justify-items: start; }
+.site-steps .site-places { width: calc(100% + 20px); margin-inline: -10px; }
+.site-done { color: var(--color-success); font-size: var(--text-body); }
+
+.site-map-frame { position: relative; }
+.site-map { position: relative; height: clamp(320px, 58vh, 560px); overflow: hidden; border-radius: var(--radius-large); background: var(--map-land); }
+.site-map-empty { display: grid; place-items: center; padding: var(--space-4); text-align: center; }
+.site-map svg { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; user-select: none; }
+.site-map svg:active { cursor: grabbing; }
+.site-moving[data-glide] { transition: transform 320ms cubic-bezier(.3,.7,.2,1); }
+.site-map svg:focus { outline: none; }
+.site-map svg:focus-visible { outline: 3px solid var(--color-focus); outline-offset: -3px; border-radius: inherit; }
+.site-map[data-drawing] svg { cursor: crosshair; }
+.site-map[data-drawing] .site-building { pointer-events: none; }
+.site-map path { stroke-linejoin: round; stroke-linecap: round; }
+.site-green { fill: var(--map-green); }
+.site-trees { fill: var(--map-trees); }
+.site-water { fill: var(--map-water); }
+.site-parking { fill: var(--map-parking); }
+.site-road { fill: none; stroke: var(--map-road); pointer-events: none; }
+.site-main { stroke-width: 11; }
+.site-street { stroke-width: 6; }
+.site-path { stroke: var(--map-path); stroke-width: 1.6; }
+.site-rail { stroke: var(--map-rail); stroke-width: 2.2; stroke-dasharray: 5 3; }
+.site-map path.site-rail { stroke-linecap: butt; }
+.site-building { fill: var(--map-building); stroke: var(--map-building-edge); stroke-width: 1px; vector-effect: non-scaling-stroke; cursor: pointer; }
+.site-building:hover, .site-hinted { fill: color-mix(in srgb, var(--color-accent) 38%, var(--map-building)); stroke: var(--color-accent); }
+.site-hinted, .site-chosen, .site-front path { vector-effect: non-scaling-stroke; pointer-events: none; }
+.site-hinted { stroke-width: 2px; }
+.site-chosen { fill: color-mix(in srgb, var(--color-accent) 72%, transparent); stroke: var(--color-accent); stroke-width: 2px; }
+.site-front path { fill: none; stroke: var(--color-warning); stroke-width: 4px; }
+.site-front .site-front-tip { fill: var(--color-warning); stroke-width: 2px; }
+
+.site-map-zoom { position: absolute; right: 12px; top: 12px; display: grid; gap: 6px; }
+.site-map-zoom .button { width: 34px; justify-content: center; padding: 0; font-size: 18px; line-height: 1; }
+.site-map-here { position: absolute; left: 50%; top: 12px; translate: -50% 0; border-radius: var(--radius-full); white-space: nowrap; }
+.site-map-wait {
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%; padding: 10px 16px; border-radius: var(--radius-full); text-align: center;
+  background: var(--color-surface); box-shadow: var(--shadow-float); font-size: var(--text-body);
+}
+.site-map-frame[data-waiting] .site-map { opacity: 0.55; pointer-events: none; }
+.site-map-credit {
+  position: absolute; right: 8px; bottom: 8px; padding: 3px 8px; border-radius: var(--radius-full); font-size: var(--text-caption);
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent); color: var(--color-text-muted);
+}
+.site-map-credit a { color: inherit; text-decoration: none; }
+.site-map-credit a:hover { text-decoration: underline; }
+
+@container (max-width: 720px) { .site-choose { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .site-moving[data-glide] { transition: none; } }

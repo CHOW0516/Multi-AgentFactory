@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { Route, Routes, useLocation } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError, registerMock } from "../../src/api/client";
 import { approvalPackFor, approvals, machines } from "../../src/components/mock-data";
@@ -18,7 +18,7 @@ function renderPack(approvalIndex = 0) {
   logInAs("manager");
   const handlers = { onApprove: vi.fn(), onCounterOffer: vi.fn(), onReject: vi.fn(), onAsk: vi.fn() };
   const pack = approvalPackFor(approvals[approvalIndex]);
-  render(<MemoryRouter><ApprovalPackView pack={pack} machines={machines} handlers={handlers} /></MemoryRouter>);
+  renderPage(<ApprovalPackView pack={pack} machines={machines} handlers={handlers} />);
   return { handlers, pack };
 }
 

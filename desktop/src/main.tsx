@@ -20,6 +20,17 @@ initTheme();
 startUiUpdateChecks();
 startPressFeedback();
 document.documentElement.lang = useLocale.getState().language;
+// The first page after logging in is ready before it is asked for; the other pages follow when nothing else is going on.
+const preload = (load: () => Promise<unknown>) => load().catch(() => { /* The page itself reports it when it is opened. */ });
+void preload(() => import("./pages/factory-floor/FactoryFloor"));
+void preload(() => import("./pages/factory-floor/campus/campus-view"));
+const otherPages = Object.values(import.meta.glob(["./pages/*/*Page.tsx", "./pages/agent-map/AgentMap.tsx"]));
+function preloadNext() {
+  const load = otherPages.shift();
+  if (load) window.requestIdleCallback(() => void preload(load).then(preloadNext));
+}
+window.addEventListener("load", preloadNext, { once: true });
+
 const router = createHashRouter([{
   path: "*", element: <App />,
   errorElement: <ErrorState error={new Error("The page could not be loaded. Try loading the application again.")}

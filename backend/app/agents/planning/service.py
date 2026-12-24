@@ -3,8 +3,10 @@
 import asyncio
 import logging
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from functools import partial
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -58,6 +60,8 @@ from app.schemas.contracts import (
 
 logger = logging.getLogger(__name__)
 FAR_FUTURE = datetime.max.replace(tzinfo=UTC)
+# Checks that save nothing wait here for a turn, so many at once leave threads for logins and real planning.
+CHECKS = ThreadPoolExecutor(4, thread_name_prefix="plan-check")
 
 
 async def serialize_writes(session: AsyncSession) -> None:
@@ -938,6 +942,12 @@ async def replan_for_machine(
     return result
 
 
+async def propose_unsaved(session: AsyncSession, scenario: Scenario, **limits) -> tuple[list[Candidate], dict[str, str]]:
+    """Plan for a read-only check. A plan can take half a minute, so give the database connection back first."""
+    await session.commit()
+    return await asyncio.get_running_loop().run_in_executor(CHECKS, partial(propose, scenario, **limits))
+
+
 async def predicted_finish(session: AsyncSession, order_id: UUID, ready: date) -> date | None:
     """Read-only estimate of when a waiting order would finish once its material arrives. Saves nothing."""
     order = await session.get(Order, order_id)
@@ -949,7 +959,7 @@ async def predicted_finish(session: AsyncSession, order_id: UUID, ready: date) -
     items = [(line.part_id, line.quantity) for line in lines]
     try:
         scenario = await load_scenario(session, items, ready, order.due_date, order=order)
-        options, _ = await asyncio.to_thread(propose, scenario, what_if=True)
+        options, _ = await propose_unsaved(session, scenario, what_if=True)
     except ValueError:
         return None
     return options[0].finish_date if options else None
@@ -983,7 +993,7 @@ async def what_if(session: AsyncSession, request: WhatIfRequest) -> WhatIfResult
     if report.ready_date == UNKNOWN_READY_DATE:
         raise ValueError("A material shortage has no supplier lead time")
     scenario = await load_scenario(session, items, report.ready_date, request.due_date)
-    options, reasons = await asyncio.to_thread(propose, scenario, what_if=True)
+    options, reasons = await propose_unsaved(session, scenario, what_if=True)
     if not options:
         raise ValueError(next(iter(reasons.values()), "No schedule could be found"))
     candidate = options[0]

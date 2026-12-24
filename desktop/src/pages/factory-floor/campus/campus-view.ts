@@ -2,16 +2,17 @@
 // drawn at all while the scene is still, so the page stays light on a laptop.
 import {
   Box3, Color, DirectionalLight, Fog, Group, HemisphereLight, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, Plane,
-  PMREMGenerator, Raycaster, Scene, Vector2, Vector3, WebGLRenderer, type Object3D,
+  PMREMGenerator, Raycaster, Scene, Vector2, Vector3, WebGLRenderer, type Object3D, type Ray,
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import type { FloorCatalogItem, FloorDocument, FloorMachine } from "../../../api/types";
+import type { FloorCatalogItem, FloorDocument, FloorMachine, FloorSite } from "../../../api/types";
 import { discard } from "../../../solid/shapes";
-import { footprint, rotationOffset, type FloorItem } from "../editor-model";
+import { footprint, type FloorItem } from "../editor-model";
 import { decorModel, forkliftModel, truckModel } from "./furniture";
 import { buildHall, hallSize, isOutside, type Hall, type HallSize } from "./hall";
 import { machineBody, machineState, type MachineBody } from "./machines";
-import { createPaints } from "./parts";
+import { createPaints, type Paints } from "./parts";
+import { FLOOR, standAt, standsAt, type Pose } from "./poses";
 import { robotArm, type RobotArm } from "./robot-arm";
 import { LOOP_SECONDS, paintSeason, seasonAir, seasonOf, skyColor, type Falling, type Season } from "./season";
 import { buildSettled, type Settled } from "./settled";
@@ -24,6 +25,41 @@ export interface Spot { left: number; top: number; width: number; height: number
 /** The camera looks at x, y, z from `distance` away. `lens` is its angle in degrees. */
 interface View { around: number; up: number; distance: number; x: number; y: number; z: number; lens: number }
 
+/** A machine or another item on the floor. `object` has its corner at the origin, `size` is its unturned width and depth. */
+export interface Thing { object: Group; item: FloorItem; size: [number, number]; bounds: Box3; solid: boolean }
+
+/** What "Edit floor" may use of the picture. */
+export interface EditStage {
+  canvas: HTMLCanvasElement;
+  renderer: WebGLRenderer;
+  scene: Scene;
+  camera: PerspectiveCamera;
+  paints: Paints;
+  things: { get: (id: string) => Thing | undefined; all: () => Thing[] };
+  layout: () => CampusLayout | undefined;
+  poseOf: (item: FloorItem) => Pose;
+  /** The line from the eye through the pointer. */
+  aim: (event: { clientX: number; clientY: number }) => Ray;
+  /** Everything outside the hall, which steps back while editing. */
+  outdoors: () => Object3D[];
+  wake: () => void;
+  refreshShadows: () => void;
+}
+/** "Edit floor" on top of the picture. It lives in edit-mode.ts, which is only loaded for editing. */
+export interface FloorEditing {
+  /** The pointer holds an item, so the camera stays. */
+  readonly busy: boolean;
+  /** Before each picture. `share` goes from 0, the usual view, to 1. True while something still moves. */
+  frame: (passed: number, share: number, reduced: boolean) => boolean;
+  /** The camera is in place and the picture is about to be drawn. */
+  drawing: () => void;
+  /** Something was put at the place of the saved or drafted floor; `before` is where it stood. */
+  placed: (thing: Thing, before: Pose | null) => void;
+  /** The person is done; the view goes back to normal. */
+  leave: () => void;
+  free: () => void;
+}
+
 const RADIANS = Math.PI / 180;
 const LENS = 20; // degrees
 const HOME_ANGLE = { around: 35 * RADIANS, up: 41 * RADIANS };
@@ -32,7 +68,10 @@ const FARTHEST = 60;
 const NEAREST_TO_MACHINE = 1.8;
 const FRONT_LENS = 38; // wide, like standing there
 const FRONT_ANGLE = { aside: 15 * RADIANS, up: 11 * RADIANS, overLowWall: 30 * RADIANS };
+const EDIT_ANGLE = 57 * RADIANS; // higher, so cells are easy to hit
+const EDIT_SECONDS = 0.7;
 const OPENING_SECONDS = 2.1;
+const NIGHTFALL_SECONDS = 0.7; // about as long as the reveal in theme/theme-reveal.ts
 const MACHINE_HEIGHT = 1.15;
 const WALL_HEIGHT = 1.75;
 const EYE_HEIGHT = 0.68; // what the camera looks at in front of a machine
@@ -45,7 +84,8 @@ const SLOW_FRAME = 70; // ms, a computer that needs longer gets a lighter pictur
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
 export interface CampusView {
-  setFloor: (machines: FloorMachine[], layout: CampusLayout | undefined) => void;
+  /** `site` is the real neighbourhood; without one the drawn scenery stands around the hall. */
+  setFloor: (machines: FloorMachine[], layout: CampusLayout | undefined, site: FloorSite | null) => void;
   setDark: (dark: boolean) => void;
   setMotion: (shown: boolean, reduced: boolean) => void;
   /** Pixels at both sides that are covered by panels; the hall is centred between them. */
@@ -58,6 +98,8 @@ export interface CampusView {
   /** Step back from the machine to the whole hall. */
   stepBack: () => void;
   deliverTo: (x: number) => void;
+  /** Start "Edit floor" on this picture, or with null glide back to the usual view. */
+  setEditor: (start: ((stage: EditStage) => FloorEditing) | null) => void;
   zoom: (ratio: number) => void;
   turn: (degrees: number, tilt?: number) => void;
   reset: () => void;
@@ -70,6 +112,8 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   onSpots: (spots: Map<string, Spot>) => void;
   onHover: (machineId: string | null) => void;
   onPick: (machineId: string) => void;
+  /** The first picture is on the screen. */
+  onReady: () => void;
 }, startOpen: boolean): CampusView {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   let sharpness = Math.min(window.devicePixelRatio, 1.5);
@@ -79,6 +123,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
+  renderer.debug.checkShaderErrors = false; // asking for errors waits for every shader, one by one
 
   const scene = new Scene();
   const background = new Color();
@@ -112,18 +157,26 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   let size: HallSize | null = null;
   let hall: Hall | null = null;
   let surroundings: Surroundings | null = null;
+  let siteVersion: string | null = null;
   let season: Season = seasonOf(new Date());
   let air: Falling | null = null; // snow, petals, leaves or butterflies
   let settled: Settled | null = null; // what lies on the ground
-  let isDark = false;
-  let furniture = new Group();
-  let furnitureKey = "";
+  const furniture = new Map<string, Thing & { key: string }>();
   let armsKey = "";
-  let tallFurniture: { object: Object3D; bounds: Box3 }[] = [];
-  let solidFurniture: Box3[] = []; // not the lines and lanes on the floor
   let aisle: { from: number; to: number; z: number } | null = null;
-  interface Standing { group: Group; body: MachineBody; state: Group; bodyKey: string; stateKey: string; bounds: Box3; running: boolean; arm: RobotArm | null; armWorking: number }
+  interface Standing extends Thing { group: Group; body: MachineBody; state: Group; bodyKey: string; stateKey: string; running: boolean; arm: RobotArm | null; armWorking: number }
   const standing = new Map<string, Standing>();
+  const solidFurniture = () => [...furniture.values()].filter(({ bounds }) => bounds.max.y > 0.12); // not the lines and lanes on the floor
+  const tallFurniture = () => [...furniture.values()].filter(({ bounds }) => bounds.max.y > 0.4);
+
+  // "Edit floor"
+  let plan: CampusLayout | undefined;
+  let editing: FloorEditing | null = null; // stays until the view is back to normal
+  let calm = 0; // 1 while editing: vehicles, arms and falling snow are gone and the surroundings step back
+  let calmGoal = 0;
+  let airSize = 1; // of one flake or leaf
+  let realSite: FloorSite | null = null;
+  const calmShare = () => calm * calm * (3 - 2 * calm);
 
   // Camera
   let [width, height] = [1, 1];
@@ -132,7 +185,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   let view: View = { ...HOME_ANGLE, distance: 48, x: 5, y: 0, z: 3.5, lens: LENS };
   let goal: View = { ...view };
   let pace = 7;
-  let framed: "hall" | "machine" | null = "hall"; // stays fitted to the window until the person moves the camera
+  let framed: "hall" | "machine" | "plan" | null = "hall"; // stays fitted to the window until the person moves the camera
   let closeTo: string | null = null; // the machine the person stands in front of
   // Moving the mouse in front of a machine leans the view a little, which shows its depth.
   let lean = { around: 0, up: 0 };
@@ -146,12 +199,18 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   let lastFrame = 0;
   let lastPicture = 0;
   let seconds = 0;
+  let pictured = false;
   let changed = true;
+  let editorMoves = false;
   let settledShare = 0.25; // of what will lie on the ground in the end
   let slowPictures = 0;
   let tooSlow = false;
+  let shaders: "none" | "preparing" | "ready" = "none";
+  let night: number | null = null; // 0 is day, 1 is night
+  let nightGoal = 0;
   let lift = { x: 0, heading: 0, target: null as number | null, waiting: 0, ready: false };
 
+  const shade = new Color();
   const direction = new Vector3();
   function placeCamera({ distance, x, y, z, lens, ...angle }: View) {
     const [around, up] = [angle.around + lean.around, angle.up + lean.up];
@@ -195,9 +254,22 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   }
 
   /** The angle people start from, far enough away to see the whole hall in the uncovered part. */
-  function home(): View {
-    const { left, right, back, front } = size ?? { left: 0, right: 10, back: 0, front: 7 };
-    const start: View = { ...HOME_ANGLE, distance: 0, x: (left + right) / 2, y: 0, z: (back + front) / 2, lens: LENS };
+  const home = () => wholeOf(size ?? { left: 0, right: 10, back: 0, front: 7 }, HOME_ANGLE.up, FARTHEST);
+  /** While editing: the whole plan, seen from higher up. */
+  const planView = () => wholeOf(planArea(), EDIT_ANGLE, farthest());
+  function planArea(): HallSize {
+    if (!plan) return size ?? { left: 0, right: 10, back: 0, front: 7 };
+    const [left, back] = [plan.origin_x / 100, plan.origin_y / 100];
+    return { left, right: left + plan.columns / 10, back, front: back + plan.rows / 10 };
+  }
+  /** A large plan needs more distance than the hall, as far as the camera sees. */
+  const farthest = () => {
+    if (!calmGoal) return FARTHEST;
+    const { left, right, back, front } = planArea();
+    return clamp((right - left + front - back) * 4, FARTHEST, 190);
+  };
+  function wholeOf({ left, right, back, front }: HallSize, up: number, limit: number): View {
+    const start: View = { ...HOME_ANGLE, up, distance: 0, x: (left + right) / 2, y: 0, z: (back + front) / 2, lens: LENS };
     const down = Math.tan((LENS / 2) * RADIANS);
     const aside = down * (width / height) * clearShare();
     const [cosUp, sinUp, cosAround, sinAround] = [Math.cos(start.up), Math.sin(start.up), Math.cos(start.around), Math.sin(start.around)];
@@ -208,7 +280,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
       const upwards = Math.abs(sinUp * (dx * sinAround + dz * cosAround));
       start.distance = Math.max(start.distance, towards + sideways / aside, towards + upwards / down);
     }
-    start.distance = clamp(start.distance * 0.98, NEAREST, FARTHEST);
+    start.distance = clamp(start.distance * 0.98, NEAREST, limit);
     return start;
   }
 
@@ -216,11 +288,11 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   const farFrom = (end: View): View => ({ ...end, distance: end.distance * 1.45, up: end.up - 0.12, around: end.around + 0.12 });
 
   function keepOnSite(next: View): View {
-    const { left, right, back, front } = size ?? { left: 0, right: 10, back: 0, front: 7 };
+    const { left, right, back, front } = calmGoal ? planArea() : size ?? { left: 0, right: 10, back: 0, front: 7 };
     return {
       ...next,
-      up: clamp(next.up, (closeTo ? 3 : 20) * RADIANS, 74 * RADIANS),
-      distance: closeTo ? clamp(next.distance, NEAREST_TO_MACHINE, NEAREST) : clamp(next.distance, NEAREST, FARTHEST),
+      up: clamp(next.up, (closeTo ? 3 : 20) * RADIANS, (calmGoal ? 88 : 74) * RADIANS),
+      distance: closeTo ? clamp(next.distance, NEAREST_TO_MACHINE, NEAREST) : clamp(next.distance, NEAREST, farthest()),
       x: clamp(next.x, left - 5, right + 5),
       z: clamp(next.z, back - 5, front + 5),
     };
@@ -229,7 +301,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   function moveTo(next: View, speed: number) {
     goal = keepOnSite(next);
     pace = speed;
-    if (reduced) view = { ...goal };
+    if (reduced) [view, changed] = [{ ...goal }, true]; // there is no way to go, so nothing else asks for a picture
     wake();
   }
 
@@ -237,6 +309,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   function fitAgain() {
     const machine = closeTo ? standing.get(closeTo) : undefined;
     if (framed === "hall") goal = home();
+    else if (framed === "plan") goal = planView();
     else if (framed === "machine" && machine) goal = keepOnSite(frontOf(machine));
   }
 
@@ -248,12 +321,41 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     moveTo({ ...start, around: shortWay(start.around) }, speed);
   }
 
+  function showPlan(speed: number) {
+    [framed, closeTo] = ["plan", null];
+    leanGoal = { around: 0, up: 0 };
+    const start = planView();
+    moveTo({ ...start, around: shortWay(start.around) }, speed);
+  }
+
+  /** What only belongs to the usual view shrinks away while editing, and what lies outside the hall rises from the ground. */
+  function calmDown() {
+    const share = calmShare();
+    const left = Math.max(0.001, 1 - share);
+    forklift.scale.setScalar(left);
+    for (const { arm } of standing.values()) arm?.object.scale.setScalar(left);
+    if (air) air.material.uniforms.size.value = airSize * (1 - share);
+    settled?.grow(settledShare * (1 - share));
+    if (settled) settled.object.visible = share < 1;
+    if (size) for (const { object, item } of furniture.values()) if (outside(item, size)) object.position.y = FLOOR - 0.12 * (1 - share);
+  }
+
+  /** The view is back to normal: drop what only editing shows. */
+  function endEditing() {
+    editing?.free();
+    editing = null;
+    if (surroundingsAreOld) buildOutdoors();
+    for (const [id, thing] of furniture) if (outside(thing.item, size!)) { removeShapes(thing.object); furniture.delete(id); }
+    renderer.shadowMap.needsUpdate = true;
+    changed = true;
+  }
+
   /** Hide what stands between the person and the machine they walked up to. */
   function clearTheView() {
     const machine = closeTo ? standing.get(closeTo) : undefined;
     // The arm of the machine next to it would reach into the picture.
     for (const entry of standing.values()) if (entry.arm) entry.arm.object.visible = !machine || entry === machine;
-    const others = [...[...standing.values()].map(({ group, bounds }) => ({ object: group as Object3D, bounds })), ...tallFurniture];
+    const others = [...[...standing.values()].map(({ group, bounds }) => ({ object: group as Object3D, bounds })), ...tallFurniture()];
     if (!machine) {
       for (const { object } of others) object.visible = true;
       return;
@@ -325,7 +427,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     seconds += passed;
     if (air) air.material.uniforms.seconds.value = seconds % LOOP_SECONDS;
     surroundings?.rotors.forEach((rotor, index) => { rotor.rotation.z = -seconds * 1.4 + index; });
-    truck.position.set(((seconds * 1.7 + 14) % 62) - 26, 0.03, (surroundings?.frontRoad ?? 9) - 0.4);
+    surroundings?.drive(truck, seconds);
     let place = 0;
     for (const machine of standing.values()) {
       if (machine.running) machine.body.work(seconds);
@@ -335,6 +437,25 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
       place++;
     }
     driveForklift(passed);
+  }
+
+  function light(amount: number) {
+    night = amount;
+    const between = (day: string, dark: string, target: Color) => target.set(day).lerp(shade.set(dark), amount);
+    const mix = (day: number, dark: number) => day + (dark - day) * amount;
+    between(skyColor(season), "#18233a", background);
+    haze.color.copy(background);
+    scene.environmentIntensity = mix(0.42, 0.1);
+    between("#f4f8ff", "#8fa9dc", sky.color);
+    between("#cfd8e6", "#1d2942", sky.groundColor);
+    sky.intensity = mix(1.15, 0.42);
+    between("#fff4e2", "#a9c1f5", sun.color);
+    sun.intensity = mix(2.1, 0.5);
+    for (const lit of [paints.windows, paints.paleWindows]) {
+      lit.emissive.set("#ffd58a");
+      lit.emissiveIntensity = mix(0, 0.32);
+    }
+    if (air) air.material.uniforms.light.value = mix(1, 0.62);
   }
 
   const isMoving = () => Math.abs(goal.around - view.around) + Math.abs(goal.up - view.up) > 0.0008
@@ -348,15 +469,19 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     frame = 0;
     if (!shown) return;
     const sinceFrame = time - lastFrame;
-    const passed = clamp(sinceFrame / 1000, 0, 0.25); // a frame can carry a time just before the wake that asked for it
+    const passed = clamp(sinceFrame / 1000, 0, 0.25); // a frame's time can lie just before the moment it was asked for
     const moving = isMoving();
     const roofMoving = roofOpen !== roofGoal;
-    const lively = !reduced && !tooSlow;
-    if (!changed && !moving && !roofMoving) {
-      if (!lively) return;
+    const calming = calm !== calmGoal;
+    const lively = !reduced && !tooSlow && !calmGoal;
+    if (!changed && !moving && !roofMoving && !calming && !editorMoves) {
+      if (!lively && night === nightGoal) return;
       if (time - lastPicture < CALM_FRAME) { frame = requestAnimationFrame(step); return; }
     }
     lastFrame = time;
+    if (night !== null && night !== nightGoal) {
+      light(reduced ? nightGoal : clamp(night + Math.sign(nightGoal - night) * (passed / NIGHTFALL_SECONDS), 0, 1));
+    }
     const ease = reduced ? 1 : 1 - Math.exp(-passed * pace);
     for (const key of ["around", "up", "distance", "x", "y", "z", "lens"] as const) view[key] += (goal[key] - view[key]) * ease;
     for (const key of ["around", "up"] as const) lean[key] += (leanGoal[key] - lean[key]) * ease;
@@ -367,19 +492,30 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
       renderer.shadowMap.needsUpdate = true;
     }
     if (lively) animate(passed);
-    if (air) air.visible = lively; // nothing hangs still in the air
-    settledShare = lively ? Math.min(1, settledShare + passed / SETTLING_SECONDS) : 1;
-    settled?.grow(settledShare);
+    if (air) air.visible = lively || (calming && !reduced); // nothing hangs still in the air
+    if (!calmGoal) settledShare = lively ? Math.min(1, settledShare + passed / SETTLING_SECONDS) : 1;
+    if (calming) {
+      const before = calm;
+      calm = reduced ? calmGoal : clamp(calm + Math.sign(calmGoal - calm) * (passed / EDIT_SECONDS), 0, 1);
+      if (Math.ceil(before * 5) !== Math.ceil(calm * 5) || calm === calmGoal) renderer.shadowMap.needsUpdate = true; // a few times are enough
+      calmDown();
+    } else if (!calm) settled?.grow(settledShare);
+    editorMoves = editing?.frame(passed, calmShare(), reduced) ?? false;
+    const further = Math.max(0, view.distance - 46) * calmShare(); // so that a large plan is not lost in the haze
+    [haze.near, haze.far] = [44 + further, 90 + further * 1.5];
     placeCamera(view);
-    if (changed || moving) { clearTheView(); reportSpots(); }
+    if (changed || moving) { clearTheView(); if (!calmGoal) reportSpots(); }
+    editing?.drawing();
     renderer.render(scene, camera);
     changed = false;
+    if (editing && !calm && !calmGoal) endEditing();
+    if (!pictured) { pictured = true; handlers.onReady(); }
 
     // Machines moving on their own is a nice extra. A slow computer first gets a coarser picture, then a still one.
     const between = time - lastPicture;
     lastPicture = time;
     const verySlow = between > SLOW_FRAME * 3;
-    if (between < 3000) slowPictures = between > SLOW_FRAME ? slowPictures + (verySlow ? 6 : 1) : Math.max(0, slowPictures - 1);
+    if (between < 3000 && !editing) slowPictures = between > SLOW_FRAME ? slowPictures + (verySlow ? 6 : 1) : Math.max(0, slowPictures - 1);
     if (slowPictures > 25) {
       slowPictures = 0;
       if (sharpness > 1) {
@@ -394,7 +530,20 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     frame = requestAnimationFrame(step);
   }
 
+  /** Compile all shaders at once and off the main thread, so the first picture does not freeze the app. */
+  async function prepareShaders() {
+    shaders = "preparing";
+    await renderer.compileAsync(scene, camera);
+    if (listening.signal.aborted) return;
+    shaders = "ready";
+    wake();
+  }
+
   function wake() {
+    if (shaders !== "ready") {
+      if (shaders === "none" && size) void prepareShaders();
+      return;
+    }
     if (frame || !shown) return;
     lastFrame = performance.now();
     frame = requestAnimationFrame(step);
@@ -425,7 +574,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     return nearest?.id ?? null;
   }
   function zoomBy(ratio: number, at?: { clientX: number; clientY: number }, speed = 12) {
-    const distance = closeTo ? clamp(goal.distance / ratio, NEAREST_TO_MACHINE, NEAREST) : clamp(goal.distance / ratio, NEAREST, FARTHEST);
+    const distance = closeTo ? clamp(goal.distance / ratio, NEAREST_TO_MACHINE, NEAREST) : clamp(goal.distance / ratio, NEAREST, farthest());
     const place = at && !closeTo && aim(at).intersectPlane(ground, new Vector3());
     const share = 1 - distance / goal.distance;
     framed = null;
@@ -456,7 +605,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   });
   listen("pointermove", (event) => {
     if (!pointers.has(event.pointerId) || !gesture) {
-      if (event.pointerType === "mouse") {
+      if (event.pointerType === "mouse" && !calmGoal) {
         const machine = machineAt(event);
         canvas.style.cursor = machine ? "pointer" : "";
         handlers.onHover(machine);
@@ -472,6 +621,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
       return;
     }
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (editing?.busy) return;
     const now = middle();
     const [dx, dy] = [now.x - gesture.x, now.y - gesture.y];
     if (!gesture.moved && Math.hypot(dx, dy) < 5) return;
@@ -483,7 +633,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
       moveTo({ ...from, around: from.around - dx * 0.0062, up: from.up + dy * 0.0045 }, 18);
       return;
     }
-    const distance = gesture.apart ? clamp((from.distance * gesture.apart) / Math.max(1, now.apart), NEAREST, FARTHEST) : from.distance;
+    const distance = gesture.apart ? clamp((from.distance * gesture.apart) / Math.max(1, now.apart), NEAREST, farthest()) : from.distance;
     const perPixel = (2 * distance * Math.tan((from.lens / 2) * RADIANS)) / height;
     const [aside, away] = [dx * perPixel, (dy * perPixel) / Math.sin(from.up)];
     const [cosine, sine] = [Math.cos(from.around), Math.sin(from.around)];
@@ -494,7 +644,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     const { moved, pan } = gesture;
     if (!pointers.size) canvas.style.cursor = "";
     startGesture(pan, moved);
-    const machine = cancelled || moved || pan ? null : machineAt(event);
+    const machine = cancelled || moved || pan || calmGoal ? null : machineAt(event);
     if (machine) handlers.onPick(machine);
   };
   listen("pointerup", (event) => letGo(event, false));
@@ -510,13 +660,15 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     framed = null;
     moveTo({ ...goal, around: goal.around + degrees * RADIANS, up: goal.up + tilt * RADIANS }, 7);
   };
-  const reset = () => showHall(6);
+  const reset = () => (calmGoal ? showPlan(6) : showHall(6));
   listen("keydown", (event) => {
     const actions: Record<string, () => void> = {
       ArrowLeft: () => turn(-15), ArrowRight: () => turn(15), ArrowUp: () => turn(0, 6), ArrowDown: () => turn(0, -6),
       "+": () => zoomBy(1.2), "=": () => zoomBy(1.2), "-": () => zoomBy(1 / 1.2), Home: reset, 0: reset,
     };
-    if (event.ctrlKey || event.metaKey || event.altKey || !actions[event.key]) return;
+    // While editing, the arrows alone move the cell under work.
+    const withAlt = Boolean(calmGoal) && event.key.startsWith("Arrow");
+    if (event.ctrlKey || event.metaKey || event.altKey !== withAlt || !actions[event.key]) return;
     event.preventDefault();
     actions[event.key]();
   });
@@ -549,74 +701,116 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
 
   function colorSeason() {
     paintSeason(paints, season);
-    background.set(isDark ? "#18233a" : skyColor(season));
-    haze.color.copy(background);
-    if (air) air.material.uniforms.light.value = isDark ? 0.62 : 1;
+    light(night ?? nightGoal);
+  }
+
+  /** A real neighbourhood is slow to build, so while editing only the hall follows and the rest waits until the end. */
+  let surroundingsAreOld = false;
+  function buildOutdoors() {
+    surroundingsAreOld = false;
+    if (surroundings) removeShapes(surroundings.object);
+    if (air) { removeShapes(air); air.material.dispose(); }
+    if (settled) { removeShapes(settled.object); settled.free(); }
+    surroundings = buildSurroundings(size!, paints, season, realSite);
+    surroundings.drive(truck, seconds); // without motion nothing else puts it on its road
+    air = seasonAir(season, size!);
+    airSize = air.material.uniforms.size.value;
+    settled = buildSettled(size!, surroundings.roads, season, paints);
+    scene.add(surroundings.object, settled.object, air);
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  function poseOf(item: FloorItem): Pose {
+    const [columns, rows] = footprint(item, plan?.catalog ?? []);
+    return {
+      x: (plan?.origin_x ?? 0) / 100 + (item.x + columns / 2) / 10, z: (plan?.origin_y ?? 0) / 100 + (item.y + rows / 2) / 10,
+      angle: -item.rotation * RADIANS,
+    };
+  }
+  const outside = (item: FloorItem, hallArea: HallSize) => !("machine_type" in item)
+    && isOutside(item, ((plan?.origin_x ?? 0) + item.x * 10) / 100, ((plan?.origin_y ?? 0) + item.y * 10) / 100, hallArea);
+  const samePlace = (one: FloorItem, other: FloorItem) => one.x === other.x && one.y === other.y && one.rotation === other.rotation;
+
+  /** Put something where the layout has it. `local` is the room it takes before it is moved and turned. */
+  function place(thing: Thing, local: Box3, isNew: boolean) {
+    const pose = poseOf(thing.item);
+    const before = isNew ? null : standsAt(thing);
+    standAt(thing, pose);
+    thing.object.updateMatrixWorld(true);
+    thing.bounds.copy(local).applyMatrix4(thing.object.matrixWorld);
+    renderer.shadowMap.needsUpdate = true;
+    editing?.placed(thing, before);
   }
 
   return {
-    setFloor(machines, layout) {
+    setFloor(machines, layout, site) {
       const catalog = layout?.catalog ?? [];
+      const moved = plan?.origin_x !== layout?.origin_x || plan?.origin_y !== layout?.origin_y;
+      plan = layout;
       const asItem = (machine: FloorMachine): FloorItem => ({
         id: machine.id, code: machine.code, name: machine.name, machine_type: machine.machine_type,
         x: (machine.floor_x - (layout?.origin_x ?? 0)) / 10, y: (machine.floor_y - (layout?.origin_y ?? 0)) / 10,
         rotation: (machine.rotation ?? 0) as FloorItem["rotation"],
       });
-      const place = (group: Group, item: FloorItem) => {
-        const [dx, dy] = rotationOffset(item, catalog);
-        group.position.set(((layout?.origin_x ?? 0) + item.x * 10 + dx) / 100, 0.08, ((layout?.origin_y ?? 0) + item.y * 10 + dy) / 100);
-        group.rotation.y = -item.rotation * RADIANS;
-      };
 
       const nextSize = hallSize(layout, [...machines.map(asItem), ...(layout?.decor ?? [])]);
-      const nextSeason = seasonOf(new Date());
-      if (!size || nextSeason !== season || JSON.stringify(nextSize) !== JSON.stringify(size)) {
-        if (hall) { hall.object.removeFromParent(); removeShapes(hall.object); }
-        if (surroundings) removeShapes(surroundings.object);
-        if (air) { removeShapes(air); air.material.dispose(); }
-        if (settled) { removeShapes(settled.object); settled.free(); }
+      const nextSeason = calmGoal ? season : seasonOf(new Date());
+      const newHall = !size || nextSeason !== season || JSON.stringify(nextSize) !== JSON.stringify(size);
+      if (newHall || (site?.version ?? null) !== siteVersion) {
         if (nextSeason !== season) settledShare = 0.25;
         size = nextSize;
         season = nextSeason;
-        hall = buildHall(size, paints, season);
-        surroundings = buildSurroundings(size, paints, season);
-        air = seasonAir(season, size);
-        settled = buildSettled(size, { front: surroundings.frontRoad, side: surroundings.sideRoad }, season, paints);
+        realSite = site;
+        siteVersion = site?.version ?? null;
+        if (newHall) {
+          if (hall) { hall.object.removeFromParent(); removeShapes(hall.object); }
+          hall = buildHall(size, paints, season);
+          hall.open(roofOpen);
+          scene.add(hall.object);
+          renderer.shadowMap.needsUpdate = true;
+        }
+        if (editing && surroundings) surroundingsAreOld = true; else buildOutdoors();
         colorSeason();
-        hall.open(roofOpen);
-        scene.add(hall.object, surroundings.object, settled.object, air);
         if (!firstSize) fitAgain();
-        renderer.shadowMap.needsUpdate = true;
       }
 
-      const nextFurniture = JSON.stringify(layout?.decor ?? []);
-      if (nextFurniture !== furnitureKey) {
-        furnitureKey = nextFurniture;
-        removeShapes(furniture);
-        furniture = new Group();
-        aisle = null;
-        tallFurniture = [];
-        solidFurniture = [];
-        lift.ready = false;
-        for (const item of layout?.decor ?? []) {
-          const [x, z] = [(layout!.origin_x + item.x * 10) / 100, (layout!.origin_y + item.y * 10) / 100];
-          if (isOutside(item, x, z, size)) continue;
-          const model = decorModel(item, paints);
-          place(model, item);
-          furniture.add(model);
-          const bounds = new Box3().setFromObject(model);
-          if (bounds.max.y > 0.12) solidFurniture.push(bounds);
-          if (bounds.max.y > 0.4) tallFurniture.push({ object: model, bounds });
-          // The forklift keeps to the longest aisle that runs along the hall.
-          const [columns, rows] = footprint(item, catalog);
-          const length = columns / 10 - 1.4;
-          if (item.kind === "aisle" && length > 2 && (!aisle || length > aisle.to - aisle.from)) {
-            aisle = { from: x + 0.7, to: x + columns / 10 - 0.7, z: z + rows / 20 };
-          }
-        }
-        scene.add(furniture);
+      const wanted = (layout?.decor ?? []).filter((item) => editing || !outside(item, size!));
+      const kept = new Set(wanted.map((item) => item.id));
+      for (const [id, thing] of furniture) {
+        if (kept.has(id)) continue;
+        removeShapes(thing.object);
+        furniture.delete(id);
         renderer.shadowMap.needsUpdate = true;
       }
+      const lane = aisle;
+      aisle = null;
+      for (const item of wanted) {
+        const key = [item.kind, item.width, item.height].join("|");
+        let thing = furniture.get(item.id);
+        const isNew = !thing || thing.key !== key;
+        if (!thing || isNew) {
+          if (thing) removeShapes(thing.object);
+          const object = decorModel(item, paints);
+          const local = new Box3().setFromObject(object);
+          thing = { object, item, size: [item.width / 10, item.height / 10], bounds: new Box3(), key, solid: catalog.find((entry) => entry.category !== "Machines" && entry.kind === item.kind)?.solid ?? false };
+          object.userData.room = local;
+          furniture.set(item.id, thing);
+          scene.add(object);
+          place(thing, local, true);
+        } else {
+          const stays = !moved && samePlace(thing.item, item);
+          thing.item = item;
+          if (!stays) place(thing, thing.object.userData.room as Box3, false);
+        }
+        // The forklift keeps to the longest aisle that runs along the hall.
+        const [columns, rows] = footprint(item, catalog);
+        const length = columns / 10 - 1.4;
+        if (item.kind === "aisle" && length > 2 && (!aisle || length > aisle.to - aisle.from)) {
+          const [x, z] = [(layout!.origin_x + item.x * 10) / 100, (layout!.origin_y + item.y * 10) / 100];
+          aisle = { from: x + 0.7, to: x + columns / 10 - 0.7, z: z + rows / 20 };
+        }
+      }
+      if (JSON.stringify(lane) !== JSON.stringify(aisle)) lift.ready = false;
 
       const present = new Set(machines.map((machine) => machine.id));
       for (const [id, machine] of standing) {
@@ -627,24 +821,27 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
       }
       for (const machine of machines) {
         const item = asItem(machine);
-        const bodyKey = [machine.machine_type, machine.floor_x, machine.floor_y, item.rotation, layout?.origin_x, layout?.origin_y].join("|");
-        const stateKey = [machine.status, machine.current_order_number, machine.part_count, machine.code].join("|");
-        let entry = standing.get(machine.id);
-        if (entry?.bodyKey === bodyKey && entry.stateKey === stateKey) continue;
         const [columns, rows] = footprint({ ...item, rotation: 0 }, catalog);
+        const bodyKey = [machine.machine_type, columns, rows].join("|");
+        const stateKey = [machine.status, machine.current_order_number, machine.part_count, machine.code].join("|");
+        const local = new Box3(new Vector3(0, 0, 0), new Vector3(columns / 10, MACHINE_HEIGHT, rows / 10));
+        let entry = standing.get(machine.id);
         if (!entry || entry.bodyKey !== bodyKey) {
           if (entry) removeShapes(entry.group);
           const group = new Group();
           const body = machineBody(machine.machine_type, paints);
           group.add(body.object);
-          place(group, item);
           scene.add(group);
-          group.updateMatrixWorld(true);
-          const bounds = new Box3(new Vector3(0, 0, 0), new Vector3(columns / 10, MACHINE_HEIGHT, rows / 10)).applyMatrix4(group.matrixWorld);
-          entry = { group, body, state: new Group(), bodyKey, stateKey: "", bounds, running: false, arm: null, armWorking: machine.status === "running" ? 1 : 0 };
+          entry = { object: group, group, item, size: [columns / 10, rows / 10], solid: true, body, state: new Group(), bodyKey, stateKey: "", bounds: new Box3(), running: false, arm: null, armWorking: machine.status === "running" ? 1 : 0 };
           standing.set(machine.id, entry);
-          renderer.shadowMap.needsUpdate = true;
+          armsKey = ""; // it has no arm yet
+          place(entry, local, true);
+        } else {
+          const stays = !moved && samePlace(entry.item, item);
+          entry.item = item;
+          if (!stays) place(entry, local, false);
         }
+        if (entry.stateKey === stateKey) continue;
         removeShapes(entry.state);
         entry.state = machineState(machine, [columns * 10, rows * 10], paints);
         entry.group.add(entry.state);
@@ -653,10 +850,10 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
       }
 
       // An arm stands beside each machine where there is room for it, so it is placed after everything else.
-      const nextArms = JSON.stringify([furnitureKey, size, [...standing.values()].map((entry) => entry.bodyKey)]);
+      const nextArms = calmGoal ? armsKey : JSON.stringify([layout?.decor, layout?.origin_x, layout?.origin_y, size, machines.map((machine) => [machine.id, machine.machine_type, machine.floor_x, machine.floor_y, machine.rotation])]);
       if (nextArms !== armsKey) {
         armsKey = nextArms;
-        const taken = [...[...standing.values()].map((entry) => entry.bounds), ...solidFurniture];
+        const taken = [...standing.values(), ...solidFurniture()].map(({ bounds }) => bounds);
         for (const machine of machines) {
           const entry = standing.get(machine.id)!;
           if (entry.arm) removeShapes(entry.arm.object);
@@ -667,7 +864,7 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
             if (!arm) break;
             const [left, back, right, front] = arm.room;
             const room = new Box3(new Vector3(left / 100, 0, back / 100), new Vector3(right / 100, 1, front / 100)).applyMatrix4(entry.group.matrixWorld);
-            const fits = room.min.x > size.left && room.max.x < size.right && room.min.z > size.back && room.max.z < size.front
+            const fits = room.min.x > size!.left && room.max.x < size!.right && room.min.z > size!.back && room.max.z < size!.front
               && !taken.some((other) => other.intersectsBox(room));
             if (!fits) { removeShapes(arm.object); continue; }
             entry.arm = arm;
@@ -679,22 +876,13 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
         }
         renderer.shadowMap.needsUpdate = true;
       }
-      animate(0);
+      if (!calmGoal) animate(0);
+      if (editing) calmDown();
       redraw();
     },
     setDark(dark) {
-      isDark = dark;
-      colorSeason();
-      scene.environmentIntensity = dark ? 0.1 : 0.42;
-      sky.color.set(dark ? "#8fa9dc" : "#f4f8ff");
-      sky.groundColor.set(dark ? "#1d2942" : "#cfd8e6");
-      sky.intensity = dark ? 0.42 : 1.15;
-      sun.color.set(dark ? "#a9c1f5" : "#fff4e2");
-      sun.intensity = dark ? 0.5 : 2.1;
-      for (const lit of [paints.windows, paints.paleWindows]) {
-        lit.emissive.set("#ffd58a");
-        lit.emissiveIntensity = dark ? 0.32 : 0;
-      }
+      nightGoal = dark ? 1 : 0;
+      if (night === null || !pictured || !shown) light(nightGoal); // fades only while someone watches
       redraw();
     },
     setMotion(nextShown, nextReduced) {
@@ -734,6 +922,29 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     deliverTo(x) {
       if (aisle) lift = { ...lift, target: clamp(x, aisle.from, aisle.to), waiting: 0 };
       wake();
+    },
+    setEditor(start) {
+      if (!start) {
+        if (!calmGoal) return;
+        calmGoal = 0;
+        editing?.leave();
+        showHall(3.2);
+        if (!shown || firstSize) { calm = 0; view = { ...goal }; calmDown(); endEditing(); }
+        return;
+      }
+      editing?.free();
+      calmGoal = 1;
+      canvas.style.cursor = "";
+      handlers.onHover(null);
+      editing = start({
+        canvas, renderer, scene, camera, paints,
+        things: { get: (id) => standing.get(id) ?? furniture.get(id), all: () => [...standing.values(), ...furniture.values()] },
+        layout: () => plan, poseOf: (item) => poseOf(item), aim,
+        outdoors: () => [surroundings?.object, settled?.object, truck].filter((part) => part !== undefined),
+        wake: redraw, refreshShadows: () => { renderer.shadowMap.needsUpdate = true; },
+      });
+      if (firstSize) framed = "plan"; else showPlan(3.2);
+      redraw();
     },
     zoom: (ratio) => zoomBy(ratio, undefined, 7),
     turn,

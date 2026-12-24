@@ -30,6 +30,11 @@ export function formatMoney(value: string | number | null | undefined, currency 
   return `${currency} ${formatNumber(value, 2)}`;
 }
 
+/** A typed plain number, or NaN. "1e5", "0x10" and "1,5" are typing mistakes, not amounts. */
+export function typedNumber(text: string): number {
+  return /^\s*-?(?:\d+\.?\d*|\.\d+)\s*$/.test(text) ? Number(text) : NaN;
+}
+
 /** "3 h", "2 d", "12 min" since the given time. */
 export function timeSince(value: string, now: Date = new Date()): string {
   const minutes = Math.max(0, Math.round((now.getTime() - new Date(value).getTime()) / 60000));

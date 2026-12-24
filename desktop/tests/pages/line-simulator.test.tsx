@@ -1,14 +1,24 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactElement } from "react";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { machines, orders } from "../../src/components/mock-data";
 import { registerMock } from "../../src/api/client";
 import { OrderDetailPage } from "../../src/pages/order-detail/OrderDetailPage";
 import { LineSimulatorPage } from "../../src/pages/line-simulator/LineSimulatorPage";
 import { designFromMachines, designFromOrder, freeSpot, makeBlock, newDesign } from "../../src/pages/line-simulator/model";
-import { logInAs, renderPage } from "./helpers";
+import { logInAs } from "./helpers";
 
 vi.mock("../../src/api/client", async (importOriginal) => (await import("./mock-api")).mockedClient(importOriginal));
+
+/** Like renderPage in helpers, with the router the app uses: asking before leaving a page needs it. */
+function renderPage(element: ReactElement, { path = "/", route = "/" }: { path?: string; route?: string } = {}) {
+  const router = createMemoryRouter([{ path: route, element }, { path: "*", element: <div>Other page</div> }], { initialEntries: [path] });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return { router, ...render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>) };
+}
 
 function blocks() {
   return screen.getAllByTestId(/^line-block-/);
@@ -307,5 +317,39 @@ describe("order shortcut", () => {
     openOrder("order-unread");
     await screen.findByRole("button", { name: "Ask Ping" });
     expect(screen.queryByTestId("open-simulator")).not.toBeInTheDocument();
+  });
+});
+
+describe("unsaved line", () => {
+  it("asks before leaving the page, logging out or closing the window", async () => {
+    logInAs("manager");
+    const { router } = renderPage(<LineSimulatorPage />);
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "CNC lathe" }));
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+
+    const proceed = vi.fn();
+    act(() => { window.dispatchEvent(new CustomEvent("workspace-leave", { cancelable: true, detail: { proceed } })); });
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Discard changes?" })).getByRole("button", { name: "Cancel" }));
+    expect(proceed).not.toHaveBeenCalled();
+
+    await act(async () => { await router.navigate("/other"); });
+    expect(blocks()).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(await screen.findByText("Other page")).toBeInTheDocument();
+  });
+
+  it("stops at the 100 blocks the server can save, and shows the number that is used", () => {
+    logInAs("manager");
+    renderPage(<LineSimulatorPage />);
+    const add = screen.getByRole("button", { name: "CNC lathe" });
+    fireEvent.click(add);
+    const cycle = screen.getByLabelText("Cycle time per part (s)");
+    fireEvent.change(cycle, { target: { value: "-5" } });
+    fireEvent.blur(cycle);
+    expect(cycle).toHaveValue(0);
+    for (let added = 0; added < 100; added++) fireEvent.click(add);
+    expect(blocks()).toHaveLength(100);
+    expect(screen.getByText(/at most 100 blocks/)).toBeInTheDocument();
   });
 });

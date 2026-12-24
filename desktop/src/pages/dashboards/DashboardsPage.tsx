@@ -10,7 +10,7 @@ import { QueryState } from "../../components/QueryState";
 import { useCan, useCanSeePrices } from "../../components/roles";
 import { AiImpactCard } from "./AiImpactCard";
 import { ChartCard, type ChartDefinition } from "./ChartCard";
-import { OnTimePicture } from "./OnTimePicture";
+import { ON_TIME_TARGET, OnTimePicture } from "./OnTimePicture";
 import { NeedsAttention } from "./NeedsAttention";
 import { OperationalSnapshot } from "./OperationalSnapshot";
 import { Icon } from "../../shell/icons";
@@ -65,8 +65,8 @@ export function DashboardsPage() {
       return {
         to: canOrders ? "/orders" : undefined,
         tone: danger ? "danger" : ok ? "ok" : "warn",
-        badge: tile.value >= 95 ? t("On target") : t("Target 95%"),
-        badgeClass: tile.value >= 95 ? "badge-ok" : "badge-warn",
+        badge: tile.value >= ON_TIME_TARGET ? t("On target") : t("Target {percent}%", { percent: ON_TIME_TARGET }),
+        badgeClass: tile.value >= ON_TIME_TARGET ? "badge-ok" : "badge-warn",
         subtitle: t("Selected reporting period"),
       };
     }

@@ -19,6 +19,7 @@
 :root[data-step-move]::view-transition-group(step-head), :root[data-step-move]::view-transition-group(step-card),
 :root[data-step-move]::view-transition-group(step-line), :root[data-step-move]::view-transition-group(step-below) { animation-duration: var(--step-time); animation-timing-function: cubic-bezier(0.45, 0, 0.2, 1); }
 :root[data-step-move]::view-transition-group(step-card) { z-index: 10; }
+:root[data-step-move]::view-transition-group(step-line) { z-index: 15; }
 :root[data-step-move]::view-transition-old(step-head), :root[data-step-move]::view-transition-old(step-line),
 :root[data-step-move]::view-transition-old(step-below) { display: none; }
 :root[data-step-move]::view-transition-new(step-head), :root[data-step-move]::view-transition-new(step-line),
@@ -53,5 +54,5 @@
   78% { transform: scale(0.84) translateX(calc(var(--row-place) * var(--card-to))); background: var(--color-bg); outline: 20px solid var(--color-bg); box-shadow: 0 24px 50px 20px rgba(43, 60, 94, 0.22); opacity: 1; }
   100% { transform: translateX(calc(var(--row-place) * var(--card-to))); outline: 20px solid transparent; opacity: var(--fade-end, 1); }
 }
-.order-step { position: relative; scroll-margin-top: 20px; }
+.order-step { position: relative; scroll-margin-top: 98px; } /* clear of the stage line */
 .passing-step { pointer-events: none; position: absolute; inset: 0; overflow: hidden; display: grid; grid-template-columns: inherit; gap: inherit; align-items: start; }

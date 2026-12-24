@@ -14,7 +14,10 @@ interface AuthState {
   capabilities: Capability[] | null;
   setCapabilities(capabilities: Capability[] | null): void;
   login(token: string, user: UserOut): Promise<void>;
-  logout(): void;
+  /** True after the server ended the session, so the login page can say why it is shown. */
+  sessionEnded: boolean;
+  /** `sessionEnded` is true when the server refused the session instead of the user logging out. */
+  logout(sessionEnded?: boolean): void;
   restore(): Promise<void>;
   hasRole(...roles: Role[]): boolean;
 }
@@ -24,16 +27,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   ready: false,
   capabilities: null,
+  sessionEnded: false,
   setCapabilities(capabilities) {
     set({ capabilities });
   },
   async login(token, user) {
-    set({ token, user, ready: true, capabilities: null });
+    set({ token, user, ready: true, capabilities: null, sessionEnded: false });
     await desktop.secureStore.set(TOKEN_KEY, token);
     await desktop.secureStore.set(USER_KEY, JSON.stringify(user));
   },
-  logout() {
-    set({ token: null, user: null, ready: true, capabilities: null });
+  logout(sessionEnded = false) {
+    set({ token: null, user: null, ready: true, capabilities: null, sessionEnded: sessionEnded && get().token !== null });
     void desktop.secureStore.set(TOKEN_KEY, null);
     void desktop.secureStore.set(USER_KEY, null);
   },
