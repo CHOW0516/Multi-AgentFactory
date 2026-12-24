@@ -4,12 +4,14 @@ import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, Mesh, MeshStandardMaterial, Object3D,
 } from "three";
 import type { SitePoint } from "../../../api/types";
-import type { HallSize } from "./hall";
+import { ROOF_TOP, type HallSize } from "./hall";
 import { block, joined, type Paints } from "./parts";
 import { PIECE_COLORS, pieceShape, type Season } from "./season";
 
 export interface Settled {
   object: Group;
+  /** What lies on the closed roof of the hall. */
+  roof: Object3D;
   /** 0 is nothing yet, 1 is all of it. */
   grow: (share: number) => void;
   free: () => void;
@@ -162,9 +164,23 @@ export function buildSettled(hall: HallSize, roads: Roads, season: Season, paint
     for (let z = hall.back; z < hall.front; z += 0.6) heap(hall.right + between(0.3, 0.36), z, Math.PI / 2);
     const piles = joined(heaps);
     piles.traverse((part) => { part.castShadow = false; });
-    object.add(...covers, piles);
+    // Drifts along the edges of the roof
+    const drifts = new Group();
+    const drift = (x: number, z: number, turn: number) => {
+      const lump = new Mesh(ball, paints.snow);
+      lump.position.set(x, 0, z);
+      lump.scale.set(between(0.5, 1), between(0.07, 0.13), between(0.14, 0.26));
+      lump.rotation.y = turn;
+      drifts.add(lump);
+    };
+    for (let x = hall.left + 0.8; x < hall.right - 0.8; x += 0.6) { drift(x, hall.front - 0.05, 0); drift(x, hall.back + 0.1, 0); }
+    for (let z = hall.back + 0.8; z < hall.front - 0.8; z += 0.6) { drift(hall.right + 0.02, z, Math.PI / 2); drift(hall.left, z, Math.PI / 2); }
+    const roof = joined(drifts);
+    roof.position.y = ROOF_TOP - 0.03;
+    roof.traverse((part) => { part.castShadow = false; });
+    object.add(...covers, piles, roof);
     return {
-      object,
+      object, roof,
       grow(share) {
         amount.value = share;
         piles.scale.y = Math.max(0.01, share);
@@ -174,11 +190,23 @@ export function buildSettled(hall: HallSize, roads: Roads, season: Season, paint
   }
 
   const { count, size } = PIECES[season];
-  const pieces = new InstancedMesh(pieceShape(season), new MeshStandardMaterial({ roughness: 0.85, side: DoubleSide }), count);
+  const material = new MeshStandardMaterial({ roughness: 0.85, side: DoubleSide });
+  const pieces = new InstancedMesh(pieceShape(season), material, count);
+  const roofCount = season === "summer" ? 0 : Math.round(count / 4);
+  const roof = new InstancedMesh(pieceShape(season), material, roofCount);
   pieces.instanceMatrix.array.fill(0);
   const colors = PIECE_COLORS[season].map((color) => new Color(color));
   const piece = new Object3D();
   piece.rotation.order = "YXZ";
+  function lay(mesh: InstancedMesh, index: number, x: number, y: number, z: number) {
+    piece.position.set(x, y + Math.random() * 0.012, z);
+    piece.rotation.set(-Math.PI / 2 + between(-0.25, 0.25), Math.random() * Math.PI * 2, 0);
+    piece.scale.setScalar(size * between(0.7, 1.25));
+    piece.updateMatrix();
+    mesh.setMatrixAt(index, piece.matrix);
+    mesh.setColorAt(index, colors[index % colors.length]);
+  }
+  for (let index = 0; index < roofCount; index++) lay(roof, index, between(hall.left, hall.right), ROOF_TOP + 0.05, between(hall.back, hall.front));
   for (let index = 0; index < count; index++) {
     // Most lie along the kerbs, some anywhere on the road or around the hall. Flowers grow only beside the road.
     const away = Math.random() ** 2;
@@ -192,20 +220,20 @@ export function buildSettled(hall: HallSize, roads: Roads, season: Season, paint
     }
     if (!place) continue; // no road to lie beside; the piece stays unseen
     const [x, z] = place;
-    piece.position.set(x, heightAt(x, z) + 0.004 + Math.random() * 0.012, z);
-    piece.rotation.set(-Math.PI / 2 + between(-0.25, 0.25), Math.random() * Math.PI * 2, 0);
-    piece.scale.setScalar(size * between(0.7, 1.25));
-    piece.updateMatrix();
-    pieces.setMatrixAt(index, piece.matrix);
-    pieces.setColorAt(index, colors[index % colors.length]);
+    lay(pieces, index, x, heightAt(x, z) + 0.004, z);
   }
-  pieces.receiveShadow = true;
-  pieces.frustumCulled = false;
-  object.add(pieces);
+  for (const mesh of [pieces, roof]) {
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+  }
+  object.add(pieces, roof);
   return {
-    object,
-    grow: (share) => { pieces.count = Math.round(count * share); },
-    free: () => { pieces.material.dispose(); pieces.dispose(); },
+    object, roof,
+    grow(share) {
+      pieces.count = Math.round(count * share);
+      roof.count = Math.round(roofCount * share);
+    },
+    free: () => { material.dispose(); pieces.dispose(); roof.dispose(); },
   };
 }
 

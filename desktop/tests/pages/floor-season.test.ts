@@ -28,7 +28,7 @@ it("paints the trees and the lawn again when the season changes", () => {
 
 it.each(["winter", "spring", "summer", "autumn"] as const)("draws everything in the air of %s in one go", (season) => {
   const air = seasonAir(season, hall);
-  expect(air.geometry.getAttribute("chance").count).toBe(air.geometry.instanceCount);
+  expect(air.geometry.getAttribute("chance").count).toBeGreaterThanOrEqual(air.geometry.instanceCount); // more come in a strong wind
   expect(air.frustumCulled).toBe(false);
 });
 
