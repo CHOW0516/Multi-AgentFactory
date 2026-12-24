@@ -174,6 +174,8 @@ class CustomerMessage(TableBase):
     subject: Mapped[str] = mapped_column(String(300))
     draft_text: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(20), default="draft")  # draft | sent_by_sales | sent_by_gmail
+    # The delivery date this reply confirms. Empty for an offer the customer has not accepted, and for a decline.
+    confirmed_date: Mapped[date | None] = mapped_column(Date)
     sent_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

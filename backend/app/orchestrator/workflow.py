@@ -314,6 +314,8 @@ async def customer_answer(session, order, run, accepted, comment=None):
         raise ValueError("This order is not waiting for a customer answer")
     update(run, counter_offer=False)
     if accepted:
+        # The customer agreed to this plan, so the next reply confirms it (draft_customer_reply).
+        update(run, customer_accepted=run.attempts.get("selected_option"))
         await transition(session, order, run, "RECHECKING")
         order_task(run, "material", "recheck_holds")
     else:

@@ -76,6 +76,7 @@ interface ChangeByKind {
     subject: string;
     body: string;
     on_po_thread: boolean;
+    confirmation?: "ready" | "needs_company" | null;
   };
   calibrate_routing: {
     part_number: string;
