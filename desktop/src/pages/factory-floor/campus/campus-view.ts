@@ -9,7 +9,7 @@ import type { FloorCatalogItem, FloorDocument, FloorMachine, FloorSite } from ".
 import { discard } from "../../../solid/shapes";
 import { footprint, type FloorItem } from "../editor-model";
 import { decorModel, forkliftModel, truckModel } from "./furniture";
-import { buildHall, hallSize, isOutside, type Hall, type HallSize } from "./hall";
+import { buildHall, hallSize, isOutside, ROOF_TOP, type Hall, type HallSize } from "./hall";
 import { machineBody, machineState, type MachineBody } from "./machines";
 import { createPaints, type Paints } from "./parts";
 import { FLOOR, standAt, standsAt, type Pose } from "./poses";
@@ -114,6 +114,8 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   onSpots: (spots: Map<string, Spot>) => void;
   onHover: (machineId: string | null) => void;
   onPick: (machineId: string) => void;
+  /** The closed factory was pressed. */
+  onOpenRoof: () => void;
   /** The first picture is on the screen. */
   onReady: () => void;
 }, startOpen: boolean): CampusView {
@@ -588,6 +590,11 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     }
     return nearest?.id ?? null;
   }
+  function onClosedHall(event: { clientX: number; clientY: number }): boolean {
+    if (roofGoal === 1 || !size) return false;
+    const building = new Box3(new Vector3(size.left, 0, size.back), new Vector3(size.right, ROOF_TOP, size.front));
+    return aim(event).intersectsBox(building);
+  }
   function zoomBy(ratio: number, at?: { clientX: number; clientY: number }, speed = 12) {
     const distance = closeTo ? clamp(goal.distance / ratio, NEAREST_TO_MACHINE, NEAREST) : clamp(goal.distance / ratio, NEAREST, farthest());
     const place = at && !closeTo && aim(at).intersectPlane(ground, new Vector3());
@@ -621,8 +628,9 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
   listen("pointermove", (event) => {
     if (!pointers.has(event.pointerId) || !gesture) {
       if (event.pointerType === "mouse" && !calmGoal) {
-        const machine = machineAt(event);
-        canvas.style.cursor = machine ? "pointer" : "";
+        const closed = onClosedHall(event);
+        const machine = closed ? null : machineAt(event);
+        canvas.style.cursor = machine || closed ? "pointer" : "";
         handlers.onHover(machine);
         if (closeTo && !reduced) {
           const box = canvas.getBoundingClientRect();
@@ -659,7 +667,12 @@ export function createCampusView(canvas: HTMLCanvasElement, handlers: {
     const { moved, pan } = gesture;
     if (!pointers.size) canvas.style.cursor = "";
     startGesture(pan, moved);
-    const machine = cancelled || moved || pan || calmGoal ? null : machineAt(event);
+    if (cancelled || moved || pan || calmGoal) return;
+    if (onClosedHall(event)) {
+      handlers.onOpenRoof();
+      return;
+    }
+    const machine = machineAt(event);
     if (machine) handlers.onPick(machine);
   };
   listen("pointerup", (event) => letGo(event, false));

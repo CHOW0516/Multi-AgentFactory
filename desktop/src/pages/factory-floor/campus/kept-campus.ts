@@ -29,6 +29,7 @@ export async function buildCampus(canvas: HTMLCanvasElement, handlers: Handlers,
     onSpots: (spots) => campus.handlers.onSpots(spots),
     onHover: (id) => campus.handlers.onHover(id),
     onPick: (id) => campus.handlers.onPick(id),
+    onOpenRoof: () => campus.handlers.onOpenRoof(),
     onReady: () => { campus.drawn = true; campus.handlers.onReady(); },
   }, visit === null);
   const campus: KeptCampus = { canvas, view, handlers, drawn: false };
