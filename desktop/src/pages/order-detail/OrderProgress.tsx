@@ -16,6 +16,7 @@ import { useText } from "../../i18n/locale";
 import { DuplicateWarning } from "../approval-detail/ApprovalPackView";
 import { Timeline } from "./Timeline";
 import { DesignReview, NoDesign } from "./DesignReview";
+import { Icon } from "../../shell/icons";
 import { MaterialSummary } from "./MaterialSummary";
 import { ProductionCounts, stepCounts } from "./ProductionCounts";
 import type { ShownDrawing } from "./po-sheet";
@@ -465,7 +466,8 @@ export function OrderProgress({
           </div>
         </div>
       </div>
-      {!counts && !(inspected.key === "designing" && order.status === "DESIGNING") && (
+      {!counts && !(inspected.key === "designing" && order.status === "DESIGNING")
+        && !(inspected.key === "materials" && inspected.state === "done") && (
         <p className="stage-panel-summary">{defaultStageExplanation(inspected, progress.history_available, t)}</p>
       )}
     </>
@@ -624,10 +626,14 @@ export function OrderProgress({
                 <button
                   key={`${blocker.code}-${blocker.stage}`}
                   type="button"
-                  className="link-button small"
+                  className="stage-note"
                   onClick={() => slideTo(blocker.stage)}
                 >
-                  {t(STAGE_LABELS[blocker.stage])}: {serverText(blocker.message)}
+                  <span>
+                    <strong>{t(STAGE_LABELS[blocker.stage])}</strong>
+                    <small>{serverText(blocker.message)}</small>
+                  </span>
+                  <Icon name="chevron-right" size={16} />
                 </button>
               ))}
             </div>
@@ -662,8 +668,8 @@ export function OrderProgress({
               <div className="stage-other-notice">
                 <span>{t("Actions available in:")}</span>
                 {otherActionStages.map((stageKey) => (
-                  <button key={stageKey} type="button" className="link-button small" onClick={() => slideTo(stageKey)}>
-                    {t(STAGE_LABELS[stageKey])}
+                  <button key={stageKey} type="button" className="button button-small" onClick={() => slideTo(stageKey)}>
+                    {t(STAGE_LABELS[stageKey])} <Icon name="arrow-right" size={14} />
                   </button>
                 ))}
               </div>

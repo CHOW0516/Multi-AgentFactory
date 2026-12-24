@@ -228,6 +228,32 @@
   color: var(--color-text-muted);
   padding-top: var(--space-1);
 }
+.stage-note { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 0; border: 0; border-top: 1px solid var(--color-border); background: none; color: var(--color-text); font: inherit; text-align: left; cursor: pointer; }
+.stage-note:hover strong { color: var(--color-accent); }
+.stage-note > span { flex: 1; min-width: 0; }
+.stage-note strong { margin-right: 8px; }
+.stage-note small { color: var(--color-text-muted); font-size: inherit; }
+
+/* Materials step: the answer in one sentence, then each material drawn with this order's share cut off */
+.material-answer { margin: 4px 0 0; color: var(--color-text-muted); font-family: var(--font-display); font-size: var(--text-title-2); line-height: 1.35; letter-spacing: -0.01em; text-wrap: pretty; }
+.material-answer strong { color: var(--color-text); font-weight: var(--weight-semibold); }
+.material-items { display: grid; gap: 30px; margin: 10px 0 6px; padding: 0; list-style: none; }
+.material-item-name { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 16px; }
+.material-item-name strong { font-size: var(--text-headline); font-weight: var(--weight-semibold); }
+.material-item-name span { color: var(--color-text-muted); font-size: var(--text-footnote); }
+.material-item p { margin: 6px 0 0; color: var(--color-text-muted); }
+.material-item-amounts { display: flex; justify-content: space-between; gap: 20px; color: var(--color-text-muted); font-size: var(--text-body); }
+.material-item-amounts > span + span { text-align: right; }
+.material-item-amounts strong { display: block; color: var(--color-text); font-family: var(--font-display); font-size: var(--text-title-1); font-weight: var(--weight-semibold); line-height: 1.2; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.material-item-amounts [data-short] strong { color: var(--color-danger); }
+.material-drawing { --metal-light: color-mix(in srgb, var(--metal) 45%, white); --metal-dark: color-mix(in srgb, var(--metal) 78%, #1e293b); display: block; width: 100%; height: auto; margin: 2px 0 4px; overflow: visible; }
+.material-drawing-solid { stroke: color-mix(in srgb, var(--metal) 55%, #1e293b); stroke-width: 1; stroke-linejoin: round; }
+.material-drawing-missing { stroke: var(--color-danger); stroke-width: 1.25; stroke-dasharray: 5 4; }
+.material-drawing-hole { fill: var(--color-surface); }
+/* What stays in the store steps back, moving away from the cut once. */
+.material-drawing-rest { opacity: 0.42; animation: material-cut 600ms ease-out; }
+@keyframes material-cut { from { opacity: 1; transform: translateX(-14px); } }
+@media (prefers-reduced-motion: reduce) { .material-drawing-rest { animation: none; } }
 
 .stage-history-head {
   display: flex;
