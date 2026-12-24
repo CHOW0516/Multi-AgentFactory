@@ -2067,6 +2067,8 @@ Not saved yet. Kept on this computer until you confirm.	尚未保存。在你确
 Choose a machine type	选择机器类型	Pilih jenis mesin
 not on the floor	不在工厂车间	tiada di lantai kilang
 Choose a grade	选择等级	Pilih gred
+Diameter (mm)	直径 (mm)	Diameter (mm)
+Grade and size come from the material code. Check them against the drawing.	等级和尺寸来自物料编号。请对照图纸检查。	Gred dan saiz diambil daripada kod bahan. Semak dengan lukisan.
 Length (mm)	长度 (mm)	Panjang (mm)
 Width (mm)	宽度 (mm)	Lebar (mm)
 Thickness (mm)	厚度 (mm)	Tebal (mm)

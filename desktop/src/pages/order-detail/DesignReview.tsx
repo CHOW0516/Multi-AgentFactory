@@ -5,6 +5,7 @@ import type { DesignMatch, DesignPlan, MachineOut, MaterialOut, OrderLineOut } f
 import { formatNumber, typedNumber } from "../../components/format";
 import { useCan } from "../../components/roles";
 import { QueryState } from "../../components/QueryState";
+import { isDiameter, sizeText, specificationFromCode } from "../../components/material-size";
 import { Select } from "../../components/Select";
 import { errorText, serverText } from "../../components/server-text";
 import { useText } from "../../i18n/locale";
@@ -38,6 +39,19 @@ export function joinSize(parts: string[]): string {
 /** "Rev B", "Revision: b" and "B" are the same revision. Keep in step with normalized_revision in design.py. */
 export function revisionCode(revision?: string | null): string {
   return (revision ?? "").trim().toUpperCase().replace(/^REV(?:ISION)?(?:[\s.:#-]+(?=\S)|(?=[A-Z0-9]{1,2}$))/, "");
+}
+
+/** What is already known goes in by itself: the revision confirmed in PO review, and the grade and size in each
+ *  material code. Nothing a person entered is replaced. */
+function withKnownFields(plan: DesignPlan, confirmedRevision: string): DesignPlan {
+  return {
+    ...plan,
+    drawing_revision: plan.drawing_revision?.trim() ? plan.drawing_revision : confirmedRevision,
+    materials: plan.materials.map((row) => {
+      const known = specificationFromCode(row.code);
+      return { ...row, grade: row.grade || known.grade, size: row.size || known.size };
+    }),
+  };
 }
 
 /** "Before completing DFM: a; b." -> ["a", "b"], so each problem gets its own line. */
@@ -199,8 +213,7 @@ function DesignForm({ orderId, initial, lines, editable, onDrawing }: {
   const queryClient = useQueryClient();
   const revisions = [...new Set(lines.map((line) => revisionCode(line.revision_text)).filter(Boolean))];
   const confirmedRevision = revisions.length === 1 ? revisions[0] : "";
-  const [firstPlan] = useState(() => editable && confirmedRevision && !initial.drawing_revision?.trim()
-    ? { ...initial, drawing_revision: confirmedRevision } : initial);
+  const [firstPlan] = useState(() => editable ? withKnownFields(initial, confirmedRevision) : initial);
   const [plan, setPlan] = useState(firstPlan);
   const parts = [...new Map(lines.filter((line) => line.part_id).map((line) => [
     line.part_id!, line.part_number_text ?? line.part_id!,
@@ -270,7 +283,7 @@ function DesignForm({ orderId, initial, lines, editable, onDrawing }: {
     const material = availableMaterials.find((row) => row.id === materialId);
     if (!material) return;
     setPlan({ ...plan, materials: [...plan.materials, {
-      material_id: material.id, code: material.code, unit: material.unit, grade: "", size: "", quantity: "1",
+      material_id: material.id, code: material.code, unit: material.unit, ...specificationFromCode(material.code), quantity: "1",
     }] });
     setMaterialId("");
   }
@@ -402,6 +415,18 @@ function DesignForm({ orderId, initial, lines, editable, onDrawing }: {
                         <option value="">{t("Choose a grade")}</option>
                         {[...new Set([...GRADES, ...(row.grade ? [row.grade] : [])])].map((grade) => <option key={grade} value={grade}>{grade}</option>)}
                       </Select>
+                    ) : editable && key === "size" && isDiameter(row.code, row.size) ? (
+                      <span className="size-boxes">
+                        <span aria-hidden="true">Ø</span>
+                        <span className="size-box">
+                          <input aria-label={`${row.code} ${t("Diameter (mm)")}`} inputMode="decimal" value={row.size.replace(/[^0-9.]/g, "")}
+                            onChange={(event) => {
+                              const size = event.target.value.replace(/[^0-9.]/g, "");
+                              setPlan({ ...plan, materials: plan.materials.map((item, i) => i === index ? { ...item, size } : item) });
+                            }} />
+                        </span>
+                        <span className="small muted">mm</span>
+                      </span>
                     ) : editable && key === "size" ? (
                       <span className="size-boxes">
                         {sizeParts(row.size).map((part, at, all) => (
@@ -428,7 +453,7 @@ function DesignForm({ orderId, initial, lines, editable, onDrawing }: {
                             i === index ? { ...item, [key]: value } : item,
                           ) });
                         }} />
-                    ) : row[key]}</td>
+                    ) : key === "size" ? sizeText(row.code, row.size) : row[key]}</td>
                   ))}
                   {editable ? <td><button type="button" className="icon-button" title={t("Remove material")}
                     aria-label={`${t("Remove material")} ${row.code}`}
@@ -440,6 +465,8 @@ function DesignForm({ orderId, initial, lines, editable, onDrawing }: {
             </tbody>
           </table>
         </div>
+        {editable && record.materials.some((row) => specificationFromCode(row.code).grade)
+          ? <small className="muted">{t("Grade and size come from the material code. Check them against the drawing.")}</small> : null}
         {editable && availableMaterials.length ? <div className="row">
           <Select aria-label={t("Material")} value={materialId} onChange={(event) => setMaterialId(event.target.value)}>
             <option value="">{t("Choose an inventory material")}</option>
