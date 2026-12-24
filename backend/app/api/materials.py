@@ -237,6 +237,11 @@ async def add_movement(
         await require_free_stock(
             session, body.material_id, abs(body.quantity), body.order_id if kind == "issue" else None
         )
+    if kind == "adjust" and body.quantity < 0:
+        stock, _ = await balances(session, [body.material_id], datetime.now(UTC))
+        on_hand = stock.get(body.material_id, ZERO)
+        if on_hand + body.quantity < 0:
+            raise HTTPException(422, f"Stock cannot go below zero. Only {on_hand.normalize():f} in stock.")
     row = StockMovement(**values, user_id=user.id)
     await save_movement(session, row, user)
     if kind == "issue" and body.order_id is not None:
@@ -394,6 +399,11 @@ async def material_supply(
     )
 
 
+def require_future_arrival(chosen: date | None) -> None:
+    if chosen is not None and chosen < local_today():
+        raise HTTPException(422, "The expected arrival date is in the past. Choose today or a later date.")
+
+
 async def expected_date(session: AsyncSession, row: PurchaseRequest, chosen: date | None) -> date | None:
     if chosen is not None:
         return chosen
@@ -427,6 +437,7 @@ async def create_purchase_request(
     validate_quantity(body.quantity)
     if body.quantity <= 0:
         raise HTTPException(422, "Quantity must be more than zero")
+    require_future_arrival(body.expected_on)
     await get_or_404(session, Material, body.material_id)
     if body.supplier_id is not None:
         await get_or_404(session, Supplier, body.supplier_id)
@@ -458,6 +469,7 @@ async def send_purchase_request(
     session: AsyncSession = Depends(get_session),
     user: User = Depends(require("materials.manage")),
 ):
+    require_future_arrival(body.expected_on)
     row = await lock_request(session, request_id)
     if row.status not in ("draft", "sent"):
         raise HTTPException(409, f"This purchase is already {row.status}")

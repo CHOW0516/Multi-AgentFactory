@@ -9,7 +9,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 from app.schemas.floor import LayoutOut
 from app.schemas.preferences import ReplyLanguage
@@ -21,6 +21,9 @@ MachineStatus = Literal["running", "idle", "setup", "down", "maintenance"]
 
 class ApiModel(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
+
+FilledText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class Page[ItemT](ApiModel):
@@ -91,8 +94,8 @@ class CustomerOut(ApiModel):
 
 
 class CustomerIn(BaseModel):
-    code: str
-    name: str
+    code: FilledText
+    name: FilledText
     email: str | None = None
     address: str | None = None
 
@@ -108,8 +111,8 @@ class PartOut(ApiModel):
 
 
 class PartIn(BaseModel):
-    part_number: str
-    revision: str
+    part_number: FilledText
+    revision: FilledText
     description: str | None = None
     customer_id: uuid.UUID | None = None
     qc_sample_every: int = 50
@@ -125,8 +128,8 @@ class BomLineOut(ApiModel):
 
 class BomLineIn(BaseModel):
     material_id: uuid.UUID
-    quantity_per_part: Decimal
-    scrap_rate: Decimal = Decimal("0")
+    quantity_per_part: Decimal = Field(gt=0)
+    scrap_rate: Decimal = Field(default=Decimal("0"), ge=0)
 
 
 class RoutingStepOut(ApiModel):
@@ -138,10 +141,10 @@ class RoutingStepOut(ApiModel):
 
 
 class RoutingStepIn(BaseModel):
-    step_number: int
-    machine_type: str
-    setup_minutes: int = 0
-    cycle_seconds_per_part: Decimal
+    step_number: int = Field(ge=1)
+    machine_type: FilledText
+    setup_minutes: int = Field(default=0, ge=0)
+    cycle_seconds_per_part: Decimal = Field(ge=0)
 
 
 class SupplierOut(ApiModel):
@@ -151,7 +154,7 @@ class SupplierOut(ApiModel):
 
 
 class SupplierIn(BaseModel):
-    name: str
+    name: FilledText
     email: str | None = None
 
 

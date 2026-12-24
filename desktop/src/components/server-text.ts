@@ -10,6 +10,8 @@ const SENTENCES = [
   "{material}: {quantity} on the way, expected {date}.",
   "Send the purchase for {materials} to the supplier and enter its arrival date. Then this plan can be approved.",
   "Send the purchase for {materials} to the supplier and enter its arrival date before approving.",
+  "The expected arrival date is in the past. Choose today or a later date.",
+  "Stock cannot go below zero. Only {quantity} in stock.",
   "The material is now expected on {date}. The last plan used {planned}.",
   "The material is now expected on {date}, after the booked start on {start}.",
   "Material for this order is short now, so the plan must wait for it.",

@@ -120,7 +120,7 @@ async def advance() -> None:
             .where(Order.status.in_(WATCHED_STATES), WorkflowRun.state.in_(WATCHED_STATES))))
         statuses = await material_statuses(session, order_ids)
         planned_for_arrival = set(await session.scalars(select(WorkflowRun.order_id).where(
-            WorkflowRun.order_id.in_(order_ids), WorkflowRun.state == "WAITING_APPROVAL",
+            WorkflowRun.order_id.in_(order_ids),
             WorkflowRun.attempts["material_incoming"].as_string().is_not(None))))
     for order_id in order_ids:
         if not needs_care(statuses[order_id].needs) and order_id not in planned_for_arrival:

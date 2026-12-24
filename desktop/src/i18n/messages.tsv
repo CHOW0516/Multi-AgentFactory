@@ -1245,6 +1245,7 @@ to resolve before Save	需解决后才能保存	perlu diselesaikan sebelum menyi
 Discard unsaved floor changes?	放弃尚未保存的工厂布局修改？	Buang perubahan lantai yang belum disimpan?
 Interactive isometric factory floor	交互式等距工厂布局	Lantai kilang isometrik interaktif
 Utilisation today	今日利用率	Penggunaan hari ini
+Utilisation this week	本周利用率	Penggunaan minggu ini
 Parts recorded	已记录零件数	Komponen direkodkan
 Current job	当前作业	Kerja semasa
 Next jobs	后续作业	Kerja seterusnya
@@ -2369,6 +2370,8 @@ Approve opens after the store sends the purchase to the supplier and enters its 
 {material}: {quantity} on the way, expected {date}.	{material}：{quantity} 正在运送，预计 {date} 到货。	{material}: {quantity} dalam perjalanan, dijangka tiba {date}.
 Send the purchase for {materials} to the supplier and enter its arrival date. Then this plan can be approved.	请将 {materials} 的采购发送给供应商并填写到货日期，然后才能批准此计划。	Hantar belian untuk {materials} kepada pembekal dan masukkan tarikh tibanya. Kemudian pelan ini boleh diluluskan.
 Send the purchase for {materials} to the supplier and enter its arrival date before approving.	批准前，请将 {materials} 的采购发送给供应商并填写到货日期。	Hantar belian untuk {materials} kepada pembekal dan masukkan tarikh tibanya sebelum meluluskan.
+The expected arrival date is in the past. Choose today or a later date.	预计到货日期已过。请选择今天或之后的日期。	Tarikh ketibaan dijangka sudah lepas. Pilih hari ini atau tarikh kemudian.
+Stock cannot go below zero. Only {quantity} in stock.	库存不能低于零。目前只有 {quantity} 库存。	Stok tidak boleh kurang daripada sifar. Hanya {quantity} dalam stok.
 The material is now expected on {date}. The last plan used {planned}.	物料现预计 {date} 到货。上一个计划使用的是 {planned}。	Bahan kini dijangka tiba pada {date}. Pelan terakhir menggunakan {planned}.
 The material is now expected on {date}, after the booked start on {start}.	物料现预计 {date} 到货，晚于已预订的开工日期 {start}。	Bahan kini dijangka tiba pada {date}, selepas tarikh mula yang ditempah pada {start}.
 The material has arrived, so this plan can start earlier.	物料已到货，因此此计划可以提前开始。	Bahan telah tiba, jadi pelan ini boleh bermula lebih awal.

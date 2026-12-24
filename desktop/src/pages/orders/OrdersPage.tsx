@@ -68,8 +68,8 @@ export function CompactStageCell({ order }: { order: OrderSummary }) {
   const stateText = t(STAGE_STATE_LABELS[stage.state]);
   const primary = stage.current_stage
     ? t(STAGE_LABELS[stage.current_stage])
-    : (stage.label ? t(stage.label) : stateText);
-  const secondaryLabel = stage.current_stage !== null && stage.label ? t(stage.label) : null;
+    : (stage.label ? serverText(stage.label) : stateText);
+  const secondaryLabel = stage.current_stage !== null && stage.label ? serverText(stage.label) : null;
   const finishedBadly = stage.current_stage === null && orderTone(order.status) === "problem";
   const why = [secondaryLabel === primary ? null : secondaryLabel, stage.blocker ? serverText(stage.blocker) : null].filter(Boolean).join(". ");
   return (

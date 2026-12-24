@@ -59,3 +59,23 @@ it("explains a purchase drafted by Ping with the numbers behind it", async () =>
   expect(why).toHaveTextContent("7 m · 5 m reserved for other orders");
   expect(why).toHaveTextContent("Metal Co · fastest, 7 days");
 });
+
+it("does not send a purchase while the typed arrival date is wrong or in the past", async () => {
+  logInAs("store");
+  const draft = { ...purchaseRequests[0], id: "wrong-date", material_id: material.id, supplier_id: "s", status: "draft" as const };
+  purchaseRequests.unshift(draft);
+  renderPage(<PurchaseTable showMaterial requests={[draft]} />);
+  await userEvent.click(await screen.findByRole("button", { name: "Approve purchase" }));
+  const field = screen.getByLabelText("Expected arrival");
+  for (const wrong of ["31/12/2099", "2020-01-01"]) {
+    await userEvent.clear(field);
+    await userEvent.type(field, wrong);
+    await userEvent.click(screen.getByRole("button", { name: "Mark as sent" }));
+    expect(field).toBeInvalid();
+    expect(purchaseRequests[0].status).toBe("draft");
+  }
+  await userEvent.clear(field);
+  await userEvent.type(field, "2099-12-31");
+  await userEvent.click(screen.getByRole("button", { name: "Mark as sent" }));
+  await waitFor(() => expect(purchaseRequests.find((request) => request.id === "wrong-date")).toMatchObject({ status: "sent" }));
+});

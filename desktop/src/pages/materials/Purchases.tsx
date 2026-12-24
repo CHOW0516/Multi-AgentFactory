@@ -171,7 +171,7 @@ export function OrderMoreForm({ material, supply, onDone }: { material: Material
       </div>
       <div className="field">
         <label htmlFor="purchase-expected">{t("Expected arrival")}</label>
-        <DatePicker id="purchase-expected" value={expectedOn} onChange={setExpectedOn} />
+        <DatePicker id="purchase-expected" min={todayIso()} value={expectedOn} onChange={setExpectedOn} />
         <span className="small muted">{t("Today plus the supplier's lead time. Change it if the supplier gives a date.")}</span>
         {neededBy && expectedOn && expectedOn > neededBy
           ? <span className="error-text">{t("This arrives after it is needed.")}</span> : null}
@@ -277,7 +277,12 @@ export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetr
       );
       const isReceive = editing.kind === "receive";
       return (
-        <span className="page-actions">
+        <form className="page-actions purchase-edit" onSubmit={(event: FormEvent) => {
+          event.preventDefault();
+          act.mutate(isReceive
+            ? { id: request.id, action: "receive", body: { quantity: editing.value } }
+            : { id: request.id, action: "send", body: { expected_on: editing.value || null, supplier_id: editing.supplierId } });
+        }}>
           {missingSupplier && (supply.data?.suppliers.length ? (
             <Select aria-label={t("Supplier")} value={editing.supplierId ?? ""}
               onChange={event => setEditing({ ...editing, supplierId: event.target.value })}>
@@ -290,15 +295,12 @@ export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetr
           {isReceive
             ? <input aria-label={t("Quantity received")} inputMode="decimal" style={{ width: 90 }} value={editing.value}
                 onChange={(event) => setEditing({ ...editing, value: event.target.value })} />
-            : <DatePicker aria-label={t("Expected arrival")} value={editing.value} onChange={(value) => setEditing({ ...editing, value })} />}
-          <button type="button" className="button button-small button-primary" disabled={act.isPending || (!!missingSupplier && !editing.supplierId) || (!editing.value && (isReceive || request.status !== "draft"))}
-            onClick={() => act.mutate(isReceive
-              ? { id: request.id, action: "receive", body: { quantity: editing.value } }
-              : { id: request.id, action: "send", body: { expected_on: editing.value || null, supplier_id: editing.supplierId } })}>
+            : <DatePicker aria-label={t("Expected arrival")} min={todayIso()} value={editing.value} onChange={(value) => setEditing({ ...editing, value })} />}
+          <button type="submit" className="button button-small button-primary" disabled={act.isPending || (!!missingSupplier && !editing.supplierId) || (!editing.value && (isReceive || request.status !== "draft"))}>
             {isReceive ? t("Receive") : request.status === "draft" ? t("Mark as sent") : t("Save date")}
           </button>
           <button type="button" className="button button-small" onClick={done}>{t("Back")}</button>
-        </span>
+        </form>
       );
     }
     return (

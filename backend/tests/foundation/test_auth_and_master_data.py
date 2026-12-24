@@ -61,6 +61,17 @@ async def test_part_routing_and_bom(client, auth_headers):
     assert [step["step_number"] for step in saved.json()] == [10, 20]
 
 
+async def test_impossible_master_data_is_refused(client, auth_headers):
+    headers = auth_headers("planner")
+    blank = await client.post("/api/parts", json={"part_number": " ", "revision": "A"}, headers=headers)
+    assert blank.status_code == 422
+    part = (await client.post("/api/parts", json={"part_number": "P-2", "revision": "A"}, headers=headers)).json()
+    bom_line = {"material_id": part["id"], "quantity_per_part": "-1"}
+    assert (await client.post(f"/api/parts/{part['id']}/bom", json=[bom_line], headers=headers)).status_code == 422
+    step = {"step_number": 10, "machine_type": "cnc_lathe", "setup_minutes": -5, "cycle_seconds_per_part": "60"}
+    assert (await client.post(f"/api/parts/{part['id']}/routing", json=[step], headers=headers)).status_code == 422
+
+
 async def test_shift_validation(client, auth_headers):
     headers = auth_headers("planner")
     bad_day = {"name": "x", "weekday": 7, "start_time": "08:00", "end_time": "17:00"}
