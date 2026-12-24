@@ -179,7 +179,7 @@ export function OrderMoreForm({ material, supply, onDone }: { material: Material
       </div>
       <div className="field">
         <label htmlFor="purchase-expected">{t("Expected arrival")}</label>
-        <DatePicker id="purchase-expected" value={expectedOn} onChange={setExpectedOn} />
+        <DatePicker id="purchase-expected" min={todayIso()} value={expectedOn} onChange={setExpectedOn} />
         <span className="small muted">{t("Today plus the supplier's lead time. Change it if the supplier gives a date.")}</span>
         {neededBy && expectedOn && expectedOn > neededBy
           ? <span className="error-text">{t("This arrives after it is needed.")}</span> : null}
@@ -293,7 +293,7 @@ export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetr
       const isReceive = editing.kind === "receive";
       return (
         // A form, so a wrong date is refused instead of silently saving the old one, and Enter works.
-        <form className="page-actions" noValidate onSubmit={(event) => {
+        <form className="page-actions purchase-edit" noValidate onSubmit={(event) => {
           event.preventDefault();
           const problem = isReceive && !(typedNumber(editing.value) > 0);
           setQuantityProblem(problem);
@@ -315,7 +315,7 @@ export function PurchaseTable({ requests, showMaterial, isLoading, error, onRetr
           {isReceive
             ? <input aria-label={t("Quantity received")} inputMode="decimal" style={{ width: 90 }} value={editing.value}
                 onChange={(event) => setEditing({ ...editing, value: event.target.value })} />
-            : <DatePicker aria-label={t("Expected arrival")} value={editing.value} onChange={(value) => setEditing({ ...editing, value })} />}
+            : <DatePicker aria-label={t("Expected arrival")} min={todayIso()} value={editing.value} onChange={(value) => setEditing({ ...editing, value })} />}
           <button type="submit" className="button button-small button-primary" disabled={act.isPending || (!!missingSupplier && !editing.supplierId) || (!editing.value && (isReceive || request.status !== "draft"))}>
             {isReceive ? t("Receive") : request.status === "draft" ? t("Mark as sent") : t("Save date")}
           </button>

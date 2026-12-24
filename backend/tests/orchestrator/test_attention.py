@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select, update
 
 from app.core.config import settings
+from app.core.db import session_scope
 from app.models import Approval, Machine, Notification, Order, ScheduleSlot
 from app.orchestrator.attention import attention_items, briefing_text, send_morning_briefing
 
@@ -108,3 +109,13 @@ async def test_unsent_purchase_requests_get_a_reminder(db_session):
     assert not [row for row in await attention_items(db_session, now) if row["kind"] == "purchase_unsent"]
     (reminder,) = [row for row in await attention_items(db_session, now + timedelta(days=2)) if row["kind"] == "purchase_unsent"]
     assert reminder["title"] == "1 purchase request(s) not sent" and reminder["link"] == "/materials"
+
+
+async def test_an_order_that_moves_on_while_the_list_is_made(db_session):
+    order = await add_order(db_session, "SO-MOVING", "RECEIVED", date.today() + timedelta(days=5))
+    await db_session.commit()
+    await db_session.refresh(order)
+    async with session_scope() as other_session:
+        await other_session.execute(update(Order).where(Order.id == order.id).values(status="NEEDS_FIELD_CHECK"))
+    titles = [entry["title"] for entry in await attention_items(db_session)]
+    assert "SO-MOVING: Check the fields read from the PO" in titles

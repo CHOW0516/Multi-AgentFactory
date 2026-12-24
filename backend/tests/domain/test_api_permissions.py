@@ -1,6 +1,7 @@
 from datetime import date
 from pathlib import Path
 
+import pytest
 from sqlalchemy import select
 
 from app.models import AuditLog, CustomerMessage, WorkflowRun
@@ -95,3 +96,12 @@ async def test_material_and_quotation_permissions(client, auth_headers, catalog,
     changed = await client.patch(url, headers=sales, json={"quantity": 9})
     assert changed.status_code == 200 and int(float(changed.json()["quantity"])) == 9
     assert await db_session.scalar(select(AuditLog.id).where(AuditLog.action == "cycle_count"))
+
+
+@pytest.mark.parametrize("status, late", [("REPLY_DRAFTED", True), ("CANCELLED", False), ("COMPLETED", False)])
+async def test_only_open_orders_are_at_risk(status, late, make_order, db_session, client, auth_headers):
+    order = await make_order(status=status, due_date=date(2030, 1, 1))
+    order.promised_date = date(2030, 1, 8)
+    await db_session.commit()
+    details = await client.get(f"/api/orders/{order.id}", headers=auth_headers("manager"))
+    assert details.json()["late_risk"] is late

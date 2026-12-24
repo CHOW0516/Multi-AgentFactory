@@ -180,6 +180,7 @@ async def attention_items(session, now=None) -> list[dict]:
         .outerjoin(SourceDocument, SourceDocument.id == Order.source_document_id)
         .where(Order.status.in_(PERSON_STEPS))
         .order_by(Order.order_number)
+        .execution_options(populate_existing=True)  # the order may have moved on since it was loaded above
     ):
         sentence, action = PERSON_STEPS[order.status]
         items.append(

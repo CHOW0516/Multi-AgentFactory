@@ -705,6 +705,8 @@ async def production_progress(session, order, run, now):
         started |= reported is not None and reported > 0
         finished &= reported is not None and reported >= slot.quantity
     if started:
+        if meta.get("material_incoming"):  # the material is here: a later re-plan must not wait for it
+            update(run, material_incoming=None)
         await transition(session, order, run, "IN_PRODUCTION")
     # Quality checks and delivery happen outside the app: reaching the quantity completes the order.
     if finished:

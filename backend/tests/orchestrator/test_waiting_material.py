@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from app.agents.material import service as material
 from app.agents.planning import service as planning
+from app.api.action_proposals import preview_approve_plan
 from app.api.materials import local_today
 from app.core.config import settings
 from app.models import (
@@ -16,6 +17,7 @@ from app.models import (
     BomLine,
     Customer,
     Machine,
+    MachineEvent,
     Material,
     Notification,
     Order,
@@ -166,6 +168,8 @@ async def test_a_short_order_is_planned_but_approved_only_after_the_purchase_is_
     assert "material_shortage" in {blocker["code"] for blocker in page["blockers"]}
     refused = await approve(client, auth_headers, run)
     assert refused.status_code == 409 and "Send the purchase for AL-SO-WAIT" in refused.json()["detail"]
+    with pytest.raises(ValueError, match="Send the purchase for AL-SO-WAIT"):  # Ping offers no card either
+        await preview_approve_plan(db_session, users["manager"], order, None)
 
     await send(client, auth_headers, await purchase_of(db_session, order), day(7))
     await stock_watch.advance()
@@ -317,3 +321,37 @@ async def test_stock_lost_while_a_plan_waits_for_approval(db_session, users, cli
     assert run.state == "WAITING_APPROVAL" and run.attempts["material_incoming"] == day(7).isoformat()
     assert (await purchase_of(db_session, order)).quantity == 10
     assert await first_start(db_session, order) >= day(8)
+
+
+async def test_an_arrived_delivery_no_longer_counts_as_on_its_way(db_session, users, client, auth_headers):
+    order, _ = await booked(db_session, client, auth_headers, "SO-CLEAR")
+    assert (await run_for(db_session, order)).attempts["material_incoming"]
+    purchase = await purchase_of(db_session, order)
+    reply = await client.post(f"/api/purchase-requests/{purchase.id}/receive", headers=auth_headers("store"), json={})
+    assert reply.status_code == 200, reply.text
+    await stock_watch.advance()
+    assert (await run_for(db_session, order)).attempts["material_incoming"] is None
+
+
+async def test_a_breakdown_plan_is_kept_for_a_started_order(db_session, users, client, auth_headers):
+    order, _ = await booked(db_session, client, auth_headers, "SO-BREAK")
+    purchase = await purchase_of(db_session, order)
+    await client.post(f"/api/purchase-requests/{purchase.id}/receive", headers=auth_headers("store"), json={})
+    run = await run_for(db_session, order)
+    for slot in await db_session.scalars(select(ScheduleSlot).where(
+            ScheduleSlot.order_id == order.id, ScheduleSlot.status == "locked", ScheduleSlot.quantity > 0)):
+        db_session.add(MachineEvent(machine_id=slot.machine_id, event_type="count", value="5", order_id=order.id,
+                                    happened_at=slot.start_at + timedelta(minutes=1)))
+    await workflow.transition(db_session, order, run, "CUSTOMER_REPLIED")
+    await workflow.production_progress(db_session, order, run, datetime.now(UTC))
+    assert order.status == "IN_PRODUCTION"
+    options = await planning.plan_order(db_session, order.id, TODAY)
+    await workflow.transition(db_session, order, run, "REPLAN_NEEDED")
+    await workflow.create_approval(db_session, order, run, options.plan_option_ids, "replan", ["spindle"])
+    await db_session.commit()
+    approval_id = run.attempts["approval_id"]
+
+    await stock_watch.advance()
+    run = await run_for(db_session, order)
+    assert run.state == "WAITING_APPROVAL" and run.attempts["approval_id"] == approval_id
+    assert (await db_session.get(Approval, approval_id)).what_changed == ["spindle"]

@@ -1121,6 +1121,7 @@ button.gantt-bar { cursor: pointer; }
 .stock-history-axis { display: flex; justify-content: space-between; margin-top: 6px; }
 .stock-history-key { display: inline-flex; align-items: center; gap: 6px; }
 .stock-history-key i { width: 16px; border-top: 2px dashed var(--color-danger); }
+.purchase-edit .date-picker { width: 150px; flex: none; } /* the whole date must stay readable */
 .purchase-track { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; width: 72px; margin-top: 6px; }
 .purchase-track i { height: 5px; border-radius: var(--radius-full); background: var(--color-border); }
 .purchase-track i[data-done] { background: var(--color-accent); }

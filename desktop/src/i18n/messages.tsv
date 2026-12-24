@@ -939,6 +939,7 @@ Loading	正在加载	Memuatkan
 Loading…	正在加载…	Memuatkan…
 Could not load this.	无法加载。	Tidak dapat memuatkan.
 Could not load this data.	无法加载数据。	Data tidak dapat dimuatkan.
+The page could not be loaded. Try loading the application again.	页面无法加载。请重新加载应用。	Halaman tidak dapat dimuatkan. Cuba muatkan semula aplikasi.
 All	全部	Semua
 None	无	Tiada
 Open	打开	Buka
@@ -1247,6 +1248,7 @@ to resolve before Save	需解决后才能保存	perlu diselesaikan sebelum menyi
 Discard unsaved floor changes?	放弃尚未保存的工厂布局修改？	Buang perubahan lantai yang belum disimpan?
 Interactive isometric factory floor	交互式等距工厂布局	Lantai kilang isometrik interaktif
 Utilisation today	今日利用率	Penggunaan hari ini
+Utilisation this week	本周利用率	Penggunaan minggu ini
 Parts recorded	已记录零件数	Komponen direkodkan
 Current job	当前作业	Kerja semasa
 Next jobs	后续作业	Kerja seterusnya

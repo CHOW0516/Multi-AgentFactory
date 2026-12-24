@@ -5,6 +5,7 @@ import { useCapabilitiesSync } from "./components/roles";
 import { useAuthStore } from "./shell/auth-store";
 import { Layout } from "./shell/Layout";
 import { LoginFallback } from "./shell/LoginFallback";
+import { PageBoundary } from "./shell/PageBoundary";
 import { LoadingSkeleton } from "./components/QueryState";
 import { Icon } from "./shell/icons";
 import { canOpen, discoverRoutes, type PageRoute } from "./shell/routes";
@@ -40,7 +41,7 @@ export function App({ routes = discoverRoutes() }: { routes?: PageRoute[] }) {
 
   return (
     <Layout routes={appRoutes}>
-      <Suspense fallback={<LoadingSkeleton />}><Routes>
+      <PageBoundary page={location.pathname}><Suspense fallback={<LoadingSkeleton />}><Routes>
         {appRoutes.map((route) => (
           <Route key={route.path} path={route.path}
             element={canOpen(route, user.role) ? route.element : <p className="empty-state">{t("You do not have access to this page.")}</p>} />
@@ -48,7 +49,7 @@ export function App({ routes = discoverRoutes() }: { routes?: PageRoute[] }) {
         <Route path="/login" element={<Navigate to="/" replace />} />
         <Route path="*" element={firstPage && firstPage.path !== "/" ? <Navigate to={firstPage.path} replace />
           : <div className="empty-page"><Icon name="search" /><p>{t(appRoutes.length === 0 ? "No pages yet" : "Page not found.")}</p>{firstPage ? <Link className="button" to={firstPage.path}>{t(firstPage.label)}</Link> : null}</div>} />
-      </Routes></Suspense>
+      </Routes></Suspense></PageBoundary>
     </Layout>
   );
 }

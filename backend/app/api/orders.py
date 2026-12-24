@@ -93,10 +93,8 @@ def risk_expression():
     return func.coalesce(
         and_(
             Order.due_date.is_not(None),
-            or_(
-                Order.promised_date > Order.due_date,
-                and_(Order.due_date < today, Order.status.not_in(CLOSED)),
-            ),
+            Order.status.not_in(CLOSED),
+            or_(Order.promised_date > Order.due_date, Order.due_date < today),
         ),
         False,
     )
