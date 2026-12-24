@@ -151,7 +151,7 @@ function Drawings({ orderId, editable, reviewedId, saved, onReview, onDrawing, c
     <section className="stack dfm-drawing" aria-label={t("Drawing")}>
       <div className="dfm-drawing-controls">
         <h3>{t("Drawing")}</h3>
-        {editable ? <label className="button button-small dfm-upload">
+        {editable ? <label className="button button-small dfm-upload" data-guide="field:upload-drawing">
           {t(upload.isPending ? "Uploading…" : "Upload drawing")}
           <input type="file" className="visually-hidden" accept=".pdf,.png,.jpg,.jpeg" disabled={upload.isPending}
             onChange={(event) => {

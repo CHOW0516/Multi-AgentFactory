@@ -144,7 +144,7 @@ export function OrderMoreForm({ material, supply, onDone }: { material: Material
   }
 
   return (
-    <form className="card compact stack" aria-label={t("Order more")} noValidate
+    <form className="card compact stack" data-guide="field:order-more-form" aria-label={t("Order more")} noValidate
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         submit(((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value !== "draft");

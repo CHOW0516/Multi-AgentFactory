@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { PageHeader } from "../../components/PageHeader";
 import { useLocale, useText } from "../../i18n/locale";
 import { Icon } from "../../shell/icons";
+import { StepGuides } from "./StepGuides";
 import { tutorials, type Tutorial } from "./tutorials";
 import "./tutorials.css";
 
@@ -9,7 +10,8 @@ export function TutorialsPage() {
   const language = useLocale((state) => state.language);
   return (
     <div className="stack">
-      <PageHeader title="Tutorials" subtitle="Short videos that show how to use the app." />
+      <PageHeader title="Tutorials" subtitle="Choose what you want to do, or watch the video." />
+      <StepGuides />
       {/* The key starts the player again when the app language, and so the video, changes. */}
       {tutorials.map((tutorial) => <TutorialCard key={`${tutorial.title} ${language}`} tutorial={tutorial} />)}
     </div>

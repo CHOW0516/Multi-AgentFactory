@@ -166,7 +166,7 @@ export function MachineDrawer({
               onClick={() => { setStatus(currentStatus); setAction(action === "status" ? null : "status"); update.reset(); setSaved(false); }}>
               {t("Set status")}
             </button>
-            <button type="button" className="button button-small" disabled={update.isPending}
+            <button type="button" className="button button-small" data-guide="log-breakdown" disabled={update.isPending}
               onClick={() => { setNote(""); setHours(""); setAction(action === "breakdown" ? null : "breakdown"); update.reset(); setSaved(false); }}>
               {t(openBreakdown ? "Update breakdown" : "Log breakdown")}
             </button>
@@ -180,7 +180,7 @@ export function MachineDrawer({
           {openBreakdown && <p className="p5-notice" role="status">{t("Breakdown already reported at {time}", { time: reportedAt(openBreakdown.start_at) })}</p>}
           {saved && <p className="p5-notice" role="status">{t("Machine updated.")}</p>}
           {action && (
-            <form className="p5-edit" onSubmit={submit}>
+            <form className="p5-edit" data-guide={`field:${action}-form`} onSubmit={submit}>
               {action === "status" ? (
                 <div className="p5-replay-field">
                   <label htmlFor={statusId}>{t("Status")}</label>

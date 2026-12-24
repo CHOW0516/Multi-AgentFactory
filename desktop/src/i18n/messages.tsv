@@ -2435,7 +2435,6 @@ How the app works	应用使用教程	Cara aplikasi ini berfungsi
 The video could not be loaded. Check your connection and try again.	视频无法加载。请检查网络后重试。	Video tidak dapat dimuatkan. Semak sambungan anda dan cuba lagi.
 Play the video	播放视频	Mainkan video
 Tutorials	教程	Tutorial
-Short videos that show how to use the app.	用短视频了解如何使用本应用。	Video pendek yang menunjukkan cara menggunakan aplikasi.
 Follow one order from the customer's PO to production. About 2 minutes, no sound needed.	跟着一张订单，从客户的采购订单一直到生产。约 2 分钟，无需声音。	Ikuti satu pesanan daripada PO pelanggan hingga pengeluaran. Kira-kira 2 minit, tanpa bunyi.
 It finishes {count} day(s) later than the normal plan.	比正常方案晚 {count} 天完成。	Ia siap {count} hari lebih lewat daripada pelan biasa.
 It finishes {count} day(s) later than the normal plan, so it is offered but not recommended.	比正常方案晚 {count} 天完成，因此仅供选择，不作推荐。	Ia siap {count} hari lebih lewat daripada pelan biasa, jadi ia ditawarkan tetapi tidak disyorkan.
@@ -2540,3 +2539,56 @@ in stock, {needed} needed	有库存，需要 {needed}	dalam stok, perlu {needed}
 short, arrives {date}	短缺，{date} 到货	kurang, tiba {date}
 short, no arrival date yet	短缺，尚无到货日期	kurang, belum ada tarikh tiba
 left over, {stock} in stock	剩余，库存共 {stock}	baki, {stock} dalam stok
+Choose what you want to do, or watch the video.	选择您想做的事，或观看视频。	Pilih perkara yang anda mahu buat, atau tonton video.
+Step-by-step guides	分步指南	Panduan langkah demi langkah
+I want to…	我想……	Saya mahu…
+Show me where	带我去看	Tunjukkan tempatnya
+Ping goes with you and points at each button.	Ping 会陪着您，指出每个按钮。	Ping menemani anda dan menunjukkan setiap butang.
+No order is waiting for this now. Come back to this guide when there is one.	现在没有订单等待这一步。有订单时再打开此指南。	Tiada pesanan menunggu langkah ini sekarang. Kembali ke panduan ini apabila ada.
+Show these orders	显示这些订单	Tunjukkan pesanan ini
+Open Orders	打开订单	Buka Pesanan
+Open Cycle count	打开周期盘点	Buka Kiraan kitaran
+Open Factory floor	打开工厂布局	Buka Lantai kilang
+Open Agent Chat	打开智能体聊天	Buka Sembang Ejen
+Add an order	添加订单	Tambah pesanan
+Open Orders and press Upload PO.	打开“订单”，按“上传采购订单”。	Buka Pesanan dan tekan Muat naik PO.
+Drop the customer's PO file in the box, or press the box to choose the file.	将客户的采购订单文件拖到框内，或点按该框选择文件。	Lepaskan fail PO pelanggan di dalam kotak, atau tekan kotak itu untuk memilih fail.
+Press Upload. The app reads the PO and opens the new order.	按“上传”。应用会读取采购订单并打开新订单。	Tekan Muat naik. Aplikasi membaca PO dan membuka pesanan baharu.
+Check a new PO	核对新的采购订单	Semak PO baharu
+Open an order that needs a field check.	打开一个需要核对字段的订单。	Buka pesanan yang medannya perlu disemak.
+Compare the yellow rows with the PO, and correct what is wrong.	将黄色的行与采购订单对照，更正错误。	Bandingkan baris kuning dengan PO, dan betulkan yang salah.
+Press Confirm fields. The order goes on to the next step.	按“确认字段”。订单会进入下一步。	Tekan Sahkan medan. Pesanan terus ke langkah seterusnya.
+Add the drawing of an order	添加订单的图纸	Tambah lukisan pesanan
+Open an order that is in Design.	打开一个处于设计阶段的订单。	Buka pesanan yang berada di peringkat Reka bentuk.
+Tick that you reviewed the drawing, fill in the material and its size, then press Continue to Materials.	勾选您已审核图纸，填写材料及其尺寸，然后按“继续至物料”。	Tandakan bahawa anda telah menyemak lukisan, isi bahan dan saiznya, kemudian tekan Pergi ke Bahan.
+Approve a plan	批准计划	Luluskan pelan
+Open an order that waits for approval.	打开一个等待批准的订单。	Buka pesanan yang menunggu kelulusan.
+Press Review plan, and compare the dates and costs.	按“审核计划”，比较日期和成本。	Tekan Semak pelan, dan bandingkan tarikh serta kos.
+Press Approve. If the plan is not good, press Reject and choose the reason.	按“批准”。如果计划不合适，按“拒绝”并选择原因。	Tekan Luluskan. Jika pelan tidak sesuai, tekan Tolak dan pilih sebabnya.
+Send the reply to a customer	将回复发送给客户	Hantar balasan kepada pelanggan
+Open an order with a reply that is not sent yet.	打开一个回复尚未发送的订单。	Buka pesanan yang balasannya belum dihantar.
+Read the reply. Press Edit reply to change the words.	阅读回复。要修改文字，按“编辑回复”。	Baca balasan. Tekan Edit balasan untuk mengubah ayat.
+Press Approve and send by Gmail. If you sent it yourself, press Mark as sent.	按“批准并通过 Gmail 发送”。如果您已自行发送，按“标记为已发送”。	Tekan Luluskan dan hantar melalui Gmail. Jika anda menghantarnya sendiri, tekan Tandakan sebagai dihantar.
+Order more material	采购更多物料	Pesan lebih banyak bahan
+Open Materials and press the material you need.	打开“物料”，按您需要的物料。	Buka Bahan dan tekan bahan yang anda perlukan.
+Press Order more.	按“补充采购”。	Tekan Pesan lagi.
+Check the supplier, quantity and date. After you ordered, press Ordered from supplier.	核对供应商、数量和日期。下单后，按“已向供应商下单”。	Semak pembekal, kuantiti dan tarikh. Selepas memesan, tekan Dipesan daripada pembekal.
+When it arrives, press Mark received in Purchase history.	到货后，在“采购历史”中按“标记为已收货”。	Apabila bahan tiba, tekan Tandakan diterima dalam Sejarah pembelian.
+Count the stock	盘点库存	Kira stok
+Open Materials, then Cycle count, and choose the material.	打开“物料”中的“周期盘点”，选择物料。	Buka Bahan, kemudian Kiraan kitaran, dan pilih bahan.
+Type the quantity you counted.	输入您盘点的数量。	Taip kuantiti yang anda kira.
+Press Save count. The stock now shows your number.	按“保存盘点”。库存现在显示您的数字。	Tekan Simpan kiraan. Stok kini menunjukkan angka anda.
+Report a broken machine	报告机器故障	Laporkan mesin rosak
+Open Factory floor and press the machine.	打开“工厂布局”，按该机器。	Buka Lantai kilang dan tekan mesin itu.
+Press Log breakdown.	按“记录故障”。	Tekan Rekod kerosakan.
+Write what happened and how long it will take, then press Save. The app then plans the waiting jobs again.	写下发生了什么以及需要多长时间，然后按“保存”。应用会重新安排等待中的工作。	Tulis apa yang berlaku dan tempoh yang diperlukan, kemudian tekan Simpan. Aplikasi akan merancang semula kerja yang menunggu.
+Find an order	查找订单	Cari pesanan
+Open Orders and type the order number, the PO number or the customer.	打开“订单”，输入订单号、采购订单号或客户名称。	Buka Pesanan dan taip nombor pesanan, nombor PO atau nama pelanggan.
+Press the order to open it.	按该订单将其打开。	Tekan pesanan itu untuk membukanya.
+The line at the top shows which step the order is in. Press a step to see more.	顶部的线显示订单处于哪一步。按某一步可查看更多。	Garisan di atas menunjukkan langkah pesanan sekarang. Tekan satu langkah untuk melihat lagi.
+Ask Ping a question	向 Ping 提问	Tanya Ping satu soalan
+Open Agent Chat and press New chat.	打开“智能体聊天”，按“新建聊天”。	Buka Sembang Ejen dan tekan Sembang baharu.
+Press Send. Ping answers with what is in the app.	按“发送”。Ping 会用应用中的数据回答。	Tekan Hantar. Ping menjawab berdasarkan data dalam aplikasi.
+Press Upload drawing and choose the file.	按“上传图纸”并选择文件。	Tekan Muat naik lukisan dan pilih fail.
+Type a question, for example: Which orders are late?	输入问题，例如：哪些订单延误了？	Taip soalan, contohnya: Pesanan mana yang lewat?
+The app found an older design for this part. Press Reuse design, or Start new DFM to add a new drawing.	应用找到了此零件的旧设计。按“复用设计”，或按“开始新的 DFM”添加新图纸。	Aplikasi menemui reka bentuk lama untuk bahagian ini. Tekan Guna semula reka bentuk, atau Mulakan DFM baharu untuk menambah lukisan baharu.

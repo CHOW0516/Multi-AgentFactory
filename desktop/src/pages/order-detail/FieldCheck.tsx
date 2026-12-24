@@ -110,7 +110,7 @@ export function FieldCheck({ orderId, fields, editable, saving, error, onConfirm
                     <div className="corrected-note">{t("Not saved yet. Kept on this computer until you confirm.")}</div>
                   ) : null}
                 </td>
-                <td>
+                <td data-guide={editable && field === fields.find((candidate) => candidate.needs_check) ? "field:first-check" : undefined}>
                   {editable && field.needs_check ? (
                     <input disabled={saving} aria-label={fieldLabel(field.field_name, t)} value={edits[field.id] ?? shownValue}
                       onChange={(event) => setEdits({ ...edits, [field.id]: event.target.value })} />

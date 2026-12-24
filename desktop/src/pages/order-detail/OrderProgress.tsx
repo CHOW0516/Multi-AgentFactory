@@ -482,6 +482,7 @@ export function OrderProgress({
       <div
         ref={stripRef}
         className="stage-strip"
+        data-guide="field:order-steps"
         role="tablist"
         aria-label={t("Order stages")}
         aria-orientation={isNarrow ? "vertical" : "horizontal"}

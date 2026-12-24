@@ -5,7 +5,8 @@ import { apiFetch } from "../../api/client";
 import { usePreferences } from "../../i18n/preferences";
 import type { Point } from "../chat/ping-placement";
 
-export interface GuideStep { path: string; text: string; target: string | null; ping_prompt: string | null }
+/** An empty path stays on the page the person is on. `missing` is said when the spot is not there. */
+export interface GuideStep { path: string; text: string; target: string | null; ping_prompt: string | null; missing?: string }
 export interface OrderGuide {
   order_id: string;
   order_number: string;
@@ -18,15 +19,17 @@ export interface OrderGuide {
   glow: string[];
   link: string;
 }
+/** What Ping walks through: an order problem, or a guide from the Tutorials page (no order number). */
+export type Walk = Pick<OrderGuide, "title" | "steps"> & Partial<OrderGuide>;
 export type Gaze = "left" | "right" | "up" | "down";
 
 interface GuideState {
-  guide: OrderGuide | null;
+  guide: Walk | null;
   index: number;
   mascotAt: Point | null;
   gaze: Gaze | null;
   pingPrompt: string | null;
-  start(guide: OrderGuide): void;
+  start(guide: Walk): void;
   next(): void;
   back(): void;
   stop(): void;

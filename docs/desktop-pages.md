@@ -22,7 +22,7 @@ Run with mock data: `cd desktop && VITE_USE_MOCKS=true npm run dev:web`. Log in 
 | Dashboards | `/dashboards` | manager, planner | KPI tiles and 7 charts with a date range. Each chart has a table view. |
 | Quality | `/quality` | manager, qc | Orders in production, checklist per order with pass or fail and a measured value, and missing-check alerts. |
 | History | `/history` | manager | Audit search (text, user or agent, record type, dates), before/after diff, CSV export. |
-| Tutorials | `/tutorials` | everyone | Tutorial videos in the app language, listed in `tutorials.ts`. To update one, replace its files and keep the names. Nothing is downloaded before play is pressed. |
+| Tutorials | `/tutorials` | everyone | "I want to…" guides (`guides.ts`): the steps of common jobs, with a button that opens the right page and "Show me where", where Ping points at each button (`data-guide` names on the pages). A person sees only the jobs their department may do. Below them, tutorial videos in the app language, listed in `tutorials.ts`. To update one, replace its files and keep the names. Nothing is downloaded before play is pressed. |
 | Settings | `/settings` | admin | Users and roles, backup approver, machines (including floor x and y), shifts, holidays, business rules, and demo reset (demo mode only). |
 
 **The store role never sees prices.** `Money` renders nothing for store users, and price columns and tiles are hidden.

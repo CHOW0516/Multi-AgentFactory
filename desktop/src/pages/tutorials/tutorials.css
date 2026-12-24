@@ -7,3 +7,54 @@
 .tutorial-play svg { box-sizing: content-box; padding: 20px 18px 20px 22px; border-radius: 50%; background: #1c50eb; fill: currentColor; }
 .tutorial-play:hover svg { background: #3b6bff; }
 .tutorial-play:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+
+/* "I want to…": the jobs on the left, the steps of the chosen one on the right. */
+.step-guides { display: grid; grid-template-columns: minmax(190px, 250px) minmax(0, 1fr); gap: var(--space-6) 48px; max-width: 1040px; padding: 28px 32px; }
+.step-guides ul, .step-guides ol { list-style: none; margin: 0; padding: 0; }
+.step-guides nav button { width: 100%; padding: 9px 0; border: 0; background: none; color: var(--color-text-muted); font: inherit; font-size: var(--text-headline); text-align: left; cursor: pointer; }
+.step-guides nav button:hover { color: var(--color-text); }
+.step-guides nav button[aria-current] { color: var(--color-text); font-weight: var(--weight-bold); }
+.step-guides nav button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.step-guides header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-5); margin-bottom: var(--space-4); }
+.step-guides header h2 { margin: 0 0 var(--space-4); font-size: var(--text-large); font-weight: var(--weight-bold); letter-spacing: -0.02em; line-height: 1.2; }
+.step-guides header p { margin: var(--space-2) 0 0; }
+.step-guides ol { counter-reset: step; }
+.step-guides ol li { counter-increment: step; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); min-height: 74px; padding: var(--space-3) 0; border-top: 1px solid var(--color-border); }
+.step-guides ol li::before { content: counter(step); font-size: var(--text-large); font-weight: var(--weight-bold); line-height: 1; }
+.step-guides ol p { margin: 0; font-size: var(--text-headline); line-height: 1.5; }
+.step-guides ol .button { white-space: nowrap; }
+@media (max-width: 900px) {
+  .step-guides { grid-template-columns: minmax(0, 1fr); }
+  .step-guides .guide-drawing { width: 170px; }
+}
+
+/* Desk and factory things, in the same metal and paper as the material drawings on an order. */
+.guide-drawing { flex: none; width: 270px; height: auto; stroke-linejoin: round; stroke-linecap: round; --ink: #475569; }
+.guide-drawing .drawing-paper { fill: #fff; stroke: #94a3b8; }
+.guide-drawing .drawing-fold { fill: #e2e8f0; stroke: #94a3b8; }
+.guide-drawing .drawing-writing { fill: none; stroke: #b6c1cf; stroke-width: 3; }
+.guide-drawing .drawing-line { fill: none; stroke: #a8b4c4; }
+.guide-drawing .drawing-ink { fill: none; stroke: var(--ink); stroke-width: 2; }
+.guide-drawing .drawing-axis { fill: none; stroke: #94a3b8; stroke-width: 0.8; stroke-dasharray: 7 2 2 2; }
+.guide-drawing .drawing-size { fill: none; stroke: #94a3b8; stroke-width: 0.8; }
+.guide-drawing .drawing-arrow { fill: #64748b; }
+.guide-drawing text { fill: var(--ink); font-family: inherit; }
+.guide-drawing .drawing-title { font-size: 20px; font-weight: 700; }
+.guide-drawing .drawing-number { font-size: 11px; }
+.guide-drawing .drawing-question { font-size: 60px; font-weight: 700; text-anchor: middle; fill: #7a5c12; }
+.guide-drawing .drawing-metal { fill: #b9c2ce; stroke: #64748b; }
+.guide-drawing .drawing-metal-light { fill: #e1e6ec; stroke: #64748b; }
+.guide-drawing .drawing-metal-dark { fill: #8f9bab; stroke: #64748b; }
+.guide-drawing .drawing-shine { fill: none; stroke: #e8ecf1; stroke-width: 3; }
+.guide-drawing .drawing-hole { fill: #7d8998; }
+.guide-drawing .drawing-missing { fill: none; stroke: var(--color-danger); stroke-width: 1.25; stroke-dasharray: 5 4; }
+.guide-drawing .drawing-marker { fill: #fbe27a; }
+.guide-drawing .drawing-job { fill: #3f63c9; stroke: #2c478f; }
+.guide-drawing .drawing-due { fill: none; stroke: #dc2626; stroke-width: 2; }
+.guide-drawing .drawing-due-flag { fill: #dc2626; }
+.guide-drawing .drawing-envelope { fill: #ecdcbc; stroke: #a08b62; }
+.guide-drawing .drawing-folder { fill: #e9cf94; stroke: #a08b62; }
+.guide-drawing .drawing-note { fill: #fbe27a; stroke: #c9ab3c; }
+.guide-drawing .drawing-window { fill: #33415a; stroke: #475569; }
+.guide-drawing .drawing-on-glass { stroke: #8fa3c4; stroke-width: 4; }
+.guide-drawing .drawing-stop { fill: #dc2626; stroke: #991b1b; }

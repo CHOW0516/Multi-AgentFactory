@@ -432,7 +432,7 @@ export function ChatPanel({ threadId, onNavigate, standalone = false, compactUpd
     </div>
     {!readOnly && <form className="chat-input" onSubmit={submit}>
       {send.isError && <p role="alert" className="error-text">{t("Could not send the message. Try again.")}</p>}
-      <textarea ref={composer} aria-label={t("Message")} rows={2} value={input} maxLength={MAX_MESSAGE} autoFocus={Boolean(quick)}
+      <textarea ref={composer} data-guide="field:chat-message" aria-label={t("Message")} rows={2} value={input} maxLength={MAX_MESSAGE} autoFocus={Boolean(quick)}
         placeholder={t("Ask Ping anything…")} onChange={(event) => {
           setInput(event.target.value);
           quick?.onDraftChange(Boolean(event.target.value.trim()));
@@ -444,7 +444,7 @@ export function ChatPanel({ threadId, onNavigate, standalone = false, compactUpd
             submit();
           }
         }} />
-      <button type="submit" className="button button-primary" disabled={!input.trim() || isSending || messages.isError}>{t("Send")}</button>
+      <button type="submit" className="button button-primary" data-guide="chat-send" disabled={!input.trim() || isSending || messages.isError}>{t("Send")}</button>
       {input.length >= COUNT_FROM && <p className="small muted chat-count">{t("{count} of {max} characters", {
         count: formatNumber(input.length, 0), max: formatNumber(MAX_MESSAGE, 0),
       })}</p>}

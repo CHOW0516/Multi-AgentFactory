@@ -225,7 +225,7 @@ export function OrderDetailPage() {
                       </dl>
                     ) : <p className="muted small">{t("No plan yet.")}</p>}
                   </section>
-                  <section ref={replySectionRef} className="order-section" aria-label={t("Customer reply")}>
+                  <section ref={replySectionRef} className="order-section" data-guide="field:customer-reply" aria-label={t("Customer reply")}>
                     <h2 className="section-title">{t("Customer reply")}</h2>
                     {message ? (
                       <>
@@ -263,7 +263,7 @@ export function OrderDetailPage() {
                               setEdit({ order: orderId, message_id: message.id, closing: parts.pop()!, facts: parts.pop()!, opening: parts.join("\n\n") });
                             }}>{t("Edit reply")}</button>}
                         {canMarkSent && message.status === "draft" ? (
-                          <div className="dialog-footer">
+                          <div className="dialog-footer" data-guide="reply-send">
                             {message.can_send_by_gmail ? (
                               <button type="button" className="button button-primary" data-testid="send-reply-gmail"
                                   disabled={markSent.isPending || sendByGmail.isPending} onClick={() => sendByGmail.mutate(message)}>

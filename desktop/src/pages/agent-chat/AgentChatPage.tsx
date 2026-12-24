@@ -158,7 +158,7 @@ export function AgentChatPage() {
           <div className="agent-chat-inbox-actions">
             <button type="button" className={`button button-small${unreadOnly ? " button-primary" : ""}`}
               aria-pressed={unreadOnly} onClick={() => setUnreadOnly((current) => !current)}>{t("Unread")}</button>
-            <button type="button" className="button button-small" disabled={creation.isPending || Boolean(orderId)}
+            <button type="button" className="button button-small" data-guide="new-chat" disabled={creation.isPending || Boolean(orderId)}
               onClick={() => { setUnreadOnly(false); selectTab("private"); create(undefined); }}>{t("New chat")}</button>
             {tab === "private" && tabHistory.length > 0 && <button type="button" className="button button-small"
               disabled={deletion.isPending || creation.isPending} onClick={() => setTarget("all")}>{t("Clear my chats")}</button>}

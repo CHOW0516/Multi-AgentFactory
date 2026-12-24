@@ -62,11 +62,11 @@ export function MaterialDetailPage() {
           </div>
           {supplyQuery.data ? <SupplySummary material={material} supply={supplyQuery.data} /> : null}
           <StockHistory material={material} movements={itemsOf(movementsQuery.data)} />
-          <section aria-label={t("Purchase history")} className="stack">
+          <section aria-label={t("Purchase history")} className="stack" data-guide="field:purchase-history">
             <div className="page-actions" style={{ justifyContent: "space-between" }}>
               <h2 className="section-title">{t("Purchase history")}</h2>
               {canEdit && supplyQuery.data && !ordering
-                ? <button type="button" className="button button-primary" onClick={() => setOrdering(true)}>{t("Order more")}</button> : null}
+                ? <button type="button" className="button button-primary" data-guide="order-more" onClick={() => setOrdering(true)}>{t("Order more")}</button> : null}
             </div>
             {ordering && supplyQuery.data ? <OrderMoreForm material={material} supply={supplyQuery.data} onDone={() => setOrdering(false)} /> : null}
             <PurchaseTable requests={itemsOf(purchasesQuery.data)} showMaterial={false} isLoading={purchasesQuery.isPending}
