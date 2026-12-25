@@ -9,7 +9,7 @@
 1. Sign in to Factory Commit as **Sales** and open **Orders**.
 2. Upload [01-brisk-coupling.pdf](purchase-orders/1-normal/01-brisk-coupling.pdf). The AI reads it and shows the values.
 3. Check the values and confirm the PO.
-4. Sign in as **Planner** or **Manager** and open the same order. At **Designing**, upload its drawing, [BRISK-1007-revB.pdf](drawings/1-one-for-each-part/BRISK-1007-revB.pdf). The material should fill in as 6061, Ø20 mm.
+4. Sign in as **Planner** or **Manager** and open the same order. At **Designing**, upload its drawing, [BRISK-1007-revB.pdf](drawings/1-one-for-each-part/BRISK-1007-revB.pdf). The material should fill in as 6061-T6, Ø20 mm.
 5. Continue to materials and the schedule. A **Manager** approves the plan. An **Admin** can do every step with one account.
 
 To download a file on GitHub, open it and press the download button. To get everything, press **Code > Download ZIP** on the main page of the repository.
