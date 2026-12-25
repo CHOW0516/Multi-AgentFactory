@@ -1,0 +1,16 @@
+Subject: Purchase Order FAC-PO-9267
+
+Hi,
+
+Please process this order:
+
+Part no: FALCON-1105, rev A, qty: 70 pcs, unit price: RM 20.71
+Part no: FALCON-1035, rev C, qty: 90 pcs, unit price: RM 24.44
+
+PO No: FAC-PO-9267
+Delivery date: 15 Feb 2027
+Ship to: 12 Jalan Industri 19, Penang
+
+Thanks,
+Purchasing
+Falcon Aerospace Components

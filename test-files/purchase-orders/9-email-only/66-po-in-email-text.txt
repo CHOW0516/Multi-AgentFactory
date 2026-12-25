@@ -1,0 +1,15 @@
+Subject: Purchase Order DR27-0266
+
+Hi,
+
+Please process this order:
+
+Part no: DELTA-1021, rev A, qty: 110 pcs, unit price: RM 13.34
+
+PO No: DR27-0266
+Delivery date: 09 Feb 2027
+Ship to: 18 Jalan Industri 4, Penang
+
+Thanks,
+Purchasing
+Delta Robotics
