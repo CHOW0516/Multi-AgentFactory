@@ -203,3 +203,9 @@ For the full step-by-step cloud setup, see **[Cloud Deployment & Windows Release
 - [AI Harness & Context Management](docs/ai-harness.md)
 - [Visual Floor Editor](docs/floor-editor.md)
 - [Operations, Backups & Recovery](docs/RUNBOOK.md)
+
+---
+
+## License
+
+Factory Commit is released under the [MIT License](LICENSE). The isometric drawing kit in `desktop/src/iso/` is third-party code under its own [MIT License](desktop/src/iso/LICENSE).
