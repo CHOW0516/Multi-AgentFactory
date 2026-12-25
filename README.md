@@ -50,7 +50,7 @@ Factory Commit is a prototype. The online demo uses sample orders and simulated 
 
 ## Try the Demo
 
-**Judges:** please use the logins on our Devpost page. The accounts listed further down are for running your own copy.
+**Judges:** the logins are in the private file submitted with our Devpost entry. The accounts listed further down are for running your own copy.
 
 ### In the Browser
 
