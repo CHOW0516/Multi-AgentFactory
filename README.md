@@ -68,7 +68,7 @@ On a freshly seeded deployment, sign in with one of the built-in department acco
 
 ## Try It With Test Files
 
-The [test-files](test-files/README.md) folder has 70 purchase order files and 59 part drawings, all made up. They cover clean POs and difficult ones: scans, missing values, repeated POs and rush dates. The guide has a 5-step quick start and says what should happen with each file.
+The [test-files](test-files/README.md) folder has 72 purchase order files and 59 part drawings, all made up. They cover clean POs and difficult ones: scans, missing values, repeated POs and rush dates. The guide has a 5-step quick start and says what should happen with each file.
 
 ---
 
