@@ -80,6 +80,12 @@ When you run your own copy with fresh demo data, sign in with one of the built-i
 
 ---
 
+## Try It With Test Files
+
+The [test-files](test-files/README.md) folder has 72 purchase order files and 59 part drawings, all made up. They cover clean POs and difficult ones: scans, missing values, repeated POs and rush dates. The guide has a 5-step quick start and says what should happen with each file.
+
+---
+
 ## Run Locally
 
 You need [Docker Desktop](https://www.docker.com/products/docker-desktop/), Node.js 22 and an API key for the AI provider (Grafilab by default; any OpenAI-compatible provider works).
@@ -203,6 +209,7 @@ For the full step-by-step cloud setup, see **[Cloud Deployment & Windows Release
 | `deploy/` | Production container entrypoint and cloud deployment configs |
 | `plc/` | OpenPLC Ladder/ST programs, Modbus register maps, and telemetry tools |
 | `e2e/` | End-to-end Electron + Playwright test suite |
+| `test-files/` | Made-up purchase orders and part drawings for trying the app |
 | `docs/` | Architecture, deployment, Gmail, AI harness, and operations documentation |
 
 ---
