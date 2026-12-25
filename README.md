@@ -4,7 +4,9 @@
 
 **Multi-Agent Operations & Scheduling Platform for Contract Manufacturing**
 
-Unify customer purchase orders, shared Gmail intake, material reservations, OR-Tools production scheduling, live OpenPLC shop-floor telemetry, and an AI operations copilot (**Ping**) in one desktop workspace.
+Unify customer purchase orders, shared Gmail intake, material reservations, OR-Tools production scheduling, OpenPLC shop-floor telemetry, and an AI operations copilot (**Ping**) in one workspace, as a Windows app or in the browser.
+
+**[Open the app in your browser](https://multi-agentfactory.onrender.com/app)** · **[Watch the demo video](https://youtu.be/NOIa3mbG3_g)** · **[Download for Windows](https://github.com/CHOW0516/Multi-AgentFactory/releases/latest)**
 
 [![Latest Release](https://img.shields.io/github/v/release/CHOW0516/Multi-AgentFactory?label=Download%20Windows%20Installer&style=for-the-badge&color=2563eb)](https://github.com/CHOW0516/Multi-AgentFactory/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=for-the-badge&logo=windows)](https://github.com/CHOW0516/Multi-AgentFactory/releases/latest)
@@ -26,6 +28,8 @@ Unify customer purchase orders, shared Gmail intake, material reservations, OR-T
 
 Behind the scenes, an event-driven **Orchestrator** coordinates five specialized domain agents (**Order**, **Material**, **Planning**, **Monitoring**, and **Maintenance**). Users interact with live operations through the desktop app and **Ping**, the built-in AI assistant that investigates order blockers, answers floor questions, and drafts proposals—while keeping every consequential change behind explicit human approval.
 
+Factory Commit is a prototype. The online demo uses sample orders and simulated machine data.
+
 ---
 
 ## Key Capabilities
@@ -34,15 +38,25 @@ Behind the scenes, an event-driven **Orchestrator** coordinates five specialized
 | :--- | :--- |
 | **Ping AI Assistant** | Investigates order status, checks live machine/PLC data, drafts customer replies, and proposes schedule or material actions with human-in-the-loop review. |
 | **Factory Mail & PO Intake** | Connects to a shared **Gmail** mailbox via OAuth, filters out non-PO emails, extracts PO line items & attachments with AI, and manages reviewed outbound replies. |
-| **Materials & Reservations** | Tracks stock movements, lot reservations, cycle counts, and shortages before production release. |
-| **OR-Tools CP-SAT Scheduling** | Builds conflict-free machine schedules with delivery-confidence replays, adaptive PLC speed profiles, peak-energy awareness, and multi-agent huddles for disruptions. |
-| **Isometric Floor & OpenPLC** | Visualizes live machine status, part counts, power draw (`kW`), and structured fault codes via read-only **Modbus TCP (`FC03`)**, plus a visual floor layout editor for Admins. |
+| **Customer Replies** | Drafts the reply to the customer and can attach an order confirmation PDF. A person approves it before it is sent. |
+| **Materials & Reservations** | Tracks stock movements, lot reservations, cycle counts, and shortages. When material is short, it drafts the purchase request and shows the numbers behind it. |
+| **OR-Tools CP-SAT Scheduling** | Builds conflict-free machine schedules with delivery-confidence replays, adaptive PLC speed profiles, peak-energy awareness, and multi-agent huddles for disruptions. "What if?" checks show the effect of a change before a plan is approved. |
+| **3D Factory Floor & OpenPLC** | Visualizes machine status, part counts, power draw (`kW`), and structured fault codes via read-only **Modbus TCP (`FC03`)**, plus a visual floor layout editor for Admins. |
 | **Line Simulator** | Tests what-if production and breakdown scenarios without touching the live factory schedule. |
 | **Role-Based Access** | Configurable department permissions for **Admin**, **Manager**, **Sales**, **Planner**, and **Store** teams. |
+| **Languages & Tutorials** | Runs in **English**, **Mandarin Chinese**, and **Bahasa Melayu**, with tutorial videos and step-by-step guides inside the app. |
 
 ---
 
-## Download & Install (Windows)
+## Try the Demo
+
+**Judges:** please use the logins on our Devpost page. The accounts listed further down are for running your own copy.
+
+### In the Browser
+
+Open **[multi-agentfactory.onrender.com/app](https://multi-agentfactory.onrender.com/app)**. There is nothing to install. The first load can take a minute or two while the server wakes up.
+
+### On Windows
 
 Ready-to-run Windows installers are published directly in **GitHub Releases** and come pre-configured to connect to the hosted cloud backend—no Docker or local setup required.
 
@@ -52,9 +66,9 @@ Ready-to-run Windows installers are published directly in **GitHub Releases** an
 
 > **Windows SmartScreen notice:** Because the release installer is currently unsigned, Windows may display *"Windows protected your PC"* on first launch. Click **More info → Run anyway** to continue installation.
 
-### Demo Accounts
+### Built-In Accounts for Your Own Copy
 
-On a freshly seeded deployment, sign in with one of the built-in department accounts (using the password configured in `ADMIN_INITIAL_PASSWORD`):
+When you run your own copy with fresh demo data, sign in with one of the built-in department accounts (using the password configured in `ADMIN_INITIAL_PASSWORD`):
 
 | Role | Email | Focus Area |
 | :--- | :--- | :--- |
@@ -110,7 +124,7 @@ The demo uses sample orders and simulated machine data. Seed only an empty datab
 
 ```mermaid
 flowchart LR
-    subgraph Client["Desktop Client (Windows)"]
+    subgraph Client["Windows App or Browser"]
         UI["Factory Commit App<br/>Electron · React · TypeScript"]
     end
 
@@ -125,7 +139,7 @@ flowchart LR
     subgraph Infra["Managed Services & Integrations"]
         DB[("PostgreSQL 16<br/>Supabase")]
         MQ[("RabbitMQ<br/>CloudAMQP")]
-        LLM["OpenAI-Compatible LLM"]
+        LLM["Gemini + GLM<br/>via Grafilab"]
         GMAIL["Shared Gmail<br/>OAuth 2.0"]
         PLC["OpenPLC Runtime<br/>Modbus TCP (Read-Only)"]
     end
@@ -146,10 +160,10 @@ Factory Commit is deployment-ready out of the box using [render.yaml](render.yam
 
 | Component | Provider | Role |
 | :--- | :--- | :--- |
-| **Backend & Agents** | [Render](https://render.com) | Hosts FastAPI, WebSockets, and all embedded agents (`EMBED_WORKERS=true`) |
+| **Backend & Agents** | [Render](https://render.com) | Hosts FastAPI, WebSockets, the browser app (`/app`), and all embedded agents (`EMBED_WORKERS=true`) |
 | **PostgreSQL 16** | [Supabase](https://supabase.com) | Shared relational database (use Session Pooler + `?ssl=require`) |
 | **RabbitMQ** | [CloudAMQP](https://www.cloudamqp.com) | Managed AMQPS broker for agent orchestration |
-| **Desktop Distribution** | GitHub Actions & Releases | Builds and publishes signed/unsigned Windows `.exe` installers |
+| **Desktop Distribution** | GitHub Actions & Releases | Builds and publishes unsigned Windows `.exe` installers |
 
 ### Deploy Your Own Instance
 
@@ -173,9 +187,9 @@ For the full step-by-step cloud setup, see **[Cloud Deployment & Windows Release
 
 ## Tech Stack
 
-- **Desktop:** Electron, React 18, TypeScript, Vite, TanStack Query, Zustand, Recharts
+- **Desktop:** Electron, React 18, TypeScript, Vite, TanStack Query, Zustand, Recharts, Three.js
 - **Backend:** Python 3.12, FastAPI, SQLAlchemy (asyncpg), Alembic, RabbitMQ (`aio-pika`), Google OR-Tools (CP-SAT)
-- **AI Layer:** Configurable OpenAI-compatible LLM provider with token-budgeted memory, automatic summarization, and daily cost caps
+- **AI Layer:** Gemini and GLM models through Grafilab by default (any OpenAI-compatible provider can be configured), with token-budgeted memory, automatic summarization, and daily cost caps
 - **Industrial:** OpenPLC Runtime v4, Modbus TCP (`pymodbus`)
 
 ---
@@ -185,7 +199,7 @@ For the full step-by-step cloud setup, see **[Cloud Deployment & Windows Release
 | Directory | Description |
 | :--- | :--- |
 | `backend/` | FastAPI server, Orchestrator, 5 domain agents, Alembic migrations, and pytest suite |
-| `desktop/` | Electron & React desktop application, isometric floor UI, and Vitest suite |
+| `desktop/` | Electron & React desktop application, 3D factory floor, and Vitest suite |
 | `deploy/` | Production container entrypoint and cloud deployment configs |
 | `plc/` | OpenPLC Ladder/ST programs, Modbus register maps, and telemetry tools |
 | `e2e/` | End-to-end Electron + Playwright test suite |
