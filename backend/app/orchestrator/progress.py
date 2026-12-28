@@ -2,8 +2,9 @@
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import NamedTuple
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import aliased
 
@@ -138,6 +139,12 @@ def task_stage(state, task):
 PLAN_AGREED = ("WAITING_CUSTOMER", "RECHECKING", *APPROVED_STATES, "IN_PRODUCTION")
 
 
+class StateChange(NamedTuple):
+    before: str | None
+    after: str | None
+    created_at: datetime
+
+
 @dataclass
 class OrderFacts:
     order: Order
@@ -146,7 +153,7 @@ class OrderFacts:
     approval: Approval | None = None
     options: list = field(default_factory=list)
     slots: list = field(default_factory=list)
-    audits: list = field(default_factory=list)
+    history: list = field(default_factory=list)
     sender_unproven: bool = False
     check: dict = field(default_factory=dict)
     checked_at: datetime | None = None
@@ -245,24 +252,26 @@ async def load_facts(session, orders, now=None):
     ):
         facts[slot.order_id].slots.append((slot, int(reported) if reported is not None else None))
     by_entity = {str(key): value for key, value in facts.items()}
-    for audit in await session.scalars(
-        select(AuditLog)
+    # Every order list and background check loads this, so read only the values used, never whole entries.
+    for entry in await session.execute(
+        select(
+            AuditLog.entity_id, AuditLog.action, AuditLog.created_at,
+            AuditLog.before["state"].as_string().label("before"),
+            AuditLog.after["state"].as_string().label("after"),
+            case((AuditLog.agent == "material", AuditLog.after["result"])).label("check"),
+            AuditLog.after["sender_unproven"].as_boolean().label("sender_unproven"),
+        )
         .where(AuditLog.entity.in_(("order", "orders")), AuditLog.entity_id.in_(by_entity),
-               # The only history used below. Plan entries are large and would dominate the page's data transfer.
                AuditLog.action.in_(("state_changed", "check_and_hold", "receive")))
         .order_by(AuditLog.created_at, AuditLog.id)
     ):
-        fact = by_entity[audit.entity_id]
-        if audit.action == "receive":
-            fact.sender_unproven = bool((audit.after or {}).get("sender_unproven"))
-            continue
-        fact.audits.append(audit)
-        if (
-            audit.agent == "material"
-            and audit.action == "check_and_hold"
-            and (audit.after or {}).get("result")
-        ):
-            fact.check, fact.checked_at = audit.after["result"], audit.created_at
+        fact = by_entity[entry.entity_id]
+        if entry.action == "state_changed":
+            fact.history.append(StateChange(entry.before, entry.after, entry.created_at))
+        elif entry.action == "receive":
+            fact.sender_unproven = bool(entry.sender_unproven)
+        elif entry.check:
+            fact.check, fact.checked_at = entry.check, entry.created_at
     for message in await session.scalars(
         select(AgentMessage)
         .where(
@@ -342,10 +351,9 @@ def project(fact, now=None):
         key: StageOut(key=key, agent=agent, state="pending", summary="Not started", visits=0, updated_at=None)
         for key, agent in zip(STAGES, AGENTS, strict=True)
     }
-    history = [entry for entry in fact.audits if entry.action == "state_changed"]
     previous_stage = None
-    for entry in history:
-        for state in ((entry.before or {}).get("state"), (entry.after or {}).get("state")):
+    for entry in fact.history:
+        for state in (entry.before, entry.after):
             key = STATE_STAGE.get(state)
             if key:
                 if key != previous_stage:
@@ -569,7 +577,7 @@ def project(fact, now=None):
         task=task_out,
         blockers=blockers,
         actions=[],
-        history_available=bool(history),
+        history_available=bool(fact.history),
         consistent=consistent,
         data_as_of=now,
         design_matches=meta.get("reuse_candidates", []) if order.status == "DESIGNING" else [],

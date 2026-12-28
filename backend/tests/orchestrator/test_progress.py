@@ -137,8 +137,8 @@ async def test_produced_progress_matches_fixture_scenario_and_shape(path, db_ses
     from decimal import Decimal
     from uuid import UUID
 
-    from app.models import Approval, AuditLog, Order, PlanOption, ScheduleSlot
-    from app.orchestrator.progress import OrderFacts, actions_for, project
+    from app.models import Approval, Order, PlanOption, ScheduleSlot
+    from app.orchestrator.progress import OrderFacts, StateChange, actions_for, project
     from app.schemas.api import MaterialNeed, MaterialStatusOut
 
     source = json.loads(path.read_text())
@@ -163,15 +163,7 @@ async def test_produced_progress_matches_fixture_scenario_and_shape(path, db_ses
     meta = {"task": None}
     fact.run = WorkflowRun(order_id=order.id, state=state, attempts=meta, updated_at=now)
     if expected["history_available"]:
-        fact.audits = [
-            AuditLog(
-                action="state_changed",
-                agent="orchestrator",
-                created_at=now,
-                before={"state": "VERIFIED"},
-                after={"state": state},
-            )
-        ]
+        fact.history = [StateChange("VERIFIED", state, now)]
     if expected["task"]:
         meta["task"] = {"agent": "planning", "action": "lock_plan", "attempt": 1}
         meta["selected_option"] = str(UUID(int=3))
