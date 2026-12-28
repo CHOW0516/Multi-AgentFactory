@@ -13,6 +13,7 @@ from app.models import (
     MachineEvent,
     Material,
     Order,
+    PurchaseRequest,
     ScheduleSlot,
     StockHold,
     StockMovement,
@@ -137,7 +138,7 @@ async def test_tasks_are_read_when_new_or_timed_out_but_not_while_running(db_ses
     assert work.order_ids == [order.id]
 
 
-async def test_a_full_round_runs_every_minute(db_session, check):
+async def test_a_full_round_runs_now_and_then(db_session, check):
     await running(db_session, "WAITING_APPROVAL")
     await settle(check)
     assert await changed(check) == []
@@ -211,3 +212,59 @@ async def test_waiting_events_and_huddles_are_reported(db_session, check):
     await db_session.commit()
     assert not (await check.look(datetime.now(UTC))).events
     assert await db_session.scalar(select(func.count()).select_from(Huddle)) == 0
+
+
+async def test_background_checks_run_only_after_a_change(db_session, check):
+    runs = []
+
+    async def look():
+        runs.append(1)
+
+    order = await running(db_session, "CONFIRMED")
+    watch = quick_check.OnlyAfterChange(look, name="look", waiting_for=timedelta(minutes=30))
+    await watch()
+    await watch()
+    assert len(runs) == 1
+    _, material = await machine_and_material(db_session)
+    db_session.add(PurchaseRequest(material_id=material.id, order_id=order.id, quantity=Decimal(1), status="draft"))
+    await db_session.commit()
+    await watch()
+    await watch()
+    assert len(runs) == 2
+    # Time passing alone: the order has now waited long enough to be stuck.
+    watch.waiting_for = timedelta(seconds=-60)
+    await watch()
+    assert len(runs) == 3
+    watch.last_run -= quick_check.FULL_ROUND_SECONDS
+    await watch()
+    assert len(runs) == 4
+
+
+async def test_a_background_check_that_failed_runs_again(db_session, check):
+    runs = []
+
+    async def look():
+        runs.append(1)
+        if len(runs) == 1:
+            raise RuntimeError("no")
+
+    watch = quick_check.OnlyAfterChange(look, name="look")
+    for _ in range(3):
+        await worker.attempt(watch)
+    assert len(runs) == 2
+
+
+async def test_a_background_check_keeps_its_own_pace(db_session, check):
+    runs = []
+
+    async def look():
+        runs.append(1)
+
+    watch = quick_check.OnlyAfterChange(look, name="look", at_most_every=60)
+    await watch()
+    await running(db_session, "CONFIRMED")
+    await watch()
+    assert len(runs) == 1
+    watch.last_run -= 60
+    await watch()
+    assert len(runs) == 2

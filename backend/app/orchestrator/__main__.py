@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 from datetime import UTC, datetime
+from functools import partial
 from time import monotonic
 
 from app.agents.monitoring.watchdog import scan_silent_delays
@@ -10,7 +11,7 @@ from app.messaging import RESULT_ROUTING_KEY, RESULTS_QUEUE, get_broker, run_con
 
 from . import action_reminders, attention, huddles, machine_replans, stock_watch, stuck_orders, workflow
 from .outbox import drain_events
-from .quick_check import QuickCheck, Work
+from .quick_check import OnlyAfterChange, QuickCheck, Work
 
 EVENTS = [
     "event.order.received",
@@ -61,13 +62,17 @@ async def fast_round(check):
 
 
 async def poll():
+    from app.api.guide import STUCK_AFTER
+
     embedded = os.getenv("EMBED_WORKERS", "").strip().lower() in {"1", "true", "yes"}
     fast_interval = 3.0 if embedded else 1.0
     slow_interval = 30.0
     next_slow = 0.0
     slow_operations = (
-        action_reminders.advance, attention.send_morning_briefing, stuck_orders.advance, scan_silent_delays,
-        stock_watch.advance,
+        action_reminders.advance, attention.send_morning_briefing, scan_silent_delays,
+        OnlyAfterChange(partial(stuck_orders.advance, force=True), name="stuck_orders",
+                        at_most_every=stuck_orders.CHECK_EVERY_SECONDS, waiting_for=STUCK_AFTER),
+        OnlyAfterChange(stock_watch.advance, name="stock_watch"),
     )
     check = QuickCheck()
     while True:
